@@ -4,6 +4,7 @@ import type { InboxLinksPort } from '@notifications/application/ports/inbox-link
 import type { NotificationStreamPort } from '@notifications/application/ports/notification-stream.port';
 import type { WebPushPort } from '@notifications/application/ports/web-push.port';
 import { NotificationText } from '@notifications/application/services/notification-text';
+import type { PushReceipts } from '@notifications/application/services/push-receipts.service';
 import type { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import { PushSubscriptionVersionConflictError } from '@notifications/domain/exceptions/push-subscription-version-conflict.error';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
@@ -26,6 +27,7 @@ export class ArrivalDeliveries {
     private readonly stream: NotificationStreamPort,
     private readonly push: WebPushPort,
     private readonly subscriptions: PushSubscriptionRepository,
+    private readonly receipts: PushReceipts,
     private readonly inboxes: MemberInboxesPort,
     private readonly workspaces: WorkspaceReaderPort,
     private readonly links: InboxLinksPort,
@@ -56,7 +58,9 @@ export class ArrivalDeliveries {
     }
 
     // Read again, since somebody else may have taken a browser over meanwhile.
-    const subscriptions = await this.servedSubscriptionsOf(item.personId);
+    const subscriptions = await this.receipts.without(
+      await this.servedSubscriptionsOf(item.personId),
+    );
     const payload = JSON.stringify(notification);
     const outcomes = await Promise.allSettled(
       subscriptions.map((each) => this.pushedTo(each, payload, item.personId)),
@@ -73,6 +77,9 @@ export class ArrivalDeliveries {
     }
 
     if (failures.length > 0) {
+      await this.receipts.keep(
+        subscriptions.filter((_, at) => outcomes[at]?.status === 'fulfilled'),
+      );
       throw new AggregateError(failures, 'Pushes to some browsers failed');
     }
   }
@@ -143,7 +150,7 @@ export class ArrivalDeliveries {
       id: item.itemId,
     });
 
-    if (!inboxed || !ArrivalStanding.goesOut(inboxed)) {
+    if (!inboxed || !ArrivalStanding.asks(inboxed)) {
       return null;
     }
 

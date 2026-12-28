@@ -23,6 +23,7 @@ import { GetPushKeyQuery } from '@notifications/application/queries/get-push-key
 import { GetPushKeyHandler } from '@notifications/application/queries/handlers/get-push-key.handler';
 import { ArrivalDeliveries } from '@notifications/application/services/arrival-deliveries.service';
 import { ArrivalRecounts } from '@notifications/application/services/arrival-recounts.service';
+import { PushReceipts } from '@notifications/application/services/push-receipts.service';
 import {
   ARRIVAL_LEDGER_REPOSITORY,
   type ArrivalLedgerRepository,
@@ -56,6 +57,14 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import {
+  EFFECT_SCOPE,
+  type EffectScopePort,
+} from '@shared-kernel/application/ports/effect-scope.port';
+import {
+  EFFECTS,
+  type EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
 import {
   ERROR_REPORTS,
   type ErrorReportsPort,
@@ -168,11 +177,19 @@ export const NOTIFICATIONS_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: PushReceipts,
+    inject: [EFFECTS, EFFECT_SCOPE],
+    useFactory: (effects: EffectsPort, scope: EffectScopePort) =>
+      new PushReceipts(effects, scope),
+  },
+
+  {
     provide: ArrivalDeliveries,
     inject: [
       NOTIFICATION_STREAM,
       WEB_PUSH,
       PUSH_SUBSCRIPTION_REPOSITORY,
+      PushReceipts,
       MEMBER_INBOXES,
       WORKSPACE_READER,
       INBOX_LINKS,
@@ -182,6 +199,7 @@ export const NOTIFICATIONS_PROVIDERS: readonly Provider[] = [
       stream: NotificationStreamPort,
       push: WebPushPort,
       subscriptions: PushSubscriptionRepository,
+      receipts: PushReceipts,
       inboxes: MemberInboxesPort,
       workspaces: WorkspaceReaderPort,
       links: InboxLinksPort,
@@ -191,6 +209,7 @@ export const NOTIFICATIONS_PROVIDERS: readonly Provider[] = [
         stream,
         push,
         subscriptions,
+        receipts,
         inboxes,
         workspaces,
         links,

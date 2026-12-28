@@ -72,6 +72,7 @@ import {
 import {
   awaitsAPerson,
   type Conversation,
+  hasSeenLastAskIn,
   lastAskIn,
   reopenable,
   openAskIn,
@@ -732,6 +733,7 @@ const conversationPiece = (
   item: PartItem,
   conversation: MarkedConversation<ConversationMark>,
   resolutionKey: string | null,
+  seenByViewer: boolean,
 ): Piece => {
   const firstUnread = item.unread
     ? conversation.notes.find(unreadNote)
@@ -750,6 +752,8 @@ const conversationPiece = (
         !item.resolved &&
         awaitsAPerson(conversation.notes) &&
         ConversationAudience.notifies(item.standing),
+      seenByViewer,
+      openedAt: lastAskIn(conversation.notes)?.readAt ?? null,
       unread: item.unread,
       asks: 1,
       unreadSince: firstUnread?.at ?? null,
@@ -1316,7 +1320,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
   ): Promise<Map<string, TaskPieces>> {
     const [conversations, requests] = await Promise.all([
       tasksWhere(this.db, this.progress, scope, among.tasks).then((rows) =>
-        this.conversationPieces(rows),
+        this.conversationPieces(scope.viewer, rows),
       ),
       requestsWhere(
         this.db,
@@ -1352,6 +1356,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
   }
 
   private async conversationPieces(
+    viewer: UserId,
     rows: readonly TaskRow[],
   ): Promise<Map<string, TaskPieces>> {
     const taskIds = rows.map((row) => row.taskId);
@@ -1426,6 +1431,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
             ),
             conversation,
             closing === null ? null : (closingKeys.get(closing) ?? null),
+            hasSeenLastAskIn(conversation.notes, viewer),
           );
         });
         const run =
@@ -1483,6 +1489,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
           ),
           shown.conversation,
           null,
+          // Nobody is told of what opens only by its own link.
+          false,
         ),
       ],
       run: null,
@@ -1656,6 +1664,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
           waitsForViewer: row.resolvedAt === null,
+          seenByViewer: !unread,
+          openedAt: null,
           unread,
           asks: row.asks,
           unreadSince: unread ? row.requestOpenedAt : null,

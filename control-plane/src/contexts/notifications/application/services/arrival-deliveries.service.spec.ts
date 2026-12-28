@@ -6,10 +6,15 @@ import {
   ArrivalDeliveries,
   type ArrivedItem,
 } from '@notifications/application/services/arrival-deliveries.service';
+import { PushReceipts } from '@notifications/application/services/push-receipts.service';
 import { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
 import { PushEndpoint } from '@notifications/domain/value-objects/push-endpoint.vo';
 import { PushKeys } from '@notifications/domain/value-objects/push-keys.vo';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -30,9 +35,11 @@ const INBOXED = {
   title: 'Which database?',
   summary: 'Postgres or SQLite\nfor the cache?',
   unread: true,
-  isReadTogether: false,
+  seenByThem: false,
   waitsForThem: true,
+  openedAt: null,
   askedAt: new Date('2026-11-08T10:00:00.000Z'),
+  movedAt: new Date('2026-11-08T10:00:00.000Z'),
 };
 
 const subscriptionAt = (endpoint: string) =>
@@ -49,6 +56,7 @@ const deliveriesWith = (input: {
   subscriptions?: PushSubscription[];
   takenOverMeanwhile?: boolean;
   inboxed?: Partial<MemberInboxItem> | null;
+  effects?: InMemoryEffects;
 }) => {
   const published: { personId: string; notification: NotificationDto }[] = [];
   const stream: NotificationStreamPort = {
@@ -96,6 +104,10 @@ const deliveriesWith = (input: {
       stream,
       push,
       subscriptions,
+      new PushReceipts(
+        input.effects ?? new InMemoryEffects(),
+        new EveryScope(),
+      ),
       inboxes,
       workspaces,
       { pathTo: (slug, kind, id) => `/${slug}/${kind}/${id}` },
@@ -208,7 +220,7 @@ describe('ArrivalDeliveries', () => {
 
   it.each([
     ['is not in their inbox any more', null],
-    ['was read by the person', { unread: false }],
+    ['was read by the person', { unread: false, seenByThem: true }],
     ['is answered', { waitsForThem: false }],
   ])(
     'says nothing, and tries nothing again, when the item %s',
@@ -231,7 +243,7 @@ describe('ArrivalDeliveries', () => {
 
   it('still tells of a question that somebody else read', async () => {
     const { deliveries, seenBy } = deliveriesWith({
-      inboxed: { unread: false, isReadTogether: true },
+      inboxed: { unread: false },
     });
 
     await deliveries.streamed(ITEM);
@@ -250,5 +262,59 @@ describe('ArrivalDeliveries', () => {
     await deliveries.pushed(ITEM);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not push again to a browser when its server stopped as it noted that it has it', async () => {
+    const effects = new InMemoryEffects();
+    vi.spyOn(effects, 'settle').mockRejectedValue(new Error('It stopped'));
+    const { deliveries, send } = deliveriesWith({
+      effects,
+      subscriptions: [
+        subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+        subscriptionAt('https://web.push.apple.com/two'),
+      ],
+    });
+    send.mockRejectedValueOnce(new Error('The push service answered 503'));
+
+    await expect(deliveries.pushed(ITEM)).rejects.toThrow('It stopped');
+    await deliveries.pushed(ITEM);
+
+    expect(
+      send.mock.calls.map(([{ endpoint }]) => endpoint.split('/').pop()),
+    ).toEqual(['one', 'two', 'one']);
+  });
+
+  it('tries again only the browsers that did not get it', async () => {
+    const { deliveries, send } = deliveriesWith({
+      subscriptions: [
+        subscriptionAt('https://fcm.googleapis.com/fcm/send/one'),
+        subscriptionAt('https://web.push.apple.com/two'),
+        subscriptionAt('https://web.push.apple.com/three'),
+      ],
+    });
+    const failingAt =
+      (...failing: string[]): WebPushPort['send'] =>
+      async ({ endpoint }) => {
+        if (failing.some((each) => endpoint.endsWith(each))) {
+          throw new Error('The push service answered 503');
+        }
+
+        return 'delivered';
+      };
+    const tried = async (sending: WebPushPort['send']) => {
+      send.mockClear();
+      send.mockImplementation(sending);
+      await deliveries.pushed(ITEM).catch(() => undefined);
+
+      return send.mock.calls.map(([{ endpoint }]) => endpoint.split('/').pop());
+    };
+
+    expect(await tried(failingAt('two', 'three'))).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+    expect(await tried(failingAt('three'))).toEqual(['two', 'three']);
+    expect(await tried(failingAt())).toEqual(['three']);
   });
 });

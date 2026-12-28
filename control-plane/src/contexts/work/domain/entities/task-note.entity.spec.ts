@@ -70,7 +70,7 @@ describe('TaskNote', () => {
   it('is the same note wherever it is in the trail, however it has changed', () => {
     const note = aNote({ kind: 'asked' });
 
-    expect(note.read(NOW).equals(note)).toBe(true);
+    expect(note.read(NOW, UserId.of('user_1')).equals(note)).toBe(true);
     expect(note.equals(aNote({ position: NotePosition.of(1) }))).toBe(false);
   });
 
@@ -116,7 +116,9 @@ describe('TaskNote', () => {
 
   it('is unread only while a person has been asked something', () => {
     expect(aNote({ kind: 'asked' }).unread).toBe(true);
-    expect(aNote({ kind: 'asked' }).read(NOW).unread).toBe(false);
+    expect(aNote({ kind: 'asked' }).read(NOW, UserId.of('user_1')).unread).toBe(
+      false,
+    );
     expect(aNote({ kind: 'passed' }).unread).toBe(false);
   });
 

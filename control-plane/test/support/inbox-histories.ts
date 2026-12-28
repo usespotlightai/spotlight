@@ -240,7 +240,7 @@ const BY_PEOPLE: Readonly<Partial<Record<InboxStep, Change>>> = {
   'leon reads it': (task, now) => {
     const from = lastFrom(task);
 
-    return from ? task.read(from, now) : task;
+    return from ? task.read(from, now, PEOPLE.leon) : task;
   },
   'maya gets it': (task) => task.assign(PEOPLE.maya, TEAM),
   'nobody has it': (task) => task.unassign(),

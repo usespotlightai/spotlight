@@ -2,6 +2,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { unread } from '@work/domain/services/unread';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type {
@@ -75,6 +76,8 @@ export class TaskNote {
     readonly answeredAt: Date | null,
     readonly kind: TaskNoteKind,
     readonly readAt: Date | null,
+    // Null also for what was read before Spotlight noted who does.
+    readonly readBy: UserId | null,
     readonly acknowledgedAt: Date | null,
     readonly form: TaskNoteForm,
     readonly attachments: readonly Attachment[],
@@ -102,6 +105,7 @@ export class TaskNote {
     answeredAt?: Date | null;
     kind: TaskNoteKind;
     readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     form?: TaskNoteForm;
     attachments?: readonly Attachment[];
@@ -240,6 +244,7 @@ export class TaskNote {
       input.answeredAt ?? null,
       input.kind,
       input.readAt ?? null,
+      input.readBy ?? null,
       input.acknowledgedAt ?? null,
       input.form ?? 'words',
       input.attachments ?? [],
@@ -355,6 +360,7 @@ export class TaskNote {
           this.answeredAt,
           this.kind,
           null,
+          null,
           this.acknowledgedAt,
           this.form,
           this.attachments,
@@ -394,12 +400,17 @@ export class TaskNote {
       : this.with({ acknowledgedAt: null });
   }
 
-  read(at: Date): TaskNote {
-    return this.unread ? this.with({ readAt: at }) : this;
+  read(at: Date, by: UserId): TaskNote {
+    return this.unread ? this.with({ readAt: at, readBy: by }) : this;
+  }
+
+  unreadAgain(): TaskNote {
+    return this.with({ readAt: null, readBy: null });
   }
 
   private with(part: {
-    readAt?: Date;
+    readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     answeredAt?: Date;
     approval?: Approval;
@@ -415,7 +426,8 @@ export class TaskNote {
       this.anchor,
       part.answeredAt ?? this.answeredAt,
       this.kind,
-      part.readAt ?? this.readAt,
+      part.readAt === undefined ? this.readAt : part.readAt,
+      part.readBy === undefined ? this.readBy : part.readBy,
       part.acknowledgedAt === undefined
         ? this.acknowledgedAt
         : part.acknowledgedAt,
