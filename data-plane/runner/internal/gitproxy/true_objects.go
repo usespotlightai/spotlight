@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 // limits is how much of a history one push is checked across. Past any of them the push counts as a rewrite.
@@ -40,17 +42,32 @@ func (e *falseObjectError) Error() string {
 
 var errMissing = errors.New("the repository does not have the object")
 
-// readingGit is a git command on a checkout the agent can write to. It reads the objects as they are stored, and
-// neither replacements, grafts and commit-graphs nor another host change what it finds.
-func readingGit(ctx context.Context, repository string, args ...string) *exec.Cmd {
+// checkout is a repository the agent can write to, and who it belongs to. Git reads it as its owner, so what git
+// answers is no more than the agent's word: it can be false, never end or never come. Only what is hashed here counts.
+type checkout struct {
+	dir string
+	as  account.Owner
+}
+
+// git is a git command on the checkout. It reads the objects as they are stored, and neither replacements, grafts and
+// commit-graphs nor another host change what it finds.
+func (c checkout) git(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	as, err := c.as.User()
+	if err != nil {
+		return nil, err
+	}
 	command := exec.CommandContext(ctx, "git", append([]string{
 		"-c", "safe.directory=*", "-c", "core.commitGraph=false", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never",
 		"--no-replace-objects",
 	}, args...)...)
-	command.Dir = repository
-	command.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE="+os.DevNull, "GIT_NO_LAZY_FETCH=1", "GIT_PROTOCOL_FROM_USER=0")
+	command.Dir = c.dir
+	command.Env = account.Environment(map[string]string{
+		"GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.DevNull, "GIT_NO_LAZY_FETCH": "1", "GIT_PROTOCOL_FROM_USER": "0",
+	}, as)
+	command.SysProcAttr = as.SysProcAttr()
+	command.WaitDelay = time.Second
 
-	return command
+	return command, nil
 }
 
 // trueObjects reads the objects of a repository and hashes each, so the agent cannot have one read for another.
@@ -61,9 +78,19 @@ type trueObjects struct {
 	stop    context.CancelFunc
 }
 
-func openObjects(ctx context.Context, repository string) (*trueObjects, error) {
+// endsWith ends the reading of what git prints when its time is over, also when a process that outlives git still
+// holds the other end.
+func endsWith(ctx context.Context, printed io.Closer) {
+	context.AfterFunc(ctx, func() { _ = printed.Close() })
+}
+
+func openObjects(ctx context.Context, repository checkout) (*trueObjects, error) {
 	ctx, stop := context.WithCancel(ctx)
-	command := readingGit(ctx, repository, "cat-file", "--batch")
+	command, err := repository.git(ctx, "cat-file", "--batch")
+	if err != nil {
+		stop()
+		return nil, err
+	}
 	asks, err := command.StdinPipe()
 	if err != nil {
 		stop()
@@ -78,6 +105,7 @@ func openObjects(ctx context.Context, repository string) (*trueObjects, error) {
 		stop()
 		return nil, err
 	}
+	endsWith(ctx, answers)
 
 	return &trueObjects{asks: asks, answers: bufio.NewReader(answers), command: command, stop: stop}, nil
 }
@@ -101,11 +129,13 @@ func (o *trueObjects) ask(ids ...string) {
 
 // next gives the content of the object asked for next, which has this id.
 func (o *trueObjects) next(id, kind string, largest int) ([]byte, error) {
-	header, err := o.answers.ReadString('\n')
+	// A header longer than the reader's buffer is none.
+	line, err := o.answers.ReadSlice('\n')
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", id, err)
 	}
 
+	header := string(line)
 	fields := strings.Fields(header)
 	if len(fields) == 2 && fields[1] == "missing" {
 		return nil, errMissing
@@ -163,11 +193,18 @@ func parentsIn(commit []byte) []string {
 	}
 }
 
+// mostListed is how much of a list of commits the runner holds, far more than the most commits of a push need.
+const mostListed = 64 << 20
+
 // chainTo is the shortest way git tells of from descendant back to ancestor, without the ancestor. It is nil when git
 // knows none, or more than most commits lie between them. Git reads the commits without hashing them, so the chain still has to be checked.
-func chainTo(ctx context.Context, repository, ancestor, descendant string, most int) []string {
+func chainTo(ctx context.Context, repository checkout, ancestor, descendant string, most int) []string {
 	ctx, cancel := context.WithCancel(ctx)
-	listing := readingGit(ctx, repository, "rev-list", "--parents", "--ancestry-path", "--stdin")
+	listing, err := repository.git(ctx, "rev-list", "--parents", "--ancestry-path", "--stdin")
+	if err != nil {
+		cancel()
+		return nil
+	}
 	listing.Stdin = strings.NewReader(descendant + "\n^" + ancestor + "\n")
 	out, err := listing.StdoutPipe()
 	if err != nil {
@@ -178,24 +215,29 @@ func chainTo(ctx context.Context, repository, ancestor, descendant string, most 
 		cancel()
 		return nil
 	}
+	endsWith(ctx, out)
 	// The cancel comes first: it ends a listing that was not read to its end, which Wait would wait for.
 	defer func() { _ = listing.Wait() }()
 	defer cancel()
 
 	parents := map[string][]string{}
-	lines := bufio.NewScanner(out)
+	listed := &io.LimitedReader{R: out, N: mostListed}
+	lines := bufio.NewScanner(listed)
 	lines.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for lines.Scan() {
+	for read := 0; lines.Scan(); read++ {
+		if read >= most {
+			return nil
+		}
 		ids := strings.Fields(lines.Text())
 		if len(ids) == 0 {
 			continue
 		}
-		parents[ids[0]] = ids[1:]
-		if len(parents) > most {
+		if slices.ContainsFunc(ids, func(id string) bool { return len(id) != len(descendant) }) {
 			return nil
 		}
+		parents[ids[0]] = ids[1:]
 	}
-	if lines.Err() != nil || len(parents) == 0 {
+	if lines.Err() != nil || listed.N <= 0 || len(parents) == 0 {
 		return nil
 	}
 
@@ -224,7 +266,7 @@ func chainTo(ctx context.Context, repository, ancestor, descendant string, most 
 // contains says whether descendant has ancestor in its history. The chain of commits git tells of has to lead from
 // one to the other by their true content too. A history that is not all there says no; a commit that is not what its
 // id names is a falseObjectError.
-func (l limits) contains(ctx context.Context, repository, ancestor, descendant string) (bool, error) {
+func (l limits) contains(ctx context.Context, repository checkout, ancestor, descendant string) (bool, error) {
 	if ancestor == descendant {
 		return true, nil
 	}
@@ -238,7 +280,7 @@ func (l limits) contains(ctx context.Context, repository, ancestor, descendant s
 
 // leads says whether the true content of the commits of a chain leads from each to the next, and from the last to
 // ancestor.
-func (l limits) leads(ctx context.Context, repository, ancestor string, chain []string) (bool, error) {
+func (l limits) leads(ctx context.Context, repository checkout, ancestor string, chain []string) (bool, error) {
 	objects, err := openObjects(ctx, repository)
 	if err != nil {
 		return false, nil

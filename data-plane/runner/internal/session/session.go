@@ -218,7 +218,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	var serving *gitproxy.Serving
 	if len(run.Spec.Checkouts) > 0 {
-		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, repositoriesOf(run), replays(run), opts.Transport)
+		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, repositoriesOf(run), account.OwnerOf(opts.AgentUser), replays(run), opts.Transport)
 		if err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 		}

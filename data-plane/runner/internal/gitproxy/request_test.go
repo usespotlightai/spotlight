@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -23,7 +24,7 @@ func reaching(t *testing.T, answer http.HandlerFunc) (*gitproxy.Serving, *[]stri
 	}))
 	t.Cleanup(control.Close)
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api", "Web.App"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", []string{"api", "Web.App"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +139,7 @@ func TestServesNoNameThatLeadsElsewhere(t *testing.T) {
 			subject    string
 			repository string
 		}{{"run_1", name}, {name, "api"}} {
-			served, err := gitproxy.Serve("http://control.test", "t", each.subject, "", []string{each.repository}, false, nil)
+			served, err := gitproxy.Serve("http://control.test", "t", each.subject, "", []string{each.repository}, account.OwnerOf(nil), false, nil)
 			if err == nil {
 				_ = served.Close()
 				t.Errorf("served %q of %q", each.repository, each.subject)
@@ -151,7 +152,7 @@ func TestReachesAControlPlaneWhoseAddressEndsInSlashes(t *testing.T) {
 	reached := ""
 	control := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { reached = r.RequestURI }))
 	t.Cleanup(control.Close)
-	served, err := gitproxy.Serve(control.URL+"/spotlight//", "t", "run_1", "", []string{"acme/api..v2"}, false, nil)
+	served, err := gitproxy.Serve(control.URL+"/spotlight//", "t", "run_1", "", []string{"acme/api..v2"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

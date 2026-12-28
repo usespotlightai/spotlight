@@ -676,7 +676,7 @@ func (r runner) check(ctx context.Context, client *control.Client, claimed proto
 		return
 	}
 
-	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.StackID, "", named(claimed.Repository), true, r.transport)
+	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.StackID, "", named(claimed.Repository), account.OwnerOf(r.agentUser), true, r.transport)
 	if err != nil {
 		log.Warn("could not serve git for a check", "error", err)
 		report(err)
@@ -714,7 +714,7 @@ func (r runner) diff(ctx context.Context, client *control.Client, claimed protoc
 		return
 	}
 
-	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.DiffID, "", named(claimed.Repository), true, r.transport)
+	serving, err := gitproxy.Serve(r.cfg.URL, client.Token(), claimed.DiffID, "", named(claimed.Repository), account.OwnerOf(r.agentUser), true, r.transport)
 	if err != nil {
 		log.Warn("could not serve git for a push diff", "error", err)
 		report(err)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -62,7 +63,7 @@ func TestNamesOnlyTheVerifiedFastForwardsForTheControlPlane(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -105,7 +106,7 @@ func TestNamesNoFastForwardsForARepositoryWithoutACheckout(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", t.TempDir(), []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", t.TempDir(), []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -158,7 +159,7 @@ func TestTrustsNoReplacedHistoryWhenItChecksAFastForward(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

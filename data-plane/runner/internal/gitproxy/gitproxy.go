@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 type Serving struct {
@@ -23,9 +25,11 @@ type Serving struct {
 	local    *localRepositories
 }
 
-// Serve passes on what git asks of the named repositories, and nothing else, with the token of the runner.
+// Serve passes on what git asks of the named repositories, and nothing else, with the token of the runner. It checks
+// pushes in the checkouts of the workspace, which belong to an owner.
 func Serve(
-	controlPlane, token, subject, workspace string, repositories []string, fetchOnly bool, transport http.RoundTripper,
+	controlPlane, token, subject, workspace string, repositories []string, as account.Owner, fetchOnly bool,
+	transport http.RoundTripper,
 ) (*Serving, error) {
 	base, err := url.Parse(controlPlane)
 	if err != nil || !base.IsAbs() {
@@ -50,7 +54,7 @@ func Serve(
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, repositories, fetchOnly, frozen, local, transport),
+			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
 		frozen: frozen,
@@ -89,8 +93,8 @@ func (s *Serving) Close() error {
 const receivePack = "git-receive-pack"
 
 func forwarding(
-	base *url.URL, token, prefix, workspace string, repositories []string, fetchOnly bool, frozen *atomic.Bool,
-	local *localRepositories, transport http.RoundTripper,
+	base *url.URL, token, prefix, workspace string, repositories []string, as account.Owner, fetchOnly bool,
+	frozen *atomic.Bool, local *localRepositories, transport http.RoundTripper,
 ) http.Handler {
 	client := &http.Client{
 		Transport: transport,
@@ -124,11 +128,11 @@ func forwarding(
 		body := io.Reader(r.Body)
 		var verified []string
 		if pushes && !asked.advertises && r.Header.Get("Content-Encoding") == "" {
-			if repository, ok := checkoutOf(workspace, asked.repository); ok {
+			if dir, ok := checkoutOf(workspace, asked.repository); ok {
 				push, read, err := readCommands(r.Body)
 				body = io.MultiReader(bytes.NewReader(read), r.Body)
 				if err == nil {
-					verified, err = pushLimits.fastForwards(r.Context(), repository, push.updates)
+					verified, err = pushLimits.fastForwards(r.Context(), checkout{dir: dir, as: as}, push.updates)
 					if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
 						refusePush(w, r.Body, push, fmt.Sprintf(
 							"Nothing was pushed. Commit %.12s in the checkout is damaged: its content does not match its ID. Move the checkout aside, clone the repository again in its place, and commit your changes there.",

@@ -76,7 +76,7 @@ func readCommands(body io.Reader) (commands, []byte, error) {
 
 // fastForwards names the refs whose push keeps every commit they had. It fails only when the checkout holds an object
 // that is not what its id names.
-func (l limits) fastForwards(ctx context.Context, repository string, updates []update) ([]string, error) {
+func (l limits) fastForwards(ctx context.Context, repository checkout, updates []update) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.time)
 	defer cancel()
 
