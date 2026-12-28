@@ -1088,18 +1088,22 @@ export class Replay extends EventRecorder {
 
   // Whether its ceiling counts all that a run that ended spent. A call that nobody could price, or one in another currency,
   // leaves the run without a price, however much is known of the rest. So does a harness that says 0, as one does that
-  // knows no price of its model. A replay that charges a rate counts something for each of them.
-  private isPriced({ runSpent, measures }: ReplayEntry): boolean {
-    if (runSpent === null) {
+  // knows no price of its model, or that told nothing before the run died, though its tool calls have a price.
+  // A replay that charges a rate counts it for each call that nobody could price; a harness that says 0 adds nothing there.
+  private isPriced({ measures }: ReplayEntry): boolean {
+    if (measures === null) {
       return false;
     }
 
     const { ceiling, unpricedRate } = this.state;
-    const costsMoney = spentIn(runSpent, ceiling.currency).amount > 0;
-    const hasUnpriced = this.unpricedIn(runSpent) > 0;
+    const { harnessCost, metered, spent } = measures;
+    const costsMoney = spentIn(spent, ceiling.currency).amount > 0;
+    const hasUnpriced = this.unpricedIn(spent) > 0;
+    const harnessPriced =
+      harnessCost === null ? metered.calls === 0 : harnessCost.amount > 0;
 
     return unpricedRate === null
-      ? costsMoney && !hasUnpriced && measures?.harnessCost?.amount !== 0
+      ? costsMoney && !hasUnpriced && harnessPriced
       : costsMoney || hasUnpriced;
   }
 

@@ -364,12 +364,13 @@ export const measuresOf = (
 };
 
 // What a run spent, as Runs tells it: in any currencies, with calls that nobody could price, or nothing.
-// Its harness may say what its own part cost.
+// Its harness may say what its own part cost, and its tool calls may be metered.
 export const measuresSpending = (
   runSpent: ModelSpent,
   harnessCost: Money | null = null,
+  metered: MeteredUse = MeteredUse.NONE,
 ): EntryMeasures =>
-  EntryMeasures.of({ ...measuresOf(null), harnessCost, runSpent });
+  EntryMeasures.of({ ...measuresOf(null), harnessCost, metered, runSpent });
 
 export const premeteredMeasuresOf = (cost: number | null): EntryMeasures => {
   const measures = measuresOf(cost);

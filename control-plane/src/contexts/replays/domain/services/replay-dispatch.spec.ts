@@ -19,6 +19,7 @@ import {
 } from '@replays/domain/services/replay-dispatch';
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
 import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
@@ -308,6 +309,19 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
       measuresSpending(
         ModelSpent.of([Money.of(0.01, 'USD')], 0),
         Money.of(0, 'USD'),
+      ),
+    ],
+    [
+      'whose harness told nothing before it died, though a tool call has a price',
+      measuresSpending(
+        ModelSpent.of([Money.of(0.01, 'USD')], 0),
+        null,
+        MeteredUse.of({
+          calls: 1,
+          inputTokens: 10,
+          outputTokens: 10,
+          cost: Money.of(0.01, 'USD'),
+        }),
       ),
     ],
     [
