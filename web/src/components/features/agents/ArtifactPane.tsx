@@ -1,4 +1,4 @@
-import { Download, File, Link2, Maximize2, Trash2 } from 'lucide-react';
+import { Download, File, Link2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useHref, useLocation } from 'react-router';
 
@@ -10,18 +10,16 @@ import {
 import { ArtifactContent } from '@/components/features/agents/ArtifactContent';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { IconAction } from '@/components/shared/IconAction';
 import { MenuPicker } from '@/components/shared/MenuPicker';
 import { Notice } from '@/components/shared/Notice';
 import { RowActions } from '@/components/shared/RowActions';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useDownloadArtifact } from '@/hooks/api/useArtifactContent';
 import { useArtifact } from '@/hooks/api/useArtifacts';
 import { useDeleteArtifact } from '@/hooks/api/useDeleteArtifact';
 import { useShareArtifact } from '@/hooks/api/useShareArtifact';
 import type { ArtifactResponseDto } from '@/lib/api';
-import { canShow, versionOf } from '@/lib/artifact';
+import { versionOf } from '@/lib/artifact';
 import { copyLink } from '@/lib/copy-link';
 import { t } from '@/lib/i18n';
 import { since } from '@/lib/since';
@@ -46,7 +44,6 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
   const href = useHref(useLocation());
   const [chosen, setChosen] = useState<number | null>(null);
   const [change, setChange] = useState<ArtifactChange | null>(null);
-  const [full, setFull] = useState(false);
   const download = useDownloadArtifact();
   const share = useShareArtifact();
   const remove = useDeleteArtifact();
@@ -61,15 +58,6 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
         : t('agents.artifactCard.version', { version: each.number }),
     hint: since(each.publishedAt),
   }));
-  const content = (
-    <ArtifactContent
-      key={shown.number}
-      teamId={teamId}
-      artifactId={artifactId}
-      title={title}
-      version={shown}
-    />
-  );
   const confirm = () => {
     if (change === 'share') {
       share.mutate(
@@ -99,16 +87,7 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
               }}
               onChange={(id) => setChosen(Number(id))}
             />
-            {artifact.sharedWithTeam ? (
-              <IconAction
-                label={t('agents.artifactPane.copyLink')}
-                onClick={() =>
-                  void copyLink(new URL(href, window.location.origin).href)
-                }
-              >
-                <Link2 />
-              </IconAction>
-            ) : (
+            {!artifact.sharedWithTeam && (
               <Button
                 variant="outline"
                 size="sm"
@@ -120,12 +99,15 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
             <RowActions
               label={t('agents.artifactPane.more')}
               actions={[
-                ...(canShow(shown)
+                ...(artifact.sharedWithTeam
                   ? [
                       {
-                        label: t('agents.artifactPane.fullScreen'),
-                        icon: Maximize2,
-                        onSelect: () => setFull(true),
+                        label: t('agents.artifactPane.copyLink'),
+                        icon: Link2,
+                        onSelect: () =>
+                          void copyLink(
+                            new URL(href, window.location.origin).href,
+                          ),
                       },
                     ]
                   : []),
@@ -152,16 +134,13 @@ function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
         onLeave={onLeave}
       />
 
-      {content}
-
-      <Dialog open={full} onOpenChange={setFull}>
-        <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-2 overflow-hidden p-0 sm:max-w-[calc(100%-2rem)]">
-          <DialogTitle className="truncate px-4 pt-3 text-sm">
-            {title}
-          </DialogTitle>
-          {content}
-        </DialogContent>
-      </Dialog>
+      <ArtifactContent
+        key={shown.number}
+        teamId={teamId}
+        artifactId={artifactId}
+        title={title}
+        version={shown}
+      />
 
       <ArtifactConfirmDialog
         change={change}

@@ -63,16 +63,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Markdown: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(
       await canvas.findByText(/^Four tests caused 31/),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('button', { name: 'Copy link' }),
-    ).toBeVisible();
-    await expect(
       canvas.queryByRole('button', { name: 'Share with team' }),
     ).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeVisible(),
+    );
   },
 };
 
@@ -118,10 +119,14 @@ export const Sharing: Story = {
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Share with team' }),
     );
-    await expect(
-      await canvas.findByRole('button', { name: 'Copy link' }),
-    ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(
+      canvas.queryByRole('button', { name: 'Share with team' }),
+    ).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeVisible(),
+    );
   },
 };
 
@@ -163,24 +168,6 @@ export const DeletingFails: Story = {
     await userEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeEnabled());
     await expect(args.onLeave).not.toHaveBeenCalled();
-  },
-};
-
-export const FullScreen: Story = {
-  args: { artifactId: DASHBOARD.id },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'More actions' }),
-    );
-    await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Full screen' }),
-    );
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Builds this week',
-    });
-    await expect(
-      await within(dialog).findByTitle('Builds this week'),
-    ).toHaveAttribute('sandbox', 'allow-scripts');
   },
 };
 
