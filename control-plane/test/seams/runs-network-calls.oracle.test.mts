@@ -55,6 +55,7 @@ const STEPS = [
   'Bob takes it',
   'Cat takes it',
   'Dan takes it',
+  'Bob takes it as Ada',
   'a stranger takes it',
   'Ada fetches its secrets',
   'Bob fetches its secrets',
@@ -170,6 +171,8 @@ const after = (facts: Facts, step: Step): After => {
       return takes(facts, 'Cat');
     case 'Dan takes it':
       return takes(facts, 'Dan');
+    case 'Bob takes it as Ada':
+      return { facts, says: 'host-unreported' };
     case 'a stranger takes it':
     case 'a stranger answers as Ada':
       return { facts, says: 'unauthorized' };
@@ -216,7 +219,7 @@ const after = (facts: Facts, step: Step): After => {
 const isTime = (step: Step): boolean =>
   step === '5 seconds pass' || step === 'a week less 5 seconds passes';
 
-const takesIt = (step: Step): boolean => step.endsWith('takes it');
+const takesIt = (step: Step): boolean => step.includes(' takes it');
 
 interface History {
   readonly steps: readonly Step[];
@@ -414,7 +417,10 @@ const aCall = async () => {
   };
   const claim = new ClaimHostCallHandler(
     authenticator,
-    partial<RunnersPort>({ reports: async () => true }),
+    partial<RunnersPort>({
+      reports: async ({ id: pool }, host) =>
+        `pool of ${host.replace('host-of-', '')}` === pool,
+    }),
     new NetworkCallClaims(calls, { inTransaction: (work) => work() }),
     clock,
     // One try, as a poll that finds nothing ends with nothing.
@@ -429,14 +435,22 @@ const aCall = async () => {
   const redeem = new RedeemCallSecretsHandler(
     calls,
     {
-      sealedForCall: async ({ secrets, recipient }: CallSecretFetch) => ({
+      sealedForCall: async ({
+        workspaceId,
+        callId,
+        secrets,
+        recipient,
+      }: CallSecretFetch) => ({
         secrets: secrets.map((secret) => ({
           secret,
           host: 'audit.internal',
           location: 'header',
           name: 'authorization',
           prefix: '',
-          sealed: `sealed for ${recipient}`,
+          sealed:
+            workspaceId === 'ws_1' && callId === 'call_1'
+              ? `sealed for ${recipient}`
+              : 'of another call',
         })),
         denied: [],
       }),
@@ -460,9 +474,9 @@ const aCall = async () => {
   // The token that each host was last given.
   const given = new Map<Host, string>();
 
-  const taking = async (name: Host | 'nobody'): Promise<string> => {
+  const taking = async (name: Host | 'nobody', as = name): Promise<string> => {
     const claimed = await claim.execute(
-      new ClaimHostCallCommand(credentialOf(name), `host-of-${name}`),
+      new ClaimHostCallCommand(credentialOf(name), `host-of-${as}`),
     );
 
     if (claimed.outcome !== 'claimed') {
@@ -544,6 +558,8 @@ const aCall = async () => {
         return taking('Cat');
       case 'Dan takes it':
         return taking('Dan');
+      case 'Bob takes it as Ada':
+        return taking('Bob', 'Ada');
       case 'a stranger takes it':
         return taking('nobody');
       case 'Ada fetches its secrets':
@@ -626,7 +642,7 @@ oracleProperty({
     authority:
       "network-call.aggregate.ts: 'cannot be claimed', 'was already answered', 'expired before it was answered', 'is stored for a week after it completes'. network-call.repository.ts: 'Must lock the call it returns until the transaction ends, skipping locked calls.'",
     limits:
-      'One call that names one secret and one label. Which of several calls goes first, the lock and the filter by label are the database’s, and the stand-in copies them: network-calls.e2e-spec.ts holds these. How long a host waits for a call is in runs-long-polls. That a caller which goes on asking gets the answer is not tried, only what it hears at each moment.',
+      'One call that names one secret and one label. Which of several calls goes first, the lock and the filter by label are the database’s, and the stand-in copies them: network-calls.e2e-spec.ts holds these. How long a host waits for a call is in runs-long-polls. A host of the same workspace that answers in the name of the one that took the call is left out: Spotlight does not check the name of who answers, as it does of who takes. That a caller which goes on asking gets the answer is not tried, only what it hears at each moment.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/network-call.aggregate.ts#NetworkCall',
