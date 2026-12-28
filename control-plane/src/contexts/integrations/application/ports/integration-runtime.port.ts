@@ -198,6 +198,8 @@ export type RefreshResult =
       readonly tokenUrl: string;
     }
   | { readonly kind: 'failed' }
+  // There is none that may be used at the addresses of the integration now.
+  | { readonly kind: 'no-client' }
   | { readonly kind: 'other-client' }
   | { readonly kind: 'other-token-url' }
   // The server that the owner agreed to names another token address now, and the agreed one did not refresh the token. The answer can be wrong, so the owner is asked only once the token is over.

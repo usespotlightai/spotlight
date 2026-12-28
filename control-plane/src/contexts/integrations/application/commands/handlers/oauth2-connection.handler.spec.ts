@@ -83,6 +83,14 @@ const STARTED = {
   expiresAt: new Date('2026-09-07T10:10:00.000Z'),
 };
 
+const REGISTRATION: OAuth2Registration = {
+  endpoint: 'https://slack.com/register',
+  server: null,
+  own: null,
+  authorize: 'https://slack.com/oauth/authorize',
+  token: 'https://slack.com/api/oauth.v2.access',
+};
+
 const CLIENT = { id: 'c-1', secret: 's-1' };
 
 const SHOWN = {
@@ -105,11 +113,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
     const scoped: string[] = [];
     const clientFor = vi.fn(async () => CLIENT);
     const registrationFor = vi.fn(
-      async (): Promise<OAuth2Registration | null> => ({
-        endpoint: 'https://slack.com/register',
-        server: null,
-        own: null,
-      }),
+      async (): Promise<OAuth2Registration | null> => REGISTRATION,
     );
     const integration = Integration.of({
       key: IntegrationKey.of('slack'),
@@ -182,6 +186,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
         }),
       },
       CLIENT,
+      REGISTRATION.authorize,
     );
   });
 
@@ -194,7 +199,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
     expect(clientFor).toHaveBeenCalledWith(
       TeamId.of('team_1'),
       IntegrationKey.of('slack'),
-      { endpoint: 'https://slack.com/register', server: null, own: null },
+      REGISTRATION,
     );
   });
 
@@ -286,6 +291,7 @@ describe('BeginOAuth2ConnectionHandler', () => {
         returnTo: '/w/acme/inbox/task_1',
       }),
       CLIENT,
+      REGISTRATION.authorize,
     );
   });
 

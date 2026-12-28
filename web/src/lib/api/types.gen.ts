@@ -28410,7 +28410,7 @@ export type ConnectIntegrationErrors = {
    */
   409: unknown;
   /**
-   * The integration has no OAuth2 client, or none for its authorization server
+   * The integration has no OAuth2 client, or none for its addresses or authorization server
    */
   422: unknown;
   /**

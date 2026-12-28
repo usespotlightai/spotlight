@@ -18,6 +18,7 @@ import type { DefinedIntegrationsPort } from '@integrations/application/ports/de
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientRegistrarPort } from '@integrations/application/ports/oauth2-client-registrar.port';
 import type { OAuth2ClientSecretsPort } from '@integrations/application/ports/oauth2-client-secrets.port';
+import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
@@ -479,6 +480,15 @@ class Service {
   };
 }
 
+// A deployment with a client for each address that the service has, and none for the one in a wrong answer. Which addresses one client serves is not the subject here.
+const clientAt = async (tokenUrl: string) =>
+  tokenUrl === ODD ? null : { id: 'c-1', secret: 's-1' };
+
+const OF_THE_DEPLOYMENT: OAuth2ClientsPort = {
+  existingFor: (_teamId, _integration, { token }) => clientAt(token),
+  existingAt: (_teamId, _integration, tokenUrl) => clientAt(tokenUrl),
+};
+
 const settingUp = (start: Named, registered: boolean) => {
   const service = new Service();
   let now = START;
@@ -514,20 +524,18 @@ const settingUp = (start: Named, registered: boolean) => {
   const registrations = partial<OAuth2ClientRegistrationRepository>({
     of: async () => registration,
   });
-  const clients = new OAuth2ClientResolution(
-    OAuth2Clients.from(
-      registered
-        ? '{}'
-        : `{"tracker":{"id":"c-1","secret":"s-1","issuer":"${LOGIN}"}}`,
-    ),
-    registrations,
-    partial<OAuth2ClientRegistrarPort>({}),
-    teams,
-    clock,
-    'https://app.example/callback',
-    quiet,
-    partial<OAuth2ClientSecretsPort>({}),
-  );
+  const clients = registered
+    ? new OAuth2ClientResolution(
+        OAuth2Clients.from('{}'),
+        registrations,
+        partial<OAuth2ClientRegistrarPort>({}),
+        teams,
+        clock,
+        'https://app.example/callback',
+        quiet,
+        partial<OAuth2ClientSecretsPort>({}),
+      )
+    : OF_THE_DEPLOYMENT;
   const exchange = new OAuth2Exchange(policy, clock, service.fetch);
   const runtime = new CompiledIntegrationRuntime(
     reader,
@@ -615,6 +623,7 @@ const settingUp = (start: Named, registered: boolean) => {
         agreed: offer.goesTo,
       },
       { id: 'c-1', secret: 's-1' },
+      offer.authorize,
     );
 
     if (begun === null || begun === 'offer-changed') {
@@ -853,7 +862,7 @@ oracleProperty({
     authority:
       "integrations.token-hosts.spec.ts: 'sends the token of a person only to the hosts they connected for' and 'sends the refresh token of a person only where they connected, also when nobody makes a call'; integrations.connection-refresh.spec.ts: 'is refreshed at the address that was agreed to, and never at the new one' and 'keeps a connection that the agreed address refuses while its token is good, and refreshes it once the server answers as before'; connection-choice.spec.ts: 'asks the person to connect again for a server they did not agree to, and for no other one' and 'goes on after the token address changed until the token is over, and then asks'; agreed-destinations.service.ts: 'What is decided once stays, whatever the definition becomes'.",
     limits:
-      'Up to three steps from each start, or four where the integration first changes or where a server names another address for a while, with one person, two servers and one token address each. That the server for files names the address of a token itself comes only after the server at api.example.com did, in up to three steps. The change of a definition is the call that decides older connections, and then the new definition, without the handlers around them. Redirects, the variable with the token, reading API specs, MCP servers and the account of a team are in the specs of the integrations.',
+      'Up to three steps from each start, or four where the integration first changes or where a server names another address for a while, with one person, two servers and one token address each. That the server for files names the address of a token itself comes only after the server at api.example.com did, in up to three steps. The change of a definition is the call that decides older connections, and then the new definition, without the handlers around them. Redirects, the variable with the token, reading API specs, MCP servers, the account of a team and the addresses that a client of the deployment serves are in the specs of the integrations.',
   },
   owns: [
     'src/contexts/integrations/domain/value-objects/token-destinations.vo.ts#TokenDestinations.agreedInsteadOf',
