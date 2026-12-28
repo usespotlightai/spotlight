@@ -1,5 +1,10 @@
 import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network-call.error';
 import {
+  passwordsIn,
+  withoutPasswords,
+} from '@shared-kernel/domain/address-without-password';
+import { secretsInHeaders } from '@shared-kernel/domain/secrets-in-headers';
+import {
   SECRET,
   type Secret,
 } from '@shared-kernel/domain/value-objects/secret';
@@ -22,6 +27,9 @@ const sameHeaders = (
   );
 };
 
+const sameNames = (one: readonly string[], other: readonly string[]): boolean =>
+  one.length === other.length && one.every((name, at) => name === other[at]);
+
 const sameBytes = (one: Uint8Array, other: Uint8Array): boolean =>
   one.byteLength === other.byteLength &&
   one.every((byte, at) => byte === other[at]);
@@ -33,6 +41,8 @@ export class NetworkRequest implements Secret {
     private readonly signed: Readonly<Record<string, string>>,
     private readonly bytes: Uint8Array,
     readonly timeoutMs: number,
+    // The names of the headers that nobody else may read.
+    readonly confidentialHeaders: readonly string[],
   ) {}
 
   get [SECRET](): true {
@@ -47,12 +57,21 @@ export class NetworkRequest implements Secret {
     return this.bytes.slice();
   }
 
+  // What is taken out of the answer if the service sends it back.
+  get confidential(): readonly string[] {
+    return [
+      ...secretsInHeaders(this.signed, this.confidentialHeaders),
+      ...passwordsIn(this.url),
+    ];
+  }
+
   static of(input: {
     method: string;
     url: string;
     headers: Readonly<Record<string, string>>;
     body: Uint8Array;
     timeoutMs: number;
+    confidentialHeaders?: readonly string[];
   }): NetworkRequest {
     const method = input.method.trim().toUpperCase();
 
@@ -86,6 +105,7 @@ export class NetworkRequest implements Secret {
       Object.freeze({ ...input.headers }),
       input.body.slice(),
       input.timeoutMs,
+      Object.freeze([...(input.confidentialHeaders ?? [])]),
     );
   }
 
@@ -96,10 +116,11 @@ export class NetworkRequest implements Secret {
   spent(): NetworkRequest {
     return new NetworkRequest(
       this.method,
-      this.url,
+      withoutPasswords(this.url),
       {},
       new Uint8Array(),
       this.timeoutMs,
+      this.confidentialHeaders,
     );
   }
 
@@ -108,6 +129,7 @@ export class NetworkRequest implements Secret {
       this.method === other.method &&
       this.url === other.url &&
       this.timeoutMs === other.timeoutMs &&
+      sameNames(this.confidentialHeaders, other.confidentialHeaders) &&
       sameHeaders(this.signed, other.signed) &&
       sameBytes(this.bytes, other.bytes)
     );

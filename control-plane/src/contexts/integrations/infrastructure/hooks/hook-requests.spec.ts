@@ -879,7 +879,7 @@ describe('HookRequests', () => {
       response: {
         status: 200,
         headers: {},
-        body: new TextEncoder().encode('{"findings":"x'),
+        body: new TextEncoder().encode('{"findings":"!'),
         mayBeCut: true,
         ms: 30,
         error: null,
@@ -895,7 +895,7 @@ describe('HookRequests', () => {
       outcome: {
         status: 'failed',
         code: 'too-large',
-        output: '{"findings":"x',
+        output: '{"findings":"!',
       },
     };
 

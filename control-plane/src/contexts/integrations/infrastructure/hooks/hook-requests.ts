@@ -12,7 +12,7 @@ import type { StepResult } from '@integrations/application/ports/hook-runtime.po
 import type { HookSigningSecretsPort } from '@integrations/application/ports/hook-signing-secrets.port';
 import type { HookTokensPort } from '@integrations/application/ports/hook-tokens.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
-import { withoutPasswords } from '@integrations/domain/services/address-without-password';
+import { HOOK_CREDENTIAL_HEADERS } from '@integrations/domain/services/hook-credential-headers';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import {
   HookReply,
@@ -31,16 +31,13 @@ import type {
 } from '@runs/application/ports/network-calls.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import {
-  credentialsIn,
-  isCredentialHeader,
-} from '@shared-kernel/domain/credential-headers';
+  passwordsIn,
+  withoutPasswords,
+} from '@shared-kernel/domain/address-without-password';
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import {
-  type Redact,
-  redactedIn,
-  redacting,
-} from '@shared-kernel/domain/secrets-in-text';
+import { secretsInHeaders } from '@shared-kernel/domain/secrets-in-headers';
+import { type Redact, redacting } from '@shared-kernel/domain/secrets-in-text';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -175,10 +172,6 @@ const startOfBytes = (text: string): string =>
     { stream: true },
   );
 
-// JSON can write any character by its number, and a secret with it.
-const redactedBody = (text: string, redact: Redact): unknown =>
-  text.includes('\\u') ? redactedIn(redact, parsed(text)) : parsed(text);
-
 const isJsonType = (type: string): boolean =>
   /^\s*application\/([\w.-]+\+)?json\s*(;|$)/i.test(type);
 
@@ -211,13 +204,13 @@ const replyOf = (
   const { bytes, isWhole } = answer;
   // Before it is cut, so that no part of a secret is left at the end.
   const said = new TextDecoder().decode(bytes);
-  const text = redact(said);
+  const text = redact(said, { isCut: !isWhole });
 
   if (!isWhole) {
     return HookReply.cutShort(status, startOfBytes(text));
   }
 
-  const body = redactedBody(text, redact);
+  const body = parsed(text);
 
   if (body === text && !isPlainText(said, answer)) {
     return HookReply.unreadable(status, startOfBytes(text));
@@ -346,7 +339,10 @@ export class HookRequests implements HookRequestsPort {
       );
     }
 
-    const redact = redacting(credentialsIn(headers));
+    const redact = redacting([
+      ...secretsInHeaders(headers, HOOK_CREDENTIAL_HEADERS),
+      ...passwordsIn(request.url),
+    ]);
     let answered: Answered;
 
     try {
@@ -460,6 +456,7 @@ export class HookRequests implements HookRequestsPort {
         1_000,
       ),
       secrets: [],
+      confidentialHeaders: HOOK_CREDENTIAL_HEADERS,
       runners: request.placement.requiredLabels,
     };
     const call = await this.network.queue(
@@ -482,7 +479,10 @@ export class HookRequests implements HookRequestsPort {
     }
 
     const state = await this.network.answered(call, timeout);
-    const redact = redacting(credentialsIn(headers));
+    const redact = redacting([
+      ...secretsInHeaders(headers, HOOK_CREDENTIAL_HEADERS),
+      ...passwordsIn(request.url),
+    ]);
 
     return this.resultOf(
       request,
@@ -544,7 +544,9 @@ export class HookRequests implements HookRequestsPort {
       : `was answered ${reply.status} by ${target ?? 'its address'}${reply.unread === null ? '' : `, but ${UNREAD_REASONS[reply.unread]}`}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
-      Object.entries(headers).filter(([name]) => !isCredentialHeader(name)),
+      Object.entries(headers).filter(
+        ([name]) => !HOOK_CREDENTIAL_HEADERS.includes(name.toLowerCase()),
+      ),
     );
 
     return {

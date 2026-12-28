@@ -107,6 +107,58 @@ describe('DrizzleNetworkCallRepository', () => {
     expect(found?.expiresAt).toEqual(call.expiresAt);
   });
 
+  it('stores which headers are confidential, and no password once it is answered', async () => {
+    const call = NetworkCall.queue({
+      id: NetworkCallId.of(`call_${++ids}`),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://me:pa55word@audit.internal/hooks',
+        headers: { 'x-token': 'token_1234' },
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+        confidentialHeaders: ['x-token'],
+      }),
+      placement: RunnerPlacement.anywhere(),
+      expiresAt: later(15_000),
+      now: NOW,
+    });
+    await calls.add(call);
+
+    const claimed = present(
+      await claims.next(WorkspaceId.of('ws_1'), HOST, NO_LABELS, NOW, TOKEN),
+    );
+    expect(claimed.request.confidentialHeaders).toEqual(['x-token']);
+    await calls.save(
+      present(await calls.find(call.id)).recordResponse(
+        HOST,
+        NetworkResponse.of({
+          status: 200,
+          body: Buffer.from('token_1234 pa55word'),
+          ms: 5,
+        }),
+        NOW,
+      ),
+    );
+
+    const stored = present(firstOf(await database.db.select().from(networkCall)));
+    expect(stored.url).toBe('http://audit.internal/hooks');
+    expect(Buffer.from(stored.responseBody ?? '', 'base64').toString()).toBe(
+      '[secret] [secret]',
+    );
+  });
+
+  it('takes a call that a version before the column queues', async () => {
+    const call = await queued();
+    await database.db.execute(
+      sql`update network_call set confidential_headers = default where id = ${call.id.value}`,
+    );
+
+    expect((await calls.find(call.id))?.request.confidentialHeaders).toEqual(
+      [],
+    );
+  });
+
   it('hands the oldest waiting call of the workspace to a host', async () => {
     await queued({ workspace: 'ws_2', at: later(-5_000) });
     const oldest = await queued({ at: later(-2_000) });

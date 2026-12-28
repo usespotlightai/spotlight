@@ -188,6 +188,8 @@ describe('an action sent from the network', () => {
       },
       timeoutMs: 20_000,
       secrets: ['AUDIT_TOKEN'],
+      // Taken out of an answer that repeats it.
+      confidentialHeaders: ['authorization'],
     });
     expect(new TextDecoder().decode(request.body)).toBe('{"text":"deployed"}');
     expect(JSON.stringify(queued)).not.toContain('audit-value');

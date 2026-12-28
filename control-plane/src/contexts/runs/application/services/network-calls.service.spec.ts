@@ -24,6 +24,7 @@ const REQUEST = {
   body: new TextEncoder().encode('{}'),
   timeoutMs: 10_000,
   secrets: [],
+  confidentialHeaders: [],
   runners: ['vpc-internal'],
 };
 

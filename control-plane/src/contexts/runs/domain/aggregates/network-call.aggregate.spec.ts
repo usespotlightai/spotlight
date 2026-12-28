@@ -140,9 +140,10 @@ describe('NetworkCall', () => {
       request: NetworkRequest.of({
         method: 'POST',
         url: 'http://audit.internal:8080/hooks',
-        headers: { 'spotlight-callback-token': 'token_1234' },
+        headers: { 'x-token': 'token_1234', 'x-other': 'other_1234' },
         body: new Uint8Array(),
         timeoutMs: 10_000,
+        confidentialHeaders: ['x-token'],
       }),
       expiresAt: later(15_000),
       now: NOW,
@@ -152,15 +153,76 @@ describe('NetworkCall', () => {
         HOST,
         NetworkResponse.of({
           status: 200,
-          body: new TextEncoder().encode('{"got":"token_1234"}'),
+          body: new TextEncoder().encode(
+            String.raw`{"got":"token_1234 \u0074oken_1234 \u0074\u006F\u006b\u0065\u006e_1234 other_1234"}`,
+          ),
           ms: 5,
         }),
         later(2_000),
       );
 
     expect(new TextDecoder().decode(answered.response?.body)).toBe(
-      '{"got":"[secret]"}',
+      '{"got":"[secret] [secret] [secret] other_1234"}',
     );
+  });
+
+  it('keeps no authorization that an action of an integration sent', () => {
+    const { confidential } = NetworkRequest.of({
+      method: 'GET',
+      url: 'http://audit.internal/me',
+      headers: { Authorization: 'Basic bWU6cGE1NXdvcmQ=' },
+      body: new Uint8Array(),
+      timeoutMs: 10_000,
+      confidentialHeaders: ['authorization'],
+    });
+    const echoed = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from('got Basic bWU6cGE1NXdvcmQ='),
+      ms: 5,
+    }).without(confidential);
+
+    expect(Buffer.from(echoed.body).toString()).toBe('got [secret]');
+  });
+
+  it('keeps no password of its address, once answered, expired or cancelled', () => {
+    const waiting = NetworkCall.queue({
+      placement: RunnerPlacement.anywhere(),
+      id: NetworkCallId.of('call_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://me:pä55word@audit.internal/hooks',
+        headers: {},
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+      }),
+      expiresAt: later(15_000),
+      now: NOW,
+    });
+    const claimed = waiting.claimedBy(HOST, OFFER, later(1_000));
+    const answered = claimed.recordResponse(
+      HOST,
+      NetworkResponse.of({
+        status: 401,
+        body: new TextEncoder().encode(
+          'no pä55word, p%C3%A4%35%35word or Basic bWU6cMOkNTV3b3Jk',
+        ),
+        ms: 5,
+      }),
+      later(2_000),
+    );
+
+    expect(claimed.request.url).toContain('me:p');
+    expect(new TextDecoder().decode(answered.response?.body)).toBe(
+      'no [secret], [secret] or Basic [secret]',
+    );
+    for (const each of [
+      answered,
+      claimed.expire(later(15_000)),
+      waiting.cancel(later(2_000)),
+    ]) {
+      expect(each.request.url).toBe('http://audit.internal/hooks');
+    }
   });
 
   it('gets a response once', () => {
@@ -521,6 +583,21 @@ describe('NetworkAnswer', () => {
       Uint8Array.of(0xff, ...Buffer.from('<[secret]>')),
     );
     expect(response.error).toBe('no [secret]');
+  });
+
+  it('ends in no part of a secret where it was cut', () => {
+    const response = NetworkResponse.of({
+      status: 200,
+      body: Buffer.from(`${'x'.repeat(256 * 1024 - 6)}token_1234`),
+      ms: 5,
+      error: `${'x'.repeat(994)}token_1234`,
+    }).without(['token_1234']);
+
+    expect(Buffer.from(response.body).toString().trimEnd()).toBe(
+      'x'.repeat(256 * 1024 - 6),
+    );
+    expect(response.mayBeCut).toBe(true);
+    expect(response.error).toBe('x'.repeat(994));
   });
 
   it('may still be cut once less is left of it', () => {

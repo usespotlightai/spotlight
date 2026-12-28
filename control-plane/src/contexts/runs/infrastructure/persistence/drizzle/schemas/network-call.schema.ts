@@ -18,6 +18,10 @@ export const networkCall = pgTable(
     headers: jsonb('headers').$type<Record<string, string>>().notNull(),
     body: text('body').notNull(),
     timeoutMs: integer('timeout_ms').notNull(),
+    confidentialHeaders: text('confidential_headers')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     secrets: text('secrets')
       .array()
       .notNull()

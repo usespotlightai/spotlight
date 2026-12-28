@@ -7,6 +7,8 @@ export interface NetworkRequest {
   readonly body: Uint8Array;
   readonly timeoutMs: number;
   readonly secrets: readonly string[];
+  // The names of the headers whose values must not be stored where the service sends them back.
+  readonly confidentialHeaders: readonly string[];
   // The labels of the pull pools and trusts whose hosts may send it. Empty: any host of the workspace.
   readonly runners: readonly string[];
 }

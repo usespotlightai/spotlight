@@ -11,10 +11,8 @@ const MAX_ERROR = 1_000;
 const SPACE = 0x20;
 
 // Read as Latin-1, any bytes come back as they were.
-const redactedBytes = (bytes: Uint8Array, redact: Redact): Uint8Array =>
-  new Uint8Array(
-    Buffer.from(redact(Buffer.from(bytes).toString('latin1')), 'latin1'),
-  );
+const asLatin1 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes).toString('latin1');
 
 export class NetworkResponse {
   private constructor(
@@ -36,7 +34,16 @@ export class NetworkResponse {
     }
 
     const redact = redacting(secrets);
-    const body = redactedBytes(this.body, redact);
+    const redactBytes = redacting([
+      ...secrets,
+      ...secrets.map((each) => asLatin1(new TextEncoder().encode(each))),
+    ]);
+    const body = new Uint8Array(
+      Buffer.from(
+        redactBytes(asLatin1(this.body), { isCut: this.mayBeCut }),
+        'latin1',
+      ),
+    );
 
     if (this.mayBeCut && body.byteLength < MAX_BODY_BYTES) {
       // Its length is what says that it may be cut.
@@ -60,7 +67,9 @@ export class NetworkResponse {
       ),
       body.slice(0, MAX_BODY_BYTES),
       this.ms,
-      this.error === null ? null : redact(this.error),
+      this.error === null
+        ? null
+        : redact(this.error, { isCut: this.error.length >= MAX_ERROR }),
     );
   }
 
