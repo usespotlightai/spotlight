@@ -248,6 +248,7 @@ const histories: readonly History[] = ['', 'spotlight/', 'infra/spotlight/']
       // The known fault: only direct readers in the same file are looked for.
       !(
         place === OWN &&
+        description !== place &&
         changes.some((each) => each === 'prompt') &&
         [
           'a station of the same file, without the spaces around it',
@@ -270,7 +271,7 @@ oracleProperty({
     authority:
       "hcl-edit.spec.ts: 'writes a changed prompt to the station’s own file, leaving a file another station reads alone' and 'edits the station’s own prompt file in place, and picks a free name when the usual one is taken'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One station with a prompt and at most one description, one other reader of either, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Left out is the known fault: when the station’s own file is also read by another file of the module, by another module, or inside a function such as trimspace, it is written all the same, and the other reader changes with it.',
+      'One station with a prompt and at most one description, one other reader of either, three folders, up to two taken names, and five texts and three kinds of line ends that take turns instead of meeting every other choice. A new file that is undone stays behind. Left out is the known fault: when the station’s own file, of its prompt or of its description, is also read by another file of the module, by another module, or inside a function such as trimspace, it is written all the same, and the other reader changes with it.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',

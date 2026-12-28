@@ -129,9 +129,6 @@ resource "spotlight_agent" "careful" { key = "reckless" }
 resource "spotlight_agent" "big" { key = "huge" }
 resource "spotlight_agent" "github" { integration = "gitlab" }
 resource "spotlight_skill" "careful" { key = "careful" }
-resource "spotlight_skill" "core_new" {
-  key = "new"
-}
 resource "spotlight_harness_profile" "big" {
   key = "big"
 }
@@ -195,6 +192,20 @@ EOT
 }
 
 output "last" { value = [ "a","b" , ] }`;
+
+const skill = (team: string): string =>
+  `resource "spotlight_skill" "${team}_new" {
+  team_id = spotlight_team.${team}.id
+  key     = "new"
+}
+`;
+
+// Beside it: a skill of the team that new values name, behind one of another team. And one of a module below, which
+// nothing here can name.
+export const BESIDE: Files = {
+  'spotlight/skills.tf': `${skill('growth')}${skill('core')}`,
+  'spotlight/more/skills.tf': skill('core'),
+};
 
 const editor = new ConfigurationStationSourceEditor(
   new HclStationSourceEdits(),

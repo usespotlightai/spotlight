@@ -1,5 +1,3 @@
-//go:build ignore
-
 // How Terraform's own reader answers what the oracles of the config files ask it: hashicorp/hcl v2.24.0 and
 // go-cty v1.18.1, the versions inside Terraform 1.17.0. The answers are committed beside this file, so the oracles
 // need neither Go nor a network. To ask again after a change of the histories or of this file, in control-plane:
@@ -7,10 +5,10 @@
 //	rm -f /tmp/questions.jsonl
 //	HCL_QUESTIONS=/tmp/questions.jsonl npx vitest run --config vitest.oracles.config.ts config-files
 //	mkdir -p /tmp/answers && cp test/seams/hcl/answers.go.txt /tmp/answers/answers.go && cd /tmp/answers
-//	go run answers.go < /tmp/questions.jsonl > answers.jsonl
+//	GOFLAGS=-mod=mod go run answers.go < /tmp/questions.jsonl > answers.jsonl
 //
-// and copy answers.jsonl back. The first run says what it could not answer, and writes every question down. The
-// go.mod in /tmp/answers, for which go mod tidy writes the go.sum:
+// and copy answers.jsonl back. The first run says what it could not answer, and writes every question down. It
+// needs this go.mod in /tmp/answers, and writes the go.sum itself:
 //
 //	module answers
 //

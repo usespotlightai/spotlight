@@ -9,6 +9,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import {
   APPLIED,
   asked,
+  BESIDE,
   type Fields,
   fileText,
   isKept,
@@ -43,6 +44,8 @@ interface Change {
   readonly says: Readonly<Record<string, readonly [unknown, unknown]>>;
   // Undone, the file is byte for byte the one from before.
   readonly undoes?: true;
+  // What a new value is written as: the name of the resource that has it.
+  readonly names?: string;
   // Adds a text of several lines.
   readonly addsLines?: true;
 }
@@ -56,7 +59,7 @@ const changed = (
   written: Written,
   from: Fields,
   to: Fields,
-  more: { readonly undoes?: true; readonly addsLines?: true } = {},
+  more: Pick<Change, 'undoes' | 'names' | 'addsLines'> = {},
 ): Change => ({
   name: `${JSON.stringify(written)} from ${JSON.stringify(from)} to ${JSON.stringify(to)}`,
   written,
@@ -112,6 +115,9 @@ const list = (...items: readonly string[]): string =>
   items.length === 0
     ? '[]'
     : `[\n${items.map((each) => `      ${each},\n`).join('')}    ]`;
+
+// In another file of the module.
+const NEW_SKILL = { names: 'spotlight_skill.core_new.key' };
 
 const CHANGES: readonly Change[] = [
   ...PROMPT_FORMS.flatMap(([prompt, undoes]) =>
@@ -173,6 +179,7 @@ const CHANGES: readonly Change[] = [
     { station: { profile: '«spotlight_harness_profile.big.key»' } },
     {},
     { profile: 'small' },
+    { names: 'spotlight_harness_profile.core_small.key' },
   ),
   changed(
     { station: { profile: '«spotlight_harness_profile.big.key»' } },
@@ -199,6 +206,7 @@ const CHANGES: readonly Change[] = [
         { station: { skills: skills.replace('[', '«[').replace(']', ']»') } },
         {},
         { skills: to },
+        to.includes('new') ? NEW_SKILL : {},
       ),
     ),
   ),
@@ -212,7 +220,7 @@ const CHANGES: readonly Change[] = [
     { station: { skills: '«[]»' } },
     { skills: [] },
     { skills: ['new'] },
-    { undoes: true },
+    { undoes: true, ...NEW_SKILL },
   ),
   changed(
     {
@@ -436,11 +444,11 @@ oracleProperty({
   id: 'config-files-edited',
   law: {
     statement:
-      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the old value was written as Spotlight writes it.",
+      "An edit of a customer's Terraform file changes the values it is asked to change and not one byte else: comments, blank lines, order, spaces, tabs and line ends stay. Read by Terraform, the new file says what was meant, and every other attribute and block says what it said before. A new value that a resource of the team has, in any file of the module, is written as its name. The same edit again writes nothing. Undone, the file says what it said before, and is the same to the byte where the old value was written as Spotlight writes it.",
     authority:
       "hcl-edit.spec.ts: 'replaces only the values it changes, keeping every other byte', 'keeps CRLF line endings in the file and in a rewritten prompt' and 'adds what the block leaves out after its last attribute'. What Terraform says is in hcl/answers.jsonl, from the reader inside Terraform 1.17.0: hcl/answers.go.txt says how.",
     limits:
-      'One file with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none. With for_each or count on the line, the edit reaches every instance.',
+      'One file that is edited, with one team, three lines and look-alikes of the station in comments, in a prompt and in other lines; two spaces, tabs or four spaces; with and without a byte order mark and a last line break. Up to four fields change at once, and never memories or description. In a file with carriage returns, one at the end of a line of a text does not count as a difference. Not held: how the new lines are laid out, and messages. A value taken away, or added and then undone, stays as an attribute that is null. Left out are the known faults. Comments inside a list that is written anew are lost, and so are those inside a station on one line that something is added to. A text with a space at either end is refused unless it is written as a heredoc, and one with $${ or %%{ always. A text of several lines that is added to a file with carriage returns gets none. With for_each or count on the line, the edit reaches every instance.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -463,7 +471,7 @@ oracleProperty({
     const { change } = history;
     const before = contentOf(history);
     const edit = async (content: string, request: Request) =>
-      asked(PATH, { [PATH]: content }, request);
+      asked(PATH, { [PATH]: content, ...BESIDE }, request);
     const first = await edit(before, change.request);
 
     observe('edit', first);
@@ -509,8 +517,8 @@ oracleProperty({
     });
     const says = (content: string) => {
       const { values, ...more } = terraformAfter({
-        before: { [PATH]: before },
-        after: { [PATH]: content },
+        before: { [PATH]: before, ...BESIDE },
+        after: { [PATH]: content, ...BESIDE },
         asked: Object.keys(change.says).map((each) => `${PATH}/${each}`),
       });
 
@@ -524,6 +532,12 @@ oracleProperty({
       differs('edit', 'it writes the one file', written('edit'), ONE_FILE) ??
       differs('edit', 'not one byte else', isKept(after, owed.kept), true) ??
       differs('edit', 'the line ends of the file', inStyle(after), true) ??
+      differs(
+        'edit',
+        'it names the resource that has the value',
+        change.names === undefined || after.includes(change.names),
+        true,
+      ) ??
       differs(
         'edit',
         'Terraform says what was meant',
