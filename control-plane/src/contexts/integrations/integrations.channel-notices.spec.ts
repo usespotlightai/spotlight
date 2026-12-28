@@ -301,6 +301,19 @@ describe('ChannelNotices', () => {
     );
   });
 
+  it('runs an action bound to the end of a run', async () => {
+    const { notices, run } = notifying(`${SLACK}  chat.run-ended:
+    - action: post-reply
+      to:
+        channel: '\${{ chat.marks["slack.channel"] }}'
+        thread: '\${{ "over" }}'
+`);
+
+    await notices.notify(notice(), 'chat.run-ended');
+
+    expect(valueAt(posted(run), 'target', 'thread')).toBe('over');
+  });
+
   it('gives the open proposals to the action', async () => {
     const { notices, run } = notifying();
     const proposal = { number: 1, title: 'Retry', line: null, station: null };

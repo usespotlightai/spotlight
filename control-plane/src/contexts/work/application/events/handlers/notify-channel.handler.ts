@@ -18,6 +18,7 @@ import {
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
+import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
@@ -50,8 +51,18 @@ export class NotifyChannel implements RunEndingReactions {
   async onChatRunAssigned(event: ChatRunAssigned): Promise<void> {
     const chat = await this.fromChannel(event.chatId);
 
-    if (chat) {
+    // A late delivery says nothing of a run that is over.
+    if (chat?.hasCurrentRun(event.runId)) {
       await this.post(chat, 'chat.run-assigned', '');
+    }
+  }
+
+  async onChatRunEnded(event: ChatRunEnded | ChatRunNotStarted): Promise<void> {
+    const chat = await this.fromChannel(event.chatId);
+
+    // The run that follows has its own notice.
+    if (chat && !chat.running) {
+      await this.post(chat, 'chat.run-ended', '');
     }
   }
 
