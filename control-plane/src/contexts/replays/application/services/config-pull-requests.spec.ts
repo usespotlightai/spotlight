@@ -1997,6 +1997,23 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
     );
   });
 
+  it('says in the body that Spotlight cannot tell whose line it raises', async () => {
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+      leftFiles: [],
+    };
+    suppliers.lines.search = policyOf(10, true);
+
+    await proposing(suppliers.lines.search.raiseTo(usd(20.3)));
+    await opening().processDue();
+
+    expect(configs.openings[0]?.body).toContain('## Check whose line this is');
+  });
+
   it('raises the station’s own search ceiling where the station writes it', async () => {
     suppliers.lines.search = policyOf(10, true);
 
