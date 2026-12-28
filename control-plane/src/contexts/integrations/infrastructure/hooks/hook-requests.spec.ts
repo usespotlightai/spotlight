@@ -15,6 +15,7 @@ import type { OutboundLimitsPort } from '@integrations/application/ports/outboun
 import { taskViewOf } from '@integrations/application/ports/tasks-for-hooks.fake-spec';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import { pullRequestOpening } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
@@ -261,6 +262,42 @@ describe('HookRequests', () => {
 
       expect(JSON.stringify(stepResult)).toContain('[secret]');
       expect(JSON.stringify(stepResult)).not.toContain(TOKEN);
+    }
+  });
+
+  it('shows no password of an address, whatever comes of the request', async () => {
+    const url = 'https://user:pa55word@dba.example.com/review';
+    const replies: readonly (typeof globalThis.fetch)[] = [
+      async () => new Response('{}'),
+      async () => new Response('', { status: 500 }),
+      async (address, init) => {
+        return new Response(new Request(address, init).method);
+      },
+    ];
+
+    for (const reply of replies) {
+      const { requests: sending } = requests(reply);
+      const stepResults = [
+        await sending.sent(hookRequest({ url }), TOKEN, NOW),
+        await sending.sent(
+          hookRequest({ url: url.replace('example.com', 'example.org') }),
+          TOKEN,
+          NOW,
+        ),
+        sending.unanswered(hookRequest({ url }), NOW),
+        sending.notSent(
+          hookRequest({ url }),
+          HookFailure.refusedByPolicy('no'),
+          NOW,
+        ),
+      ];
+
+      for (const stepResult of stepResults) {
+        expect(stepResult.trace?.target).toMatch(
+          /^https:\/\/dba\.example\.(com|org)\/review$/,
+        );
+        expect(JSON.stringify(stepResult)).not.toMatch(/pa55word|user:/);
+      }
     }
   });
 

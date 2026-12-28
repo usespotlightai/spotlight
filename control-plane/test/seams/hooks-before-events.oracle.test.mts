@@ -181,6 +181,7 @@ const BEHAVIOURS = {
     reads: 'a condition',
     steps: step('request', 'done').steps,
   },
+  'goes to an address with a password': step('request', 'failed'),
   'cannot be written': unsent('request'),
   'goes to a host that nobody allowed': unsent('request'),
   'goes to a host that the workspace does not allow': unsent('request'),
@@ -407,8 +408,11 @@ const callbackOf = (key: string): string => `callback-token-of-${key}`;
 const ALLOWED = '*.example.com';
 const IN_WORKSPACE = ['a.example.com', 'b.example.com', 'c.example.com'];
 
+const PASSWORD = 'pa55word';
+
 const urlOf = (key: Key, does: Doing, name: StepName): string => {
   const others: Partial<Record<Doing, string>> = {
+    'goes to an address with a password': `https://user:${PASSWORD}@${key}.example.com/${name}`,
     'goes to a host that nobody allowed': `https://${key}.example.org/${name}`,
     'goes to a host that the workspace does not allow': `https://${key}.others.example.com/${name}`,
     'cannot be written': `https://${key}.example.com/\${{ event.inputs.missing }}`,
@@ -906,6 +910,11 @@ class World {
     }
 
     this.#askedOf(key, name, 'request', ms);
+
+    // As fetch does, which names the whole address when it refuses one.
+    if (new Request(url, { ...init, signal: null }).method !== 'POST') {
+      throw new Error('it is not posted');
+    }
     guardSigned(key, headersOf(init), body);
 
     const does = this.#doing(key);
@@ -1083,13 +1092,14 @@ const secretsOf = (key: Key): readonly string[] => [
   secretOf(key).revealed().replace('whsec_', ''),
   callbackOf(key),
   'v1,',
+  PASSWORD,
 ];
 
 oracleProperty({
   id: 'hooks-before-events',
   law: {
     statement:
-      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature and its token to call back with are in nothing that is recorded, logged or answered.',
+      'Before a tool is called, the hooks for that tool are asked in the order of their keys, as they were written when the call came. The call does not go on if the service of one of them denies it in a 2xx answer, with a deny that is anything but null, false or an empty text, whether the hook blocks or continues, or if one that blocks has no good answer: because of an error, a timeout, an answer that is longer than Spotlight reads, something that keeps Spotlight from asking, or a definition or an event that it cannot read. After that nobody else is asked. In all other cases the call goes on. A hook that continues has the call go on after a failure, and its later steps are not taken. No hook waits longer than its own time and the time that whoever asks has left. The secret of a hook, its signature, its token to call back with and a password in its address are in nothing that is recorded, logged or answered.',
     authority:
       "hook-resource.response.dto.ts: 'What a failed step does to the event: continue lets it go on; block stops it' and 'How long each request may take, and a before-hook as a whole'. run-before-hooks.service.spec.ts, hook.vo.spec.ts ('denies what an endpoint denied', 'denies the event when a step fails and the hook blocks on failure') and hook-reply.vo.spec.ts ('denies only through a 2xx answer that says deny'). hook.runtime.spec.ts: 'has no answer for a hook that blocks where a name came that it cannot read'. hook-requests.spec.ts: 'keeps the signature and tokens out of the trace'.",
     limits:

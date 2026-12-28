@@ -12,6 +12,7 @@ import type { StepResult } from '@integrations/application/ports/hook-runtime.po
 import type { HookSigningSecretsPort } from '@integrations/application/ports/hook-signing-secrets.port';
 import type { HookTokensPort } from '@integrations/application/ports/hook-tokens.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
+import { withoutPasswords } from '@integrations/domain/services/address-without-password';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
@@ -181,9 +182,13 @@ const replyOf = (
   );
 };
 
+const shownAddress = ({ url }: RequestOnItsWay): string | null =>
+  url === null ? null : withoutPasswords(url);
+
 const unansweredFor = (error: string, redact: Redact): Answered => ({
   reply: HookReply.unanswered(),
-  error: redact(error),
+  // Whoever reports it may name the whole address.
+  error: withoutPasswords(redact(error)),
 });
 
 const messageId = (hook: string, occurrence: string, step: string): string =>
@@ -198,7 +203,10 @@ const fromResponse = (response: NetworkResponse, redact: Redact): Answered =>
           { bytes: response.body, isWhole: !response.mayBeCut },
           redact,
         ),
-        error: response.error === null ? null : redact(response.error),
+        error:
+          response.error === null
+            ? null
+            : withoutPasswords(redact(response.error)),
       };
 
 export class HookRequests implements HookRequestsPort {
@@ -466,9 +474,10 @@ export class HookRequests implements HookRequestsPort {
     ended: Date,
   ): StepResult {
     const { reply } = answered;
+    const target = shownAddress(request);
     const reason = nonEmpty(answered.error)
-      ? `could not reach ${request.url ?? 'its address'}: ${answered.error}`
-      : `was answered ${reply.status} by ${request.url ?? 'its address'}${reply.isWhole ? '' : ', but the answer was longer than Spotlight reads'}`;
+      ? `could not reach ${target ?? 'its address'}: ${answered.error}`
+      : `was answered ${reply.status} by ${target ?? 'its address'}${reply.isWhole ? '' : ', but the answer was longer than Spotlight reads'}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(([name]) => !isCredentialHeader(name)),
@@ -490,7 +499,7 @@ export class HookRequests implements HookRequestsPort {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: request.url ?? 'unknown address',
+        target: target ?? 'unknown address',
         request: {
           headers: shown,
           body: request.body === null ? null : storedBody(request.body),
@@ -523,7 +532,7 @@ export class HookRequests implements HookRequestsPort {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: request.url,
+        target: withoutPasswords(request.url),
         request: { body: storedBody(request.body) },
         response: failure.reason,
         status: null,
