@@ -1460,6 +1460,15 @@ describe('Replay', () => {
           spending([null, null, null, 5], { ceiling: 25, unpricedRate: 3 }),
         ),
       ).toBe(3);
+      // One that spent nothing shares in it too: 5 of 12 is 2.50 a run.
+      expect(
+        nextOf(
+          spending([measuresSpending(ModelSpent.none()), 5], {
+            ceiling: 12,
+            unpricedRate: 3,
+          }),
+        ),
+      ).toBe(2);
     });
 
     it('counts what a run stopped by its runner’s limit cost before any of its runs is priced, as it always did', () => {

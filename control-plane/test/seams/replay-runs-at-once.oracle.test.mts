@@ -16,6 +16,7 @@ import {
   SEARCH_ID,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import type { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -84,6 +85,8 @@ interface Cost {
   readonly dollars: number | null;
   readonly euros: number | null;
   readonly unpriced: number;
+  // Its harness says 0 for what its model did, as one does that knows no price; the dollars are of its tool calls.
+  readonly saysZero?: true;
 }
 
 const NOTHING: Cost = { dollars: null, euros: null, unpriced: 0 };
@@ -121,6 +124,13 @@ const COSTS = {
   'runs of 12 with a call without a price': [{ ...dollars(12), unpriced: 1 }],
   'runs of which only a tool call of 0.01 has a price': [
     { ...dollars(0.01), unpriced: 1 },
+  ],
+  'runs whose harness says 0, with a tool call of 0.01': [
+    { ...dollars(0.01), saysZero: true },
+  ],
+  'runs of 12, each second one of a harness that says 0': [
+    { ...dollars(12), saysZero: true },
+    dollars(12),
   ],
   'runs of 12, each second one with a call without a price': [
     { ...dollars(12), unpriced: 1 },
@@ -189,6 +199,12 @@ const spentOf = (cost: Cost): ModelSpent =>
     cost.unpriced,
   );
 
+const measuresOfCost = (cost: Cost): EntryMeasures =>
+  measuresSpending(
+    spentOf(cost),
+    cost.saysZero === true ? Money.of(0, 'USD') : null,
+  );
+
 interface Going {
   readonly asked: Asked;
   next: number;
@@ -203,7 +219,12 @@ const taken = (cost: Cost, rate: number | null): Going['took'][number] => {
   const without = cost.unpriced + (cost.euros === null ? 0 : 1);
   const amount = (cost.dollars ?? 0) + (rate ?? 0) * without;
 
-  return { amount, priced: amount > 0 && (rate !== null || without === 0) };
+  return {
+    amount,
+    priced:
+      amount > 0 &&
+      (rate !== null || (without === 0 && cost.saysZero !== true)),
+  };
 };
 
 // The runs that each look starts, by the rule alone: the tasks of each replay in their order.
@@ -297,7 +318,7 @@ oracleProperty({
   id: 'replay-runs-at-once',
   law: {
     statement:
-      'The replays of a team outside a search have at most half the runner slots of the workspace out at once, no more than 10, less what those of other teams have out, and always 2. When the hosts do not say how many slots they have, it is 2. A replay outside a search has at most 2 runs out until one of its runs is priced: until a run ended that cost money, all of it in the currency of the ceiling. A run that spent nothing, money of another currency, or something that nobody could price does not lift that, unless the replay charges a rate for it. One priced run lifts it for good. A search has as many as its own setting says, whatever the hosts have. No replay starts a run that its ceiling could not pay, were every run that is out as dear as the ones that ended, where the priced ones among them share what all of them cost if it charges no rate. Within that, what can start starts, the replay that began first going first.',
+      'The replays of a team outside a search have at most half the runner slots of the workspace out at once, no more than 10, less what those of other teams have out, and always 2. When the hosts do not say how many slots they have, it is 2. A replay outside a search has at most 2 runs out until one of its runs is priced: until a run ended that cost money, all of it in the currency of the ceiling. A run that spent nothing, money of another currency, something that nobody could price, or a cost of 0 by the word of its harness beside priced tool calls does not lift that, unless the replay charges a rate for it. One priced run lifts it for good. A search has as many as its own setting says, whatever the hosts have. No replay starts a run that its ceiling could not pay, were every run that is out as dear as the ones that ended, where the priced ones among them share what all of them cost if it charges no rate. Within that, what can start starts, the replay that began first going first.',
     authority:
       "replay-dispatch.ts, at REPLAY_RUNS_AT_ONCE, replayRunsAtOnce, teamReplayRunsAtOnce and offeredTo; replay.aggregate.ts, at hasPricedRun and fitsAnotherRun; replay-dispatch.spec.ts: 'runs 2 at once when no host reports its slots, and before any of its runs is priced', 'still runs 2 at once after runs that nobody could price, however many, until one is priced', 'takes only what other teams’ calibrations leave of the workspace’s half', 'still keeps a replay’s runs in flight within its ceiling, at the mean cost of its runs so far'.",
     limits:
@@ -386,7 +407,7 @@ oracleProperty({
         const over = ended(mine, ends, look);
 
         for (const { run, task } of over) {
-          shared.ends(run, measuresSpending(spentOf(costOf(costs, task))));
+          shared.ends(run, measuresOfCost(costOf(costs, task)));
         }
         out.set(
           id,

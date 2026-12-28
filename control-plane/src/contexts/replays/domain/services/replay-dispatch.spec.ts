@@ -18,6 +18,7 @@ import {
   teamReplayRunsAtOnce,
 } from '@replays/domain/services/replay-dispatch';
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
+import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
@@ -262,7 +263,7 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
 
   // Its runs that ended spent these, one after another.
   const spending = (
-    spends: readonly ModelSpent[],
+    spends: readonly (ModelSpent | EntryMeasures)[],
     input: { unpricedRate?: number; searchId?: SearchId } = {},
   ): { replay: Replay; ids: () => RunId } => {
     const ids = runIds();
@@ -274,7 +275,7 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
           reserved,
           present(reserved.occupying[0]?.run),
           'completed',
-          measuresSpending(spent),
+          spent instanceof EntryMeasures ? spent : measuresSpending(spent),
         );
       },
       aReplay({ count: 30, ceiling: 100, ...input }),
@@ -283,7 +284,7 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
     return { replay, ids };
   };
   const outAfter = (
-    spends: readonly ModelSpent[],
+    spends: readonly (ModelSpent | EntryMeasures)[],
     input: { unpricedRate?: number; searchId?: SearchId } = {},
   ): number => {
     const { replay, ids } = spending(spends, input);
@@ -301,6 +302,13 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
     [
       'with a price for a tool call alone',
       ModelSpent.of([Money.of(0.01, 'USD')], 1),
+    ],
+    [
+      'whose harness says 0 for its model, though a tool call has a price',
+      measuresSpending(
+        ModelSpent.of([Money.of(0.01, 'USD')], 0),
+        Money.of(0, 'USD'),
+      ),
     ],
     [
       'priced in part in another currency',
