@@ -31,7 +31,11 @@ export function AgentPrivateChat({
   });
 
   return (
-    <OpenAgentChat open={open} teamChatPath={agentPath(slug, teamId, agent.id)}>
+    <OpenAgentChat
+      signed={false}
+      open={open}
+      teamChatPath={agentPath(slug, teamId, agent.id)}
+    >
       {(chat) =>
         chat.agentId === null ? (
           // From before the team had named agents: it has a model of its own.

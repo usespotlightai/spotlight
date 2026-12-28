@@ -1,9 +1,11 @@
 import { AgentEntryItem } from '@/components/features/agents/AgentEntryItem';
+import { EntryDay } from '@/components/features/agents/EntryDay';
 import { useChatDecisions } from '@/hooks/useChatDecisions';
 import { useJournalSight } from '@/hooks/useJournalSight';
 import type { AgentEntry } from '@/lib/agent-entries';
 import type { ArtifactResponseDto } from '@/lib/api';
 import type { Chat } from '@/lib/chat';
+import { isToday } from '@/lib/day';
 import { DecisionTrayContext } from '@/lib/decision-tray';
 import type { TeamAgent } from '@/lib/team-agent';
 
@@ -35,6 +37,12 @@ export function AgentThreadStart({
     // The tray of the thread holds only what the thread asks.
     <DecisionTrayContext value={null}>
       <div className="flex flex-col gap-6">
+        {entries
+          .slice(0, 1)
+          .filter((entry) => !isToday(entry.at))
+          .map((entry) => (
+            <EntryDay key={entry.id} entry={entry} />
+          ))}
         {entries.map((entry) => (
           <AgentEntryItem
             key={entry.id}

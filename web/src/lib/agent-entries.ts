@@ -1,6 +1,7 @@
 import type { ArtifactResponseDto } from '@/lib/api';
 import { publishedBy, type PublishedVersion } from '@/lib/artifact';
 import {
+  answersSomeone,
   type Chat,
   type ChatMessage,
   type ChatMoment,
@@ -10,6 +11,7 @@ import {
 import { sameDay } from '@/lib/day';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
 import type { Person } from '@/lib/person';
+import { busy, type TeamAgent } from '@/lib/team-agent';
 
 type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
 
@@ -202,33 +204,35 @@ export type AgentTurn = {
   readonly newDay: boolean;
 };
 
-const answersAnother = ([first]: AgentTurn['entries'], entry: AgentEntry) =>
-  first.kind === 'person' &&
+const answersAnother = (before: AgentEntry | undefined, entry: AgentEntry) =>
+  before !== undefined &&
+  before.origin !== null &&
   entry.origin !== null &&
-  entry.origin !== first.origin;
+  entry.origin !== before.origin;
 
 /**
  * Entries by what the agent answers in them. A message has only its own answer
- * below it: a wake-up, a new day or the answer to an earlier message opens a
- * turn of its own.
+ * below it: a wake-up, a new day or the answer to another message opens
+ * a turn of its own.
  */
 export const turnsOf = (
   entries: readonly AgentEntry[],
-  // When the message was sent that a thread starts from.
-  startedAt: string | null = null,
+  // When what stands above them was written, as in a thread.
+  previousAt: string | null = null,
 ): AgentTurn[] => {
   const turns: AgentTurn[] = [];
 
   for (const entry of entries) {
     const turn = turns.at(-1);
-    const before = turn?.entries.at(-1)?.at ?? startedAt;
-    const newDay = before === null || !sameDay(before, entry.at);
+    const before = turn?.entries.at(-1);
+    const beforeAt = before?.at ?? previousAt;
+    const newDay = beforeAt === null || !sameDay(beforeAt, entry.at);
 
     if (
       turn &&
       !newDay &&
       entry.kind === 'agent' &&
-      !answersAnother(turn.entries, entry)
+      !answersAnother(before, entry)
     ) {
       turns.splice(-1, 1, { ...turn, entries: [...turn.entries, entry] });
     } else {
@@ -237,4 +241,39 @@ export const turnsOf = (
   }
 
   return turns;
+};
+
+type AgentActivity = {
+  // How far it is with its answer. Null where nobody waits for one.
+  readonly progress: Chat['progress'];
+  readonly working: boolean;
+  // What it said last, where it does nothing now.
+  readonly resting: AgentEntry | undefined;
+  readonly live: AgentMoment | null;
+};
+
+/** What an agent does now in a conversation. */
+export const activityOf = (
+  chat: Chat | undefined,
+  entries: readonly AgentEntry[],
+  mood: TeamAgent['mood'],
+): AgentActivity => {
+  const progress = chat && answersSomeone(chat) ? chat.progress : null;
+  const here = chat?.scope === 'main';
+  const working = progress !== null || (here && busy(mood));
+  const newest = entries.at(-1);
+  const moment =
+    newest?.kind === 'agent' && progress === 'in-progress'
+      ? newest.moments.at(-1)
+      : undefined;
+
+  return {
+    progress,
+    working,
+    resting:
+      here && !working
+        ? entries.findLast((entry) => entry.kind === 'agent')
+        : undefined,
+    live: moment?.kind === 'worked' ? moment : null,
+  };
 };

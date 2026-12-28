@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  activityOf,
   agentEntriesOf,
   replyCount,
   threadPlacesOf,
@@ -193,17 +194,22 @@ describe('turnsOf', () => {
     expect(turns.map((turn) => turn.newDay)).toEqual([true, true]);
   });
 
-  it('puts the late answer to an earlier message in a turn of its own', () => {
+  it('puts late answers to different messages in turns of their own', () => {
     const turns = turnsOf(
       entries(
-        [asked(0, AT, 'run_1'), asked(1, '2026-12-01T09:02:00.000Z', null)],
-        [chatTurn('run_1', LATER, [{ kind: 'message', text: 'Two tests.' }])],
+        [asked(0, AT, 'run_1'), asked(1, '2026-12-01T09:02:00.000Z', 'run_2')],
+        [
+          chatTurn('run_1', LATER, [{ kind: 'message', text: 'Two tests.' }]),
+          chatTurn('run_2', '2026-12-01T10:05:00.000Z', [
+            { kind: 'message', text: 'It is green.' },
+          ]),
+        ],
       ),
     );
 
     expect(
-      turns.map((turn) => turn.entries.map((entry) => entry.kind)),
-    ).toEqual([['person'], ['person'], ['agent']]);
+      turns.map((turn) => turn.entries.map((entry) => entry.origin)),
+    ).toEqual([[0], [1], [0], [1]]);
   });
 
   it('opens a day in a thread only where it is not the day it started', () => {
@@ -211,5 +217,43 @@ describe('turnsOf', () => {
 
     expect(turnsOf(replies, AT)[0].newDay).toBe(false);
     expect(turnsOf(replies, NEXT_DAY)[0].newDay).toBe(true);
+  });
+});
+
+describe('activityOf', () => {
+  const messages = [asked(0, AT, 'run_1')];
+  const said = entries(messages, [TURN], true);
+
+  it('shows the last work as live while the agent answers', () => {
+    const { chat } = chatWith('juno', {
+      messages,
+      progress: 'in-progress',
+      runId: 'run_1',
+    });
+
+    const working = entries(
+      messages,
+      [
+        chatTurn('run_1', AT, [
+          { kind: 'tool', text: 'gh run list', tool: 'bash' },
+        ]),
+      ],
+      true,
+    );
+
+    expect(activityOf(chat, working, 'idle')).toMatchObject({
+      progress: 'in-progress',
+      live: { kind: 'worked' },
+      working: true,
+      resting: undefined,
+    });
+  });
+
+  it('rests at what it said last, only in the team chat', () => {
+    const team = chatWith('juno', { messages, scope: 'main' }).chat;
+    const thread = chatWith('juno', { messages, scope: 'thread' }).chat;
+
+    expect(activityOf(team, said, 'idle').resting).toBe(said[1]);
+    expect(activityOf(thread, said, 'idle').resting).toBeUndefined();
   });
 });

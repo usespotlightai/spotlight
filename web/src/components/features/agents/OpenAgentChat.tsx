@@ -18,6 +18,8 @@ type OpenAgentChatProps = {
   open: OpenChat;
   // Where someone goes whose chat is not there.
   teamChatPath: string;
+  // Whether its messages say who wrote them.
+  signed?: boolean;
   children: (chat: Chat) => ReactNode;
 };
 
@@ -25,6 +27,7 @@ type OpenAgentChatProps = {
 export function OpenAgentChat({
   open: { query, chat, journal },
   teamChatPath,
+  signed,
   children,
 }: OpenAgentChatProps) {
   const opened = useOnceLoaded(chat?.id, loading(journal));
@@ -61,7 +64,7 @@ export function OpenAgentChat({
         label={t('agents.agentPage.loadingChat')}
         className="flex min-h-0 min-w-0 flex-1"
       >
-        <AgentConversationSkeleton />
+        <AgentConversationSkeleton signed={signed} />
       </LoadingStatus>
     );
   }

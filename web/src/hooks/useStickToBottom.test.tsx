@@ -158,6 +158,35 @@ describe('useStickToBottom', () => {
     expect(box.scrollTop).toBe(300);
   });
 
+  it.each([
+    ['wheel', (box: HTMLElement) => fireEvent.wheel(box)],
+    ['touch', (box: HTMLElement) => fireEvent.touchMove(box)],
+    ['key', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'PageUp' })],
+    [
+      'scrollbar',
+      (box: HTMLElement) =>
+        fireEvent.pointerDown(box.parentElement ?? document.body),
+    ],
+  ])(
+    'stops following when the person scrolls up by %s just as the log grew',
+    (_by, moves) => {
+      render(<Log />);
+      const box = screen.getByTestId('scroller');
+      grown(box, 1400);
+
+      moves(box);
+      box.scrollTop = 300;
+      Object.defineProperty(box, 'scrollHeight', {
+        configurable: true,
+        value: 1420,
+      });
+      fireEvent.scroll(box);
+      grow();
+
+      expect(box.scrollTop).toBe(300);
+    },
+  );
+
   it('stays in place when a step is opened', () => {
     render(<Log />);
     const box = screen.getByTestId('scroller');

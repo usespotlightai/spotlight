@@ -160,9 +160,11 @@ export const LongThread: Story = {
   beforeEach: () => withLongAgentChats(),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('11 replies')).toBeInTheDocument();
-    await expect(
-      canvas.getByRole('textbox', { name: 'Reply in the thread' }),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toBeVisible(),
+    );
   },
 };
 
