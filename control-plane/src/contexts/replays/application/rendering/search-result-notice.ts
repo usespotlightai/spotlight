@@ -70,6 +70,9 @@ export interface PickedResult {
 
 const UNTOLD = 'Not enough held-out tasks to tell whether it lowers success';
 
+const OTHER_COMMIT =
+  'The latest commit of its pull request is not the one Spotlight wrote, so no canary runs. Judge the change yourself.';
+
 const UNTRUSTED_CANARY =
   'Replays here can’t be trusted, so Spotlight tries this low-risk change on a small share of live work.';
 
@@ -81,6 +84,9 @@ const forCanaryOf = (
   untold: boolean,
   untrusted: boolean,
 ): string => {
+  if (route.kind === 'person' && route.because === 'other-commit') {
+    return OTHER_COMMIT;
+  }
   if (untrusted && route.kind !== 'unused-removal') {
     return route.kind === 'canary' ? UNTRUSTED_CANARY : UNTRUSTED_PERSON;
   }

@@ -160,7 +160,7 @@ const mergedNoteOf = (
     case 'unused-removal':
       return `Merged in ${pullRequest.ref} without a canary: it only removed skills no run used, gate (b) bounded its loss on the control tasks, and no canary could decide at the station’s volume.`;
     case 'person':
-      return `Merged in ${pullRequest.ref} on a person’s judgement, without a canary: the line ran none, or none could decide at the station’s volume.`;
+      return `Merged in ${pullRequest.ref} on a person’s judgement, without a canary: the line ran none, none could decide at the station’s volume, or its branch held another commit than the one Spotlight wrote.`;
     case 'canary':
     case null:
       return `Merged in ${pullRequest.ref}.`;

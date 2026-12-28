@@ -3,6 +3,7 @@
 //   the news of a pick comes twice             // → one config pull request is asked for
 //   the other pick has the station meanwhile   // → this pick is taken back, and waits for its turn
 //   the other's pull request is given up       // → the station is free for this one
+//   news of a pick that was taken back comes   // → nothing is opened by it, also once the station is free
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import {
@@ -23,32 +24,21 @@ import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
-import {
-  aSearch,
-  BY,
-  later,
-  NOW,
-  searchRunIds,
-  STATION,
-} from '@replays/domain/replays.fake-spec';
+import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
-import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
-import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
-import { scoreOf, SEED } from './searches-in-memory';
+import { pickedSearch } from './searches-in-memory';
 import { Servers } from './servers';
 
 const POINTS = [
@@ -64,6 +54,7 @@ const KINDS = [
   'another server hears the news too',
   'the news of the other pick comes',
   'the open pull request is given up',
+  'its search is deleted',
 ] as const;
 
 const BEGINS = [
@@ -81,6 +72,8 @@ interface History {
   readonly begins: (typeof BEGINS)[number];
   // Each waits for the one before it, then for its point; one whose point never comes does not happen.
   readonly incidents: readonly Incident[];
+  // Long after, when nothing is open at the station any more, all the news comes once more.
+  readonly isLate: boolean;
 }
 
 const INCIDENTS: readonly Incident[] = KINDS.flatMap((kind) =>
@@ -92,7 +85,9 @@ const histories: readonly History[] = BEGINS.flatMap((begins) =>
     [],
     ...INCIDENTS.map((each) => [each]),
     ...INCIDENTS.flatMap((first) => INCIDENTS.map((second) => [first, second])),
-  ].map((incidents) => ({ begins, incidents })),
+  ].flatMap((incidents) =>
+    [false, true].map((isLate) => ({ begins, incidents, isLate })),
+  ),
 );
 
 const NAMES = ['one', 'two'] as const;
@@ -101,78 +96,6 @@ type Name = (typeof NAMES)[number];
 
 const candidateIn = (name: Name): CandidateId =>
   CandidateId.of(`candidate_of_${name}`);
-
-const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
-
-// A search that ended with its one candidate picked.
-const pickedIn = (name: Name, repicked: boolean): Search => {
-  const runIds = searchRunIds();
-  const replayId = ReplayId.of(`replay_of_${name}`);
-  let search = aSearch({ id: `search_${name}` })
-    .recordReplayEndState(SEED, 'finished', charged, NOW, runIds, true)
-    .acceptProposal(
-      RunId.of('search_run_1'),
-      {
-        candidateId: candidateIn(name),
-        name: CandidateName.searched(name),
-        replayId,
-      },
-      null,
-    )
-    .recordReplayEndState(
-      replayId,
-      'finished',
-      charged,
-      later(1),
-      runIds,
-      true,
-    );
-
-  while (search.activeRun) {
-    const run = search.activeRun;
-
-    search = search
-      .recordRunEnd(run, { failed: false, started: true }, later(2), runIds)
-      .recordAgentSpend(run, ModelSpent.of([], 0), later(2), runIds);
-  }
-
-  return search
-    .heldOutFrom(
-      { seed: scoreOf(search.seed.candidateId, SEED, true), candidates: [] },
-      () => ReplayId.of('replay_held_out'),
-      later(3),
-    )
-    .picked(
-      {
-        outcome: 'picked',
-        candidateId: candidateIn(name),
-        ...(repicked ? { repicked } : {}),
-      },
-      later(4),
-    );
-};
-
-// News that comes when the pick it tells of does not stand any more, or while another server asks for the same: Spotlight does not see either. That is a bug, told in the limits: a pick may then be said to wait though it has its pull request, and nothing else.
-const mayActOnOldNews = ({ begins, incidents }: History): boolean => {
-  const kinds = incidents.map(({ kind }) => kind);
-  const isGivenUp = kinds.includes('the open pull request is given up');
-  const isHeardAtOnce = kinds.includes('another server hears the news too');
-
-  return begins === 'a pull request is open there'
-    ? isGivenUp &&
-        (isHeardAtOnce || kinds.includes('the news of the other pick comes'))
-    : (isHeardAtOnce &&
-        incidents.some(
-          ({ kind, point }) =>
-            kind === 'another server hears the news too' &&
-            (point === 'before an open one is looked for' ||
-              (point === 'before the pick is taken back' && isGivenUp)),
-        )) ||
-        // The other of the other pick is this one.
-        (incidents.length > 1 &&
-          kinds.every((kind) => kind === 'the news of the other pick comes') &&
-          incidents[0].point === 'before an open one is looked for');
-};
 
 // The search as the database hands it out: a copy at the version it is kept at.
 const searchAt = (search: Search, version: number): Search =>
@@ -201,11 +124,11 @@ oracleProperty({
   id: 'search-picks-proposed',
   law: {
     statement:
-      'A pick of a search has at most one config pull request, however often and at how many servers its news comes, and a station never has two that are open. At the end each pick has its pull request and stays the pick, or has none and is taken back to wait for its turn: none stays a pick with nothing on its way. While nothing is open at the station, the first of two picks gets its pull request.',
+      'A pick of a search has at most one config pull request, so at most one canary, however often, how late and at how many servers its news comes, and a station never has two that are open. At the end each pick has its pull request and stays the pick, or has none and is taken back to wait for its turn: none stays a pick with nothing on its way. A pick that has its pull request keeps the canary it was meant for. Old news of a pick that was taken back opens nothing, also once the station is free: the pick has its turn when it is made again, on the live config as it is then. A search that was deleted asks for nothing. While nothing is open at the station, the first of two picks gets its pull request.',
     authority:
       "pick-search-candidates.service.ts, at candidatePicked and opened; config-pull-requests.spec.ts: 'opens one pull request as Spotlight however often the pick is heard', 'withdraws a pick as pull-request-open when another config pull request is open at its station, so it waits for that one (R11-P1-104)'.",
     limits:
-      'Two searches of one station whose picks are made; which candidate is picked is in search-scores and search-gate-rounds. News comes again until it is heard to its end, as events do. That a station holds one open pull request is kept by an index of the database, assumed here. Two things do not hold: in the histories where they can come, a pick may be said to wait though it has its pull request. When the same news is heard at two servers and one asks for the pull request before the other looks for an open one, the other takes the pick back though its own pull request is the open one. And old news of a pick that was taken back opens its pull request once the station is free, without another look at the pick. After a pull request was given up, how many more are asked for is only bounded: one for each that was given up, as it hangs on which news came before that. How a pick that waits is made again is in the specs of waiting picks.',
+      'Two searches of one station whose picks are made; which candidate is picked is in search-scores and search-gate-rounds. News comes again until it is heard to its end, as events do. That a station holds one open pull request is kept by an index of the database, assumed here. That one server at a time holds a search is kept by a lock of the database, assumed here too. After a pull request was given up, how many more are asked for is only bounded: one for each that was given up, as it hangs on which news came before that. How a pick that waits is made again is in the specs of waiting picks.',
   },
   owns: [
     'src/contexts/replays/application/services/pick-search-candidates.service.ts#PickSearchCandidates.candidatePicked',
@@ -213,15 +136,14 @@ oracleProperty({
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.pickOpened',
   ],
   histories,
-  label: ({ begins, incidents }) =>
-    [begins, ...incidents.map(({ kind, point }) => `${kind} ${point}`)].join(
-      '; ',
-    ),
-  model: (history) => ({
-    begins: history.begins,
-    mayBeSaidToWait: mayActOnOldNews(history),
-  }),
-  driver: noting(async ({ begins, incidents }: History, observe) => {
+  label: ({ begins, incidents, isLate }) =>
+    [
+      begins,
+      ...incidents.map(({ kind, point }) => `${kind} ${point}`),
+      ...(isLate ? ['all of it once more, long after'] : []),
+    ].join('; '),
+  model: ({ begins }) => ({ begins }),
+  driver: noting(async ({ begins, incidents, isLate }: History, observe) => {
     const memory = new InMemoryReplays();
     const suppliers = new FakeSuppliers();
     const pullRequests = new InMemoryConfigPullRequests();
@@ -230,15 +152,27 @@ oracleProperty({
     let mostOpen = 0;
     let givenUp = 0;
     const others: Record<Name, Name> = { one: 'two', two: 'one' };
-    const searchOf = (name: Name): Search => {
-      const found = memory.searches.get(`search_${name}`);
-
-      if (!found) {
-        throw new Error('The search is gone');
+    // The search that a transaction holds, and what waits for it to end.
+    let held: Name | null = null;
+    const waiting: (() => Promise<void>)[] = [];
+    const onceFree = async (
+      name: Name,
+      work: () => Promise<void>,
+    ): Promise<void> => {
+      if (held === name) {
+        waiting.push(work);
+      } else {
+        await work();
       }
-
-      return found;
     };
+    const freed = async (): Promise<void> => {
+      held = null;
+      for (const work of waiting.splice(0)) {
+        await work();
+      }
+    };
+    const searchOf = (name: Name): Search | null =>
+      memory.searches.get(`search_${name}`) ?? null;
     const read = (id: SearchId): Search | null => {
       const found = memory.searches.get(id.value);
 
@@ -255,8 +189,6 @@ oracleProperty({
     };
     const hears = async (name: Name): Promise<boolean> => {
       let isHeard = false;
-      // What it asked for is kept once its transaction ends, so nothing comes between.
-      let isAsking = false;
 
       await servers.work(async () => {
         await new PickSearchCandidates(
@@ -269,8 +201,9 @@ oracleProperty({
               return found;
             },
             locked: async (id) => {
-              if (!isAsking) {
+              if (held !== name) {
                 await at('before the pick is taken back', name);
+                held = name;
               }
 
               return read(id);
@@ -302,7 +235,6 @@ oracleProperty({
                 );
               }
               await pullRequests.add(added);
-              isAsking = true;
               mostOpen = Math.max(mostOpen, openOnes().length);
             },
           }),
@@ -330,7 +262,7 @@ oracleProperty({
               try {
                 return await work();
               } finally {
-                isAsking = false;
+                await freed();
               }
             },
           },
@@ -344,6 +276,10 @@ oracleProperty({
         );
         isHeard = true;
       });
+      // The transaction of a server that died is over too.
+      if (held === name) {
+        await freed();
+      }
 
       return isHeard;
     };
@@ -373,9 +309,13 @@ oracleProperty({
         case 'the step fails':
           throw new Error('The store answered 503');
         case 'another server hears the news too':
-          return delivered(name);
+          return onceFree(name, () => delivered(name));
         case 'the news of the other pick comes':
-          return delivered(others[name]);
+          return onceFree(others[name], () => delivered(others[name]));
+        case 'its search is deleted':
+          return onceFree(name, async () => {
+            memory.searches.delete(`search_${name}`);
+          });
         case 'the open pull request is given up': {
           const open = firstOf(openOnes());
 
@@ -396,7 +336,12 @@ oracleProperty({
     for (const name of NAMES) {
       memory.searches.set(
         `search_${name}`,
-        pickedIn(name, begins === 'the picks were made again'),
+        pickedSearch({
+          id: `search_${name}`,
+          candidateId: candidateIn(name),
+          name,
+          repicked: begins === 'the picks were made again',
+        }),
       );
     }
     if (begins === 'a pull request is open there') {
@@ -432,14 +377,37 @@ oracleProperty({
         each.searchId?.equals(SearchId.of(`search_${name}`)),
       );
 
+    const asked = () => NAMES.map((name) => mine(name).length);
+    const before = asked();
+
+    if (isLate) {
+      for (const open of openOnes()) {
+        await pullRequests.save(
+          open.failed(ConfigPullRequestReason.noSource('delivery'), later(6)),
+        );
+      }
+      await delivered('two');
+      await delivered('one');
+    }
+
+    observe('asked for', asked());
     observe(
-      'asked for',
-      NAMES.map((name) => mine(name).length),
+      'asked for late',
+      asked().map((each, at) => each - (before[at] ?? 0)),
     );
+    observe(
+      'canaries',
+      NAMES.map((name) => searchOf(name)?.goesToCanary ?? null),
+    );
+    observe('gone', NAMES.filter((name) => searchOf(name) === null).length);
     observe(
       'picks',
       NAMES.map((name) => {
         const search = searchOf(name);
+
+        if (!search) {
+          return 'gone';
+        }
 
         return search.pickedCandidate
           ? search.pick?.outcome === 'picked' && search.pick.repicked
@@ -459,9 +427,15 @@ oracleProperty({
     const said: readonly unknown[] = Array.isArray(picks) ? picks : [];
     const counts = Array.isArray(asked) ? asked.map(Number) : [];
     const all = counts.reduce((sum, each) => sum + each, 0);
-    const first = expected.begins === 'a pull request is open there' ? 0 : 1;
+    const first =
+      expected.begins === 'a pull request is open there' ||
+      seen(observations, 'gone') === NAMES.length
+        ? 0
+        : 1;
     // Each one that was given up left the station free for one more pick, which may have been heard before that.
-    const most = first + Number(seen(observations, 'given up'));
+    const most =
+      (expected.begins === 'a pull request is open there' ? 0 : 1) +
+      Number(seen(observations, 'given up'));
 
     return (
       differs('error', 'no failure', seen(observations, 'error'), null) ??
@@ -488,15 +462,37 @@ oracleProperty({
         'a pick has its pull request, or waits',
         picks,
         counts.map((each, at) =>
-          each === 1 && !(expected.mayBeSaidToWait && said[at] === 'waits')
-            ? 'picked'
-            : 'waits',
+          said[at] === 'gone' ? 'gone' : each === 1 ? 'picked' : 'waits',
         ),
+      ) ??
+      differs(
+        'asked for late',
+        'old news opens nothing',
+        seen(observations, 'asked for late'),
+        [0, 0],
+      ) ??
+      differs(
+        'canaries',
+        'a pick with its pull request keeps its canary',
+        seen(observations, 'canaries'),
+        counts.map((each, at) => (said[at] === 'gone' ? null : each === 1)),
       ) ??
       pass
     );
   },
   calibrations: [
+    {
+      name: 'one that old news opened',
+      law: 'old news opens nothing',
+      history: { enumerated: 0 },
+      corrupt: saying('asked for late', [0, 1]),
+    },
+    {
+      name: 'a pull request without its canary',
+      law: 'a pick with its pull request keeps its canary',
+      history: { enumerated: 0 },
+      corrupt: saying('canaries', [false, false]),
+    },
     {
       name: 'two for a pick',
       law: 'one pull request for a pick',
