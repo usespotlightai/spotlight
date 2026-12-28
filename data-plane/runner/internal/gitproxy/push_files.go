@@ -35,6 +35,8 @@ type pushedRef struct {
 	Ref  string `json:"ref"`
 	From string `json:"from"`
 	To   string `json:"to"`
+	// KeepsCommits says that the push drops no commit of the branch, as the runner found out itself.
+	KeepsCommits bool `json:"keepsCommits"`
 }
 
 // wantedList is a branch with an open pull request whose files the control plane has to know, and the commit its base
@@ -55,11 +57,13 @@ type pushFiles struct {
 
 // told tells the control plane which files a push changes, when it wants to know. It never stops a push: what
 // it could not tell, the control plane takes for unknown.
-func (p pushTeller) told(ctx context.Context, repository checkout, updates []update) {
+func (p pushTeller) told(ctx context.Context, repository checkout, updates []update, verified []string) {
 	refs := make([]pushedRef, 0, len(updates))
 	for _, each := range updates {
 		if !isNoObject(each.to) {
-			refs = append(refs, pushedRef{Ref: each.ref, From: each.from, To: each.to})
+			refs = append(refs, pushedRef{
+				Ref: each.ref, From: each.from, To: each.to, KeepsCommits: slices.Contains(verified, url.QueryEscape(each.ref)),
+			})
 		}
 	}
 	if len(refs) == 0 {

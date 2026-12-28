@@ -151,7 +151,7 @@ func forwarding(
 						client: client, token: token, limits: changeLimits, checking: checking,
 						at:     onward(base, prefix+asked.repository).String(),
 						remote: "http://" + r.Context().Value(http.LocalAddrContextKey).(net.Addr).String() + prefix + asked.repository,
-					}.told(r.Context(), checkout{dir: dir, as: as}, push.updates)
+					}.told(r.Context(), checkout{dir: dir, as: as}, push.updates, verified)
 				}
 			}
 		}

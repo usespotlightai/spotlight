@@ -23,6 +23,7 @@ type toldFiles struct {
 type asking struct {
 	base  string
 	asked []string
+	keeps []bool
 	told  []toldFiles
 }
 
@@ -30,12 +31,16 @@ func (a *asking) answers(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/run_1/api/push/wanted"):
 		var question struct {
-			Updates []struct{ Ref, From, To string }
+			Updates []struct {
+				Ref, From, To string
+				KeepsCommits  bool
+			}
 		}
 		_ = json.NewDecoder(r.Body).Decode(&question)
 		lists := []map[string]string{}
 		for _, each := range question.Updates {
 			a.asked = append(a.asked, each.Ref)
+			a.keeps = append(a.keeps, each.KeepsCommits)
 			if a.base != "" {
 				lists = append(lists, map[string]string{"ref": each.Ref, "base": a.base})
 			}
@@ -129,6 +134,18 @@ func TestTellsWhichFilesAPushChanges(t *testing.T) {
 	control.base = ""
 	if got := pushed(h.write(checkout, "four")); got != nil {
 		t.Errorf("told %+v, though no list was wanted", got)
+	}
+	if slices.Contains(control.keeps, false) {
+		t.Errorf("said %v, though each push kept the commits of the branch", control.keeps)
+	}
+
+	control.keeps = nil
+	gitIn(t, checkout, "reset", "--quiet", "--hard", second)
+	if output, err := h.push(checkout, "--force", "origin", h.write(checkout, "other")+":refs/heads/task"); err == nil {
+		t.Errorf("a push that drops commits got through: %s", output)
+	}
+	if !slices.Equal(control.keeps, []bool{false}) {
+		t.Errorf("said %v of a push that drops commits", control.keeps)
 	}
 }
 
