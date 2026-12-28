@@ -3,11 +3,11 @@ import type {
   StationSourceEditRequest,
   StationSourceEditsPort,
 } from '@configuration/application/ports/station-source-edits.port';
-import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { ConfigurationStationSourceEditor } from '@replays/infrastructure/acl/configuration-station-source.editor';
+import { SEARCHABLE_FIELDS } from '@shared-kernel/domain/value-objects/searchable-field';
 import { describe, expect, it } from 'vitest';
 
 const edit = {

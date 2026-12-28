@@ -99,7 +99,7 @@ export class StartOracleReplay {
           !against ||
           locked.isAtGoneStation ||
           answers.length === 0 ||
-          (await this.hasOracle(locked, live.fingerprint)) ||
+          (await this.hasOracle(locked, live.fingerprint, against)) ||
           !(await this.stillLive(baseline, live.fingerprint))
         ) {
           return false;
@@ -180,9 +180,10 @@ export class StartOracleReplay {
   private async hasOracle(
     set: ReplaySet,
     fingerprint: StationFingerprint,
+    baseline: Replay,
   ): Promise<boolean> {
-    const valid = (await this.replays.ofSet(set.id)).filter(
-      (each) => !each.endedEarly,
+    const valid = (await this.replays.ofSet(set.id)).filter((each) =>
+      each.settlesOracleFor(baseline),
     );
     const candidates = await this.candidates.findMany(
       valid.map((each) => each.candidateId),

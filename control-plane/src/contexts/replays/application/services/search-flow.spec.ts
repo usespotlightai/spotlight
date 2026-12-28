@@ -113,6 +113,7 @@ import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -176,6 +177,7 @@ const start = async (
     calibrates?: boolean;
     aim?: PatternAim;
     asked?: SearchAsk;
+    keep?: readonly SearchableField[];
     reading?: () => JudgeReading;
   } = {},
 ) => {
@@ -226,6 +228,7 @@ const start = async (
       repeats: null,
       objective: null,
       requestsPerDay: 3,
+      ...(over.keep ? { keep: over.keep } : {}),
     }),
   });
 
@@ -1076,6 +1079,34 @@ describe('ProposeSearchCandidateHandler', () => {
     expect(theSearch().proposals).toHaveLength(0);
 
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
+  });
+
+  it('rejects a change to a field the search kept as it started, and briefs its agent with it', async () => {
+    const started = await start({ keep: ['model'] });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+
+    const run = activeRun();
+    const rejected = await propose(run, 'other-model', {
+      ...SEED_BLOCK,
+      model: 'sonnet',
+    });
+
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => [each.field.rendered, each.reason]),
+    ).toEqual([
+      [
+        'station.model',
+        expect.stringContaining('This search keeps the station’s model'),
+      ],
+    ]);
+    expect(theSearch().iterations[0]?.attempts).toBe(1);
+    expect(suppliers.dispatch.searchesDispatched[0]?.briefing).toContain(
+      'The team keeps these fields as they are: `model`.',
+    );
+    expect((await propose(run, 'firmer')).outcome).toBe('proposed');
   });
 
   it('takes nothing but the removal of the unused parts where replays do not track live work (R11-P2-61)', async () => {

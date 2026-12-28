@@ -30487,6 +30487,29 @@
             "example": 21,
             "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           },
+          "keep": {
+            "type": "array",
+            "example": [
+              "model",
+              "harness"
+            ],
+            "description": "The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "harness",
+                "model",
+                "effort",
+                "profile",
+                "skills",
+                "tools",
+                "decisions",
+                "memories",
+                "description"
+              ]
+            }
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -30534,6 +30557,7 @@
           "catastropheMargin",
           "gateTasks",
           "gateWaitDays",
+          "keep",
           "agent",
           "iterations",
           "repeats",
@@ -30890,6 +30914,29 @@
             "type": "number",
             "example": 21,
             "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
+          },
+          "keep": {
+            "type": "array",
+            "example": [
+              "model",
+              "harness"
+            ],
+            "description": "The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "harness",
+                "model",
+                "effort",
+                "profile",
+                "skills",
+                "tools",
+                "decisions",
+                "memories",
+                "description"
+              ]
+            }
           }
         },
         "required": [
@@ -30904,7 +30951,8 @@
           "requestsPerDay",
           "catastropheMargin",
           "gateTasks",
-          "gateWaitDays"
+          "gateWaitDays",
+          "keep"
         ]
       },
       "LineResponseDto": {

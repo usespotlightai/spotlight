@@ -215,6 +215,10 @@ export type StationSearchResponseDto = {
    */
   gateWaitDays: number;
   /**
+   * The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.
+   */
+  keep: Array<'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'skills' | 'tools' | 'decisions' | 'memories' | 'description'>;
+  /**
    * The agent that proposes candidates. Null when Spotlight picks one.
    */
   agent: StationSearchAgentResponseDto | null;
@@ -420,6 +424,10 @@ export type LineSearchResponseDto = {
    * The most days a pattern search waits for its gate tasks before it ends inconclusive
    */
   gateWaitDays: number;
+  /**
+   * The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.
+   */
+  keep: Array<'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'skills' | 'tools' | 'decisions' | 'memories' | 'description'>;
 };
 
 export type LineResponseDto = {
