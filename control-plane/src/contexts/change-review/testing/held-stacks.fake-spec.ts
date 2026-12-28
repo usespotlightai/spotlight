@@ -9,6 +9,7 @@ import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const file = (path: string, line: string): DiffFile => ({
@@ -36,6 +37,7 @@ export const heldStack = (
     repository?: string;
     minute?: number;
     after?: readonly ChangeStack[];
+    trial?: boolean;
   } = {},
 ): ChangeStack => {
   const diff = Diff.of([file('schema.ts', over.line ?? 'invitation table')]);
@@ -43,9 +45,9 @@ export const heldStack = (
   return ChangeStack.startGeneration({
     id: ChangeStackId.of(id),
     origin: StackOrigin.run(RunId.of(`run-${id}`)),
-    taskId: TaskId.of('task-1'),
-    teamOfRun: null,
-    trial: false,
+    taskId: over.trial ? null : TaskId.of('task-1'),
+    teamOfRun: over.trial ? TeamId.of('team-1') : null,
+    trial: over.trial ?? false,
     checkouts: 1,
     workspaceId: WorkspaceId.of('workspace-1'),
     owner: 'acme',

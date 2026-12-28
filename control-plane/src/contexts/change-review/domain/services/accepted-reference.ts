@@ -1,6 +1,6 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
-  latestShownPerRepository,
+  latestFollowedPerRepository,
   shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -85,7 +85,7 @@ export const acceptedReferenceOf = (
 
   const ranAt = startOf(ran);
   const nextAt = nextChangeAfter(ran, ofTask, ranAt, changedRuns);
-  const pushed = latestShownPerRepository(
+  const pushed = latestFollowedPerRepository(
     ofTask.filter(
       (each) =>
         each.origin.kind === 'push' &&
@@ -97,7 +97,7 @@ export const acceptedReferenceOf = (
 
   return [
     ...pushed,
-    ...latestShownPerRepository(ran, shownStackOf).filter(
+    ...latestFollowedPerRepository(ran, shownStackOf).filter(
       (each) =>
         !pushed.some((push) =>
           RepositoryName.same(push.repository, each.repository),

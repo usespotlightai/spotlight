@@ -1,11 +1,16 @@
 import { CircleDashed, Layers, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
+import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useGenerateStackAgain } from '@/hooks/api/useGenerateStackAgain';
 import { useElapsed } from '@/hooks/useElapsed';
 import type { ChangeStack } from '@/lib/change-stack';
 import { t } from '@/lib/i18n';
+import { nonEmpty } from '@/lib/non-empty';
+import { useStackTeam } from '@/lib/review-context';
 
 export interface StackNoticeBack {
   readonly to: string;
@@ -49,6 +54,35 @@ function StackGenerating({ stack }: { stack: ChangeStack }) {
   );
 }
 
+function StackFailed({ stack, back }: { stack: ChangeStack; back: ReactNode }) {
+  const teamId = useStackTeam();
+  const generating = useGenerateStackAgain();
+
+  return (
+    <Notice>
+      <EmptyState
+        icon={TriangleAlert}
+        title={t('changes.changeStackNotice.errorTitle')}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {stack.canGenerateAgain && nonEmpty(teamId) && (
+              <Button
+                disabled={generating.isPending}
+                onClick={() => generating.mutate({ teamId, stackId: stack.id })}
+              >
+                {t('changes.changeStackNotice.generateAgain')}
+              </Button>
+            )}
+            {back}
+          </div>
+        }
+      >
+        {stack.failure ?? t('changes.changeStackNotice.errorDescription')}
+      </EmptyState>
+    </Notice>
+  );
+}
+
 export function ChangeStackNotice({
   stack,
   back: target,
@@ -77,17 +111,7 @@ export function ChangeStackNotice({
   }
 
   if (stack?.state === 'failed') {
-    return (
-      <Notice>
-        <EmptyState
-          icon={TriangleAlert}
-          title={t('changes.changeStackNotice.errorTitle')}
-          action={back}
-        >
-          {stack.failure ?? t('changes.changeStackNotice.errorDescription')}
-        </EmptyState>
-      </Notice>
-    );
+    return <StackFailed key={stack.id} stack={stack} back={back} />;
   }
 
   return (

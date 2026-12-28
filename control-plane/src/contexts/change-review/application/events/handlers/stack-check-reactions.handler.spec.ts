@@ -70,7 +70,7 @@ const cohort = (hunks: string[][]): ProposedCohort => ({
   })),
 });
 
-const stackWith = (request: CheckRequest | null) =>
+const begunWith = (request: CheckRequest | null) =>
   ChangeStack.startGeneration({
     id: STACK,
     origin: StackOrigin.run(RunId.of('run-1')),
@@ -86,7 +86,12 @@ const stackWith = (request: CheckRequest | null) =>
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
     request,
     now: NOW,
-  }).propose([cohort([['h1'], ['h2']])], LATER);
+  });
+
+const LAYERS = [cohort([['h1'], ['h2']])];
+
+const stackWith = (request: CheckRequest | null) =>
+  begunWith(request).propose(LAYERS, LATER);
 
 const reacting = (
   stack: ChangeStack | null,
@@ -235,6 +240,23 @@ describe('StackCheckReactions', () => {
       stack,
       newer,
     ]);
+
+    await reactions.onLayersFailed(STACK);
+
+    expect(savedStacks).toEqual([]);
+    expect(saved[0]?.status).toBe('checked');
+  });
+
+  it('redrafts no stack a person asked to generate again, and keeps its checked layers', async () => {
+    const again = begunWith(CheckRequest.of('npm test', null))
+      .want()
+      .stopUndrafted(NOW)
+      .generateAgain()
+      .propose(LAYERS, LATER);
+    const { reactions, saved, savedStacks } = reacting(
+      again,
+      failingFor(again),
+    );
 
     await reactions.onLayersFailed(STACK);
 

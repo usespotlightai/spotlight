@@ -156,6 +156,7 @@ const toStack = (stack: ChangeStackDto): ChangeStackResponseDto =>
       new PushOriginResponseDto(stack.push.head, stack.push.pushedBy),
     stack.waiting && HOLD_WAITS[stack.waiting],
     stack.awaitingDraftSince,
+    stack.canGenerateAgain,
   );
 
 const toPublicStack = (

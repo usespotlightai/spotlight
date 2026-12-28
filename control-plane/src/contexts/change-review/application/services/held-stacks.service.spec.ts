@@ -121,6 +121,24 @@ describe('HeldStacks', () => {
     expect(wanted).toEqual(['second']);
   });
 
+  it('leaves the held stacks of the change alone when a person generated the drafted one again, and releases them when they are wanted', async () => {
+    const again = draftedStack(
+      heldStack('again', { minute: 1 })
+        .want()
+        .stopUndrafted(new Date(Date.UTC(2026, 11, 3, 11)))
+        .generateAgain(),
+    );
+    const older = heldStack('older', { minute: 0 });
+    const { held, wanted } = holding([older, again, latest]);
+
+    await held.drafted(again.id);
+    expect(wanted).toEqual([]);
+
+    await held.settled(TASK);
+    await held.viewed([older.id]);
+    expect(wanted).toEqual(['second', 'older']);
+  });
+
   it('wants a stack again after a conflict when it is still held, and leaves one released meanwhile', async () => {
     const stillHeld = holding([latest], { conflicts: 1 });
     const released = holding([latest], { conflicts: 1, reloaded: null });
