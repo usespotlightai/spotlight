@@ -1755,12 +1755,19 @@ export class DrizzleInboxReader implements InboxReaderPort {
           person: scope.viewer,
           teamsSeen: scope.teamsSeen,
           teamsJoined: scope.teamsJoined,
-          raisedAt: row.notice.createdAt,
           isAdmin: scope.isAdmin,
         }),
       )
       .map(({ notice: row, cursorAt }) => {
-        const unread = Notice.unread(row.resolvedAt);
+        const unread = Notice.unread({
+          resolvedAt: row.resolvedAt,
+          teamId: row.teamId,
+          addressee: nonEmpty(row.addresseeId)
+            ? UserId.of(row.addresseeId)
+            : null,
+          raisedAt: row.createdAt,
+          teamsJoined: scope.teamsJoined,
+        });
 
         return keyedAt(
           {

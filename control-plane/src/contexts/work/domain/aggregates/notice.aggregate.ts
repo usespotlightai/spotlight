@@ -171,21 +171,6 @@ export class Notice extends EventRecorder {
     return form === 'asked';
   }
 
-  // What an agent asked the whole team before a person joined was for the people of then. What it asks a person by name always reaches them.
-  private static askedInTime(input: {
-    readonly teamId: string;
-    readonly addressee: UserId | null;
-    readonly teamsJoined: ReadonlyMap<string, Date>;
-    readonly raisedAt: Date;
-  }): boolean {
-    const joinedAt = input.teamsJoined.get(input.teamId);
-
-    return (
-      joinedAt !== undefined &&
-      (input.addressee !== null || input.raisedAt >= joinedAt)
-    );
-  }
-
   // A person's inbox shows a team notice addressed to them, or to the team, of a team they see, and a notice about the whole workspace to its owners and admins.
   static shownTo(input: {
     readonly form: NoticeForm;
@@ -193,23 +178,16 @@ export class Notice extends EventRecorder {
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
-    // And since when.
-    readonly teamsJoined: ReadonlyMap<string, Date>;
-    readonly raisedAt: Date;
+    readonly teamsJoined: Pick<ReadonlySet<string>, 'has'>;
     readonly isAdmin: boolean;
   }): boolean {
-    const { teamId } = input;
-
-    if (teamId === null) {
-      return input.isAdmin;
-    }
-
-    return (
-      Notice.addressedTo(input.addressee, input.person) &&
-      (Notice.comesFromTeamChat(input.form)
-        ? Notice.askedInTime({ ...input, teamId })
-        : input.teamsSeen.has(teamId))
-    );
+    return input.teamId === null
+      ? input.isAdmin
+      : (Notice.comesFromTeamChat(input.form)
+          ? input.teamsJoined
+          : input.teamsSeen
+        ).has(input.teamId) &&
+          Notice.addressedTo(input.addressee, input.person);
   }
 
   // What it is about goes on, and Spotlight resolves it once that ends: a person who read it has not settled it. One that a person reopened after its cause ended has nothing left to end.
@@ -238,8 +216,24 @@ export class Notice extends EventRecorder {
     );
   }
 
-  static unread(resolvedAt: Date | null): boolean {
-    return resolvedAt === null;
+  // What a team was told before a person joined is not new to them, though it can still be open. What names them always is.
+  static unread(input: {
+    readonly resolvedAt: Date | null;
+    readonly teamId: string | null;
+    readonly addressee: UserId | null;
+    readonly raisedAt: Date;
+    // And since when.
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+  }): boolean {
+    const joinedAt =
+      input.teamId === null ? undefined : input.teamsJoined.get(input.teamId);
+
+    return (
+      input.resolvedAt === null &&
+      (input.addressee !== null ||
+        joinedAt === undefined ||
+        input.raisedAt >= joinedAt)
+    );
   }
 
   static rehydrate(state: NoticeState): Notice {
@@ -351,7 +345,7 @@ export class Notice extends EventRecorder {
     return (
       this.state.teamId !== null &&
       this.state.addressee === null &&
-      Notice.unread(this.state.resolvedAt)
+      this.state.resolvedAt === null
     );
   }
 

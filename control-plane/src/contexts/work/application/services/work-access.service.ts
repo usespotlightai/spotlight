@@ -60,7 +60,7 @@ const inboxScopeOf = (
       .filter((each) => each.joined)
       .map(({ teamId }) => [
         teamId.value,
-        // Joined between the two reads: nothing was asked before that.
+        // Joined between the two reads: all that came before is older.
         joinDates.get(teamId.value)?.get(viewer.value) ?? new Date(),
       ]),
   ),

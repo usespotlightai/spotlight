@@ -264,22 +264,14 @@ describe('who can resolve or reopen a notice', () => {
 });
 
 describe('what an agent asks', () => {
-  const JOINED = new Date('2026-12-01T09:00:00.000Z');
-  const BEFORE = new Date('2026-11-30T09:00:00.000Z');
-  const shownTo = (
-    joined: boolean,
-    form: 'asked' | 'advice' = 'asked',
-    raisedAt = JOINED,
-    addressee: UserId | null = null,
-  ) =>
+  const shownTo = (joined: boolean, form: 'asked' | 'advice' = 'asked') =>
     Notice.shownTo({
-      raisedAt,
       form,
       teamId: 'team_1',
-      addressee,
+      addressee: null,
       person: UserId.of('user_1'),
       teamsSeen: new Set(['team_1']),
-      teamsJoined: new Map(joined ? [['team_1', JOINED]] : []),
+      teamsJoined: new Set(joined ? ['team_1'] : []),
       isAdmin: true,
     });
 
@@ -288,11 +280,41 @@ describe('what an agent asks', () => {
     expect(shownTo(false)).toBe(false);
     expect(shownTo(false, 'advice')).toBe(true);
   });
+});
 
-  it('is not for who joined after it asked the team, unless it names them', () => {
-    expect(shownTo(true, 'asked', BEFORE)).toBe(false);
-    expect(shownTo(true, 'asked', BEFORE, UserId.of('user_1'))).toBe(true);
-    expect(shownTo(true, 'advice', BEFORE)).toBe(true);
+describe('what is unread', () => {
+  const JOINED = new Date('2026-12-01T09:00:00.000Z');
+  const BEFORE = new Date('2026-11-30T09:00:00.000Z');
+  const unread = (
+    raisedAt: Date,
+    addressee: UserId | null = null,
+    resolvedAt: Date | null = null,
+  ) =>
+    Notice.unread({
+      resolvedAt,
+      teamId: 'team_1',
+      addressee,
+      raisedAt,
+      teamsJoined: new Map([['team_1', JOINED]]),
+    });
+
+  it('is what came since the person joined, and what names them', () => {
+    expect(unread(JOINED)).toBe(true);
+    expect(unread(BEFORE)).toBe(false);
+    expect(unread(BEFORE, UserId.of('user_1'))).toBe(true);
+    expect(unread(JOINED, null, JOINED)).toBe(false);
+  });
+
+  it('is all that is open to an admin who is not on the team', () => {
+    expect(
+      Notice.unread({
+        resolvedAt: null,
+        teamId: 'team_1',
+        addressee: null,
+        raisedAt: BEFORE,
+        teamsJoined: new Map(),
+      }),
+    ).toBe(true);
   });
 });
 
@@ -324,8 +346,7 @@ describe('a notice about the whole workspace', () => {
         addressee: null,
         person: UserId.of('user_1'),
         teamsSeen: new Set(['team_1']),
-        teamsJoined: new Map(),
-        raisedAt: new Date(0),
+        teamsJoined: new Set(),
         isAdmin,
       });
 
