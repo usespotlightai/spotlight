@@ -71,10 +71,14 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { cooldownLifted, scheduleOf } from './support/auto-searches';
+import {
+  activeSearchAt,
+  cooldownLifted,
+  scheduleOf,
+} from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { readNow } from './support/canaries';
 import { eventually } from './support/eventually';
@@ -100,10 +104,12 @@ import {
   PROMPT_FILE,
   proposing,
   replayEnded,
+  searchedAt,
   searchRow,
   searchState,
   startSearch,
   team,
+  turnedOff,
   WITHIN,
 } from './support/search-flow';
 
@@ -345,6 +351,42 @@ const closedOnGitHub = (number: number, merged: boolean, at: Date) => {
 
   return delivered(closed);
 };
+
+// A test that failed halfway leaves its search and its pull request behind, and Spotlight would refuse the search of the next test.
+const stationFreed = async (stationId: typeof BUILD): Promise<void> => {
+  const active = await activeSearchAt(searchedAt(stationId));
+
+  if (active) {
+    await turnedOff(active.id);
+  }
+
+  await eventually(async () => {
+    await app.get(OpenConfigPullRequests).processDue();
+    const left = firstOf(
+      await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(
+          and(
+            eq(schema.configPullRequest.stationId, stationId),
+            eq(schema.configPullRequest.open, true),
+          ),
+        ),
+    );
+
+    if (left?.state === 'opened') {
+      await closedOnGitHub(left.number ?? 0, false, new Date());
+    }
+
+    return left === undefined;
+  }, WITHIN);
+};
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') {
+    await stationFreed(BUILD);
+  }
+}, 150_000);
 
 const revertedOnGitHub = (number: number, revert: number, at: Date) => {
   const updated: PullRequestUpdatedIntegrationEvent = {
