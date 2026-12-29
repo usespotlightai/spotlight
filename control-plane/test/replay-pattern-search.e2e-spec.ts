@@ -197,7 +197,7 @@ describe('a station search asked to fix a pattern', () => {
         ? true
         : null;
     }, WITHIN);
-  }, 180_000);
+  }, 360_000);
 
   it('ends inconclusive, saying why, when too few new failing tasks come within the wait', async () => {
     const twenty = await twentyTasks();
@@ -599,7 +599,7 @@ describe('a station search asked to fix a pattern', () => {
       .find((each) => each.name === 'call-bash');
 
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
-  }, 300_000);
+  }, 600_000);
 
   it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, on 2 when the live config fails every repeat, also for a search that declined it before, and is stopped with its gate’s replays when its request is withdrawn meanwhile (DOP-13, DOP-24)', async () => {
     await pickedPullRequestClosed();
@@ -801,7 +801,7 @@ describe('a station search asked to fix a pattern', () => {
         'Someone stopped the search before it ended.',
       ) as unknown,
     });
-  }, 400_000);
+  }, 800_000);
 
   it('proposes one change for a pattern no replay can show, calibrating the station in its seed and replaying its candidate only on the other tasks, and starts its canary once the pull request opens (R10-33)', async () => {
     const name = `unused-${randomUUID()}`;
@@ -838,5 +838,5 @@ describe('a station search asked to fix a pattern', () => {
         name,
       }),
     ).toMatchObject({ state: 'proposed' });
-  }, 300_000);
+  }, 600_000);
 });

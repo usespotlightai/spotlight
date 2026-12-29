@@ -19,6 +19,7 @@ const recordOf = (row: Row): HookRecord => ({
   teamId: TeamId.of(row.teamId),
   key: row.key,
   version: row.version,
+  definition: row.definition,
   written: writtenHookDocumentOf(row.key, row.definition),
 });
 

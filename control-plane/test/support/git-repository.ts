@@ -12,7 +12,7 @@ const NEUTRAL = {
   GIT_COMMITTER_EMAIL: 'noreply@example.com',
 };
 
-const git = (dir: string, args: string[], input = ''): Promise<string> =>
+export const git = (dir: string, args: string[], input = ''): Promise<string> =>
   new Promise((resolve, reject) => {
     const child = execFile(
       'git',

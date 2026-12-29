@@ -1746,7 +1746,8 @@ export const acceptedChangesFor = (
   insights: InsightsPort,
   pulled: PulledChangesPort = new FakePulledChanges(),
   judged: JudgedRunsPort = new FakeJudgedRuns(),
-): AcceptedChanges => new AcceptedChanges(judged, pulled, insights);
+  clock: ClockPort = CLOCK,
+): AcceptedChanges => new AcceptedChanges(judged, pulled, insights, clock);
 
 export const refreshingFor = (
   memory: InMemoryReplays,
@@ -1754,6 +1755,7 @@ export const refreshingFor = (
   insights: InsightsPort = suppliers.insights,
   pulled: PulledChangesPort = new FakePulledChanges(),
   judged: JudgedRunsPort = new FakeJudgedRuns(),
+  clock: ClockPort = CLOCK,
 ): RefreshReplaySets =>
   new RefreshReplaySets(
     memory.setRepository,
@@ -1761,13 +1763,46 @@ export const refreshingFor = (
     usageFor(memory),
     suppliers.trialableRuns,
     insights,
-    acceptedChangesFor(insights, pulled, judged),
+    acceptedChangesFor(insights, pulled, judged, clock),
     new UncorrectedRuns(insights, suppliers.corrections),
     new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
-    CLOCK,
+    clock,
     TRANSACTION,
     QUIET,
   );
+
+// The run people accepted changes late: the judge asks where its task goes from now on.
+export const handsOver = (judged: FakeJudgedRuns, run: string): void => {
+  judged.unchanged.add(run);
+  judged.handovers.set(run, {
+    note: 'Ready for review.',
+    to: { kind: 'onward' },
+  });
+};
+
+// Refreshing that remembers what a refused ask for a search read, before the run people accepted for this one changed.
+export const refreshingAfterRefusedAsk = async (
+  memory: InMemoryReplays,
+  suppliers: FakeSuppliers,
+  changed: string,
+): Promise<RefreshReplaySets> => {
+  const judged = new FakeJudgedRuns();
+  const refreshing = refreshingFor(
+    memory,
+    suppliers,
+    suppliers.insights,
+    new FakePulledChanges(),
+    judged,
+  );
+
+  for (const set of memory.sets.values()) {
+    withAcceptedChanges(suppliers.insights, set);
+    await refreshing.asRefreshed(set.id, [], null, 'recent');
+  }
+  handsOver(judged, `accepted_${changed}`);
+
+  return refreshing;
+};
 
 export const snapshotsFor = (
   memory: InMemoryReplays,
@@ -1994,6 +2029,19 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]> {
+    return [...this.stored.values()].flatMap((each) =>
+      each.station.stationId.equals(stationId) &&
+      each.current === 'merged' &&
+      each.repository?.value.toLowerCase() === repository.value.toLowerCase()
+        ? each.madeFiles
+        : [],
+    );
+  }
+
   async mergedAt(stationId: StationId): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) =>
@@ -2096,6 +2144,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         stage: saved.stage,
         retries: saved.retries,
         lastCommit: saved.lastCommit,
+        madeFiles: saved.madeFiles,
         canaryRoute: saved.canaryRoute,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,

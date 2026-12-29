@@ -15,6 +15,7 @@ import {
   LEASE_MS,
   DEFAULT_RETRY,
 } from '@platform/events/event-delivery';
+import { EventDeliveryWorker } from '@platform/events/event-delivery.worker';
 import { EventOutbox } from '@platform/events/event-outbox';
 import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
@@ -39,6 +40,7 @@ import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { WorkSignalling } from '@platform/signals/work-signalling';
 import { OtelTelemetry } from '@platform/telemetry/otel-telemetry';
 import { OutboxGauges } from '@platform/telemetry/outbox-gauges';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { subscribing } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { mapping } from '@shared-kernel/application/ports/integration-event-mapper.port';
@@ -89,6 +91,12 @@ class Called implements DomainEvent {
   constructor(readonly marker: Marker) {}
 }
 
+class Tolled implements DomainEvent {
+  readonly kind = 'bell.tolled';
+
+  constructor(readonly marker: Marker) {}
+}
+
 let database: TestDatabase;
 let context: DrizzleContext;
 let now = new Date();
@@ -111,7 +119,14 @@ const outboxWith = (
   more: (subscribers: EventSubscribers) => void = () => undefined,
 ) => {
   const types = new PayloadTypes();
-  types.register('test', [Marker, Rang, Answered, Reconfigured, Called]);
+  types.register('test', [
+    Marker,
+    Rang,
+    Answered,
+    Reconfigured,
+    Called,
+    Tolled,
+  ]);
   types.register('shared-kernel', SHARED_KERNEL_PAYLOAD_TYPES);
   const subscribers = new EventSubscribers();
   subscribers.register([
@@ -557,6 +572,189 @@ describe('the event outbox', () => {
 
       expect((await deliveryOf(eventId))?.deliveredAt).not.toBeNull();
     });
+  });
+});
+
+describe('a stop in the middle of a batch', () => {
+  const gate = () => {
+    let open = (): void => undefined;
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    return { open, opened };
+  };
+
+  const tolledDeliveries = async (subscriber: string) =>
+    database.db
+      .select({
+        attempts: eventDelivery.attempts,
+        dueAt: eventDelivery.dueAt,
+        deliveredAt: eventDelivery.deliveredAt,
+        deadLetteredAt: eventDelivery.deadLetteredAt,
+        lastError: eventDelivery.lastError,
+      })
+      .from(eventDelivery)
+      .where(eq(eventDelivery.subscriber, subscriber));
+
+  it.each([
+    { how: 'in its transaction', callsOut: false },
+    { how: 'under a lease', callsOut: true },
+  ])(
+    'finishes the delivery it handles $how, begins no other, and leaves the rest to the next start',
+    async ({ callsOut }) => {
+      const subscriber = `test.toll-${callsOut}`;
+      const markers = ['a', 'b', 'c'];
+      const tolled: string[] = [];
+      const begun = gate();
+      const held = gate();
+      const started = () => {
+        const { outbox, delivery } = outboxWith((subscribers) =>
+          subscribers.register([
+            subscribing<Tolled>(
+              subscriber,
+              ['bell.tolled'],
+              async (event) => {
+                tolled.push(event.marker.value);
+                begun.open();
+                await held.opened;
+              },
+              { callsOut },
+            ),
+          ]),
+        );
+
+        return {
+          outbox,
+          worker: new EventDeliveryWorker(delivery, outbox, logger),
+        };
+      };
+      const first = started();
+      await first.outbox.record(
+        markers.map((each) => new Tolled(Marker.of(each))),
+      );
+
+      const ticking = first.worker.tick();
+      await begun.opened;
+      const stopping = first.worker.onModuleDestroy();
+      held.open();
+      await Promise.all([stopping, ticking]);
+
+      const stopped = await tolledDeliveries(subscriber);
+      const untouched = {
+        attempts: 0,
+        dueAt: now,
+        deliveredAt: null,
+        deadLetteredAt: null,
+        lastError: null,
+      };
+
+      expect(tolled).toHaveLength(1);
+      expect(stopped.filter((each) => each.deliveredAt !== null)).toHaveLength(
+        1,
+      );
+      expect(stopped.filter((each) => each.deliveredAt === null)).toEqual([
+        untouched,
+        untouched,
+      ]);
+
+      await started().worker.tick();
+
+      expect([...tolled].sort()).toEqual(markers);
+      expect(
+        (await tolledDeliveries(subscriber)).map((each) => ({
+          attempts: each.attempts,
+          delivered: each.deliveredAt !== null,
+        })),
+      ).toEqual(markers.map(() => ({ attempts: 1, delivered: true })));
+    },
+  );
+});
+
+describe('a subscriber that leaves its work at a stop', () => {
+  it('keeps the delivery it left and the rest of the batch due, with no attempt, for the next start', async () => {
+    const subscriber = 'test.toll-left-halfway';
+    const markers = ['a', 'b', 'c'];
+    const begun: string[] = [];
+    const finished: string[] = [];
+    let ringing = (): void => undefined;
+    const rung = new Promise<void>((resolve) => {
+      ringing = resolve;
+    });
+    const started = () => {
+      const { outbox, delivery } = outboxWith((subscribers) =>
+        subscribers.register([
+          subscribing<Tolled>(
+            subscriber,
+            ['bell.tolled'],
+            async (event, _record, stopping) => {
+              begun.push(event.marker.value);
+              ringing();
+
+              // The first toll ends only at the stop.
+              if (begun.length === 1) {
+                await new Promise((resolve) =>
+                  stopping?.addEventListener('abort', resolve),
+                );
+              }
+
+              if (stopping?.aborted) {
+                throw new LeftAtStopError();
+              }
+
+              finished.push(event.marker.value);
+            },
+            { callsOut: true },
+          ),
+        ]),
+      );
+
+      return {
+        outbox,
+        worker: new EventDeliveryWorker(delivery, outbox, logger),
+      };
+    };
+    const deliveries = () =>
+      database.db
+        .select({
+          attempts: eventDelivery.attempts,
+          dueAt: eventDelivery.dueAt,
+          deliveredAt: eventDelivery.deliveredAt,
+          deadLetteredAt: eventDelivery.deadLetteredAt,
+          lastError: eventDelivery.lastError,
+        })
+        .from(eventDelivery)
+        .where(eq(eventDelivery.subscriber, subscriber));
+    const first = started();
+    await first.outbox.record(
+      markers.map((each) => new Tolled(Marker.of(each))),
+    );
+
+    const ticking = first.worker.tick();
+    await rung;
+    await Promise.all([first.worker.onModuleDestroy(), ticking]);
+
+    expect(begun).toHaveLength(1);
+    expect(finished).toEqual([]);
+    expect(await deliveries()).toEqual(
+      markers.map(() => ({
+        attempts: 0,
+        dueAt: now,
+        deliveredAt: null,
+        deadLetteredAt: null,
+        lastError: null,
+      })),
+    );
+
+    await started().worker.tick();
+
+    expect([...finished].sort()).toEqual(markers);
+    expect(
+      (await deliveries()).map((each) => ({
+        attempts: each.attempts,
+        delivered: each.deliveredAt !== null,
+      })),
+    ).toEqual(markers.map(() => ({ attempts: 1, delivered: true })));
   });
 });
 

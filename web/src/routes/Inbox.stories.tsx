@@ -3,7 +3,10 @@ import { expect, waitFor } from 'storybook/test';
 
 import { stateFor } from '@/lib/github';
 import { inboxItemPath, inboxPath } from '@/lib/inbox';
+import { api, notFound } from '@/mocks/http';
+import { useHandlers } from '@/mocks/overrides';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
+import { teamAgent, withAgents } from '@/mocks/world/agents';
 import {
   ALERT_REQUEST_ID,
   COST_ALERT_REQUEST_ID,
@@ -60,7 +63,7 @@ const GITHUB_INSTALLED_PATH = `/github/installed?installation_id=58213907&state=
 
 const SETTING_UP = { arg: 'opened', eq: SETUP_ITEM_ID };
 
-type Standing = 'seeded' | 'assignee' | 'team' | 'following';
+type Standing = 'seeded' | 'assignee' | 'team' | 'following' | 'cannot act';
 
 type InboxArgs = {
   readonly opened: string;
@@ -120,6 +123,7 @@ const meta = {
         assignee: 'Assignee',
         team: 'Team, nobody assigned',
         following: 'Follower',
+        'cannot act': 'Assignee who cannot act on the team',
       }),
     },
     world: ({
@@ -137,7 +141,8 @@ const meta = {
       if (standing !== 'seeded') {
         for (const entry of inboxStore().entries) {
           if (entry.kind === 'task' && entry.id === opened) {
-            entry.standing = standing;
+            entry.standing = standing === 'cannot act' ? null : standing;
+            entry.unread = entry.unread && standing !== 'cannot act';
           }
         }
       }
@@ -396,6 +401,15 @@ export const AsFollower: Story = {
   },
 };
 
+export const AsAssigneeWhoCannotAct: Story = {
+  args: { opened: 'task_latency:0', standing: 'cannot act' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Only team members can reply here.'),
+    ).toBeVisible();
+  },
+};
+
 export const SettingUp: Story = {
   args: { opened: SETUP_ITEM_ID, terraformApplied: false },
   play: async ({ canvas }) => {
@@ -426,6 +440,26 @@ export const SettingUpFromNothing: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Connect GitHub')).toBeVisible();
+  },
+};
+
+export const MeetingTheAgent: Story = {
+  ...pageStory<InboxArgs>({
+    at: inboxItemPath(SLUG, SETUP_ITEM_ID),
+    args: { ...meta.args, opened: SETUP_ITEM_ID, terraformApplied: false },
+    world: () => {
+      withAgents([teamAgent('Juno')]);
+      settingsWorld().terraformApplied = false;
+      useHandlers(
+        api.get('/teams/:teamId/chats/main/:agentId', () => notFound()),
+      );
+    },
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Meet Juno')).toBeVisible();
+    await expect(
+      await canvas.findByRole('link', { name: 'Open chat' }),
+    ).toBeVisible();
   },
 };
 

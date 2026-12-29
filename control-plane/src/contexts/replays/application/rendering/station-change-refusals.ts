@@ -449,12 +449,13 @@ const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
   }
 
   const where = `${drift.path} on the default branch of ${drift.repository}`;
-  const found =
-    drift.kind === 'drifted'
-      ? `In ${where}, ${drift.fields.map((each) => `\`${each}\``).join(', ')} ${drift.fields.length === 1 ? 'differs' : 'differ'} from the live config.`
-      : `Spotlight cannot edit the station in ${where}: ${/[.!?]$/.test(drift.reason) ? drift.reason : `${drift.reason}.`}`;
 
-  return `${said} ${found} ${asked}`;
+  // The reason says what to do about it.
+  if (drift.kind === 'unwritable') {
+    return `Spotlight can’t apply the change as tested, because it can’t edit the station in ${where}: ${/[.!?]$/.test(drift.reason) ? drift.reason : `${drift.reason}.`}`;
+  }
+
+  return `${said} In ${where}, ${drift.fields.map((each) => `\`${each}\``).join(', ')} ${drift.fields.length === 1 ? 'differs' : 'differ'} from the live config. ${asked}`;
 };
 
 const monthlyCeiling = (

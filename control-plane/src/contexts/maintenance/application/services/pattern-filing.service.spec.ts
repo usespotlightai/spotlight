@@ -1,7 +1,10 @@
+import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { FixChecksPort } from '@maintenance/application/ports/fix-checks.port';
 import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type {
   MemoryRoute,
   RetirementOutcome,
@@ -17,6 +20,7 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
+import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
 import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
@@ -30,6 +34,7 @@ import {
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { InvalidTaskEditError } from '@maintenance/domain/exceptions/invalid-task-edit.error';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
@@ -44,6 +49,8 @@ import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -1093,6 +1100,8 @@ const searchFiling = (input: {
   failure?: Error;
   progress?: SearchProgress['state'];
   whileAsked?: (pattern: Pattern) => Pattern;
+  // What an ask waits for before the station answers.
+  answering?: () => Promise<void>;
   links?: true;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
@@ -1128,6 +1137,7 @@ const searchFiling = (input: {
       for (const [id, each] of stored) {
         stored.set(id, input.whileAsked?.(each) ?? each);
       }
+      await input.answering?.();
       if (input.failure) {
         throw input.failure;
       }
@@ -1422,6 +1432,39 @@ describe('filing station patterns to searches by itself', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('leaves the search it asks for once the process stops and files nothing after it, and asks again when the claim lapsed', async () => {
+    const stopping = new AbortController();
+    const pattern = missingBash();
+    const answers = [
+      () => {
+        stopping.abort();
+        return new Promise<void>(() => {});
+      },
+      async () => {},
+    ];
+    const { service, asked, filed, stored, clock } = searchFiling({
+      patterns: [pattern, checksPattern()],
+      answering: async () => answers.shift()?.(),
+    });
+
+    await service.fillSlots(CHECKS_LINE.id, stopping.signal);
+
+    expect([asked.length, filed.length]).toEqual([1, 0]);
+    expect(stored.get(pattern.id.value)).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: NOW,
+    });
+
+    // The next start, before and after the claim lapsed.
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(1);
+
+    clock.at = new Date(NOW.getTime() + SEARCH_CLAIM_MS);
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(2);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
   it('files the next waiting pattern when a station refuses the search', async () => {
     const refused = missingBash();
     const checks = checksPattern();
@@ -1680,6 +1723,160 @@ describe('filing station patterns to searches by itself', () => {
     await service.stationReleased(CHECKS_LINE.id, pattern.searchedStation);
     expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it.each([
+    {
+      why: 'its line changed',
+      fill: (service: PatternFiling, _at: StationId, stopping: AbortSignal) =>
+        service.lineChanged(CHECKS_LINE.id, stopping),
+    },
+    {
+      why: 'a replay let go of its station’s replay set',
+      fill: (service: PatternFiling, at: StationId, stopping: AbortSignal) =>
+        service.stationReleased(CHECKS_LINE.id, at, stopping),
+    },
+  ])(
+    'leaves the search it asks for again because $why once the process stops',
+    async ({ fill }) => {
+      const pattern = missingBash();
+      const refusing = searchFiling({
+        patterns: [pattern],
+        refusal: 'The station took the most requested tests for today.',
+      });
+
+      await refusing.service.fillSlots(CHECKS_LINE.id);
+
+      const stopping = new AbortController();
+      const { service, asked, filed } = searchFiling({
+        patterns: [present(refusing.stored.get(pattern.id.value))],
+        answering: () => {
+          stopping.abort();
+          return new Promise<void>(() => {});
+        },
+      });
+
+      await fill(service, pattern.searchedStation, stopping.signal);
+
+      expect([asked.length, filed.length]).toEqual([1, 0]);
+    },
+  );
+
+  it.each<{
+    why: string;
+    refusedBefore: boolean;
+    react: (
+      reactions: PatternReactions,
+      at: Pattern,
+      stopping?: AbortSignal,
+    ) => Promise<void>;
+  }>([
+    {
+      why: 'a freed slot',
+      refusedBefore: false,
+      react: (reactions, at, stopping) =>
+        reactions.onSlotsMayFill(
+          new PatternSlotFreed(at.id, at.lineId),
+          stopping,
+        ),
+    },
+    {
+      why: 'a changed line',
+      refusedBefore: true,
+      react: (reactions, at, stopping) =>
+        reactions.onLineChanged(at.lineId, stopping),
+    },
+    {
+      why: 'a released replay set',
+      refusedBefore: true,
+      react: (reactions, at, stopping) =>
+        reactions.onReplayLetGoOfSet(at.lineId, at.searchedStation, stopping),
+    },
+    {
+      why: 'changed search terms of a workspace',
+      refusedBefore: true,
+      react: (reactions, at, stopping) =>
+        reactions.onSearchTermsChanged(
+          { workspaceId: at.workspaceId },
+          stopping,
+        ),
+    },
+  ])(
+    'asks for every search that $why was to ask for when the event is delivered again after a stop',
+    async ({ refusedBefore, react }) => {
+      const waiting = ['read', 'grep', 'glob'].map((tool) =>
+        toolPattern(
+          tool,
+          `<tool_use_error>Error: No such tool available: ${tool}. Tool names are case-sensitive.</tool_use_error>`,
+        ),
+      );
+      const refusal = 'The station took the most requested tests for today.';
+      const before = searchFiling({ patterns: waiting, refusal });
+
+      if (refusedBefore) {
+        await before.service.fillSlots(CHECKS_LINE.id);
+      }
+
+      const stopping = new AbortController();
+      const answers = [
+        () => {
+          stopping.abort();
+          return new Promise<void>(() => {});
+        },
+      ];
+      const { service, asked, clock } = searchFiling({
+        patterns: [...before.stored.values()],
+        refusal,
+        answering: async () => answers.shift()?.(),
+      });
+      const reactions = new PatternReactions(
+        partial<PatternNoticesPort>({}),
+        service,
+        partial<WorkPort>({}),
+        partial<LinesPort>({}),
+        partial<FixChecksPort>({}),
+        partial<PatternRepository>({}),
+        partial<RoutesPort>({}),
+        partial<OutsideChanges>({ lineChanged: async () => {} }),
+        partial<LoggerPort>({}),
+      );
+      const at = present(waiting[0]);
+
+      const left = await react(reactions, at, stopping.signal).catch(
+        (error: unknown) => error,
+      );
+
+      if (!(left instanceof LeftAtStopError)) {
+        throw new Error('the reaction did not say that it left its work');
+      }
+
+      expect(asked).toHaveLength(1);
+
+      clock.at = new Date(NOW.getTime() + left.againAfterMs);
+      await react(reactions, at);
+
+      expect(
+        asked
+          .slice(1)
+          .map((each) => each.patternId.value)
+          .sort(),
+      ).toEqual(waiting.map((each) => each.id.value).sort());
+    },
+  );
+
+  it('does not ask again for a search whose ask failed when search terms change, so a failing line does not hold up the others', async () => {
+    const pattern = missingBash();
+    const { service, asked } = searchFiling({
+      patterns: [pattern],
+      failure: new Error('station unreachable'),
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toThrow(
+      'station unreachable',
+    );
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
+
+    expect(asked).toHaveLength(1);
   });
 
   it('asks again at once for a search a station refused while its last search had no result, once a search of the workspace settles (R11 row 4)', async () => {

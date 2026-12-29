@@ -7,6 +7,7 @@ import {
 import { readOfChat } from '@/hooks/api/inboxReads';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
+import { agentKeys } from '@/lib/agent-keys';
 import { markInboxChatRead } from '@/lib/api';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
@@ -42,6 +43,7 @@ export function useMarkInboxChatRead(): UseMutationResult<
             inboxKeys.forWorkspace(slug),
             chatKeys.one(chatId),
             chatKeys.forTeam(teamId),
+            agentKeys.presences,
           ]);
         },
       ),

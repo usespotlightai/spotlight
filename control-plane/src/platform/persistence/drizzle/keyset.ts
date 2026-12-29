@@ -68,10 +68,35 @@ export const newerThan = (
 ): SQL =>
   sql`(${time}, ${id}) > (${cursor.key}::timestamp at time zone 'UTC', ${cursor.id})`;
 
-export const notNewerThan = (
+const notNewerThan = (
   time: SQLWrapper,
   cursor: { readonly key: string },
 ): SQL => sql`${time} <= ${cursor.key}::timestamp at time zone 'UTC'`;
+
+// The same order in every database, whatever language it sorts by, and the one in which JavaScript compares ids.
+export const plainOrder = (id: SQLWrapper): SQL => sql`${id} collate "C"`;
+
+// For a list that puts rows of several kinds together, the newest first and within one instant by `kind:id`: the rows of
+// one kind that come after the cursor. A cursor without an id stands before everything of its instant.
+export const olderInKind = (
+  kind: string,
+  time: SQLWrapper,
+  id: SQLWrapper,
+  cursor: Cursor,
+): SQL => {
+  const own = `${kind}:`;
+
+  if (cursor.id.startsWith(own)) {
+    return olderThan(time, plainOrder(id), {
+      key: cursor.key,
+      id: cursor.id.slice(own.length),
+    });
+  }
+
+  return cursor.id === '' || own < cursor.id
+    ? notNewerThan(time, cursor)
+    : sql`${time} < ${cursor.key}::timestamp at time zone 'UTC'`;
+};
 
 export const after = (key: SQLWrapper, id: SQLWrapper, cursor: Cursor): SQL =>
   sql`(${key}, ${id}) > (${cursor.key}, ${cursor.id})`;

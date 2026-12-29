@@ -1,3 +1,8 @@
+export * from '@agents/infrastructure/persistence/drizzle/schemas/agent-spend.schema';
+export * from '@agents/infrastructure/persistence/drizzle/schemas/wake-up.schema';
+export * from '@agents/infrastructure/persistence/drizzle/schemas/notebook.schema';
+export * from '@agents/infrastructure/persistence/drizzle/schemas/routine.schema';
+export * from '@agents/infrastructure/persistence/drizzle/schemas/agent.schema';
 export * from '@assist/infrastructure/persistence/drizzle/schemas/assist-session.schema';
 export * from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.schema';
 export * from '@change-review/infrastructure/persistence/drizzle/schemas/decision.schema';
@@ -40,6 +45,7 @@ export * from '@runs/infrastructure/persistence/drizzle/schemas/starting-point-h
 export * from '@runs/infrastructure/persistence/drizzle/schemas/harness-hold.schema';
 export * from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 export * from '@secrets/infrastructure/persistence/drizzle/schemas/secret.schema';
+export * from '@work/infrastructure/persistence/drizzle/schemas/artifact.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/attachment.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';

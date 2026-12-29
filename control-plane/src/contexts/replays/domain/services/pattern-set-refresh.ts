@@ -23,7 +23,7 @@ export const MOST_PATTERN_ENTRIES = REPLAY_SET_SIZE / 2;
 // How far back a search for a pattern looks for runs of its tasks.
 export const PATTERN_TASKS_PICKED_FROM = 500;
 
-// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, each asked again when the set changes, would otherwise take each other's runs out in turn.
+// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, asked for in turn, would otherwise take each other's runs out in turn.
 const PATTERN_ROOM_HELD_MS = 15 * 60 * 1_000;
 
 const lastIndexOf = <T>(

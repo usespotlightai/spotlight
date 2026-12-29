@@ -9,6 +9,7 @@ import {
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import {
   aSandbox,
+  aWarmSandboxOn,
   DRAIN_POLICY,
   GRACE_MS,
   SANDBOX_POOL,
@@ -681,6 +682,102 @@ describe('Sandboxes', () => {
       await expect(
         service.imageUpdatedSince(HOST, IMAGE, 'not a digest!'),
       ).resolves.toBe(false);
+    });
+
+    describe('when its host gets another default image', () => {
+      const OLD = 'ghcr.io/acme/runner:1';
+      const NEW = 'ghcr.io/acme/runner:2';
+
+      const servingImages = (
+        known: Sandbox,
+        images: readonly {
+          image: string;
+          isDefault: boolean;
+          unavailableReason?: string;
+        }[],
+      ) => {
+        const { service, hosts } = serving({ known: [known] });
+        const before = hosts.get(HOST);
+        if (!before) {
+          throw new Error('no host');
+        }
+        hosts.set(
+          HOST,
+          RunnerHost.fromHeartbeat({
+            id: before.id,
+            workspaceId: before.workspaceId,
+            source: before.source,
+            bootId: before.bootId,
+            report: HostReport.of({
+              name: 'build-box',
+              release: '0.9.0',
+              containerRuntime: 'docker',
+              capacity: 4,
+              running: [],
+              images: images.map((each) => ({
+                ...each,
+                harnesses: [{ id: 'claude-code', models: [] }],
+              })),
+            }),
+            sandboxes: before.sandboxes,
+            at: STARTED_AT,
+          }),
+        );
+        return service;
+      };
+
+      const replaced = [{ image: NEW, isDefault: true }];
+      const keptForALine = [...replaced, { image: OLD, isDefault: false }];
+
+      it('has lost its image once the host names it no more', async () => {
+        const service = servingImages(idle(), replaced);
+
+        await expect(
+          service.lostItsImage('sandbox_1', HOST, OLD),
+        ).resolves.toBe(true);
+        await expect(
+          service.lostItsImage('sandbox_1', HOST, NEW),
+        ).resolves.toBe(false);
+        await expect(
+          service.lostItsImage('sandbox_1', OTHER_HOST, OLD),
+        ).resolves.toBe(false);
+        await expect(
+          service.lostItsImage('sandbox_9', HOST, OLD),
+        ).resolves.toBe(false);
+      });
+
+      it('has lost its image as a warm sandbox of a line that names none, though the host names it for another line', async () => {
+        const warm = aWarmSandboxOn(aHost({ at: STARTED_AT }), 'sandbox_1');
+
+        await expect(
+          servingImages(warm, keptForALine).lostItsImage(
+            'sandbox_1',
+            HOST,
+            OLD,
+          ),
+        ).resolves.toBe(true);
+      });
+
+      it('has lost its image when the host still names it for a line but cannot start it', async () => {
+        const service = servingImages(idle(), [
+          ...replaced,
+          { image: OLD, isDefault: false, unavailableReason: 'not allowed' },
+        ]);
+
+        await expect(
+          service.lostItsImage('sandbox_1', HOST, OLD),
+        ).resolves.toBe(true);
+      });
+
+      it('keeps its image while the host still names it for a line', async () => {
+        await expect(
+          servingImages(idle(), keptForALine).lostItsImage(
+            'sandbox_1',
+            HOST,
+            OLD,
+          ),
+        ).resolves.toBe(false);
+      });
     });
 
     it('is taken by no sandbox that has a run in it, or that drains', async () => {

@@ -6,6 +6,7 @@ import {
   TASK_PROPOSAL_LIFECYCLE,
 } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import type { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import type { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
@@ -17,7 +18,10 @@ export type ProposalStage = StateOf<
     open: object;
     accepted: { readonly decidedAt: Date };
     created: { readonly taskId: TaskId; readonly decidedAt: Date };
-    dismissed: { readonly decidedAt: Date };
+    dismissed: {
+      readonly decidedAt: Date;
+      readonly because: DismissalReason | null;
+    };
     replaced: {
       readonly decidedAt: Date;
       readonly replacedBy: ProposalPosition | null;
@@ -57,6 +61,8 @@ export class TaskProposal {
     readonly stage: ProposalStage,
     readonly blockedBy: readonly ProposalPosition[] = [],
     readonly blockedByTasks: readonly TaskId[] = [],
+    // Whether the agent followed text from outside when it proposed this. Null where nobody noted it.
+    readonly fromOutside: boolean | null = null,
   ) {}
 
   static open(input: {
@@ -67,6 +73,7 @@ export class TaskProposal {
     base: Branch | null;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    fromOutside?: boolean | null;
   }): TaskProposal {
     assertEarlier(input.position, input.blockedBy ?? []);
 
@@ -79,6 +86,7 @@ export class TaskProposal {
       { kind: 'open' },
       distinct(input.blockedBy ?? []),
       distinct(input.blockedByTasks ?? []),
+      input.fromOutside ?? null,
     );
   }
 
@@ -91,6 +99,7 @@ export class TaskProposal {
     stage: ProposalStage;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    fromOutside?: boolean | null;
   }): TaskProposal {
     const blockedBy = input.blockedBy ?? [];
 
@@ -105,6 +114,7 @@ export class TaskProposal {
       input.stage,
       distinct(blockedBy),
       distinct(input.blockedByTasks ?? []),
+      input.fromOutside ?? null,
     );
   }
 
@@ -118,6 +128,10 @@ export class TaskProposal {
 
   get replacedBy(): ProposalPosition | null {
     return this.stage.kind === 'replaced' ? this.stage.replacedBy : null;
+  }
+
+  get dismissedBecause(): DismissalReason | null {
+    return this.stage.kind === 'dismissed' ? this.stage.because : null;
   }
 
   get taskId(): TaskId | null {
@@ -161,10 +175,11 @@ export class TaskProposal {
     });
   }
 
-  dismiss(at: Date): TaskProposal {
+  dismiss(at: Date, because: DismissalReason | null = null): TaskProposal {
     return this.with({
       kind: TASK_PROPOSAL_LIFECYCLE.next('dismiss', this.state),
       decidedAt: at,
+      because,
     });
   }
 
@@ -201,6 +216,7 @@ export class TaskProposal {
       stage,
       this.blockedBy,
       this.blockedByTasks,
+      this.fromOutside,
     );
   }
 }

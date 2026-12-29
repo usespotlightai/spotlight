@@ -25,6 +25,7 @@ const SEARCH = {
   iterations: null,
   repeats: null,
   objective: null,
+  keep: [],
 };
 
 const line = {
@@ -345,7 +346,7 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
             })),
             sentBackLack: lackOf(sentBackNote()),
             judge: {
-              judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+              judgedBy: 'claude-opus-5-5 (high) on profile careful',
               heldBecause: null,
             },
           },
@@ -571,7 +572,7 @@ const CALIBRATION_PLAN = {
   resumes: null,
   refusal: null,
   judge: {
-    judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+    judgedBy: 'claude-opus-5-5 (high) on profile careful',
     heldBecause: null,
   },
 };
@@ -1175,6 +1176,11 @@ describe('Station', () => {
       expect(
         screen.getByText(
           '30 tasks, 2 repeats: 60 runs at about $16.80 plus $18.00 for judging, within the $40.00 limit.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Judged by claude-opus-5-5 (high) on profile careful.',
         ),
       ).toBeInTheDocument();
       await user.click(
@@ -1875,6 +1881,17 @@ describe('Station', () => {
         document.querySelector('[data-slot="pass-share"]'),
       ).toHaveTextContent(
         'The answer meets the question requirements and all claims',
+      );
+    });
+
+    it('names who judges as a row of the judge’s list', () => {
+      renderAt('station_2', 'config');
+
+      const judgedBy = within(sectionTitled('Judge')).getByText('Judged by');
+
+      expect(judgedBy.tagName).toBe('DT');
+      expect(judgedBy.nextElementSibling).toHaveTextContent(
+        /^claude-opus-5-5 \(high\) on profile careful$/,
       );
     });
 

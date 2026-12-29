@@ -113,7 +113,7 @@ export class AttributeCorrections implements PendingJobsPort {
 
   readonly #lines: EntriesApart;
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
     const holding = new Set<string>();
     const held = new Map<string, readonly string[]>();
@@ -134,6 +134,10 @@ export class AttributeCorrections implements PendingJobsPort {
       }
 
       for (const [line, onLine] of byLine(due)) {
+        if (stopping?.aborted) {
+          break;
+        }
+
         const done = await this.attributedOn(line, onLine, now);
 
         attributed += done?.free ?? 0;
@@ -145,7 +149,7 @@ export class AttributeCorrections implements PendingJobsPort {
 
       after = last;
 
-      if (due.length < MAX_AT_ONCE) {
+      if (due.length < MAX_AT_ONCE || stopping?.aborted) {
         break;
       }
     }

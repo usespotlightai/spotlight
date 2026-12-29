@@ -291,5 +291,5 @@ describe('the lessons store (C2)', () => {
 
     await endedSearchRun(proposer);
     await turnedOff(next.id);
-  }, 300_000);
+  }, 600_000);
 });

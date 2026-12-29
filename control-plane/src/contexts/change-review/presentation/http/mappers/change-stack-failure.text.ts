@@ -5,7 +5,7 @@ import {
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 
 const TEXT: Readonly<Record<StackFailure, string>> = {
-  'not-generated': 'Spotlight couldn’t generate the change stack.',
+  'not-generated': 'Spotlight didn’t get a usable draft.',
   'too-large': `The change is too large for one change stack. Limit: ${MAX_HUNKS.toLocaleString('en-US')} hunks and ${MAX_DIFF_MIB} MiB.`,
   'insufficient-credits':
     'The model provider had no credits left. Please add credits at your provider.',

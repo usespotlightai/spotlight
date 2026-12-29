@@ -68,6 +68,7 @@ export class NetworkOutbound {
         body: new TextEncoder().encode(plain.body ?? ''),
         timeoutMs,
         secrets: secrets.map((each) => each.value),
+        confidentialHeaders: ['authorization'],
         runners: placement.requiredLabels,
       },
       until,

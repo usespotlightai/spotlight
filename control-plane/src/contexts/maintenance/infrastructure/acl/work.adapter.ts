@@ -36,7 +36,8 @@ import type { TaskRunOutputsPort } from '@work/application/ports/task-run-output
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 
 const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
-  note && note.voice !== 'station'
+  // An agent's words are the team's own work, not feedback on it.
+  note && note.voice !== 'station' && note.voice !== 'agent'
     ? {
         position: note.position,
         voice: note.voice,
@@ -47,10 +48,15 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
       }
     : null;
 
+const TELLING: ReadonlySet<HistoryNote['form']> = new Set([
+  'words',
+  'correction',
+]);
+
 // A message, or an answer in words to what an agent asked, which often asks for a change; a decision on an approval says nothing.
 const saysSomething = (note: HistoryNote): boolean =>
   note.kind === 'message' ||
-  (note.kind === 'answered' && note.form === 'words');
+  (note.kind === 'answered' && TELLING.has(note.form));
 
 const reasonOf = (note: HistoryNote): PersonNote | null => {
   const why = note.movedBy?.why?.trim();
@@ -81,7 +87,7 @@ const triggerOf = (note: OrderingNote): RunTrigger => {
     };
   }
 
-  return note.voice === 'person' && note.form === 'words'
+  return note.voice === 'person' && TELLING.has(note.form)
     ? { kind: 'said', notePosition: note.position }
     : { kind: 'request' };
 };
@@ -171,7 +177,7 @@ export class Work implements WorkPort {
       return null;
     }
 
-    return note.voice === 'person' && note.form === 'words'
+    return note.voice === 'person' && TELLING.has(note.form)
       ? personNoteOf(note)
       : reasonOf(note);
   }

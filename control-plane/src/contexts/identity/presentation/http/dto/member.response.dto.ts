@@ -27,6 +27,15 @@ export class MemberResponseDto {
     isArray: true,
   })
   readonly assignableRoles!: MemberDto['assignableRoles'];
+
+  @ApiProperty({
+    description:
+      'When they were suspended or left. It is null for a member with access.',
+    type: String,
+    nullable: true,
+    example: null,
+  })
+  readonly suspendedAt!: string | null;
 }
 
 export class WorkspaceMemberResponseDto extends MemberResponseDto {
@@ -45,15 +54,6 @@ export class WorkspaceMemberResponseDto extends MemberResponseDto {
     example: '2026-09-12T09:00:00.000Z',
   })
   readonly joinedAt!: string;
-
-  @ApiProperty({
-    description:
-      'When they were suspended or left. It is null for a member with access.',
-    type: String,
-    nullable: true,
-    example: null,
-  })
-  readonly suspendedAt!: string | null;
 
   @ApiProperty({
     description: 'Whether the caller may suspend this member.',

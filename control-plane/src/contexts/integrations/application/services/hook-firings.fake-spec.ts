@@ -52,11 +52,13 @@ export const hookNamed = (
     timeoutSeconds = 10,
     on = 'tool.using',
     briefs = false,
+    when = null,
   }: {
     blocks?: boolean;
     timeoutSeconds?: number;
     on?: HookEventName;
     briefs?: boolean;
+    when?: string | null;
   } = {},
 ): ListeningHook => {
   const event = HookEvent.of(on);
@@ -69,6 +71,7 @@ export const hookNamed = (
     compiled: null,
     broken: null,
     written: Hook.of({
+      when,
       key: HookKey.of(key),
       event,
       match: HookMatch.anything(event),
@@ -233,11 +236,17 @@ export const runtimeOf = (
 ): Mocked<HookRuntimePort> =>
   ({
     listening: vi.fn<HookRuntimePort['listening']>(async () => hooks),
+    revisionOf: vi.fn<HookRuntimePort['revisionOf']>(async () =>
+      hooks.length === 0 ? null : 'revision_1',
+    ),
     hook: vi.fn<HookRuntimePort['hook']>(
       async (id: HookDefinitionId) =>
         hooks.find((each) => each.id.equals(id)) ?? null,
     ),
     condition: vi.fn<HookRuntimePort['condition']>(condition),
+    isFalseForAnyPaths: vi.fn<HookRuntimePort['isFalseForAnyPaths']>(
+      () => false,
+    ),
     written: vi.fn<HookRuntimePort['written']>((): WrittenStep => {
       throw new Error('This test writes out no step.');
     }),

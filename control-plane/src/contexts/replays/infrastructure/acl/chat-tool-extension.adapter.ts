@@ -78,9 +78,12 @@ const DECLARATION: ChatToolDeclaration = {
   ],
 };
 
-const chatOf = (context: ChatToolExtensionContext): ImprovingChat => ({
+const chatOf = (
+  context: ChatToolExtensionContext,
+  requester: string,
+): ImprovingChat => ({
   workspaceId: WorkspaceId.of(context.workspaceId),
-  startedBy: UserId.of(context.startedBy),
+  startedBy: UserId.of(requester),
   target: context.target && {
     teamId: TeamId.of(context.target.teamId),
     lineId: LineId.of(context.target.lineId),
@@ -107,14 +110,22 @@ export class TestStationChangeExtension implements ChatToolExtension {
   constructor(private readonly tests: TestStationChange) {}
 
   offerFor(context: ChatToolExtensionContext): Promise<ChatToolOffer> {
-    return this.tests.offerFor(chatOf(context));
+    return nonEmpty(context.requester)
+      ? this.tests.offerFor(chatOf(context, context.requester))
+      : Promise.resolve({ offered: false, briefing: null });
   }
 
   call(
     context: ChatToolExtensionContext,
     inputs: Readonly<Record<string, JsonValue>>,
   ): Promise<JsonValue> {
-    return this.tests.call(chatOf(context), {
+    if (!nonEmpty(context.requester)) {
+      return Promise.resolve(
+        'A person has to ask for this test. Tell the team what you want to test.',
+      );
+    }
+
+    return this.tests.call(chatOf(context, context.requester), {
       line: namedOf(inputs.line),
       station: namedOf(inputs.station),
       mode: namedOf(inputs.mode),

@@ -20,8 +20,13 @@ export const chatKeys = {
   each: ['chat'] as const,
   forTeam: (teamId?: string) => ['chats', teamId ?? null] as const,
   one: (chatId?: string) => ['chat', chatId ?? null] as const,
+  any: (teamId: string) => ['chats', teamId, 'any'] as const,
   searched: (teamId: string, search: string) =>
     ['chats', teamId, 'search', search] as const,
+  withAgent: (teamId: string, agentId: string) =>
+    ['chats', teamId, 'agent', agentId] as const,
+  threadsWith: (teamId: string, agentId: string) =>
+    ['chats', teamId, 'agent', agentId, 'threads'] as const,
 };
 
 const SEARCHED_AT_MOST = 5;

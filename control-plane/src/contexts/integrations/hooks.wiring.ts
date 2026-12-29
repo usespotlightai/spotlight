@@ -346,8 +346,9 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HookViews,
-    inject: [TEAM_DIRECTORY],
-    useFactory: (teams: TeamDirectoryPort) => new HookViews(teams),
+    inject: [TEAM_DIRECTORY, HOOK_COMPILER],
+    useFactory: (teams: TeamDirectoryPort, compiler: HookCompilerPort) =>
+      new HookViews(teams, compiler),
   },
 
   {
@@ -395,12 +396,18 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HOOK_RUNTIME,
-    inject: [DrizzleHookDefinitionsReader, EXPRESSION_ENGINE, ID_GENERATOR],
+    inject: [
+      DrizzleHookDefinitionsReader,
+      EXPRESSION_ENGINE,
+      ID_GENERATOR,
+      TEAM_DIRECTORY,
+    ],
     useFactory: (
       hooks: DrizzleHookDefinitionsReader,
       expressions: ExpressionEnginePort,
       ids: IdGeneratorPort,
-    ) => new CompiledHookRuntime(hooks, expressions, ids),
+      teams: TeamDirectoryPort,
+    ) => new CompiledHookRuntime(hooks, expressions, ids, teams),
   },
 
   {

@@ -1,3 +1,4 @@
+import type { AgentRecord } from '@agents/application/contracts/agent-record.contract';
 import type { SecretReferenceAt } from '@configuration/application/dto/secret-reference-at.dto';
 import type {
   HookConfigMatch,
@@ -26,6 +27,7 @@ export const EXPORTABLE_KINDS = [
   'egress',
   'workspace-runners',
   'team-judge',
+  'agent',
 ] as const;
 
 export type ExportableKind = (typeof EXPORTABLE_KINDS)[number];
@@ -152,6 +154,10 @@ export type ExportableResourceDto =
       readonly signing: HookConfigSigning | null;
       readonly failure: string | null;
       readonly timeoutSeconds: number | null;
+    })
+  | (TeamOwned & {
+      readonly kind: 'agent';
+      readonly agent: AgentRecord;
     })
   | (TeamOwned & {
       readonly kind: 'team-judge';

@@ -218,4 +218,16 @@ describe('linking the patterns of a line', () => {
 
     expect(folded()).toBe(2);
   });
+
+  it('links no line after the one it is at once the process stops', async () => {
+    const { service, folded } = linking([failing(), looping()]);
+    const stopping = new AbortController();
+    stopping.abort();
+
+    await service.processDue(stopping.signal);
+    expect(folded()).toBe(0);
+
+    await service.processDue();
+    expect(folded()).toBe(1);
+  });
 });

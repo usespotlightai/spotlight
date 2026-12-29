@@ -2,9 +2,11 @@ import type { AssistResultSubmitted } from '@assist/application/dto/assist-resul
 import type {
   AssistRunsOn,
   AssistOrder,
+  AssistSessionStatesPort,
   AssistSessionsPort,
   AssistState,
   AssistWithdrawalsPort,
+  Withdrawal,
   OrderedSession,
 } from '@assist/application/ports/assist-sessions.port';
 import type {
@@ -112,7 +114,7 @@ export interface RetireFailure {
 }
 
 export class AssistSessions
-  implements AssistSessionsPort, AssistWithdrawalsPort
+  implements AssistSessionsPort, AssistSessionStatesPort, AssistWithdrawalsPort
 {
   constructor(
     private readonly sessions: AssistSessionRepository,
@@ -162,23 +164,29 @@ export class AssistSessions
     return raced.state;
   }
 
-  async withdraw(ordered: OrderedSession): Promise<boolean> {
-    const session = await this.sessions.findOrdered(
-      WorkspaceId.of(ordered.workspaceId),
-      AssistPurpose.of(ordered.purpose),
-      AssistSessionKey.of(ordered.key),
-    );
+  async stateOf(ordered: OrderedSession): Promise<AssistState | null> {
+    return (await this.find(ordered))?.state ?? null;
+  }
+
+  async withdraw(ordered: OrderedSession): Promise<Withdrawal> {
+    const session = await this.find(ordered);
 
     // The end of a cancelled run fails its session, as any run that failed does.
     switch (session?.progress.kind) {
       case undefined:
       case 'failed':
-        return true;
+        return 'withdrawn';
       case 'submitted':
-        return false;
+        return 'under-way';
       case 'ordered':
       case 'running':
-        return this.runs.cancelUnstarted(session.run, WITHDRAWN);
+        if (await this.runs.cancelUnstarted(session.run, WITHDRAWN)) {
+          return 'withdrawn';
+        }
+
+        return session.progress.kind === 'ordered'
+          ? 'not-queued-yet'
+          : 'under-way';
     }
   }
 
@@ -271,6 +279,14 @@ export class AssistSessions
     }
 
     return failures;
+  }
+
+  private find(ordered: OrderedSession): Promise<AssistSession | null> {
+    return this.sessions.findOrdered(
+      WorkspaceId.of(ordered.workspaceId),
+      AssistPurpose.of(ordered.purpose),
+      AssistSessionKey.of(ordered.key),
+    );
   }
 
   private async failedAsRetired(run: RunId): Promise<void> {

@@ -79,6 +79,7 @@ export class TaskNotesFromHooks implements TaskNotesFromHooksPort {
           form: outsideRun ? 'reported' : 'words',
           at: this.clock.now(),
           voice: Voice.station(),
+          fromOutside: true,
         }),
       );
 
@@ -124,6 +125,7 @@ export class TaskNotesFromHooks implements TaskNotesFromHooksPort {
           body: TaskNoteBody.fromHook(report.hook, report.reason),
           at: this.clock.now(),
           voice: Voice.station(),
+          fromOutside: true,
         },
         null,
         line,

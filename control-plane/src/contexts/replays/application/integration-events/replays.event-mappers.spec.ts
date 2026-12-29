@@ -21,6 +21,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -217,6 +218,7 @@ describe('what replays tells other contexts', () => {
           WORKSPACE,
           LineId.of('line_1'),
           StationId.of('station_1'),
+          true,
         ),
       ].flatMap(published),
     ).toEqual([
@@ -245,5 +247,25 @@ describe('what replays tells other contexts', () => {
         stationId: 'station_1',
       },
     ]);
+  });
+
+  it('publishes nothing for a set that only took other runs in their place, but does for one recorded before its size was kept', () => {
+    const changed = (sizeChanged: boolean | null) =>
+      published(
+        new ReplaySetEntriesChanged(
+          ReplaySetId.of('set_1'),
+          WORKSPACE,
+          LineId.of('line_1'),
+          StationId.of('station_1'),
+          sizeChanged,
+        ),
+      );
+
+    expect(changed(false)).toEqual([]);
+    expect(changed(null)).toHaveLength(1);
+    // As a stored event without the field is read back.
+    expect(
+      changed(partial<ReplaySetEntriesChanged>({}).sizeChanged),
+    ).toHaveLength(1);
   });
 });

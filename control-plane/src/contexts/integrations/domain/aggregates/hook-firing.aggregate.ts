@@ -14,7 +14,10 @@ import type {
   CauseLink,
 } from '@integrations/domain/value-objects/causal-chain.vo';
 import type { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
-import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
+import type {
+  ChangedPaths,
+  HookEventFacts,
+} from '@integrations/domain/value-objects/hook-event-facts.vo';
 import {
   HookEvent,
   type HookEventName,
@@ -352,7 +355,7 @@ export class HookFiring extends EventRecorder {
     return { repository, pullRequest };
   }
 
-  eventWithChanges(changed: readonly string[]): HookEventFacts {
+  eventWithChanges(changed: ChangedPaths): HookEventFacts {
     return this.state.event.withChanges(changed);
   }
 

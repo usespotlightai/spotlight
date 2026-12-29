@@ -4,15 +4,27 @@ import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
 export const ChatRefused = {
   text(refusal: ChatRefusal): string {
     switch (refusal.kind) {
-      case 'approval-needs-a-task':
-        return `${refusal.tool.value} has to be approved by a person on a task, and a chat has nobody to put it to.`;
-      case 'connection-needs-a-task':
-        return `${refusal.providedBy} acts as each person who starts a task, and a chat has no task to ask anyone to connect it on`;
+      case 'not-connected':
+        return `${refusal.providedBy} acts as the person this is for, and they have not connected it. Ask them to connect it in their settings and to reply here.`;
+      case 'another-approval-first':
+        return `Another person approved another call of ${refusal.tool.value}. Make that call first, then this one.`;
+      case 'woken-from-outside':
+        return `This run follows text from outside, so you can’t use ${refusal.tool.value} here. Read, propose a task, or say what you found.`;
+      case 'only-looks-back':
+        return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t use ${refusal.tool.value} here. Read, propose a task, or stay quiet.`;
+      case 'acts-for-nobody':
+        return refusal.because === 'several-people'
+          ? 'Several people wrote to you in this run, so it can’t act for one of them. Mention the person who wants this, say what you will do for them, and ask them to reply here. Do it when they reply.'
+          : 'Nobody asked for this run, so it can’t act for a person. Mention the person this is for, say what you will do for them, and ask them to reply here. Do it when they reply.';
       case 'push-not-to-a-branch':
       case 'push-deletes-a-branch':
         return BranchPushRefused.text(refusal);
       case 'push-to-default-branch':
         return `${refusal.branch.value} is the default branch. Push the change to a new branch and open a pull request.`;
+      case 'push-after-text-from-outside':
+        return `This run follows text from outside, so you can’t push to ${refusal.branch.value}. Push only to the branch of a pull request that you opened here, propose a task, or say what you found.`;
+      case 'push-while-looking-back':
+        return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t push to ${refusal.branch.value}. Propose a task instead.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
       case 'base-differs-from-task':

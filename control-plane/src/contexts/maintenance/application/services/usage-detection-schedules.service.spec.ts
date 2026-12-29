@@ -232,6 +232,35 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
     expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
   });
 
+  it('sweeps the line once when a person asks while Spotlight writes its schedule', async () => {
+    const { service, schedules, looked, clock, ticked } = scheduling([
+      lineOf('line_1'),
+    ]);
+    const line = LineId.of('line_1');
+
+    await ticked(NOW);
+    clock.at = at(60 * 60 * 1000);
+
+    const read = schedules.ofLine.bind(schedules);
+    let written = false;
+    schedules.ofLine = async (lineId) => {
+      const found = await read(lineId);
+
+      if (found && !written) {
+        written = true;
+        await schedules.save(found);
+      }
+
+      return found;
+    };
+
+    expect((await service.sweepAsked(line)).isDue(clock.at)).toBe(true);
+    await ticked(clock.at);
+    await ticked(at(60 * 60 * 1000 + 60_000));
+
+    expect(looked.map((each) => each.scope)).toEqual(['sweep', 'sweep']);
+  });
+
   it('does not mark a sweep a person asked for as looked at while a station of it lost a race, and sweeps the line again', async () => {
     const conflicts = { left: 0 };
     const { service, schedules, looked, ticked } = scheduling(

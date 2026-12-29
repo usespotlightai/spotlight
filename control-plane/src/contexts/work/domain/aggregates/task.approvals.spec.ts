@@ -30,6 +30,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -99,7 +100,11 @@ const MEMBER = TeamStanding.of({
   memberOfTeam: true,
 });
 
-const member = (who = 'user_1') => ({ person: UserId.of(who), team: MEMBER });
+const member = (who = 'user_1') => ({
+  person: UserId.of(who),
+  team: MEMBER,
+  actors: everybodyActs,
+});
 
 const runningAt = (task: Task, at: StationId = task.stationId): Task =>
   Task.rehydrate({ ...task, stationId: at, currentRunId: RUN });
@@ -148,7 +153,7 @@ describe('clearing a tool call that needs approval', () => {
 
     expect(kindOf(check)).toBe('pending');
     expect(current?.approval.open).toBe(true);
-    expect(current?.approval.at.equals(IMPLEMENTATION)).toBe(true);
+    expect(current?.approval.at?.equals(IMPLEMENTATION)).toBe(true);
     expect(task.awaitingReview).toBe(true);
     expect(task.hasCurrentRun(RUN)).toBe(true);
     expect(task.working).toBe(false);
@@ -706,7 +711,7 @@ describe('an approval asked of a person by name', () => {
     const { asked, at } = askedOfAlice();
 
     return asked.answerAs(
-      { person: ALICE, team },
+      { person: ALICE, team, actors: everybodyActs },
       at,
       person('Approved.', 'user_alice'),
       'approved',
@@ -738,7 +743,7 @@ describe('an approval asked of a person by name', () => {
 
     expect(() =>
       asked.answerAs(
-        { person: ALICE, team: standing(true, true) },
+        { person: ALICE, team: standing(true, true), actors: everybodyActs },
         at,
         person('Approved.', 'user_bob'),
         'approved',

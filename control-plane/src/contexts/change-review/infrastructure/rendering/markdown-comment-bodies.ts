@@ -22,6 +22,14 @@ export class MarkdownCommentBodies implements CommentBodiesPort {
     return ChangeStackComment.of(stack, link);
   }
 
+  changeStackFailed(link: string): string {
+    return ChangeStackComment.failed(link);
+  }
+
+  changeStackTooLarge(link: string): string {
+    return ChangeStackComment.tooLarge(link);
+  }
+
   decisions(
     found: TaskDecisionsDto,
     repository: Repository,

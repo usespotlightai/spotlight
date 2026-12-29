@@ -44,6 +44,7 @@ const searchabilityOf = async (stationId: string) =>
     searchable: boolean;
     calibration: string | null;
     caveat: string | null;
+    paused: { replayId: string; todo: string } | null;
   }>(
     await owner()
       .get(
@@ -260,6 +261,58 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
     expect([...(growth.runSubset ?? [])].sort()).toEqual(
       others.map((each) => each.runId).sort(),
     );
+
+    // While the growth is paused at its ceiling, the station says that searches wait for it, and what lets them go on.
+    const { replayCheck } = present(
+      firstOf(
+        await db.select().from(schema.line).where(eq(schema.line.id, DELIVERY)),
+      ),
+    );
+
+    await db
+      .update(schema.line)
+      .set({
+        replayCheck: {
+          maxRegressions: 0,
+          ceiling: 0.01,
+          currency: 'USD',
+          minGain: 0.05,
+        },
+      })
+      .where(eq(schema.line.id, DELIVERY));
+    await db
+      .update(schema.replay)
+      .set({ state: 'paused', pausedAt: new Date() })
+      .where(eq(schema.replay.id, growth.id));
+    // A paused calibration has let go of its runs.
+    await db
+      .update(schema.replayEntry)
+      .set({
+        runId: null,
+        queued: false,
+        occupying: false,
+        unconfirmed: false,
+      })
+      .where(eq(schema.replayEntry.replayId, growth.id));
+    expect(await searchabilityOf(BUILD)).toMatchObject({
+      caveat: expect.stringContaining(
+        'The calibration that reads it again is paused;',
+      ) as unknown,
+      paused: {
+        replayId: growth.id,
+        todo: expect.stringMatching(
+          /^Searches at this station wait until this calibration finishes or someone stops it\. It resumes once /,
+        ) as unknown,
+      },
+    });
+    await db
+      .update(schema.replay)
+      .set({ state: growth.state, pausedAt: null })
+      .where(eq(schema.replay.id, growth.id));
+    await db
+      .update(schema.line)
+      .set({ replayCheck })
+      .where(eq(schema.line.id, DELIVERY));
 
     await endReplay(growth.id, nearlyCalibrated(others));
 

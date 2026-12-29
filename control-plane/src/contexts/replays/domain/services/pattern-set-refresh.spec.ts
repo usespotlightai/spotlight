@@ -417,7 +417,7 @@ describe('a refresh for a pattern search', () => {
     });
     const changed: boolean[] = [];
 
-    // The pattern's search and another search at the station each refresh the set before they are refused, and a set that changed asks both again.
+    // The pattern's search and another search at the station each refresh the set before they are refused, and are asked for in turn.
     for (let round = 0; round < 6; round += 1) {
       const plain = refreshOf(
         set,

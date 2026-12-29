@@ -1119,7 +1119,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out, or no longer working"
+            "description": "Already accepted, revoked or run out"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -2036,7 +2036,7 @@
             "description": "Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
           }
         },
-        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee",
+        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -2122,7 +2122,7 @@
             "description": "The conversation is already closed, or another person is the assignee of the task and the caller is a member of the team who follows it"
           }
         },
-        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee",
+        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -2708,6 +2708,262 @@
         "summary": "Open a file attached to a task",
         "tags": [
           "attachments"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts": {
+      "get": {
+        "operationId": "listArtifacts",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one agent or one chat"
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "The artifacts of an agent or a chat that the caller can open, latest first",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}": {
+      "get": {
+        "operationId": "readArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "One artifact with all its versions",
+        "tags": [
+          "artifacts"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is gone"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "Delete an artifact and all its versions",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}/versions/{version}/content": {
+      "get": {
+        "operationId": "linkArtifactContent",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactContentLinksResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such version for this caller"
+          }
+        },
+        "summary": "Short-lived addresses of the content of one version",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/teams/{teamId}/artifacts/{artifactId}/share": {
+      "post": {
+        "description": "You can’t make a shared artifact private again.",
+        "operationId": "shareArtifact",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The team can open it"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such artifact for this caller"
+          }
+        },
+        "summary": "Share a private artifact and its later versions with the team",
+        "tags": [
+          "artifacts"
+        ]
+      }
+    },
+    "/artifact-content/{token}": {
+      "get": {
+        "operationId": "openArtifactContent",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, byte for byte"
+          },
+          "404": {
+            "description": "The address expired, or its person can no longer open it"
+          }
+        },
+        "summary": "The content of one version, isolated from Spotlight",
+        "tags": [
+          "artifacts"
         ]
       }
     },
@@ -3741,6 +3997,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissProposalRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The proposal was dismissed"
@@ -4063,6 +4329,9 @@
           },
           "409": {
             "description": "The task has another assignee than the expected one"
+          },
+          "422": {
+            "description": "The assignee is not on the team, or no longer has access to the workspace"
           }
         },
         "summary": "Assign a task to a team member, or clear its assignee",
@@ -4409,6 +4678,15 @@
             }
           },
           {
+            "name": "agent",
+            "required": false,
+            "in": "query",
+            "description": "Only the chats with this agent. The team’s oldest agent also has the chats that name none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -4542,6 +4820,179 @@
           }
         },
         "summary": "The caller’s chats that changed since a position, or the first page of them",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
+    "/teams/{teamId}/chats/main/{agentId}": {
+      "get": {
+        "operationId": "readMainChat",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent, or the caller is not on its team"
+          }
+        },
+        "summary": "The chat of an agent with its whole team",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
+    "/teams/{teamId}/chats/main/{agentId}/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "The `next` cursor of the page before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, 50 by default, up to 200",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSummaryPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A page limit that is not a whole number above 0"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent, or the caller is not on its team"
+          },
+          "422": {
+            "description": "A page cursor that this list did not give"
+          }
+        },
+        "summary": "The threads of an agent with its team, latest first",
+        "tags": [
+          "chats"
+        ]
+      },
+      "post": {
+        "operationId": "replyInThread",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyInThreadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A position that is not a number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent or message, or the caller is not on its team"
+          }
+        },
+        "summary": "Reply to a message of an agent’s main chat. The first reply starts its thread",
         "tags": [
           "chats"
         ]
@@ -4849,6 +5300,72 @@
         ]
       }
     },
+    "/teams/{teamId}/chats/{chatId}/approvals/{position}/decision": {
+      "post": {
+        "operationId": "decideChatApproval",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "chatId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "position",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideChatApprovalRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The agent hears the decision"
+          },
+          "400": {
+            "description": "The call can’t run with these inputs"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such chat or request"
+          },
+          "409": {
+            "description": "The request is already decided"
+          }
+        },
+        "summary": "Approve or dismiss a tool call the agent asked about",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
     "/teams/{teamId}/chats/{chatId}/proposals/{position}/dismissal": {
       "post": {
         "operationId": "dismissProposal",
@@ -4879,6 +5396,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissProposalRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The proposal was dismissed"
@@ -5174,6 +5701,47 @@
         ]
       }
     },
+    "/workspaces/{slug}/agents/presence": {
+      "get": {
+        "operationId": "listAgentPresence",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentPresenceResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "What each agent that the caller sees is doing",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/workspaces/{slug}/repositories": {
       "get": {
         "operationId": "listRepositories",
@@ -5385,6 +5953,904 @@
         "summary": "Star the Spotlight repository with your GitHub account",
         "tags": [
           "github"
+        ]
+      }
+    },
+    "/workspaces/{slug}/agents": {
+      "get": {
+        "operationId": "listTeamAgents",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme-inc",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamAgentResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "List the agents of every team the caller sees, oldest first",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/teams/{teamId}/agents": {
+      "post": {
+        "description": "It starts with no tools and no lines, and a ceiling of $50 a month. It runs on the harness of the oldest agent of the team, or on the first one the team can use.",
+        "operationId": "addAgent",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          },
+          "409": {
+            "description": "Another agent of the workspace has this name, or the team has 10 agents"
+          },
+          "422": {
+            "description": "A name, role or avatar that an agent can’t have"
+          }
+        },
+        "summary": "Add an agent to a team",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}": {
+      "get": {
+        "operationId": "readAgentSettings",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          }
+        },
+        "summary": "Read an agent, its settings and what the caller may change",
+        "tags": [
+          "agents"
+        ]
+      },
+      "patch": {
+        "operationId": "changeAgentSettings",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettingsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Terraform manages the agent, the caller does not act on its team, or only a workspace admin may change one of the fields"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          },
+          "409": {
+            "description": "Another agent of the workspace has this name, or somebody else changed the agent at the same time"
+          },
+          "422": {
+            "description": "A value that an agent can’t have"
+          }
+        },
+        "summary": "Change settings of an agent; what is left out stays as it is",
+        "tags": [
+          "agents"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteTeamAgent",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The agent is gone"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Terraform manages the agent, or the caller is not a workspace admin"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          },
+          "409": {
+            "description": "Somebody else changed the agent at the same time"
+          }
+        },
+        "summary": "Delete an agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/pause": {
+      "put": {
+        "description": "It still answers people. This also works for an agent that Terraform manages, and an apply does not resume it.",
+        "operationId": "pauseAgent",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The agent is paused"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          },
+          "409": {
+            "description": "Somebody else changed the agent at the same time"
+          }
+        },
+        "summary": "Pause an agent, so that it starts nothing by itself",
+        "tags": [
+          "agents"
+        ]
+      },
+      "delete": {
+        "operationId": "resumeAgent",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The agent is not paused"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          },
+          "409": {
+            "description": "Somebody else changed the agent at the same time"
+          }
+        },
+        "summary": "Resume an agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/wake-ups": {
+      "get": {
+        "description": "Newest first. Those in private chats show only to the person of that chat.",
+        "operationId": "listWakeUps",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WakeUpResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          }
+        },
+        "summary": "List the last 100 things an agent started by itself",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/spending": {
+      "get": {
+        "operationId": "readAgentSpending",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSpendingResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent for this caller"
+          }
+        },
+        "summary": "Read what an agent spent this month on its own work",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/notebook": {
+      "get": {
+        "operationId": "readNotebook",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team"
+          },
+          "404": {
+            "description": "No such agent or revision for this caller"
+          }
+        },
+        "summary": "Read what an agent wrote down for itself",
+        "tags": [
+          "agents"
+        ]
+      },
+      "put": {
+        "operationId": "reviseNotebook",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseNotebookRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team"
+          },
+          "404": {
+            "description": "No such agent or revision for this caller"
+          },
+          "409": {
+            "description": "There is a newer revision than the one the caller read"
+          },
+          "422": {
+            "description": "More than 8,000 characters"
+          }
+        },
+        "summary": "Edit the notebook of an agent; every revision is kept",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/notebook/revisions": {
+      "get": {
+        "operationId": "listNotebookRevisions",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotebookRevisionResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team"
+          },
+          "404": {
+            "description": "No such agent or revision for this caller"
+          }
+        },
+        "summary": "List the newest 100 revisions of a notebook, newest first",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/notebook/revisions/{revision}": {
+      "get": {
+        "operationId": "readNotebookRevision",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 3,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team"
+          },
+          "404": {
+            "description": "No such agent or revision for this caller"
+          }
+        },
+        "summary": "Read an earlier revision of a notebook",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/notebook/revisions/{revision}/restore": {
+      "post": {
+        "operationId": "restoreNotebook",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 3,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreNotebookRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team"
+          },
+          "404": {
+            "description": "No such agent or revision for this caller"
+          },
+          "409": {
+            "description": "There is a newer revision than the one the caller read"
+          }
+        },
+        "summary": "Write an earlier revision again as the newest one",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/routines": {
+      "get": {
+        "description": "Those from private chats show only to the person of that chat.",
+        "operationId": "listRoutines",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedRoutineResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent or routine for this caller"
+          }
+        },
+        "summary": "List the routines and follow-ups of an agent, oldest first",
+        "tags": [
+          "agents"
+        ]
+      },
+      "post": {
+        "operationId": "planRoutine",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRoutineRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedRoutineResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type, or not exactly one of at and cron"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller does not act on the team, or Terraform manages the routine"
+          },
+          "404": {
+            "description": "No such agent or routine for this caller"
+          },
+          "409": {
+            "description": "The agent has 50 routines already"
+          },
+          "422": {
+            "description": "A title, instruction, time, schedule or time zone that a routine can’t have"
+          }
+        },
+        "summary": "Plan a routine or a follow-up in the team chat of an agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/routines/{routineId}": {
+      "patch": {
+        "operationId": "changeRoutine",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          },
+          {
+            "name": "routineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRoutineRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedRoutineResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field of the wrong type, or both at and cron"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller does not act on the team, or Terraform manages the routine"
+          },
+          "404": {
+            "description": "No such agent or routine for this caller"
+          },
+          "409": {
+            "description": "Somebody else changed it at the same time"
+          },
+          "422": {
+            "description": "A title, instruction, time, schedule or time zone that a routine can’t have"
+          }
+        },
+        "summary": "Change a routine; what is left out stays as it is",
+        "tags": [
+          "agents"
+        ]
+      },
+      "delete": {
+        "operationId": "cancelRoutine",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          },
+          {
+            "name": "routineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The routine is gone"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller does not act on the team, or Terraform manages the routine"
+          },
+          "404": {
+            "description": "No such agent or routine for this caller"
+          }
+        },
+        "summary": "Cancel a routine",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agentId}/routines/{routineId}/resume": {
+      "post": {
+        "operationId": "resumeRoutine",
+        "parameters": [
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          },
+          {
+            "name": "routineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The routine is active"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller does not act on the team"
+          },
+          "404": {
+            "description": "No such agent or routine for this caller"
+          }
+        },
+        "summary": "Resume a routine that paused itself after three failed turns",
+        "tags": [
+          "agents"
         ]
       }
     },
@@ -6781,7 +8247,7 @@
             "description": "No such task for this caller"
           }
         },
-        "summary": "The newest change stack of each repository that did not fail",
+        "summary": "The newest change stack of each repository",
         "tags": [
           "change-stacks"
         ]
@@ -6827,6 +8293,58 @@
           }
         },
         "summary": "A change stack, also after a newer one took its place",
+        "tags": [
+          "change-stacks"
+        ]
+      }
+    },
+    "/teams/{teamId}/change-stacks/{stackId}/generate-again": {
+      "post": {
+        "description": "Uses at most one new session. If another change stack of the same change is ready, Spotlight reuses its layers without a session. If the new session fails, Spotlight does not start another one. Read the change stack again to see the outcome.",
+        "operationId": "generateChangeStackAgain",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The change stack, which is generating again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStackResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only team members and workspace admins can generate a change stack again"
+          },
+          "404": {
+            "description": "No such change stack for this caller"
+          },
+          "409": {
+            "description": "The stack is already generating or ready, or its change is too large"
+          }
+        },
+        "summary": "Generate a failed change stack again",
         "tags": [
           "change-stacks"
         ]
@@ -7580,7 +9098,7 @@
             "description": "The integration does not use the servers now that the person agreed to, or the request names none"
           },
           "422": {
-            "description": "The integration has no OAuth2 client, or none for its authorization server"
+            "description": "The integration has no OAuth2 client, or none for its addresses or authorization server"
           },
           "502": {
             "description": "The OAuth2 endpoints of the integration are not found, or its client registration failed"
@@ -8127,6 +9645,29 @@
             "example": 21,
             "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           },
+          "keep": {
+            "type": "array",
+            "example": [
+              "model",
+              "harness"
+            ],
+            "description": "The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "harness",
+                "model",
+                "effort",
+                "profile",
+                "skills",
+                "tools",
+                "decisions",
+                "memories",
+                "description"
+              ]
+            }
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -8174,6 +9715,7 @@
           "catastropheMargin",
           "gateTasks",
           "gateWaitDays",
+          "keep",
           "agent",
           "iterations",
           "repeats",
@@ -8530,6 +10072,29 @@
             "type": "number",
             "example": 21,
             "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
+          },
+          "keep": {
+            "type": "array",
+            "example": [
+              "model",
+              "harness"
+            ],
+            "description": "The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "harness",
+                "model",
+                "effort",
+                "profile",
+                "skills",
+                "tools",
+                "decisions",
+                "memories",
+                "description"
+              ]
+            }
           }
         },
         "required": [
@@ -8544,7 +10109,8 @@
           "requestsPerDay",
           "catastropheMargin",
           "gateTasks",
-          "gateWaitDays"
+          "gateWaitDays",
+          "keep"
         ]
       },
       "LineResponseDto": {
@@ -8961,6 +10527,12 @@
               ]
             }
           },
+          "suspendedAt": {
+            "type": "string",
+            "description": "When they were suspended or left. It is null for a member with access.",
+            "nullable": true,
+            "example": null
+          },
           "email": {
             "type": "string",
             "example": "ada@example.com"
@@ -8976,12 +10548,6 @@
             "type": "string",
             "description": "When they joined the workspace.",
             "example": "2026-09-12T09:00:00.000Z"
-          },
-          "suspendedAt": {
-            "type": "string",
-            "description": "When they were suspended or left. It is null for a member with access.",
-            "nullable": true,
-            "example": null
           },
           "mayBeSuspended": {
             "type": "boolean",
@@ -9005,10 +10571,10 @@
           "image",
           "role",
           "assignableRoles",
+          "suspendedAt",
           "email",
           "teams",
           "joinedAt",
-          "suspendedAt",
           "mayBeSuspended",
           "mayBeUnsuspended",
           "mayLeave"
@@ -9289,6 +10855,12 @@
                 "member"
               ]
             }
+          },
+          "suspendedAt": {
+            "type": "string",
+            "description": "When they were suspended or left. It is null for a member with access.",
+            "nullable": true,
+            "example": null
           }
         },
         "required": [
@@ -9296,7 +10868,8 @@
           "name",
           "image",
           "role",
-          "assignableRoles"
+          "assignableRoles",
+          "suspendedAt"
         ]
       },
       "AddTeamMemberRequestDto": {
@@ -9378,15 +10951,6 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
-          },
-          "status": {
-            "type": "string",
-            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
-            "enum": [
-              "pending",
-              "stopped"
-            ],
-            "example": "pending"
           }
         },
         "required": [
@@ -9396,8 +10960,7 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt",
-          "status"
+          "expiresAt"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -9484,10 +11047,11 @@
       "InvitePreviewResponseDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "description": "The address it was sent to, which is who may accept it.",
-            "example": "ada@example.com"
+          "viewerIsInvitee": {
+            "type": "boolean",
+            "description": "Whether it was sent to the signed-in account, or null when nobody is signed in.",
+            "nullable": true,
+            "example": true
           },
           "workspaceName": {
             "type": "string",
@@ -9525,14 +11089,13 @@
               "pending",
               "accepted",
               "revoked",
-              "expired",
-              "stopped"
+              "expired"
             ],
             "example": "pending"
           }
         },
         "required": [
-          "email",
+          "viewerIsInvitee",
           "workspaceName",
           "invitedBy",
           "role",
@@ -11682,6 +13245,23 @@
           "why"
         ]
       },
+      "NoteAgentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "agent_4f1c"
+          },
+          "name": {
+            "type": "string",
+            "example": "Juno"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "NoteResponseDto": {
         "type": "object",
         "properties": {
@@ -11713,7 +13293,9 @@
               "connection",
               "held",
               "resumed",
-              "reported"
+              "reported",
+              "agent-talk",
+              "correction"
             ],
             "description": "What it shows, which is not what it did"
           },
@@ -11723,9 +13305,10 @@
             "enum": [
               "station",
               "person",
-              "world"
+              "world",
+              "agent"
             ],
-            "description": "Who wrote it: the station, a person, or the world outside it"
+            "description": "Who wrote it: the station, a person, a named agent, or the world outside it"
           },
           "station": {
             "type": "string",
@@ -11843,6 +13426,23 @@
             "type": "boolean",
             "example": false,
             "description": "Whether the station suggests closing the task, on the question it put to a person"
+          },
+          "agent": {
+            "nullable": true,
+            "description": "The named agent that wrote it, when an agent did",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteAgentResponseDto"
+              }
+            ]
+          },
+          "tagged": {
+            "description": "The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteAgentResponseDto"
+            }
           }
         },
         "required": [
@@ -11866,7 +13466,9 @@
           "connection",
           "resumption",
           "move",
-          "suggestsClosing"
+          "suggestsClosing",
+          "agent",
+          "tagged"
         ]
       },
       "InboxItemResponseDto": {
@@ -11976,7 +13578,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -12166,7 +13768,9 @@
             "enum": [
               "ended",
               "advice",
-              "pattern"
+              "pattern",
+              "asked",
+              "name-agent"
             ],
             "description": "ended when work the person started has ended and they may want to act on how; advice when it carries on but suggests something they could fix"
           },
@@ -12659,7 +14263,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -13137,6 +14741,127 @@
           "size"
         ]
       },
+      "ArtifactFormat": {
+        "type": "string",
+        "enum": [
+          "page",
+          "markdown",
+          "text",
+          "image",
+          "file"
+        ],
+        "description": "How it is shown. A `file` can only be downloaded"
+      },
+      "ArtifactVersionResponseDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "example": 2,
+            "description": "Counted from 1"
+          },
+          "format": {
+            "description": "How it is shown. A `file` can only be downloaded",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactFormat"
+              }
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "release-notes.md"
+          },
+          "size": {
+            "type": "number",
+            "example": 48213,
+            "description": "In bytes"
+          },
+          "runId": {
+            "type": "string",
+            "description": "The run that published it"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "number",
+          "format",
+          "fileName",
+          "size",
+          "runId",
+          "publishedAt"
+        ]
+      },
+      "ArtifactResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5f0c1d84-9c2e-4c8b-9a3d-2b7e6d5a1f47"
+          },
+          "title": {
+            "type": "string",
+            "example": "Release notes"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The agent that published it. Null once that agent is deleted"
+          },
+          "sharedWithTeam": {
+            "type": "boolean",
+            "description": "False while only the caller can open it"
+          },
+          "versions": {
+            "description": "Newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactVersionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "agentId",
+          "sharedWithTeam",
+          "versions"
+        ]
+      },
+      "ArtifactContentLinksResponseDto": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactFormat"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "example": "/api/artifact-content/…",
+            "description": "Opens the content without a session, for a few minutes. Show it in a sandboxed frame"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/api/artifact-content/…"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "format",
+          "url",
+          "downloadUrl",
+          "expiresAt"
+        ]
+      },
       "TaskReviewResponseDto": {
         "type": "object",
         "properties": {
@@ -13200,7 +14925,8 @@
         "enum": [
           "person",
           "integration",
-          "maintenance"
+          "maintenance",
+          "agent"
         ],
         "description": "Who opened the task: a person, an integration, or maintenance, which files a task to fix the cause of a repeated correction"
       },
@@ -13450,7 +15176,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team."
+            "description": "What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. not-acting: it is refused, because you do not act on the tasks of the team."
           },
           "finished": {
             "type": "boolean",
@@ -13888,7 +15614,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -14265,7 +15991,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -14818,7 +16544,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -15008,6 +16734,12 @@
             "nullable": true,
             "example": 9,
             "description": "The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this"
+          },
+          "dismissedBecause": {
+            "type": "string",
+            "nullable": true,
+            "example": "Too risky before the release",
+            "description": "Why a person dismissed it. Null unless it is dismissed and they said why"
           }
         },
         "required": [
@@ -15024,7 +16756,8 @@
           "taskId",
           "blockedBy",
           "blockedByTasks",
-          "replacedBy"
+          "replacedBy",
+          "dismissedBecause"
         ]
       },
       "TaskProposalResponseDto": {
@@ -15061,6 +16794,17 @@
           "attachments",
           "proposal"
         ]
+      },
+      "DismissProposalRequestDto": {
+        "type": "object",
+        "properties": {
+          "because": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why. Agents read it before they propose something similar again",
+            "example": "Too risky before the release"
+          }
+        }
       },
       "AddTaskRequestDto": {
         "type": "object",
@@ -15284,6 +17028,11 @@
             "type": "string",
             "example": "0e2785ec-520b-4b30-8678-56cbd4061a3b",
             "description": "The id of the station where the sender saw the task. The message is refused when the task is at another station."
+          },
+          "corrects": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether it corrects the last answer that an agent gave on the task. A correction does not put the task on hold."
           }
         },
         "required": [
@@ -15336,9 +17085,30 @@
             "type": "string",
             "example": "Let’s plan how retries should back off."
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "private",
+              "main",
+              "thread"
+            ],
+            "description": "Who shares the chat: private is one person’s, main and thread are the team’s"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The named agent in the chat, if any"
+          },
+          "startedFrom": {
+            "type": "number",
+            "nullable": true,
+            "description": "The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat"
+          },
           "harness": {
             "type": "string",
-            "example": "claude-code"
+            "nullable": true,
+            "example": "claude-code",
+            "description": "Null until its agent has one"
           },
           "model": {
             "type": "string",
@@ -15403,11 +17173,19 @@
             "type": "boolean",
             "example": false,
             "description": "Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it."
+          },
+          "unread": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether something in it is new to the caller"
           }
         },
         "required": [
           "id",
           "title",
+          "scope",
+          "agentId",
+          "startedFrom",
           "harness",
           "model",
           "effort",
@@ -15417,7 +17195,8 @@
           "updatedAt",
           "progress",
           "waiting",
-          "waitingForYou"
+          "waitingForYou",
+          "unread"
         ]
       },
       "ChatSummaryPageResponseDto": {
@@ -15492,6 +17271,15 @@
           "targetStation": {
             "type": "string",
             "description": "The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "The named agent to talk to. It sets the harness, the model and the effort"
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin",
+            "description": "The time zone of the sender. An agent plans what the sender asks for in it"
           }
         },
         "required": [
@@ -15578,6 +17366,289 @@
           "stationCount"
         ]
       },
+      "ChatTaskEndingResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
+          },
+          "title": {
+            "type": "string",
+            "example": "Retries back off exponentially"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "deleted"
+            ],
+            "example": "completed"
+          },
+          "pullRequests": {
+            "example": [
+              "https://github.com/acme/web/pull/7"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the task said when it failed"
+          },
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Build",
+            "description": "The station where the task failed"
+          },
+          "by": {
+            "nullable": true,
+            "description": "The person who completed or deleted it by hand",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxAuthorResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "taskId",
+          "title",
+          "state",
+          "pullRequests",
+          "reason",
+          "station",
+          "by"
+        ]
+      },
+      "ChatWakeUpCauseResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "example": "routine",
+            "description": "Why the agent woke up: a question of a task, an ended task, a routine, a follow-up it planned, or because a person resumed it"
+          },
+          "subject": {
+            "type": "string",
+            "example": "Check main"
+          },
+          "late": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether it was due while the agent could not start work"
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "late"
+        ]
+      },
+      "ChatWakeUpResponseDto": {
+        "type": "object",
+        "properties": {
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatWakeUpCauseResponseDto"
+            }
+          },
+          "quiet": {
+            "type": "string",
+            "nullable": true,
+            "example": "main",
+            "description": "What it checked, when it found nothing worth saying"
+          }
+        },
+        "required": [
+          "causes",
+          "quiet"
+        ]
+      },
+      "ChatRenewalResponseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "size",
+              "quiet",
+              "harness"
+            ],
+            "example": "size",
+            "description": "Why the chat went on in a new session: it was full, it was quiet, or its harness changed"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What the agent wrote down before it, as Markdown"
+          }
+        },
+        "required": [
+          "reason",
+          "summary"
+        ]
+      },
+      "ChatUnseenTaskResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "task_1"
+          },
+          "title": {
+            "type": "string",
+            "example": "Remove the old login"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "ChatSkippedLookResponseDto": {
+        "type": "object",
+        "properties": {
+          "because": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "at-ceiling"
+            ],
+            "example": "paused",
+            "description": "Why the agent did not look: it was paused, or near or at its monthly ceiling"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatUnseenTaskResponseDto"
+            }
+          }
+        },
+        "required": [
+          "because",
+          "tasks"
+        ]
+      },
+      "ChatApprovalResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "example": "tool-call",
+            "enum": [
+              "tool-call",
+              "harness-permission"
+            ],
+            "description": "Whether a tool call or a harness asking permission waits on a person"
+          },
+          "name": {
+            "type": "string",
+            "example": "linear.comment",
+            "description": "The tool, or the harness and the kind of action it asked about, as in claude-code execute"
+          },
+          "because": {
+            "type": "string",
+            "example": "It posts publicly, under the team’s name.",
+            "description": "Why it cannot go ahead until a person says so"
+          },
+          "inputs": {
+            "description": "What it would go ahead with, exactly as it is now",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxApprovalInputResponseDto"
+            }
+          },
+          "status": {
+            "type": "string",
+            "example": "pending",
+            "enum": [
+              "pending",
+              "approved",
+              "dismissed"
+            ]
+          },
+          "edited": {
+            "nullable": true,
+            "description": "What it was approved to run with instead, where the person changed it",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxApprovalInputResponseDto"
+            }
+          },
+          "intent": {
+            "type": "string",
+            "nullable": true,
+            "example": "post the drain summary on ENG-412, publicly under the team’s name",
+            "description": "What the agent said it wants to do, completing “Spotlight would like to …”; absent where it said nothing, as a harness asking permission never does"
+          },
+          "askedOf": {
+            "nullable": true,
+            "description": "The one person who can approve it, where it asks first because of their own rule for their connection; anyone can still dismiss it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxApprovalAskedOfResponseDto"
+              }
+            ]
+          },
+          "decidedBy": {
+            "nullable": true,
+            "description": "Who approved or dismissed it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxAuthorResponseDto"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "What they wrote with their decision"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "because",
+          "inputs",
+          "status",
+          "edited",
+          "intent",
+          "askedOf",
+          "decidedBy",
+          "reason"
+        ]
+      },
+      "AgentWaitsForResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "you",
+              "person",
+              "team"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Only for a person other than the caller"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
       "ChatMessageResponseDto": {
         "type": "object",
         "properties": {
@@ -15592,10 +17663,18 @@
               "proposed",
               "opened",
               "happened",
-              "failed"
+              "failed",
+              "task-ended",
+              "greeting",
+              "noted",
+              "wake-up",
+              "renewed",
+              "look-skipped",
+              "approval",
+              "decided"
             ],
             "example": "message",
-            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body."
+            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body."
           },
           "body": {
             "type": "string",
@@ -15655,6 +17734,66 @@
                 "$ref": "#/components/schemas/ChatPullRequestResponseDto"
               }
             ]
+          },
+          "taskEnding": {
+            "nullable": true,
+            "description": "How a task that this chat proposed ended, on a task-ended message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatTaskEndingResponseDto"
+              }
+            ]
+          },
+          "wakeUp": {
+            "nullable": true,
+            "description": "Why its agent started by itself, on a wake-up message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatWakeUpResponseDto"
+              }
+            ]
+          },
+          "renewal": {
+            "nullable": true,
+            "description": "The summary the chat went on from, on a renewed message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatRenewalResponseDto"
+              }
+            ]
+          },
+          "skippedLook": {
+            "nullable": true,
+            "description": "The completed tasks whose related work the agent did not look for, on a look-skipped message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatSkippedLookResponseDto"
+              }
+            ]
+          },
+          "approval": {
+            "nullable": true,
+            "description": "The tool call the agent asked approval for, on an approval message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatApprovalResponseDto"
+              }
+            ]
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -15668,7 +17807,13 @@
           "attachments",
           "traces",
           "proposal",
-          "pullRequest"
+          "pullRequest",
+          "taskEnding",
+          "wakeUp",
+          "renewal",
+          "skippedLook",
+          "approval",
+          "waitsFor"
         ]
       },
       "ChatResponseDto": {
@@ -15682,9 +17827,30 @@
             "type": "string",
             "example": "Let’s plan how retries should back off."
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "private",
+              "main",
+              "thread"
+            ],
+            "description": "Who shares the chat: private is one person’s, main and thread are the team’s"
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The named agent in the chat, if any"
+          },
+          "startedFrom": {
+            "type": "number",
+            "nullable": true,
+            "description": "The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat"
+          },
           "harness": {
             "type": "string",
-            "example": "claude-code"
+            "nullable": true,
+            "example": "claude-code",
+            "description": "Null until its agent has one"
           },
           "model": {
             "type": "string",
@@ -15750,10 +17916,25 @@
             "example": false,
             "description": "Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it."
           },
+          "unread": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether something in it is new to the caller"
+          },
           "runId": {
             "type": "string",
             "nullable": true,
             "description": "The run answering now"
+          },
+          "runPurpose": {
+            "type": "string",
+            "enum": [
+              "answering",
+              "waking",
+              "summarizing"
+            ],
+            "nullable": true,
+            "description": "What the run answering now does: it answers people, it works by itself, or it writes a summary"
           },
           "messages": {
             "type": "array",
@@ -15765,6 +17946,9 @@
         "required": [
           "id",
           "title",
+          "scope",
+          "agentId",
+          "startedFrom",
           "harness",
           "model",
           "effort",
@@ -15775,7 +17959,9 @@
           "progress",
           "waiting",
           "waitingForYou",
+          "unread",
           "runId",
+          "runPurpose",
           "messages"
         ]
       },
@@ -15817,6 +18003,42 @@
           "position"
         ]
       },
+      "ReplyInThreadRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
+          "position": {
+            "type": "number",
+            "example": 12,
+            "description": "The position of the message in the agent’s main chat"
+          },
+          "body": {
+            "type": "string",
+            "example": "Which test was it?",
+            "description": "May be empty where files are attached."
+          },
+          "attachments": {
+            "description": "Uploads to attach, by the id each was granted",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin",
+            "description": "The time zone of the sender. An agent plans what the sender asks for in it"
+          }
+        },
+        "required": [
+          "position",
+          "body"
+        ]
+      },
       "SendChatMessageRequestDto": {
         "type": "object",
         "properties": {
@@ -15855,10 +18077,39 @@
             "nullable": true,
             "example": "high",
             "description": "The effort the agent answers this and later messages with; null for the harness default, left out to keep the chat’s"
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin",
+            "description": "The time zone of the sender. An agent plans what the sender asks for in it"
           }
         },
         "required": [
           "body"
+        ]
+      },
+      "DecideChatApprovalRequestDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "Whether the call can go ahead"
+          },
+          "body": {
+            "type": "string",
+            "description": "What to tell the agent with the decision",
+            "example": "Post it on ENG-14 instead."
+          },
+          "inputs": {
+            "description": "With approve: true, what the call runs with instead. Names exactly the inputs it was called with.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerInboxItemInputRequestDto"
+            }
+          }
+        },
+        "required": [
+          "approve"
         ]
       },
       "EditorConnectionStateResponseDto": {
@@ -16049,6 +18300,69 @@
           "steps"
         ]
       },
+      "AgentPresenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "mainChatId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its chat with its whole team. Null when the caller is not on the team"
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "thinking",
+              "working",
+              "waiting",
+              "stuck",
+              "merged",
+              "asleep"
+            ],
+            "description": "How it is. thinking says that its runs are queued: all of them still wait for a runner"
+          },
+          "doing": {
+            "type": "string",
+            "nullable": true,
+            "description": "What it works on right now, where Spotlight can say it"
+          },
+          "inThread": {
+            "nullable": true,
+            "description": "Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
+          },
+          "waitsFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Whether something in its main chat is new to the caller"
+          }
+        },
+        "required": [
+          "agentId",
+          "mainChatId",
+          "mood",
+          "doing",
+          "inThread",
+          "waitsFor",
+          "unread"
+        ]
+      },
       "RepositoryResponseDto": {
         "type": "object",
         "properties": {
@@ -16143,6 +18457,942 @@
         "required": [
           "star"
         ]
+      },
+      "AgentAvatarResponseDto": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "type": "string",
+            "enum": [
+              "flower",
+              "diamond",
+              "square",
+              "clover",
+              "star"
+            ],
+            "example": "flower"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "amber",
+              "red",
+              "blue",
+              "green",
+              "purple",
+              "pink",
+              "teal",
+              "orange",
+              "brown"
+            ],
+            "example": "amber"
+          }
+        },
+        "required": [
+          "shape",
+          "color"
+        ]
+      },
+      "AgentTasksResponseDto": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "example": [
+              "delivery"
+            ],
+            "description": "The keys of the lines it may start tasks on by itself",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "propose"
+            ],
+            "example": "automatic",
+            "description": "Whether it starts tasks on those lines by itself or proposes them. On other lines it always proposes them"
+          },
+          "maxOpen": {
+            "type": "number",
+            "example": 2,
+            "description": "How many tasks that it started may be open at once"
+          }
+        },
+        "required": [
+          "lines",
+          "file",
+          "maxOpen"
+        ]
+      },
+      "AgentRoutineResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "shared-causes"
+          },
+          "cron": {
+            "type": "string",
+            "nullable": true,
+            "example": "0 8 * * 1-5",
+            "description": "When it starts; null for one that an event starts"
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true,
+            "example": "Europe/Luxembourg",
+            "description": "The time zone of its schedule"
+          },
+          "on": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The event that starts it, as in github.checks.failed; null for one with a schedule"
+          },
+          "match": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {},
+            "description": "What the event must say, by field"
+          },
+          "instruction": {
+            "type": "string",
+            "example": "Read the incidents that ended since last time."
+          }
+        },
+        "required": [
+          "key",
+          "cron",
+          "timezone",
+          "on",
+          "match",
+          "instruction"
+        ]
+      },
+      "TeamAgentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "teamId": {
+            "type": "string",
+            "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84"
+          },
+          "key": {
+            "type": "string",
+            "example": "juno",
+            "description": "What Terraform calls it. It never changes, also when the agent gets another name"
+          },
+          "name": {
+            "type": "string",
+            "example": "Juno"
+          },
+          "role": {
+            "type": "string",
+            "example": "Fixes flaky tests",
+            "description": "What it does, in a few words. May be empty"
+          },
+          "avatar": {
+            "$ref": "#/components/schemas/AgentAvatarResponseDto"
+          },
+          "managedBy": {
+            "type": "string",
+            "enum": [
+              "app",
+              "terraform"
+            ],
+            "example": "app",
+            "description": "Where the team changes it. The app can only pause and resume one that Terraform manages"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Paused, it still answers people but starts nothing by itself"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "at-ceiling"
+            ],
+            "example": "active",
+            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "teamId",
+          "key",
+          "name",
+          "role",
+          "avatar",
+          "managedBy",
+          "paused",
+          "standing",
+          "createdAt"
+        ]
+      },
+      "AgentAvatarRequestDto": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "type": "string",
+            "enum": [
+              "flower",
+              "diamond",
+              "square",
+              "clover",
+              "star"
+            ],
+            "example": "flower"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "amber",
+              "red",
+              "blue",
+              "green",
+              "purple",
+              "pink",
+              "teal",
+              "orange",
+              "brown"
+            ],
+            "example": "amber"
+          }
+        },
+        "required": [
+          "shape",
+          "color"
+        ]
+      },
+      "AddAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Juno",
+            "description": "One word that starts with a letter, of at most 24 characters. No other agent in the workspace may have it"
+          },
+          "role": {
+            "type": "string",
+            "example": "Fixes flaky tests",
+            "description": "What it does, in at most 80 characters"
+          },
+          "avatar": {
+            "nullable": true,
+            "description": "Left out, it gets one that no other agent of the team has",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentAvatarRequestDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "AgentRightsResponseDto": {
+        "type": "object",
+        "properties": {
+          "describes": {
+            "type": "boolean",
+            "description": "The caller may change its name, role, avatar, prompt, harness, model and effort"
+          },
+          "limits": {
+            "type": "boolean",
+            "description": "The caller may change its tools, lines and ceiling, and delete it"
+          },
+          "pauses": {
+            "type": "boolean",
+            "description": "The caller may pause and resume it"
+          }
+        },
+        "required": [
+          "describes",
+          "limits",
+          "pauses"
+        ]
+      },
+      "AgentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "teamId": {
+            "type": "string",
+            "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84"
+          },
+          "key": {
+            "type": "string",
+            "example": "juno",
+            "description": "What Terraform calls it. It never changes, also when the agent gets another name"
+          },
+          "name": {
+            "type": "string",
+            "example": "Juno"
+          },
+          "role": {
+            "type": "string",
+            "example": "Fixes flaky tests",
+            "description": "What it does, in a few words. May be empty"
+          },
+          "avatar": {
+            "$ref": "#/components/schemas/AgentAvatarResponseDto"
+          },
+          "managedBy": {
+            "type": "string",
+            "enum": [
+              "app",
+              "terraform"
+            ],
+            "example": "app",
+            "description": "Where the team changes it. The app can only pause and resume one that Terraform manages"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Paused, it still answers people but starts nothing by itself"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "at-ceiling"
+            ],
+            "example": "active",
+            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "prompt": {
+            "type": "string",
+            "example": "Ask before you change the CI setup.",
+            "description": "How it must work. Spotlight briefs it first, then adds this. May be empty"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "example": "claude-code",
+            "description": "What it runs on; null until a host connects that can run one"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "example": "claude-opus-5-5",
+            "description": "Null for the default of the harness"
+          },
+          "effort": {
+            "type": "string",
+            "nullable": true,
+            "example": "high",
+            "description": "Null for the default of the harness"
+          },
+          "repositories": {
+            "nullable": true,
+            "example": [
+              "acme/api"
+            ],
+            "description": "The repositories it may use, as owner/name; null for every repository of its team",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "example": [
+              "sentry",
+              "grafana.query"
+            ],
+            "description": "The integrations it may use, with all their tools, or single tools",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tasks": {
+            "$ref": "#/components/schemas/AgentTasksResponseDto"
+          },
+          "monthlyCeiling": {
+            "type": "number",
+            "example": 50,
+            "description": "What it may spend in a month on its own work, in whole US dollars"
+          },
+          "routines": {
+            "description": "The routines that Terraform declares",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRoutineResponseDto"
+            }
+          },
+          "rights": {
+            "$ref": "#/components/schemas/AgentRightsResponseDto"
+          }
+        },
+        "required": [
+          "id",
+          "teamId",
+          "key",
+          "name",
+          "role",
+          "avatar",
+          "managedBy",
+          "paused",
+          "standing",
+          "createdAt",
+          "prompt",
+          "harness",
+          "model",
+          "effort",
+          "repositories",
+          "tools",
+          "tasks",
+          "monthlyCeiling",
+          "routines",
+          "rights"
+        ]
+      },
+      "ChangeAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Juno"
+          },
+          "role": {
+            "type": "string",
+            "example": "Fixes flaky tests"
+          },
+          "avatar": {
+            "$ref": "#/components/schemas/AgentAvatarRequestDto"
+          },
+          "prompt": {
+            "type": "string",
+            "example": "Ask before you change the CI setup."
+          },
+          "harness": {
+            "type": "string",
+            "example": "claude-code",
+            "description": "Another harness starts with its own default model and effort, unless the same change names them"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "example": "claude-opus-5-5",
+            "description": "Null for the default of the harness"
+          },
+          "effort": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              null
+            ],
+            "example": "high",
+            "description": "Null for the default of the harness"
+          },
+          "tools": {
+            "example": [
+              "sentry",
+              "grafana.query"
+            ],
+            "description": "The integrations it may use, with all their tools, or single tools. Replaces the list. Only workspace admins",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "example": [
+              "delivery"
+            ],
+            "description": "The keys of the lines it may start tasks on by itself. Replaces the list. Only workspace admins",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "monthlyCeiling": {
+            "type": "number",
+            "example": 50,
+            "description": "What it may spend in a month on its own work, in whole US dollars. Only workspace admins"
+          }
+        }
+      },
+      "WakeUpPlaceResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "main",
+              "thread",
+              "private",
+              "outside"
+            ],
+            "example": "main",
+            "description": "The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside"
+          },
+          "chatId": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The thread that somebody started, or the private chat"
+          }
+        },
+        "required": [
+          "kind",
+          "chatId"
+        ]
+      },
+      "WakeUpCauseResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task-tagged",
+              "task-asked",
+              "task-ended",
+              "team-task-ended",
+              "routine",
+              "follow-up",
+              "resumed"
+            ],
+            "example": "routine"
+          },
+          "subject": {
+            "type": "string",
+            "example": "Read the incidents",
+            "description": "The title of the task or routine"
+          },
+          "late": {
+            "type": "boolean",
+            "example": false,
+            "description": "It fell due while the agent was paused, or near or at its ceiling"
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "late"
+        ]
+      },
+      "WakeUpResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "place": {
+            "$ref": "#/components/schemas/WakeUpPlaceResponseDto"
+          },
+          "causes": {
+            "description": "Everything that woke it at once",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WakeUpCauseResponseDto"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "admitted",
+              "started",
+              "ended",
+              "refused",
+              "cancelled",
+              "lapsed"
+            ],
+            "example": "ended",
+            "description": "It waits, was let go, started a run, ended, or came to nothing"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "spoke",
+              "failed",
+              null
+            ],
+            "nullable": true,
+            "example": "quiet",
+            "description": "Null until it ended. Quiet: it found nothing to say"
+          },
+          "runId": {
+            "type": "string",
+            "nullable": true,
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "place",
+          "causes",
+          "state",
+          "outcome",
+          "runId",
+          "requestedAt",
+          "closedAt"
+        ]
+      },
+      "AgentSpendingResponseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2027-01",
+            "description": "A calendar month in UTC"
+          },
+          "spent": {
+            "type": "number",
+            "example": 12.4,
+            "description": "In US dollars. Counts what it does by itself, not the tasks it starts or its answers to people"
+          },
+          "estimated": {
+            "type": "boolean",
+            "example": false,
+            "description": "A run this month had no known price, so spent is about right"
+          },
+          "ceiling": {
+            "type": "number",
+            "example": 50,
+            "description": "In US dollars"
+          },
+          "atCeiling": {
+            "type": "boolean",
+            "example": false,
+            "description": "It starts nothing by itself until startsAgainAt, or until an admin raises the ceiling"
+          },
+          "resting": {
+            "type": "boolean",
+            "example": false,
+            "description": "It is close to its ceiling, so its routines and follow-ups rest until startsAgainAt, or until an admin raises the ceiling by enough. It still answers people and questions from tasks. Never true together with atCeiling"
+          },
+          "startsAgainAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the next month begins"
+          }
+        },
+        "required": [
+          "month",
+          "spent",
+          "estimated",
+          "ceiling",
+          "atCeiling",
+          "resting",
+          "startsAgainAt"
+        ]
+      },
+      "NotebookAuthorResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "run",
+              "person"
+            ],
+            "example": "run"
+          },
+          "id": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+            "description": "The run of the agent, or the person"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
+      "NotebookResponseDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "example": 7,
+            "description": "0 before anybody wrote in it"
+          },
+          "body": {
+            "type": "string",
+            "example": "The billing tests are slow on Mondays.",
+            "description": "Markdown"
+          },
+          "by": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookAuthorResponseDto"
+              }
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "revision",
+          "body",
+          "by",
+          "at"
+        ]
+      },
+      "ReviseNotebookRequestDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "number",
+            "example": 7,
+            "description": "The newest revision that the caller read, or 0 for none"
+          },
+          "body": {
+            "type": "string",
+            "example": "The billing tests are slow on Mondays.",
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "base",
+          "body"
+        ]
+      },
+      "NotebookRevisionResponseDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "example": 7
+          },
+          "by": {
+            "$ref": "#/components/schemas/NotebookAuthorResponseDto"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "revision",
+          "by",
+          "at"
+        ]
+      },
+      "RestoreNotebookRequestDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "number",
+            "example": 7,
+            "description": "The newest revision that the caller read, or 0 for none"
+          }
+        },
+        "required": [
+          "base"
+        ]
+      },
+      "RoutineAuthorResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "person",
+              "terraform"
+            ],
+            "example": "person"
+          },
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35",
+            "description": "The run of the agent, or the person; null for Terraform"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
+      "PlannedRoutineResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "title": {
+            "type": "string",
+            "example": "Read the incidents"
+          },
+          "instruction": {
+            "type": "string",
+            "example": "Read the incidents that ended since last time."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When a follow-up is due; null for a routine"
+          },
+          "cron": {
+            "type": "string",
+            "nullable": true,
+            "example": "0 8 * * 1-5",
+            "description": "When it repeats; null for a follow-up, and for one that an event starts"
+          },
+          "on": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The event that starts it; null for one with a time"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Luxembourg"
+          },
+          "place": {
+            "$ref": "#/components/schemas/WakeUpPlaceResponseDto"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "finished"
+            ],
+            "example": "active",
+            "description": "Paused: it stopped itself after three turns that failed"
+          },
+          "by": {
+            "description": "Who planned it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoutineAuthorResponseDto"
+              }
+            ]
+          },
+          "nextDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Null for one that is paused or that an event starts"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "instruction",
+          "at",
+          "cron",
+          "on",
+          "timezone",
+          "place",
+          "state",
+          "by",
+          "nextDueAt"
+        ]
+      },
+      "PlanRoutineRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Read the incidents",
+            "maxLength": 80
+          },
+          "instruction": {
+            "type": "string",
+            "example": "Read the incidents that ended since last time.",
+            "maxLength": 4000
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For a follow-up: when it is due. Leave out cron then"
+          },
+          "cron": {
+            "type": "string",
+            "example": "0 8 * * 1-5",
+            "description": "For a routine: five cron fields. Two turns are at least 15 minutes apart. Leave out at then"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Luxembourg",
+            "description": "The time zone of the person. UTC when left out"
+          }
+        },
+        "required": [
+          "title",
+          "instruction"
+        ]
+      },
+      "ChangeRoutineRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Read the incidents",
+            "maxLength": 80
+          },
+          "instruction": {
+            "type": "string",
+            "example": "Read the incidents that ended since last time.",
+            "maxLength": 4000
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For a follow-up: when it is due. Leave out cron then"
+          },
+          "cron": {
+            "type": "string",
+            "example": "0 8 * * 1-5",
+            "description": "For a routine: five cron fields. Two turns are at least 15 minutes apart. Leave out at then"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Luxembourg"
+          }
+        }
       },
       "PushKeyResponseDto": {
         "type": "object",
@@ -21030,6 +24280,94 @@
           "pushedBy"
         ]
       },
+      "StackQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "description": "The hosts that could take the session, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "StackWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-pull",
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "harness-unavailable",
+              "no-pool-has-room",
+              "platform-pool-not-allowed",
+              "platform-pool-disabled",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential",
+              "shared-draft",
+              "next-try"
+            ],
+            "example": "next-try",
+            "description": "The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential"
+          },
+          "stopsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts it waits for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The harness that is held, or that no online host has in the image of the session"
+          }
+        },
+        "required": [
+          "reason",
+          "until",
+          "stopsAt",
+          "quiet",
+          "image",
+          "harness"
+        ]
+      },
       "ChangeStackResponseDto": {
         "type": "object",
         "properties": {
@@ -21100,13 +24438,27 @@
             "type": "string",
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
-            "description": "What the stack still drafting waits for, in one sentence, or null"
+            "description": "The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           },
           "awaitingDraftSince": {
             "type": "string",
             "nullable": true,
             "format": "date-time",
             "description": "Since when the stack waits for the session that drafts it, or null. After a day it stops waiting"
+          },
+          "canGenerateAgain": {
+            "type": "boolean",
+            "description": "Whether the caller can generate this failed change stack again. Doing so uses at most one new session"
           }
         },
         "required": [
@@ -21121,7 +24473,9 @@
           "runId",
           "push",
           "waiting",
-          "awaitingDraftSince"
+          "waitsFor",
+          "awaitingDraftSince",
+          "canGenerateAgain"
         ]
       },
       "ChangeStacksResponseDto": {
@@ -21192,6 +24546,16 @@
             "type": "number",
             "example": 11,
             "description": "Lines removed across the stack"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -21199,7 +24563,8 @@
           "state",
           "checkStatus",
           "added",
-          "removed"
+          "removed",
+          "waitsFor"
         ]
       },
       "NewestChangeStackResponseDto": {

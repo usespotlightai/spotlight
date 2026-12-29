@@ -15,11 +15,17 @@ type Visit = {
 export function useResolveNoticeOnLeaving(
   slug: string | undefined,
   noticeId: string | undefined,
-  notice: Pick<InboxNotice, 'resolvable' | 'ongoing'> | undefined,
+  notice: Pick<InboxNotice, 'resolvable' | 'ongoing' | 'form'> | undefined,
 ): void {
   const { mutate: resolveNotice } = useResolveInboxNotice();
-  // Reading about something that still goes on does not settle it.
-  const resolvable = notice && notice.resolvable && !notice.ongoing;
+  // Reading about something that still goes on, or that waits for a reply or
+  // a decision, does not settle it.
+  const resolvable =
+    notice &&
+    notice.resolvable &&
+    !notice.ongoing &&
+    notice.form !== 'asked' &&
+    notice.form !== 'name-agent';
   const visit = useRef<Visit>({
     noticeId,
     resolvable: false,

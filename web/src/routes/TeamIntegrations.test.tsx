@@ -242,6 +242,26 @@ beforeEach(() => {
 });
 
 describe('TeamIntegrations', () => {
+  it('says how to define an integration while the team has none', () => {
+    showing();
+
+    expect(
+      screen.getByRole('link', { name: 'spotlight_integration' }),
+    ).toHaveAttribute(
+      'href',
+      expect.stringContaining('/docs/reference/terraform/integration'),
+    );
+  });
+
+  it('leaves that out once the team has an integration', () => {
+    configuration.mockReturnValue(read([integration()]));
+    showing();
+
+    expect(
+      screen.queryByRole('link', { name: 'spotlight_integration' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps the shape of the list while it loads', () => {
     configuration.mockReturnValue(undefined);
     showing();
@@ -311,7 +331,6 @@ describe('TeamIntegrations', () => {
   it('says which repositories the App can access, and keeps managing it in the opened row', async () => {
     showing();
 
-    expect(screen.getByText('Can access 2 repositories')).toBeInTheDocument();
     expect(
       head('GitHub').queryByRole('link', { name: 'Manage on GitHub' }),
     ).not.toBeInTheDocument();
@@ -363,10 +382,9 @@ describe('TeamIntegrations', () => {
     configuration.mockReturnValue(read([integration()]));
     showing();
 
-    expect(screen.getByText('Receives events')).toBeInTheDocument();
-
     const opened = await opening('PagerDuty');
 
+    expect(fact(opened, 'Account')).toHaveTextContent('Not needed');
     expect(
       within(opened).queryByText('Team account', { selector: 'dt' }),
     ).not.toBeInTheDocument();
@@ -443,9 +461,8 @@ describe('TeamIntegrations', () => {
     );
     showing();
 
-    expect(screen.getByText('Acts as the team · 24 tools')).toBeInTheDocument();
-
-    const team = fact(await opening('Honeycomb'), 'Team account');
+    const opened = await opening('Honeycomb');
+    const team = fact(opened, 'Team account');
 
     expect(team).toHaveTextContent('acme-production');
     expect(team).toHaveTextContent('Agent tools use this account.');
@@ -477,14 +494,14 @@ describe('TeamIntegrations', () => {
     configuration.mockReturnValue(read([integration()]));
     showing();
 
-    await userEvent.click(screen.getByText('Receives events'));
+    await userEvent.click(row('PagerDuty'));
 
     expect(screen.getByRole('button', { name: 'PagerDuty' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
 
-    await userEvent.click(screen.getByText('Receives events'));
+    await userEvent.click(row('PagerDuty'));
 
     expect(screen.getByRole('button', { name: 'PagerDuty' })).toHaveAttribute(
       'aria-expanded',
@@ -517,8 +534,6 @@ describe('TeamIntegrations', () => {
   it('asks a person to connect their own account where tools act as each person', async () => {
     configuration.mockReturnValue(read([personal()]));
     showing();
-
-    expect(screen.getByText('Acts as each person')).toBeInTheDocument();
 
     await userEvent.click(
       head('Linear').getByRole('button', {
@@ -708,7 +723,7 @@ describe('TeamIntegrations', () => {
     const people = fact(await opening('Linear'), 'People');
 
     expect(people).toHaveTextContent('Sam Rivera');
-    expect(people).toHaveTextContent('Not connected: Maya Chen');
+    expect(people).not.toHaveTextContent('Maya Chen');
   });
 
   it('keeps Connect team account after a failed connect, with no inline error', async () => {

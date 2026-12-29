@@ -250,6 +250,8 @@ interface PausedRest {
 export interface StationPause {
   readonly replayId: ReplayId;
   readonly pause: CalibrationPause;
+  // Searches of the station wait until it ends, as it reads more tasks for them.
+  readonly holdsSearches: boolean;
 }
 
 const restNeededOf = (resume: CalibrationResume): Money | null => {
@@ -847,14 +849,18 @@ export class ReplayCalibrations {
 
   // A borderline reading first replays the set's tasks it has not read, so
   // its figures near their bar are read on more of them, on the set as a
-  // refresh leaves it. Null when nothing was started: the reading does not
-  // grow, a search or replay is on, or a growth of it is paused at its ceiling.
-  async grow(set: ReplaySet): Promise<ReplayId | null> {
+  // refresh leaves it, with a pattern's tasks for a search of that pattern.
+  // Null when nothing was started: the reading does not grow, a search or
+  // replay is on, or a growth of it is paused at its ceiling.
+  async grow(
+    set: ReplaySet,
+    patternTasks: readonly TaskId[] = [],
+  ): Promise<ReplayId | null> {
     if (!(await this.ceilingOf(set))) {
       return null;
     }
 
-    await this.refreshing.refreshBefore(set.id);
+    await this.refreshing.refreshBefore(set.id, patternTasks);
 
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
@@ -1258,8 +1264,30 @@ export class ReplayCalibrations {
     const resume = await this.resumeOf(paused, set);
 
     return resume.kind === 'paused'
-      ? { replayId: paused.id, pause: resume.pause }
+      ? {
+          replayId: paused.id,
+          pause: resume.pause,
+          holdsSearches: await this.holdsSearches(paused, set),
+        }
       : null;
+  }
+
+  // Whether searches wait for this paused calibration: it grows the reading that their gate waits for.
+  private async holdsSearches(
+    paused: Replay,
+    set: ReplaySet,
+  ): Promise<boolean> {
+    if (paused.grows === null) {
+      return false;
+    }
+
+    const status = await this.statusOf(set);
+
+    return (
+      status?.kind === 'borderline' &&
+      (await this.isGrowthPaused(set, status.calibration)) &&
+      (await this.gateOf(set, status)).kind === 'calibrating'
+    );
   }
 
   // The tasks a calibrating search's seed replays, in its order, until its reading has enough decided ones; the fewest a reading needs when it never has.

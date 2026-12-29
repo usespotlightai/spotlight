@@ -9,7 +9,7 @@ const EVERY_MS = 2_000;
 @Injectable()
 export class PendingJobWorker implements OnModuleDestroy {
   #ticking: Promise<void> | null = null;
-  #stopped = false;
+  readonly #stopping = new AbortController();
 
   constructor(
     private readonly jobs: readonly PendingJobsPort[],
@@ -17,7 +17,7 @@ export class PendingJobWorker implements OnModuleDestroy {
   ) {}
 
   async onModuleDestroy(): Promise<void> {
-    this.#stopped = true;
+    this.#stopping.abort();
     await this.#ticking;
     await Promise.all(
       this.jobs.map((source) => source.idle?.() ?? Promise.resolve()),
@@ -26,7 +26,7 @@ export class PendingJobWorker implements OnModuleDestroy {
 
   @Interval(EVERY_MS)
   async tick(): Promise<void> {
-    if (this.#ticking || this.#stopped) {
+    if (this.#ticking || this.#stopping.signal.aborted) {
       return;
     }
 
@@ -36,8 +36,14 @@ export class PendingJobWorker implements OnModuleDestroy {
   }
 
   private async processDue(): Promise<void> {
+    const stopping = this.#stopping.signal;
+
     for (const source of this.jobs) {
-      await BackgroundWork.run(() => source.processDue()).catch(
+      if (stopping.aborted) {
+        return;
+      }
+
+      await BackgroundWork.run(() => source.processDue(stopping)).catch(
         (error: unknown) => this.logger.error({ err: error }, source.name),
       );
     }

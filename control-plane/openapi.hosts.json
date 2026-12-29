@@ -2076,6 +2076,60 @@
         ]
       }
     },
+    "/runs/{runId}/artifacts": {
+      "post": {
+        "description": "The same title in the same chat makes a new version. The same file again makes none.",
+        "operationId": "publishRunArtifact",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishArtifactRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedArtifactResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "No such run, or not this runner’s run to publish from"
+          },
+          "409": {
+            "description": "This run can’t publish"
+          },
+          "422": {
+            "description": "No such file, or no usable title"
+          }
+        },
+        "summary": "Publish an uploaded file as an artifact of the run’s agent",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/runs/{runId}/trace/{taskId}": {
       "get": {
         "operationId": "readRunTrace",
@@ -2865,7 +2919,7 @@
             }
           },
           "422": {
-            "description": "A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path",
+            "description": "A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5768,6 +5822,46 @@
           "id",
           "url",
           "headers"
+        ]
+      },
+      "PublishArtifactRequestDto": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "example": "5f0c1d84-9c2e-4c8b-9a3d-2b7e6d5a1f47",
+            "description": "The id of the file, once the run uploaded it"
+          },
+          "title": {
+            "type": "string",
+            "example": "Release notes",
+            "description": "Left out, the name of the file. The same title in the same chat makes a new version"
+          }
+        },
+        "required": [
+          "file"
+        ]
+      },
+      "PublishedArtifactResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Release notes"
+          },
+          "version": {
+            "type": "number",
+            "example": 2
+          },
+          "sharedWithTeam": {
+            "type": "boolean",
+            "description": "False while only the person in the chat can open it"
+          }
+        },
+        "required": [
+          "title",
+          "version",
+          "sharedWithTeam"
         ]
       },
       "MeasuredTraceSpendResponseDto": {

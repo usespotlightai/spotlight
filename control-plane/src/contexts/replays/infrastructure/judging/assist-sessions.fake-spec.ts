@@ -4,6 +4,7 @@ import type {
   AssistState,
   AssistWithdrawalsPort,
   OrderedSession,
+  Withdrawal,
 } from '@assist/application/ports/assist-sessions.port';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 
@@ -46,9 +47,12 @@ export class FakeAssistSessions
 
   readonly withdrawn: OrderedSession[] = [];
 
-  async withdraw(ordered: OrderedSession): Promise<boolean> {
+  /** What becomes of the sessions of these keys; any other is taken back. */
+  readonly withdrawals = new Map<string, Withdrawal>();
+
+  async withdraw(ordered: OrderedSession): Promise<Withdrawal> {
     this.withdrawn.push(ordered);
-    return true;
+    return this.withdrawals.get(ordered.key) ?? 'withdrawn';
   }
 }
 

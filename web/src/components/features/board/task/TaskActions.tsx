@@ -1,17 +1,9 @@
 import { Link, MoreHorizontal, RotateCcw, Trash } from 'lucide-react';
 import { useState } from 'react';
 
+import { DeleteTaskDialog } from '@/components/features/board/task/DeleteTaskDialog';
 import { StartOverDialog } from '@/components/features/runs/StartOverDialog';
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -88,31 +80,13 @@ export function TaskActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {t('board.taskActions.deleteTitle', { title })}
-            </DialogTitle>
-            <DialogDescription>
-              {running
-                ? t('board.taskActions.deleteDescriptionRunning')
-                : t('board.taskActions.deleteDescription')}
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="sm:justify-end">
-            <Button variant="outline" onClick={() => setConfirming(false)}>
-              {t('board.taskActions.keep')}
-            </Button>
-            <Button variant="destructive" onClick={onDelete}>
-              {running
-                ? t('board.taskActions.stopRunAndDelete')
-                : t('board.taskActions.deleteTask')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteTaskDialog
+        title={title}
+        running={running}
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDelete={onDelete}
+      />
 
       {startsOver && (
         <StartOverDialog

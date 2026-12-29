@@ -56,6 +56,7 @@ export class ReadInsightsPeopleHandler implements QueryHandlerPort<
           load,
           humanLoadFrom(counts.load.previous),
         ),
+        agentAnswers: counts.agentAnswers,
         adoption: adoptionDtoOf(adoption, names),
       };
     } catch (error) {

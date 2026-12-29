@@ -986,7 +986,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: SIDE_BY_SIDE_JUDGE_SESSIONS,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistWithdrawalsPort) =>
       new AssistSideBySideJudge(sessions),
   },
   {
@@ -1002,12 +1002,13 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AcceptedChanges,
-    inject: [JUDGED_RUNS, PULLED_CHANGES, INSIGHTS],
+    inject: [JUDGED_RUNS, PULLED_CHANGES, INSIGHTS, CLOCK],
     useFactory: (
       runs: JudgedRunsPort,
       pulled: PulledChangesPort,
       insights: InsightsPort,
-    ) => new AcceptedChanges(runs, pulled, insights),
+      clock: ClockPort,
+    ) => new AcceptedChanges(runs, pulled, insights, clock),
   },
   {
     provide: CHANGE_JUDGE,
@@ -1187,6 +1188,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayRepository,
       DrizzleSearchRepository,
       DrizzleChangeJudgingRepository,
+      DrizzleSideBySideJudgingRepository,
       JudgingsNeeded,
       CLOCK,
     ],
@@ -1194,9 +1196,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       searches: DrizzleSearchRepository,
       judgings: DrizzleChangeJudgingRepository,
+      comparisons: DrizzleSideBySideJudgingRepository,
       needs: JudgingsNeeded,
       clock: ClockPort,
-    ) => new WakeUnneededJudgings(replays, searches, judgings, needs, clock),
+    ) =>
+      new WakeUnneededJudgings(
+        replays,
+        searches,
+        judgings,
+        comparisons,
+        needs,
+        clock,
+      ),
   },
   {
     provide: WorkChangeJudgings,
@@ -1245,6 +1256,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleSideBySideJudgingRepository,
       PAIR_JUDGE,
+      JudgingsNeeded,
       JUDGES,
       DrizzleJudgeRefusals,
       CLOCK,
@@ -1256,6 +1268,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       judgings: DrizzleSideBySideJudgingRepository,
       judge: PairJudgePort,
+      needs: JudgingsNeeded,
       judges: JudgesPort,
       refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
@@ -1267,6 +1280,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new WorkSideBySideJudgings(
         judgings,
         judge,
+        needs,
         judges,
         refusals,
         clock,
@@ -1642,7 +1656,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations, JUDGES],
+    [ReplaysAccess, ReplayCalibrations],
   ),
   ...bindCommandHandler(
     StopStationCalibrationCommand,
@@ -1739,6 +1753,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       REPLAYS_LINES,
       StationConfigs,
+      SourceDrifts,
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
@@ -1935,6 +1950,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
       StationConfigs,
+      FollowConfigPullRequests,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1957,6 +1973,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
       stationConfigs: StationConfigs,
+      following: FollowConfigPullRequests,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1979,6 +1996,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         stationConfigs,
+        following,
       ),
   },
   {
@@ -2614,6 +2632,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       CONFIG_REPOSITORY,
       STATION_SOURCE_EDITOR,
+      DrizzleConfigPullRequestRepository,
       LOGGER,
     ],
     useFactory: (
@@ -2622,8 +2641,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       configs: ConfigRepositoryPort,
       editor: StationSourceEditorPort,
+      pullRequests: DrizzleConfigPullRequestRepository,
       logger: LoggerPort,
-    ) => new SourceDrifts(lines, stations, people, configs, editor, logger),
+    ) =>
+      new SourceDrifts(
+        lines,
+        stations,
+        people,
+        configs,
+        editor,
+        pullRequests,
+        logger,
+      ),
   },
   {
     provide: SEARCH_OUTCOMES,

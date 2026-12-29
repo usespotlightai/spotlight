@@ -9,6 +9,7 @@ import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
+import { DismissalForm } from '@/components/shared/DismissalForm';
 import { FoldToggle } from '@/components/shared/FoldToggle';
 import { IconAction } from '@/components/shared/IconAction';
 import { OverflowFade } from '@/components/shared/OverflowFade';
@@ -24,6 +25,9 @@ import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
+// As in the API.
+const REASON_MAX_LENGTH = 500;
+
 type ProposedTaskCardProps = {
   slug: string;
   teamId: string;
@@ -32,8 +36,11 @@ type ProposedTaskCardProps = {
   replacement?: string | null;
   attachments: readonly Attachment[];
   pending: boolean;
+  // Null until the person starts to dismiss it.
+  reason: string | null;
+  onReason: (reason: string | null) => void;
   onCreate: () => void;
-  onDismiss: () => void;
+  onDismiss: (because: string) => void;
   onRestore: () => void;
   ref?: Ref<HTMLElement>;
 };
@@ -46,6 +53,8 @@ export function ProposedTaskCard({
   replacement = null,
   attachments,
   pending,
+  reason,
+  onReason,
   onCreate,
   onDismiss,
   onRestore,
@@ -134,10 +143,21 @@ export function ProposedTaskCard({
             <OverflowFade className="max-h-96">{facts}</OverflowFade>
           )}
 
+          {proposal.state === 'dismissed' &&
+            nonEmpty(proposal.dismissedBecause) && (
+              <p className="text-sm text-muted-foreground">
+                {t('agent.proposedTaskCard.because', {
+                  reason: proposal.dismissedBecause,
+                })}
+              </p>
+            )}
+
           <ProposalOutcome
             proposal={proposal}
             pending={pending}
             titleId={titleId}
+            reason={reason}
+            onReason={onReason}
             onCreate={onCreate}
             onDismiss={onDismiss}
           />
@@ -149,22 +169,38 @@ export function ProposedTaskCard({
 
 type ProposalOutcomeProps = Pick<
   ProposedTaskCardProps,
-  'proposal' | 'pending' | 'onCreate' | 'onDismiss'
+  'proposal' | 'pending' | 'reason' | 'onReason' | 'onCreate' | 'onDismiss'
 > & { titleId: string };
 
 function ProposalOutcome({
   proposal,
   pending,
   titleId,
+  reason,
+  onReason,
   onCreate,
   onDismiss,
 }: ProposalOutcomeProps) {
+  if (proposal.state === 'open' && reason !== null) {
+    return (
+      <DismissalForm
+        name={proposal.title}
+        pending={pending}
+        reason={reason}
+        maxLength={REASON_MAX_LENGTH}
+        onReason={onReason}
+        onDismiss={() => onDismiss(reason)}
+        onCancel={() => onReason(null)}
+      />
+    );
+  }
+
   if (proposal.state === 'open') {
     return (
       <DecisionControls>
         <DecisionButton
           disabled={pending}
-          onClick={onDismiss}
+          onClick={() => onReason('')}
           aria-describedby={titleId}
         >
           {t('agent.proposedTaskCard.dismiss')}

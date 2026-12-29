@@ -22,6 +22,7 @@ import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-c
 import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
+import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import {
   ACTOR,
   accessFor,
@@ -36,6 +37,7 @@ import {
   PERSON,
   peopleWho,
   QUIET,
+  refreshingAfterRefusedAsk,
   refreshingFor,
   snapshotsFor,
   TRANSACTION,
@@ -385,6 +387,7 @@ const start = async (
   key = 'key-1',
   commit: string | null = null,
   pullRequest = 42,
+  refreshing: RefreshReplaySets | null = null,
 ): Promise<ReplayCheckStartedOutcome> => {
   for (const set of memory.sets.values()) {
     withAcceptedChanges(suppliers.insights, set);
@@ -425,7 +428,7 @@ const start = async (
     QUIET,
     factsOf,
     plannedHooksOf,
-    refreshingFor(memory, suppliers, suppliers.insights, pulled),
+    refreshing ?? refreshingFor(memory, suppliers, suppliers.insights, pulled),
     calibrationsFor(memory, suppliers),
     aims,
     judgesReading(),
@@ -821,6 +824,29 @@ describe('StartReplayCheckHandler', () => {
         set.entries.length,
       ),
     );
+  });
+
+  it('replays what the judge asks now, though a search was asked for and refused just before', async () => {
+    const set = keptAtStation();
+
+    idOf(
+      await start(
+        PLAN,
+        true,
+        undefined,
+        CLOCK,
+        {},
+        'key-1',
+        null,
+        42,
+        await refreshingAfterRefusedAsk(memory, suppliers, 'original_0'),
+      ),
+    );
+
+    expect(
+      memory.sets.get(set.id.value)?.referenceOf(RunId.of('original_0'))
+        ?.question,
+    ).toBe('handover');
   });
 
   it('re-pins the set before it starts, as a station change test does, once an entry pinned with no change has one', async () => {

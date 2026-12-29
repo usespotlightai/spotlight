@@ -69,13 +69,15 @@ export const REPLAYS_EVENT_MAPPERS = [
   mapping<StationCalibrationChanged>('station-calibration.changed', (event) =>
     termsChanged(event.workspaceId, event.lineId, event.stationId),
   ),
-  // A set that grew or shrank may now hold out enough tasks, or too few.
+  // A set that grew or shrank may now hold out enough tasks, or too few. One that only swapped runs asks nobody again: each refused ask may swap runs, so the patterns would keep asking in turn.
   mapping<ReplaySetEntriesChanged>('replay-set.entries-changed', (event) =>
-    termsChanged(
-      event.workspaceId,
-      event.lineId ?? null,
-      event.stationId ?? null,
-    ),
+    event.sizeChanged === false
+      ? null
+      : termsChanged(
+          event.workspaceId,
+          event.lineId ?? null,
+          event.stationId ?? null,
+        ),
   ),
   mapping<SearchReplaysPlanned>('search.replays-planned', (event) =>
     termsChanged(event.workspaceId, event.lineId ?? null, null),

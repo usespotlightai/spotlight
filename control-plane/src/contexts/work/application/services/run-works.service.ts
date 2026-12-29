@@ -12,8 +12,10 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { ChatBriefing } from '@work/application/rendering/chat-briefing';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { IsolatedRunWork } from '@work/application/services/isolated-run-work';
+import type { NamedAgents } from '@work/application/services/named-agents.service';
 import type { RunWork } from '@work/application/services/run-work';
 import { TaskRunWork } from '@work/application/services/task-run-work';
 import { TrialRunWork } from '@work/application/services/trial-run-work';
@@ -47,7 +49,7 @@ export interface PendingMessage {
 
 const pendingOf = (
   message: TaskNote | ChatMessage,
-  body = message.body,
+  body: { readonly value: string } = message.body,
 ): PendingMessage => ({
   position: message.position.value,
   body: body.value,
@@ -64,6 +66,7 @@ export class RunWorks {
     private readonly dispatches: DispatchRepository,
     private readonly settings: RepositorySettingsPort,
     private readonly clock: ClockPort,
+    private readonly agents: NamedAgents,
   ) {}
 
   async leasedBy(runId: string, runnerId: string): Promise<LeasedRunWork> {
@@ -128,9 +131,16 @@ export class RunWorks {
     if (subject?.kind === 'chat') {
       const chat = await this.chats.find(subject.chatId);
 
-      return chat
-        ? chat.pendingFor(run.runId).map((message) => pendingOf(message))
-        : [];
+      if (!chat) {
+        return [];
+      }
+
+      const pending = chat.pendingFor(run.runId);
+      const people = await this.agents.peopleIn(chat);
+
+      return pending.map((message) =>
+        pendingOf(message, ChatBriefing.said(message, chat, people)),
+      );
     }
 
     return [];
@@ -233,7 +243,14 @@ export class RunWorks {
         const chat = await this.chats.find(subject.chatId);
 
         return chat
-          ? new ChatRunWork(run, chat, this.chats, this.tasks, this.settings)
+          ? new ChatRunWork(
+              run,
+              chat,
+              this.chats,
+              this.tasks,
+              this.settings,
+              this.clock,
+            )
           : null;
       }
       case 'trial':

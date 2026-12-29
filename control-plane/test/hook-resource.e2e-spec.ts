@@ -228,6 +228,54 @@ describe('a hook, created through the resource API (e2e)', () => {
     ]);
   });
 
+  it('keeps a stored hook whose pattern matches nothing, with a warning, and does not save it again', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const guarding = (path: string) => ({
+      key: 'dba',
+      on: 'pull-request.opening',
+      match: { paths: [path] },
+      steps: GRAFANA_READS.steps.map(({ name, request: { url } }) => ({
+        name,
+        request: { url },
+      })),
+      signing: { secret: SECRET, secretVersion: 1 },
+    });
+    const made = await create(guarding('db/'));
+
+    expect(made.status).toBe(201);
+
+    const { signing, ...stored } = guarding('./db/');
+    await db
+      .update(schema.hookDefinition)
+      .set({
+        definition: {
+          ...stored,
+          signing: { secretVersion: signing.secretVersion },
+        },
+      })
+      .where(eq(schema.hookDefinition.id, made.body.id));
+
+    const read = (await served(app)
+      .get(fixture.item(made.body.id))
+      .set(TEST_USER_HEADER, fixture.admin)) as Answer<{
+      readonly warnings: readonly unknown[];
+    }>;
+    const saved = (await served(app)
+      .put(fixture.item(made.body.id))
+      .set(TEST_USER_HEADER, fixture.admin)
+      .set('If-Match', read.headers.etag)
+      .send(guarding('./db/'))) as Answer<Problem>;
+
+    expect(read.status).toBe(200);
+    expect(JSON.stringify(read.body.warnings)).toMatch(
+      /This hook stays as it is, but it cannot be saved again like this/,
+    );
+    expect(saved.status).toBe(422);
+    expect(saved.body.errors).toEqual([
+      expect.objectContaining({ path: 'match.paths[0]' }),
+    ]);
+  });
+
   it('rejects OIDC signing where no key signs hook tokens', async () => {
     const made = await create({
       ...GRAFANA_READS,

@@ -8,6 +8,10 @@ import type {
   AttachmentReaderPort,
   AttachmentRecord,
 } from '@work/application/ports/attachment-reader.port';
+import {
+  chatOwnershipColumns,
+  chatOwnershipOf,
+} from '@work/infrastructure/persistence/drizzle/readers/chat-ownership';
 import { attachmentClaim } from '@work/infrastructure/persistence/drizzle/schemas/attachment.schema';
 import {
   chat,
@@ -29,8 +33,7 @@ export class DrizzleAttachmentReader implements AttachmentReaderPort {
           tasked: taskAttachment,
           proposed: taskProposalAttachment,
           chatted: chatAttachment,
-          chatStartedById: chat.startedById,
-          chatTeamId: chat.teamId,
+          chat: chatOwnershipColumns,
         })
         .from(attachmentClaim)
         .leftJoin(chat, eq(chat.id, attachmentClaim.chatId))
@@ -48,14 +51,11 @@ export class DrizzleAttachmentReader implements AttachmentReaderPort {
     const taskId = found?.tasked?.taskId ?? found?.proposed?.taskId;
     const holder: AttachmentHolder | null = nonEmpty(taskId)
       ? { kind: 'task', taskId }
-      : found !== undefined &&
-          found.chatStartedById !== null &&
-          found.chatStartedById !== '' &&
-          nonEmpty(found.chatTeamId)
+      : found?.chat
         ? {
             kind: 'chat',
-            startedById: found.chatStartedById,
-            teamId: found.chatTeamId,
+            ownership: chatOwnershipOf(found.chat),
+            teamId: found.chat.teamId,
           }
         : null;
 

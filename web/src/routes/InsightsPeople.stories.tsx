@@ -26,6 +26,10 @@ export const People: Story = {
     await expect(
       await canvas.findByRole('heading', { name: 'Active users' }),
     ).toBeVisible();
+    await expect(
+      await canvas.findByText(/^\d+ passed on, \d+ corrected$/),
+    ).toBeVisible();
+    await expect(canvas.getByText('Answered by agents')).toBeVisible();
   },
 };
 

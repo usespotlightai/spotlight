@@ -1,5 +1,6 @@
 import { ChangeStackReactions } from '@change-review/application/events/handlers/change-stack-reactions.handler';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -63,6 +64,19 @@ describe('ChangeStackReactions', () => {
     );
     await reactions.onTooLarge(
       new ChangeStackTooLarge(STACK_ID, RUN_ID, null, true),
+    );
+
+    expect(posted).toEqual([RUN_ID]);
+  });
+
+  it('looks at the pull request again once a stack failed, unless it is a trial’s', async () => {
+    const { posted, reactions } = posting();
+
+    await reactions.onFailed(
+      new ChangeStackFailed(STACK_ID, RUN_ID, null, false),
+    );
+    await reactions.onFailed(
+      new ChangeStackFailed(STACK_ID, RUN_ID, null, true),
     );
 
     expect(posted).toEqual([RUN_ID]);

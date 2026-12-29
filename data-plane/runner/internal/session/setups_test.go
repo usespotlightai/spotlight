@@ -160,7 +160,7 @@ func TestACheckoutWithNoSetupGetsOneSetupPerLockfileItFinds(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "named", "package-lock.json"), "{}")
 	journal := &journalWriter{}
 
-	got := withDetectedSetups(context.Background(), dir, []protocol.Checkout{
+	got := withDetectedSetups(context.Background(), account.OwnerOf(nil), dir, []protocol.Checkout{
 		{Path: "web"}, {Path: "docs"}, {Path: "named", Setup: "make deps"},
 	}, nil, journal, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -404,7 +404,7 @@ func TestAnArchiveThatLeavesOutWhatSetupsBuildLeavesOutTheirRecord(t *testing.T)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	Options{}.setUp(context.Background(), space, thisSandbox, checkouts, sandboxEnv{}, &journalWriter{}, log)
 	run := protocol.Run{Spec: protocol.Spec{Checkouts: checkouts}}
-	archiving := newArchiver(run, space, &journalWriter{}, nil, nil, log, nil)
+	archiving := newArchiver(account.OwnerOf(nil), run, space, &journalWriter{}, nil, nil, log, nil)
 
 	leaveOut := archiving.rebuilt(context.Background())
 
@@ -424,11 +424,11 @@ func TestAnArchiveThatLeavesOutWhatSetupsBuildLeavesOutTheirRecord(t *testing.T)
 	}
 
 	hosted := &HostWorkingCopy{}
-	if kept := newArchiver(run, space, &journalWriter{}, nil, nil, log, hosted).rebuilt(context.Background()); kept != nil {
+	if kept := newArchiver(account.OwnerOf(nil), run, space, &journalWriter{}, nil, nil, log, hosted).rebuilt(context.Background()); kept != nil {
 		t.Errorf("a store of the host leaves out %q, want the record kept with the setup's output", kept)
 	}
 	detected := protocol.Run{Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "web"}}}}
-	if kept := newArchiver(detected, space, &journalWriter{}, nil, nil, log, nil).rebuilt(context.Background()); kept != nil {
+	if kept := newArchiver(account.OwnerOf(nil), detected, space, &journalWriter{}, nil, nil, log, nil).rebuilt(context.Background()); kept != nil {
 		t.Errorf("an archive with no named setup leaves out %q, want the record kept with what it archives", kept)
 	}
 }
@@ -440,7 +440,7 @@ func TestASetupRunsAgainInAFreshSandboxThatAnArchiveRestored(t *testing.T) {
 	Options{}.setUp(context.Background(), &workspace.Workspace{Dir: dir}, thisSandbox, checkouts, sandboxEnv{}, &journalWriter{}, log)
 	run := protocol.Run{Spec: protocol.Spec{Checkouts: checkouts}}
 
-	packed, err := archive.Pack(dir, t.TempDir(), newArchiver(run, &workspace.Workspace{Dir: dir}, &journalWriter{}, nil, nil, log, nil).rebuilt(context.Background()))
+	packed, err := archive.Pack(dir, t.TempDir(), newArchiver(account.OwnerOf(nil), run, &workspace.Workspace{Dir: dir}, &journalWriter{}, nil, nil, log, nil).rebuilt(context.Background()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestARestoreKeepsNoRecordOfSetupsWhoseOutputsItCouldNotList(t *testing.T) {
 	writeFile(t, filepath.Join(dir, setupRecordPath), "[]")
 	space := &workspace.Workspace{Dir: dir}
 	run := protocol.Run{Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "web", Setup: "make"}}}}
-	archiving := newArchiver(run, space, &journalWriter{}, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	archiving := newArchiver(account.OwnerOf(nil), run, space, &journalWriter{}, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 
 	if leaveOut := archiving.rebuilt(context.Background()); !slices.Contains(leaveOut, setupRecordPath) {
 		t.Errorf("the archive leaves out %q, want the record left out with what the setup built", leaveOut)
@@ -504,7 +504,7 @@ func TestAReplayThatTheHostRestoredKeepsTheRecordOfItsSnapshot(t *testing.T) {
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Replay: &protocol.Replay{Archive: &id}}}
 	control := archiveControl{stored: &protocol.StoredArchive{ID: id, Snapshot: &protocol.StoredSnapshot{Store: "pando", Name: "snap"}}}
 	host := &HostWorkingCopy{Store: "pando", Restored: id}
-	archiving := newArchiver(run, &workspace.Workspace{Dir: dir}, &journalWriter{}, control, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), host)
+	archiving := newArchiver(account.OwnerOf(nil), run, &workspace.Workspace{Dir: dir}, &journalWriter{}, control, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), host)
 
 	if err := archiving.restore(context.Background()); err != nil {
 		t.Fatal(err)
@@ -522,7 +522,7 @@ func TestAReplayRestoredFromAnArchiveKeepsNoRecordOfThisSandboxsSetups(t *testin
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	Options{}.setUp(context.Background(), space, thisSandbox, checkouts, sandboxEnv{}, &journalWriter{}, log)
 	id := "archive_1"
-	replay := newArchiver(protocol.Run{Spec: protocol.Spec{Checkouts: checkouts, Replay: &protocol.Replay{Archive: &id}}},
+	replay := newArchiver(account.OwnerOf(nil), protocol.Run{Spec: protocol.Spec{Checkouts: checkouts, Replay: &protocol.Replay{Archive: &id}}},
 		space, &journalWriter{}, nil, nil, log, nil)
 
 	kept := replay.preserved(context.Background())

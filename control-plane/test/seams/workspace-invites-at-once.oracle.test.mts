@@ -2,7 +2,7 @@
 //
 //   Leon invites her again, while she opens the newest link    // → she is in already, and gets no second invite
 //   she opens the newest link, while Leon revokes it    // → she stays out
-//   she opens the newest link, while Leon suspends Ada, who sent it    // → she stays out
+//   she opens the newest link, while Leon suspends Ada, who sent it    // → she gets in
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
@@ -89,11 +89,11 @@ oracleProperty({
   id: 'workspace-invites-at-once',
   law: {
     statement:
-      'Two requests about one invite at the same moment end as if one came after the other, or the later one is refused and nothing of it stays. A link that is revoked, replaced or loses its sender meanwhile lets nobody in, and somebody who gets in meanwhile gets no other invite.',
+      'Two requests about one invite at the same moment end as if one came after the other, or the later one is refused and nothing of it stays. A link that is revoked or replaced meanwhile lets nobody in, and somebody who gets in meanwhile gets no other invite.',
     authority:
       "accept-invite.handler.spec.ts: 'fails with a conflict where the invite was revoked while it was being accepted'. invite-to-workspace.handler.spec.ts: 'resends from what the invite became, where another send wrote first'. The controller of invites: 'Spotlight reports an address that is already in the workspace and sends it nothing.'",
     limits:
-      'One address, up to two steps before, and one request that falls between the read and the write of another. The lock on the workspace while an invite is accepted is taken for granted: what comes meanwhile is over before it. An acceptance that is carried out only two weeks later, just while she is invited again, is left out: that second invite is sent, and gives her nothing new.',
+      'One address, up to two steps before, and one request that falls between the read and the write of another. An acceptance that is carried out only two weeks later, just while she is invited again, is left out: that second invite is sent, and gives her nothing new.',
   },
   owns: [
     'src/contexts/identity/application/commands/handlers/invite-to-workspace.handler.ts#InviteToWorkspaceHandler.execute',

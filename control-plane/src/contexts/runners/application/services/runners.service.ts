@@ -22,6 +22,7 @@ import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
 import { reviseRunner } from '@runners/application/services/runner-revisions';
 import type { UnreadyImages } from '@runners/application/services/unready-images';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { Runner } from '@runners/domain/aggregates/runner.aggregate';
@@ -142,19 +143,35 @@ export class Runners implements RunnersPort {
   ) {}
 
   async reports(source: CredentialSourceRef, host: string): Promise<boolean> {
-    let hostId: HostId;
-
-    try {
-      hostId = HostId.of(host);
-    } catch {
-      return false;
-    }
-
-    const known = await this.hosts.find(hostId);
+    const known = await this.hostNamed(host);
 
     return (
       known?.hasSource(CredentialSource.of(source.kind, source.id)) ?? false
     );
+  }
+
+  async isAnothersHost(
+    source: CredentialSourceRef,
+    host: string,
+  ): Promise<boolean> {
+    const known = await this.hostNamed(host);
+
+    return (
+      known !== null &&
+      !known.hasSource(CredentialSource.of(source.kind, source.id))
+    );
+  }
+
+  private async hostNamed(name: string): Promise<RunnerHost | null> {
+    let hostId: HostId;
+
+    try {
+      hostId = HostId.of(name);
+    } catch {
+      return null;
+    }
+
+    return this.hosts.find(hostId);
   }
 
   private refused(

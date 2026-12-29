@@ -222,6 +222,20 @@ export class IntegrationReader implements ToolDeclarationsPort {
       : null;
   }
 
+  // The key of an integration stands for every tool that it offers.
+  private namedBy(
+    definitions: readonly DefinedIntegration[],
+    named: string,
+  ): readonly string[] {
+    const defined = definitions.filter((each) => each.integration === named);
+
+    return defined.length > 0
+      ? this.offered(defined).flatMap((each) =>
+          each.all.map((tool) => tool.value),
+        )
+      : [named];
+  }
+
   secretReferencesOf(
     defined: DefinedIntegration,
   ): readonly SecretReferenceAt[] {
@@ -256,7 +270,9 @@ export class IntegrationReader implements ToolDeclarationsPort {
   ): Promise<readonly DeclaredTool[]> {
     const providedTools = [];
 
-    for (const tool of tools) {
+    for (const tool of new Set(
+      tools.flatMap((each) => this.namedBy(definitions, each)),
+    )) {
       providedTools.push(await this.providedTool(definitions, tool));
     }
 

@@ -55,7 +55,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   afterAll,
   beforeAll,
@@ -73,6 +73,7 @@ import { eventually } from './support/eventually';
 import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
+import { writtenMeanwhile } from './support/written-meanwhile';
 
 const AT = new Date(Date.now() - 60 * 60 * 1000);
 
@@ -215,7 +216,12 @@ class FakeWork implements WorkPort {
     return id;
   }
 
-  async note(): Promise<void> {}
+  // What the filed tasks were told.
+  readonly told: string[][] = [];
+
+  async note(taskId: TaskId, text: string): Promise<void> {
+    this.told.push([taskId.value, text]);
+  }
 
   async mergedPullRequests(taskIds: readonly TaskId[]) {
     return taskIds.flatMap((taskId) =>
@@ -1071,6 +1077,50 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
       .from(schema.pattern)
       .where(eq(schema.pattern.id, surfaced.id));
     expect(kept).toEqual({ state: 'dismissed' });
+  });
+
+  it('dismisses a pattern that a correction joins at the same moment, and tells its task once', async () => {
+    const { surfaced, fixTask } = await patternWithOpenFix();
+    const joining = randomUUID();
+    const membersOf = () =>
+      db
+        .select({ correctionId: schema.patternMember.correctionId })
+        .from(schema.patternMember)
+        .where(eq(schema.patternMember.patternId, surfaced.id));
+    const before = await membersOf();
+
+    await writtenMeanwhile(
+      db,
+      async (tx) => {
+        await tx
+          .update(schema.pattern)
+          .set({ version: sql`${schema.pattern.version} + 1` })
+          .where(eq(schema.pattern.id, surfaced.id));
+        await tx.insert(schema.patternMember).values({
+          patternId: surfaced.id,
+          correctionId: joining,
+          taskId: randomUUID(),
+          stationId: work.stationId.value,
+          at: new Date(),
+        });
+      },
+      'update "pattern" set%',
+      async () =>
+        served(app)
+          .post(
+            `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/dismiss`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+    );
+
+    expect(await patternIn(surfaced.id, 'dismissed')).toBeDefined();
+    expect(new Set(await membersOf())).toEqual(
+      new Set([...before, { correctionId: joining }]),
+    );
+    expect(work.told.filter(([taskId]) => taskId === fixTask.value)).toEqual([
+      [fixTask.value, 'A person dismissed the pattern this task fixes.'],
+    ]);
   });
 
   it('names the fix, counts the revert once and raises one notice, when the sweep finds the recorded revert before the event is followed', async () => {

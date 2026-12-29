@@ -12,7 +12,9 @@ import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-c
 import { CorrectionFoundNoFault } from '@maintenance/domain/events/correction-found-no-fault.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import {
   CONFIG_PULL_REQUEST_SETTLED,
@@ -276,6 +278,8 @@ describe('maintenance erasing a deleted line', () => {
   });
 });
 
+const STOPPING = new AbortController().signal;
+
 const fillingLines = () => {
   const onLineChanged = vi.fn(async () => {});
   const subscriber = maintenanceSubscribers(
@@ -304,10 +308,11 @@ describe('maintenance filling the slots of a changed line', () => {
 
     const changed: LineChangedIntegrationEvent = { ...LINE, deleted: false };
 
-    await subscriber.handle(changed, anOutboxRecord());
+    await subscriber.handle(changed, anOutboxRecord(), STOPPING);
 
     expect(onLineChanged).toHaveBeenCalledWith(
       expect.objectContaining({ value: 'line_1' }),
+      STOPPING,
     );
   });
 
@@ -342,11 +347,12 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
       stationId: 'station_1',
     };
 
-    await subscriber?.handle(released, anOutboxRecord());
+    await subscriber?.handle(released, anOutboxRecord(), STOPPING);
 
     expect(onReplayLetGoOfSet).toHaveBeenCalledWith(
       LineId.of('line_1'),
       StationId.of('station_1'),
+      STOPPING,
     );
   });
 });
@@ -388,17 +394,17 @@ describe('maintenance after a search or its config pull request settles (R11 row
         (each) =>
           each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
-      ?.handle(settled, anOutboxRecord());
+      ?.handle(settled, anOutboxRecord(), STOPPING);
     await subscribers
       .find(
         (each) =>
           each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
-      ?.handle(pullRequest, anOutboxRecord());
+      ?.handle(pullRequest, anOutboxRecord(), STOPPING);
 
     expect(onSearchTermsChanged.mock.calls).toEqual([
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
     ]);
   });
 
@@ -418,15 +424,51 @@ describe('maintenance after a search or its config pull request settles (R11 row
       stationId,
     });
 
-    await changed?.handle(terms('line_1', 'station_1'), anOutboxRecord());
-    await changed?.handle(terms('line_1', null), anOutboxRecord());
-    await changed?.handle(terms(null, null), anOutboxRecord());
+    await changed?.handle(
+      terms('line_1', 'station_1'),
+      anOutboxRecord(),
+      STOPPING,
+    );
+    await changed?.handle(terms('line_1', null), anOutboxRecord(), STOPPING);
+    await changed?.handle(terms(null, null), anOutboxRecord(), STOPPING);
 
     expect(onSearchTermsChanged.mock.calls).toEqual([
-      [{ lineId: LineId.of('line_1'), stationId: StationId.of('station_1') }],
-      [{ lineId: LineId.of('line_1'), stationId: null }],
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [
+        { lineId: LineId.of('line_1'), stationId: StationId.of('station_1') },
+        STOPPING,
+      ],
+      [{ lineId: LineId.of('line_1'), stationId: null }, STOPPING],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
     ]);
+  });
+});
+
+describe('maintenance filling freed slots', () => {
+  it('fills the slots of the pattern’s line, and tells the filing of a stop', async () => {
+    const onSlotsMayFill = vi.fn(async () => {});
+    const subscriber = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({ onSlotsMayFill }),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    ).find(
+      (each) =>
+        each.name === 'maintenance.file-waiting-patterns-into-free-slots',
+    );
+    const freed = new PatternSlotFreed(
+      PatternId.of('pattern_1'),
+      LineId.of('line_1'),
+    );
+
+    await subscriber?.handle(freed, anOutboxRecord(), STOPPING);
+
+    expect(onSlotsMayFill).toHaveBeenCalledWith(freed, STOPPING);
   });
 });
 

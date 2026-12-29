@@ -81,6 +81,29 @@ describe('OutputShape', () => {
     expect(OutputShape.of(wide).node.kind).toBe('record');
   });
 
+  it('leaves open what a list or a record holds when it has more than 20', () => {
+    const numbers = Array.from({ length: 20 }, (_, at) => at);
+    const byId = (values: readonly JsonValue[]): JsonValue =>
+      Object.fromEntries(values.map((each, at) => [`id_${1000 + at}`, each]));
+
+    expect(OutputShape.of(numbers).schema).toEqual({
+      type: 'array',
+      items: { type: 'number' },
+    });
+    expect(OutputShape.of([...numbers, 'x']).schema).toEqual({
+      type: 'array',
+      items: {},
+    });
+    expect(OutputShape.of(byId(numbers)).schema).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'number' },
+    });
+    expect(OutputShape.of(byId([...numbers, 'x'])).schema).toEqual({
+      type: 'object',
+      additionalProperties: {},
+    });
+  });
+
   it('stops reading at five levels deep', () => {
     expect(JSON.stringify(OutputShape.of(nested(10)).toJson())).toBe(
       JSON.stringify({

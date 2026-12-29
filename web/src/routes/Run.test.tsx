@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Mention } from '@/lib/mention';
 import type { TeamRun } from '@/lib/run';
 import { progressOfState } from '@/mocks/world/run-progress';
 import { Run } from '@/routes/Run';
@@ -130,6 +131,14 @@ vi.mock('@/hooks/api/useAnswerInboxItem', () => ({
   useAnswerInboxItem: () => ({ mutate: answer, isPending: false }),
 }));
 
+const mentions = vi.fn((): readonly Mention[] => []);
+
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => mentions() }));
+
+const onTeam = vi.fn(() => true);
+
+vi.mock('@/hooks/useOnTeam', () => ({ useOnTeam: () => onTeam() }));
+
 const stop = vi.fn();
 
 vi.mock('@/hooks/api/useStopRun', () => ({
@@ -192,6 +201,7 @@ const conversationOf = (over: Record<string, unknown> = {}) => ({
       kind: 'asked',
       form: 'words',
       voice: 'station',
+      tagged: [],
       station: 'Implementation',
       stationColor: '#5c66d9',
       stationPosition: 2,
@@ -408,6 +418,7 @@ describe('Run', () => {
       kind: 'message',
       form: 'words',
       voice: 'station',
+      tagged: [],
       station: 'Implementation',
       stationColor: '#5c66d9',
       stationPosition: 2,
@@ -428,6 +439,7 @@ describe('Run', () => {
             note(0, { body: 'The tests failed.' }),
             note(1, {
               voice: 'person',
+              tagged: [],
               runId: null,
               body: 'try again',
               author: { id: 'user_1', name: 'Sam', image: null },
@@ -938,7 +950,7 @@ describe('Run', () => {
       renderRun();
 
       expect(
-        screen.getByText('Waiting for someone else to reply.'),
+        screen.getByText('Waiting for the team to reply.'),
       ).toBeInTheDocument();
       expect(
         screen.getByRole('textbox', { name: 'Message Review' }),
@@ -1379,8 +1391,82 @@ describe('Run', () => {
         screen.queryByRole('textbox', { name: 'Answer Implementation' }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByText('Waiting for someone else to reply.'),
+        screen.getByText('Waiting for the team to reply.'),
       ).toBeInTheDocument();
+    });
+
+    it('lets the others on the team ask an agent, and nothing else', async () => {
+      mentions.mockReturnValue([
+        {
+          kind: 'agent',
+          id: 'juno',
+          name: 'Juno',
+          look: { shape: 'flower', color: '#F19D3A' },
+        },
+      ]);
+      taskStation.mockReturnValue({
+        station: { id: 'station_3', harness: 'claude-code', kind: 'work' },
+        task: { id: 'task_1', assignee: { id: 'user_2', name: 'Ana Test' } },
+      });
+      runs.mockReturnValue([
+        run({
+          state: 'suspended',
+          review: PENDING,
+          waitingForYou: false,
+          yourMessage: 'awaits-another',
+        }),
+      ]);
+
+      renderRun();
+      const input = screen.getByRole('textbox', {
+        name: 'Message Implementation',
+      });
+
+      expect(
+        screen.getByText(
+          'Waiting for Ana Test to reply. Tag an agent to ask it.',
+        ),
+      ).toBeInTheDocument();
+
+      await write(input, 'What is this about?');
+
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+      expect(screen.getByText('Tag an agent first.')).toBeInTheDocument();
+
+      await write(input, ' @Juno');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ runId: 'run_1' }),
+        expect.anything(),
+      );
+    });
+
+    it('offers no message to an admin who is not on the team', () => {
+      onTeam.mockReturnValueOnce(false);
+      mentions.mockReturnValue([
+        {
+          kind: 'agent',
+          id: 'juno',
+          name: 'Juno',
+          look: { shape: 'flower', color: '#F19D3A' },
+        },
+      ]);
+      runs.mockReturnValue([
+        run({
+          state: 'suspended',
+          review: PENDING,
+          waitingForYou: false,
+          yourMessage: 'awaits-another',
+        }),
+      ]);
+
+      renderRun();
+
+      expect(
+        screen.getByRole('textbox', { name: 'Message Implementation' }),
+      ).toHaveAttribute('aria-disabled', 'true');
+      mentions.mockReturnValue([]);
     });
 
     it('says why a person who does not act on the team cannot message the run', () => {
@@ -1570,6 +1656,7 @@ describe('Run', () => {
       position: 1,
       kind: 'answered',
       voice: 'person',
+      tagged: [],
       runId: null,
       body: 'Drain webhook-retries first.',
       at: '2026-08-29T12:10:00.000Z',

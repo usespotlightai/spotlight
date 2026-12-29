@@ -56,6 +56,19 @@ export const chatPlacementConflict = (
 ): ChatPlacementConflict | null =>
   conflictAmong(linesPlacingChat(repositories, lines));
 
+// As many of the repositories as one place can hold, in their order. The first always stays.
+export const repositoriesPlacedTogether = (
+  repositories: readonly Repository[],
+  lines: readonly LineMap[],
+): readonly Repository[] =>
+  repositories.reduce<readonly Repository[]>(
+    (placed, each) =>
+      chatPlacementConflict([...placed, each], lines) === null
+        ? [...placed, each]
+        : placed,
+    [],
+  );
+
 export const chatWorksOnNoLine = (
   repositories: readonly Repository[],
   lines: readonly LineMap[],

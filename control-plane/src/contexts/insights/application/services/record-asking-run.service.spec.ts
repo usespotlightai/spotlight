@@ -26,6 +26,7 @@ describe('recording that a run asked a person', () => {
       taskId: TaskId.of('task_1'),
       drivenByAPerson: true,
       runAsked: true,
+      agentFirst: false,
     });
     await asking.asked({
       runId: RunId.of('run_1'),
@@ -33,6 +34,7 @@ describe('recording that a run asked a person', () => {
       taskId: TaskId.of('task_1'),
       drivenByAPerson: false,
       runAsked: false,
+      agentFirst: false,
     });
     await asking.asked({
       runId: null,
@@ -40,6 +42,26 @@ describe('recording that a run asked a person', () => {
       taskId: TaskId.of('task_1'),
       drivenByAPerson: false,
       runAsked: true,
+      agentFirst: false,
+    });
+
+    expect(await records.of(RunId.of('run_1'))).toBeNull();
+  });
+
+  it('records nothing while an agent has the question first', async () => {
+    const records = new RunRecordsInMemory();
+
+    await new RecordAskingRun(
+      records,
+      new FactRecorder(deletionsInMemory()),
+      inTransaction,
+    ).asked({
+      runId: RunId.of('run_1'),
+      workspaceId: WORKSPACE,
+      taskId: TaskId.of('task_1'),
+      drivenByAPerson: false,
+      runAsked: true,
+      agentFirst: true,
     });
 
     expect(await records.of(RunId.of('run_1'))).toBeNull();
@@ -59,6 +81,7 @@ describe('recording that a run asked a person', () => {
       taskId: TaskId.of('task_1'),
       drivenByAPerson: false,
       runAsked: true,
+      agentFirst: false,
     });
 
     expect((await records.of(RunId.of('run_1')))?.asked).toBe(true);
@@ -77,6 +100,7 @@ describe('recording that a run asked a person', () => {
       taskId: TaskId.of('task_1'),
       drivenByAPerson: false,
       runAsked: true,
+      agentFirst: false,
     });
 
     const record = await records.of(RunId.of('run_1'));

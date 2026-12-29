@@ -1,4 +1,8 @@
 import type { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
+import {
+  changeableFields,
+  type SearchableField,
+} from '@shared-kernel/domain/value-objects/searchable-field';
 
 export interface ReflectionBriefingFacts {
   readonly stationKey: string;
@@ -9,15 +13,22 @@ export interface ReflectionBriefingFacts {
   readonly incumbentName: string;
   readonly seed: boolean;
   readonly tasks: readonly ReflectedTask[];
+  readonly keep: readonly SearchableField[];
 }
 
-const CAUSES = [
-  '- `config`: the station’s config is why it failed, and a change the search may make (its prompt, model, effort, tools, skills and the like) could make it succeed.',
-  '- `task`: the task itself is why: it is unclear, requires something impossible, or depends on something its replay does not have. Suggest taking it out of the replay set, or how to word it.',
-  '- `judge`: the judge failed a run that did what the task required: its `result.json` says `judge-failed`, yet the journal and diff show the task done, or the `guidance` field requests something the task never required. Suggest what a person should look at in the judge.',
-  '- `check`: its `result.json` says `check-failed`, yet the journal and diff show the task done, or repeats of the same task fail and pass with the same change. Suggest what a person should look at in the check.',
-  '- `infra`: the run failed around the work, not in it: a timeout, the network, a missing tool or service.',
-].join('\n');
+const mayMake = (keep: readonly SearchableField[]): string =>
+  keep.length === 0
+    ? 'its prompt, model, effort, tools, skills and the like'
+    : `only to its ${changeableFields(keep).join(', ')}; it keeps its ${keep.join(', ')}`;
+
+const causesOf = (keep: readonly SearchableField[]): string =>
+  [
+    `- \`config\`: the station’s config is why it failed, and a change the search may make (${mayMake(keep)}) could make it succeed.`,
+    '- `task`: the task itself is why: it is unclear, requires something impossible, or depends on something its replay does not have. Suggest taking it out of the replay set, or how to word it.',
+    '- `judge`: the judge failed a run that did what the task required: its `result.json` says `judge-failed`, yet the journal and diff show the task done, or the `guidance` field requests something the task never required. Suggest what a person should look at in the judge.',
+    '- `check`: its `result.json` says `check-failed`, yet the journal and diff show the task done, or repeats of the same task fail and pass with the same change. Suggest what a person should look at in the check.',
+    '- `infra`: the run failed around the work, not in it: a timeout, the network, a missing tool or service.',
+  ].join('\n');
 
 export const ReflectionBriefing = {
   of(facts: ReflectionBriefingFacts): string {
@@ -43,7 +54,7 @@ export const ReflectionBriefing = {
             `| \`${each.taskId.value}\` | \`${each.originalRunId.value}\` | \`${each.replayRunId.value}\` |`,
         ),
       ].join('\n'),
-      `## Causes\n\nChoose for each task the one cause that explains its failure best:\n\n${CAUSES}`,
+      `## Causes\n\nChoose for each task the one cause that explains its failure best:\n\n${causesOf(facts.keep)}`,
       [
         '## How to go about it',
         '',

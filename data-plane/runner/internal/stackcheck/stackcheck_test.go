@@ -16,6 +16,7 @@ import (
 
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/shell"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
@@ -137,6 +138,7 @@ func (r remote) options() stackcheck.Options {
 	return stackcheck.Options{
 		Dir:    filepath.Join(r.dir, "workspace"),
 		Remote: r.origin,
+		As:     account.OwnerOf(nil),
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }

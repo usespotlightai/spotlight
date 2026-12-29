@@ -44,7 +44,7 @@
     "replays_other": "{{tasks}}, {{repeats}}: {{count}} runs",
     "planOverCeiling": "Estimated cost for {{replays}} including judging: {{needed}}. This exceeds the {{ceiling}} limit.",
     "planPaidInPart": "{{replays}} at about {{perRun}} each. The {{ceiling}} limit covers {{paidRuns}} plus judging.",
-    "planWithoutPrice": "Planned replays: {{replays}}. Spending limit: {{ceiling}}.",
+    "planWithoutPrice": "Planned replays: {{replays}}. Spending limit: {{ceiling}}. Costs with no price don’t count toward this limit. Only two runs go at a time until one has a price, so calibration may take longer.",
     "planWithJudging": "{{replays}} at about {{expected}} plus {{judging}} for judging, within the {{ceiling}} limit.",
     "planJudgingNotPriced": "{{replays}} at about {{expected}}, within the {{ceiling}} limit before judging. Judging cost is unknown."
   },
@@ -204,6 +204,7 @@
     "title": "Judge",
     "asks": "Asks",
     "passCondition": "Passes when",
+    "judgedBy": "Judged by",
     "claims": "claims"
   },
   "lineProperties": {
@@ -384,6 +385,7 @@
     "repeats": "Repeats",
     "objective": "Objective",
     "stationHealthPicks": "Station health picks",
+    "keep": "Keeps unchanged",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
     "hours_one": "{{count}} hour",
@@ -395,6 +397,7 @@
   "startCalibration": {
     "title": "Calibrate the station?",
     "calibrate": "Calibrate",
+    "judgedBy": "Judged by {{judge}}.",
     "loadError": "Couldn’t read the plan.",
     "loading": "Reading the plan…",
     "pending": "Starting…",

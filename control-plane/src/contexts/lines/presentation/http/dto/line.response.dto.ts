@@ -17,6 +17,7 @@ import {
   REPOSITORY_HOSTS,
   type RepositoryHost,
 } from '@shared-kernel/domain/value-objects/repository.vo';
+import { SEARCHABLE_FIELDS } from '@shared-kernel/domain/value-objects/searchable-field';
 import type { ToolOrigin } from '@shared-kernel/domain/value-objects/tool.vo';
 
 export class StationJudgeResponseDto {
@@ -191,6 +192,15 @@ export class LineSearchResponseDto {
   })
   readonly gateWaitDays: number;
 
+  @ApiProperty({
+    enum: SEARCHABLE_FIELDS,
+    isArray: true,
+    example: ['model', 'harness'],
+    description:
+      'The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.',
+  })
+  readonly keep: readonly string[];
+
   constructor(policy: LineSearchSummary) {
     this.enabled = policy.enabled;
     this.monthlyCeiling = policy.monthlyCeiling;
@@ -204,6 +214,7 @@ export class LineSearchResponseDto {
     this.catastropheMargin = policy.catastropheMargin;
     this.gateTasks = policy.gateTasks;
     this.gateWaitDays = policy.gateWaitDays;
+    this.keep = policy.keep;
   }
 }
 

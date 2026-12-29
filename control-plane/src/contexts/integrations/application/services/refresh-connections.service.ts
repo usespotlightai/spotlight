@@ -10,6 +10,7 @@ import type {
   EntriesApart,
   EntriesApartOf,
 } from '@shared-kernel/application/services/entries-apart';
+import { OncePer } from '@shared-kernel/application/services/once-per';
 import { sideBySide } from '@shared-kernel/application/services/side-by-side';
 
 // Teams refreshed at a time, in all and of one workspace. A team's own connections are refreshed one after the other.
@@ -26,6 +27,9 @@ const LONGEST_REST_MS = 5 * 60_000;
 
 // So long before its token expires, a connection is tried once more, however long it was to rest.
 const LAST_TRY_AHEAD_MS = 2 * 60_000;
+
+// How often the log names a connection without a usable client. Every pass meets it until the operator changes the client.
+const NO_CLIENT_LOGGED_EVERY_MS = 60 * 60_000;
 
 const keyOf = (place: ExpiringConnection): string =>
   [place.teamId.value, place.integration.value, place.owner.key].join(' ');
@@ -53,6 +57,7 @@ const byTeam = (
 
 export class RefreshConnections {
   readonly #entries: EntriesApart;
+  readonly #withoutClient = new OncePer(NO_CLIENT_LOGGED_EVERY_MS);
 
   // The connections that the last pass did not come to, and how many passes in a row did not.
   #passedOver: ReadonlyMap<string, number> = new Map();
@@ -164,7 +169,11 @@ export class RefreshConnections {
         read = true;
 
         if (connection) {
-          this.told(await this.connectionRefresh.ahead(connection), about);
+          this.told(
+            await this.connectionRefresh.ahead(connection),
+            about,
+            keyOf(place),
+          );
         }
       },
     );
@@ -173,9 +182,20 @@ export class RefreshConnections {
   private told(
     result: Awaited<ReturnType<ConnectionRefresh['ahead']>>,
     about: Record<string, string>,
+    key: string,
   ): void {
     if (result === 'failed') {
       this.log.warn(about, 'The integration did not refresh a connection');
+    }
+
+    if (
+      result === 'no-client' &&
+      this.#withoutClient.due(key, this.clock.now())
+    ) {
+      this.log.warn(
+        about,
+        'Did not refresh a connection without a usable OAuth client',
+      );
     }
 
     if (result === 'other-client') {

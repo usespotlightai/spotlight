@@ -9,6 +9,7 @@ import {
   FakeJudgedRuns,
   FakeSuppliers,
   InMemoryReplays,
+  refreshingAfterRefusedAsk,
   refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
@@ -131,6 +132,9 @@ const endedOf = (replayId: string, searchId: SearchId | null = null) =>
     searchId,
     'finished',
   );
+
+const questionPinned = () =>
+  memory.sets.get(SET.id.value)?.referenceOf(RunId.of('original_11'))?.question;
 
 beforeEach(async () => {
   memory = new InMemoryReplays();
@@ -807,6 +811,20 @@ describe('ReplayCalibrations', () => {
       expect(growth.ceiling).toEqual(Money.ceiling(9, 'USD'));
     });
 
+    it('decides whether to grow on what the judge asks now, though a search was asked for just before (R10)', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
+
+      await calibrationsFor(memory, suppliers, REFUSING, refreshing).grow(SET);
+
+      expect(questionPinned()).toBe('handover');
+    });
+
     it('refreshes the set before it grows a reading on it (R10)', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
@@ -971,6 +989,16 @@ describe('ReplayCalibrations', () => {
 
       expect(await calibrations.grow(SET)).toBeNull();
       expect(memory.replays.size).toBe(2);
+      expect(await calibrations.pauseOf(SET)).toMatchObject({
+        replayId: paused.id,
+        pause: { kind: 'ceiling' },
+        holdsSearches: true,
+      });
+      // The tasks it was to read left the set, so searches go on with the reading there is.
+      expect(await calibrations.pauseOf(aSet(10))).toMatchObject({
+        replayId: paused.id,
+        holdsSearches: false,
+      });
     });
 
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
@@ -1243,6 +1271,32 @@ describe('ReplayCalibrations', () => {
       expect(
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toEqual({ outcome: 'no-replay-check' });
+    });
+
+    it('calibrates on what the judge asks now, though a search was asked for just before (R10)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(6).keys()) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING, refreshing).start(
+          SET,
+          BY,
+        ),
+      ).toMatchObject({ outcome: 'started' });
+
+      expect(questionPinned()).toBe('handover');
     });
 
     it('replays the whole set with the live config, each run twice, and answers the running one when asked again', async () => {
@@ -2252,7 +2306,10 @@ describe('a calibration paused at its ceiling', () => {
       pause: { kind: 'ceiling', ceiling: Money.ceiling(5, 'USD') },
     });
     expect(memory.replays.size).toBe(1);
-    expect((await calibrations.pauseOf(SET))?.replayId).toEqual(paused.id);
+    expect(await calibrations.pauseOf(SET)).toMatchObject({
+      replayId: paused.id,
+      holdsSearches: false,
+    });
     expect((await calibrations.planOf(SET))?.resumes).toMatchObject({
       replayId: paused.id,
       runs: 14,

@@ -16,12 +16,14 @@ const suspended = vi.fn<(sent: Sent) => Promise<unknown>>();
 const deleted = vi.fn<(sent: Sent) => Promise<unknown>>();
 const tokens = vi.fn<(sent: Sent) => Promise<unknown>>();
 const trusts = vi.fn<(sent: Sent) => Promise<unknown>>();
+const invites = vi.fn<(sent: Sent) => Promise<unknown>>();
 
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
   suspendMember: (sent: Sent) => suspended(sent),
   deleteWorkspaceToken: (sent: Sent) => deleted(sent),
   listWorkspaceTokens: (sent: Sent) => tokens(sent),
+  listWorkspaceInvites: (sent: Sent) => invites(sent),
   listWorkspaceOidcTrusts: (sent: Sent) => trusts(sent),
 }));
 
@@ -88,6 +90,7 @@ describe('EndAccessDialog while an answer does not come', () => {
     deleted.mockReset().mockResolvedValue({});
     tokens.mockReset().mockResolvedValue({ data: { items: [TERRAFORM] } });
     trusts.mockReset().mockResolvedValue({ data: [] });
+    invites.mockReset().mockResolvedValue({ data: [] });
   });
 
   afterEach(() => {

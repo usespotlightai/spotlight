@@ -308,8 +308,35 @@ var showHelp = help.Command{
 	Docs: docs + "#spotlight-show",
 }
 
+var artifactHelp = help.Command{
+	Path:    "artifact",
+	Summary: "Publish a file that people keep, such as a report or a web page.",
+	Usage:   []string{"spotlight artifact <command>"},
+	Notes:   []string{"Only an agent of a team can publish, in its chats."},
+	Docs:    docs + "#spotlight-artifact",
+}
+
+var artifactPublishHelp = help.Command{
+	Path:    "artifact publish",
+	Summary: "Publish a file as an artifact, or add a version to one.",
+	Usage:   []string{"spotlight artifact publish <file> [--title <text>]"},
+	Flags: []help.Flag{
+		{Name: "title", Value: "<text>", Usage: "The name people see. Default: the name of the file."},
+	},
+	Examples: []help.Example{
+		{Command: `spotlight artifact publish report.html --title "Flaky tests in December"`},
+		{Comment: "Add a version: use the same title in the same chat", Command: `spotlight artifact publish report-2.html --title "Flaky tests in December"`},
+	},
+	Notes: []string{
+		"A file can have 25 MB.",
+		"People open Markdown, text, images and web pages in Spotlight. They download other files.",
+		"A web page must hold its styles, scripts and images in its one file. It has no network.",
+	},
+	Docs: docs + "#spotlight-artifact-publish",
+}
+
 var Commands = []help.Command{
-	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, showHelp, hookHelp,
+	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, showHelp, artifactHelp, artifactPublishHelp, hookHelp,
 	candidateHelp, causeHelp, decideHelp, submitHelp, toolsHelp, toolsSearchHelp, toolsDescribeHelp, toolsCallHelp,
 	maintenanceHelp, maintenanceCheckHelp,
 }

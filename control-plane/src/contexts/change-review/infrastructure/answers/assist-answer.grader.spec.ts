@@ -36,12 +36,18 @@ const REQUEST: GradingRequest = {
 
 const grading = (state: AssistState) => {
   const orders: AssistOrder[] = [];
+  const asked: unknown[] = [];
 
   return {
     orders,
+    asked,
     grader: new AssistAnswerGrader({
       request: async (order) => {
         orders.push(order);
+        return state;
+      },
+      stateOf: async (session) => {
+        asked.push(session);
         return state;
       },
     }),
@@ -73,6 +79,51 @@ describe('AssistAnswerGrader', () => {
         "# The reviewer's answer\n\nThe bot signs it.\n",
       ].join('\n\n'),
     );
+  });
+
+  it('reads the grade a session gave under the key of its round, and orders none', async () => {
+    const usage = { inputTokens: 1, outputTokens: 1, cost: null };
+    const { orders, asked, grader } = grading({
+      status: 'submitted',
+      result: { verdict: 'right', feedback: 'Yes.' },
+      usage,
+      model: 'claude-code',
+    });
+
+    await expect(grader.gradeOf('workspace-1', REQUEST.round)).resolves.toEqual(
+      {
+        status: 'graded',
+        grade: { verdict: 'right', feedback: 'Yes.' },
+        usage,
+      },
+    );
+    expect(asked).toEqual([
+      {
+        workspaceId: 'workspace-1',
+        purpose: 'change-review.grade',
+        key: 'answer-1:1793613600000:1',
+      },
+    ]);
+    expect(orders).toEqual([]);
+  });
+
+  it('finds no grade in a session that runs, failed, or gave something else', async () => {
+    const states: readonly AssistState[] = [
+      { status: 'waiting', since: new Date(0) },
+      { status: 'failed', reason: 'run-failed', usage: null },
+      {
+        status: 'submitted',
+        result: { score: 1 },
+        usage: null,
+        model: 'claude-code',
+      },
+    ];
+
+    for (const state of states) {
+      await expect(
+        grading(state).grader.gradeOf('workspace-1', REQUEST.round),
+      ).resolves.toBeNull();
+    }
   });
 
   it('briefs the session to grade by meaning and to submit its grade', () => {
