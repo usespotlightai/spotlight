@@ -31,7 +31,7 @@ export function AnswerReplay({
     // A station with no replay set or live config yet has no calibration to read.
     return notFound(calibration.error) ? null : (
       <CouldNotLoad
-        what={t('stations.stationOpenWork.answerLoadErrorSubject')}
+        what={t('stations.stationOpenWork.answerLoadError')}
         retrying={calibration.isFetching}
         onRetry={() => void calibration.refetch()}
         className="py-2"

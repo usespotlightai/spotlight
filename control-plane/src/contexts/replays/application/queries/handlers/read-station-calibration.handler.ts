@@ -118,7 +118,7 @@ export class ReadStationCalibrationHandler implements QueryHandlerPort<
     }
   }
 
-  // The set's health says what the pass read; what it cost is on the replay and in the judging ledger.
+  // The set's health says what the replay with the answer read; what it cost is on the replay and in the judging ledger.
   private async oracleAt(set: ReplaySet): Promise<StationOracleDto | null> {
     const reading = await this.healths.oracleOf(set);
     const replay = reading && (await this.replays.find(reading.replayId));

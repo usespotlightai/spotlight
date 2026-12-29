@@ -36,7 +36,7 @@ type Story = StoryObj<typeof meta>;
 export const Finished: Story = {
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText('Room to improve: Up to +25 pts with the answer'),
+      canvas.getByText('Room to improve: up to +25 pts'),
     ).toBeVisible();
   },
 };

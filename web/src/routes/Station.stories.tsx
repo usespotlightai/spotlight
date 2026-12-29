@@ -223,7 +223,7 @@ export const ActivityAnswerFinished: Story = {
   args: { tab: 'activity', station: 'station_spec', answer: 'finished' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Room to improve: Up to +25 pts with the answer'),
+      await canvas.findByText('Room to improve: up to +25 pts'),
     ).toBeVisible();
     await expect(canvas.getByText(/\$7\.42 of \$21\.00 spent$/)).toBeVisible();
     await expect(

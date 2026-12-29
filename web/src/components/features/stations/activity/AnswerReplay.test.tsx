@@ -29,7 +29,7 @@ describe('AnswerReplay', () => {
     shown(ANSWER_REPLAYS.running);
 
     expect(screen.getByRole('list', LABEL).textContent).toMatch(
-      /^Measuring with the answerStarted .+, \$1\.84 of \$21\.00 spentSpotlight replays each run using the live configuration and the answer\./,
+      /^Measuring with the answerStarted .+, \$1\.84 of \$21\.00 spentSpotlight replays each run using the live configuration and the answer\.$/,
     );
   });
 
@@ -37,8 +37,26 @@ describe('AnswerReplay', () => {
     shown(ANSWER_REPLAYS.finished);
 
     expect(screen.getByRole('list', LABEL).textContent).toMatch(
-      /^Room to improve: Up to \+25 pts with the answerEnded .+, \$7\.42 of \$21\.00 spentLive config: 55% on 12 runs\. With the answer: 80%\./,
+      /^Room to improve: up to \+25 ptsEnded .+, \$7\.42 of \$21\.00 spentLive config: 55% on 12 runs\. With the answer: 80%\.$/,
     );
+  });
+
+  it('says when the answer made little difference', () => {
+    shown({
+      ...ANSWER_REPLAYS.finished,
+      gain: { ...ANSWER_REPLAYS.finished.gain, gain: 0.02 },
+      roomToImprove: false,
+    });
+
+    expect(screen.getByText('Little room to improve: +2 pts')).toBeTruthy();
+  });
+
+  it('says when too few runs have an answer to tell', () => {
+    shown({ ...ANSWER_REPLAYS.finished, answered: 3, roomToImprove: null });
+
+    expect(
+      screen.getByText('Too few runs to tell how much room to improve'),
+    ).toBeTruthy();
   });
 
   it('says it read nothing when it reached its ceiling, and still what it cost', () => {

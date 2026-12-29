@@ -89,7 +89,7 @@ describe('ReadStationCalibrationHandler', () => {
     );
   };
 
-  const passStarted = async (): Promise<Replay> => {
+  const answerReplayStarted = async (): Promise<Replay> => {
     const insights = new FakeInsights();
 
     for (const { runId } of aSet(TASKS).entries) {
@@ -132,19 +132,19 @@ describe('ReadStationCalibrationHandler', () => {
     );
   });
 
-  it('reads no pass with the answer when a calibration started none', async () => {
+  it('reads no replay with the answer when a calibration started none', async () => {
     await calibrated();
 
     expect((await read()).oracle).toBeNull();
   });
 
-  it('reads the pass with the answer while it runs, at a station never searched', async () => {
-    const pass = await passStarted();
+  it('reads the replay with the answer while it runs, at a station never searched', async () => {
+    const replay = await answerReplayStarted();
 
     expect(memory.searches.size).toBe(0);
     expect((await read()).oracle).toEqual({
-      replayId: pass.id.value,
-      candidateId: pass.candidateId.value,
+      replayId: replay.id.value,
+      candidateId: replay.candidateId.value,
       repeats: 2,
       state: 'queued',
       referenceReplayId: 'replay_calibration',
@@ -154,51 +154,51 @@ describe('ReadStationCalibrationHandler', () => {
       withAnswer: null,
       gain: null,
       roomToImprove: null,
-      startedAt: pass.startedAt.toISOString(),
+      startedAt: replay.startedAt.toISOString(),
       endedAt: null,
       spent: { amount: 0, currency: 'USD' },
       ceiling: { amount: 100, currency: 'USD' },
     });
   });
 
-  it('reads what the finished pass measured and what it cost, judging included', async () => {
-    const pass = passingAll(await passStarted());
+  it('reads what the finished replay measured and what it cost, judging included', async () => {
+    const replay = passingAll(await answerReplayStarted());
 
-    await memory.replayRepository.save(pass);
+    await memory.replayRepository.save(replay);
     await memory.replaySpendRepository.record({
-      workspaceId: pass.workspaceId,
+      workspaceId: replay.workspaceId,
       purpose: 'change-judging',
       key: 'judging_1',
-      replayId: pass.id,
+      replayId: replay.id,
       lineId: STATION.lineId,
       stationId: STATION.stationId,
       spent: Money.of(0.5, 'USD'),
       at: NOW,
     });
 
-    expect(pass.charged.amount).toBeGreaterThan(0);
+    expect(replay.charged.amount).toBeGreaterThan(0);
     expect((await read()).oracle).toMatchObject({
-      replayId: pass.id.value,
+      replayId: replay.id.value,
       state: 'finished',
       live: 0,
       withAnswer: 1,
       gain: { gain: 1, tasks: TASKS },
       roomToImprove: true,
-      endedAt: present(pass.endedAt).toISOString(),
+      endedAt: present(replay.endedAt).toISOString(),
       spent: {
-        amount: pass.charged.plus(Money.of(0.5, 'USD')).amount,
+        amount: replay.charged.plus(Money.of(0.5, 'USD')).amount,
         currency: 'USD',
       },
     });
   });
 
-  it('reads a pass that stopped as stopped, with no result', async () => {
-    const pass = await passStarted();
+  it('reads a replay that stopped as stopped, with no result', async () => {
+    const replay = await answerReplayStarted();
 
-    await memory.replayRepository.save(pass.stop(NOW, BY, 'search-ended'));
+    await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
 
     expect((await read()).oracle).toMatchObject({
-      replayId: pass.id.value,
+      replayId: replay.id.value,
       state: 'stopped',
       withAnswer: null,
       roomToImprove: null,

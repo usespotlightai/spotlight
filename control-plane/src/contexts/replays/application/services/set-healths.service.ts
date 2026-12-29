@@ -71,6 +71,17 @@ export class SetHealths {
   }
 
   async ofSet(set: ReplaySet, standard: LiveStandard): Promise<SetHealth> {
+    const health = await this.measured(set, standard);
+
+    return health.judge?.earlierConfig && standard.fingerprint
+      ? this.withCalibrationUnderway(set, health, standard.fingerprint)
+      : health;
+  }
+
+  private async measured(
+    set: ReplaySet,
+    standard: LiveStandard,
+  ): Promise<SetHealth> {
     const read = healthSamplesOf(
       await this.replays.healthSamplesOfSets(
         [set.id],
@@ -92,16 +103,12 @@ export class SetHealths {
             replayed.map((each) => each.candidateId),
           );
 
-    const health = setHealthOf(
+    return setHealthOf(
       replayed,
       candidates,
       standard.fingerprint,
       standard.minGain,
     );
-
-    return health.judge?.earlierConfig && standard.fingerprint
-      ? this.withCalibrationUnderway(set, health, standard.fingerprint)
-      : health;
   }
 
   private async withCalibrationUnderway(
@@ -132,7 +139,9 @@ export class SetHealths {
 
   // What the newest replay of the live config handed each run's answer read, or will read, searched or not.
   async oracleOf(set: ReplaySet): Promise<OracleReading | null> {
-    return (await this.ofSet(set, await this.standardAt(set.station))).oracle;
+    const standard = await this.standardAt(set.station);
+
+    return (await this.measured(set, standard)).oracle;
   }
 
   async claimFlipsIn(replayId: ReplayId): Promise<readonly ClaimFlips[]> {

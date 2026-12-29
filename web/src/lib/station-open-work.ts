@@ -11,7 +11,7 @@ import type { NamedHarness } from '@/lib/harness-name';
 import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
-import { answerReadingOf } from '@/lib/replay-words';
+import { answerReadingOf, formatGain } from '@/lib/replay-words';
 import { waitWordsOf } from '@/lib/run';
 import {
   offlineWordsOf,
@@ -300,9 +300,19 @@ export const answerReplayTitleOf = (
     return t('stations.replayWords.answerMeasureError');
   }
 
-  return oracle.withAnswer === null
-    ? reading.text
-    : t('stations.stationOpenWork.roomToImprove', { room: reading.text });
+  if (oracle.withAnswer === null || oracle.gain === null) {
+    return reading.text;
+  }
+
+  if (oracle.roomToImprove === null) {
+    return t('stations.stationOpenWork.roomUnknown');
+  }
+
+  const gain = formatGain(oracle.gain);
+
+  return oracle.roomToImprove
+    ? t('stations.stationOpenWork.roomLarge', { gain })
+    : t('stations.stationOpenWork.roomSmall', { gain });
 };
 
 // What it spent, judging included, beside what the calibration did.
@@ -320,7 +330,7 @@ export const answerReplayDetailOf = (
       });
 
 export const answerReplayNoteOf = (oracle: StationOracleResponseDto): string =>
-  answerReadingOf(oracle)?.advice ??
+  answerReadingOf(oracle)?.note ??
   t('stations.stationOpenWork.answerNotCompared');
 
 export const checkTitleOf = (check: RunningCheck): string => {
