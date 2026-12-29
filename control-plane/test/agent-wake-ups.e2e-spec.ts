@@ -663,6 +663,38 @@ describe('what an agent starts by itself (e2e)', () => {
     await oneIn('admitted');
   });
 
+  it('lets nothing else join what waits for a question, and shows where it is', async () => {
+    const at = (question: string) => ({ kind: 'question', question }) as const;
+
+    await wakeFor('working', { kind: 'main' });
+    await oneIn('admitted');
+
+    await wakeFor('first', at('task_1:3'), 'task-asked');
+    await wakeFor('second', at('task_1:7'), 'task-asked');
+    await wakeFor('meanwhile', { kind: 'main' }, 'task-asked');
+    await wakeFor('later', { kind: 'main' }, 'task-asked');
+    expect(await wakeFor('first', at('task_1:3'), 'task-asked')).toBe(
+      'waiting',
+    );
+
+    expect(
+      (await inState('waiting')).map((each) => each.placeKey).sort(),
+    ).toEqual(['main', 'question:task_1:3', 'question:task_1:7']);
+
+    const shown = bodyOf<
+      { place: { kind: string }; causes: { subject: string }[] }[]
+    >(
+      await http(seat.member, 'get', `agents/${agentId.value}/wake-ups`).expect(
+        200,
+      ),
+    ).filter((each) => each.place.kind === 'question');
+
+    expect(
+      shown.map(({ causes }) => causes.map((each) => each.subject)),
+    ).toEqual(expect.arrayContaining([['first'], ['second']]));
+    expect(shown).toHaveLength(2);
+  });
+
   it('keeps the last part of the ceiling for questions, until an admin raises it', async () => {
     const chat = chatOf(seat.member);
     const spends = app.get<AgentSpendRepository>(AGENT_SPEND_REPOSITORY);

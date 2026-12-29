@@ -58,6 +58,7 @@ import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
@@ -245,6 +246,7 @@ const toChat = (
       row.scope,
       nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
       row.startedFrom === null ? null : MessagePosition.of(row.startedFrom),
+      row.question === null ? null : TaskQuestion.parsed(row.question),
     ),
     title: ChatTitle.of(row.title),
     harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,
@@ -320,6 +322,7 @@ export class DrizzleChatRepository implements ChatRepository {
       scope: added.scope.kind,
       agentId: added.scope.agent?.value ?? null,
       startedFrom: added.scope.startedFrom?.value ?? null,
+      question: added.scope.question?.reference ?? null,
       title: added.title.value,
       harness: added.harness?.value ?? null,
       model: added.model?.value ?? null,

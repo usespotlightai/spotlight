@@ -6291,9 +6291,9 @@ export type ChangeAgentRequestDto = {
 
 export type WakeUpPlaceResponseDto = {
   /**
-   * The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside
+   * The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task. A routine is never at the last
    */
-  kind: 'main' | 'thread' | 'private' | 'outside';
+  kind: 'main' | 'thread' | 'private' | 'outside' | 'question';
   /**
    * The thread that somebody started, or the private chat
    */

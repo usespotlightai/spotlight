@@ -18950,10 +18950,11 @@
               "main",
               "thread",
               "private",
-              "outside"
+              "outside",
+              "question"
             ],
             "example": "main",
-            "description": "The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside"
+            "description": "The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task. A routine is never at the last"
           },
           "chatId": {
             "type": "string",

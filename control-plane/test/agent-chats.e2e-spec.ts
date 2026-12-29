@@ -30,6 +30,7 @@ import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
@@ -37,6 +38,7 @@ import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -54,6 +56,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { runReadModelIn } from './support/run-facts';
+import * as schema from './support/schema';
 
 let database: TestDatabase;
 let context: DrizzleContext;
@@ -623,6 +626,38 @@ describe('the chats of an agent', () => {
     expect(listed.items.find((each) => each.startedFrom === 3)?.unread).toBe(
       true,
     );
+  });
+
+  it('keeps which question of which task a thread is for, and only for a thread', async () => {
+    const agent = AgentId.of(randomUUID());
+    const opened = (question: TaskQuestion | null) =>
+      Chat.openThread({
+        id: ChatId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        agent,
+        question,
+        title: ChatTitle.of('Which region?'),
+        now: NOW,
+      });
+    const asked = opened(
+      TaskQuestion.of(TaskId.of(randomUUID()), NotePosition.of(3)),
+    );
+    const outside = opened(null);
+
+    await chats.add(asked);
+    await chats.add(outside);
+
+    expect((await chats.find(asked.id))?.scope).toEqual(asked.scope);
+    expect((await chats.find(outside.id))?.scope).toEqual(outside.scope);
+    await expect(
+      context.db
+        .update(schema.chat)
+        .set({ scope: 'main' })
+        .where(eq(schema.chat.id, asked.id.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'chat_only_a_thread_is_for_a_question' },
+    });
   });
 
   it('reads a message of the main chat for the thread about it', async () => {

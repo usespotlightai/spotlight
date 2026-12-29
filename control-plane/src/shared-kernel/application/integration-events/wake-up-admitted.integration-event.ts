@@ -22,9 +22,9 @@ export type WakeUpCause = {
   } | null;
 };
 
-/** Reference: the chat of a thread that somebody started or of a private place, the routine of an outside one, and null for the main chat. */
+/** Reference: the chat of a thread that somebody started or of a private place, the routine of an outside one, the question of a task, and null for the main chat. */
 export type WakeUpPlaceReference = {
-  readonly kind: 'main' | 'thread' | 'private' | 'outside';
+  readonly kind: 'main' | 'thread' | 'private' | 'outside' | 'question';
   readonly reference: string | null;
 };
 
