@@ -1,9 +1,12 @@
 import { InvalidAgentError } from '@agents/domain/exceptions/invalid-agent.error';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import {
+  DEFAULT_TIMEZONE,
+  isTimezone,
+  storedTimezone,
+} from '@agents/domain/value-objects/routine-time-zone';
 import { sameJson } from '@shared-kernel/domain/json-value';
 import { isDottedName } from '@shared-kernel/domain/value-objects/identifier-shapes';
-
-const DEFAULT_TIMEZONE = 'UTC';
 
 type Trigger =
   | {
@@ -30,6 +33,13 @@ export class RoutineTrigger {
   ): RoutineTrigger {
     const cron = written.cron.trim();
     const timezone = written.timezone?.trim() ?? DEFAULT_TIMEZONE;
+
+    if (!isTimezone(timezone, calendar)) {
+      throw new InvalidAgentError(
+        ['timezone'],
+        'must name a known time zone in timezone, as in Europe/Luxembourg. Leave timezone out for UTC',
+      );
+    }
 
     try {
       calendar.nextAfter(cron, timezone, new Date(0));
@@ -64,7 +74,11 @@ export class RoutineTrigger {
   }
 
   static rehydrate(stored: Trigger): RoutineTrigger {
-    return new RoutineTrigger(stored);
+    return new RoutineTrigger(
+      stored.kind === 'event'
+        ? stored
+        : { ...stored, timezone: storedTimezone(stored.timezone) },
+    );
   }
 
   equals(other: RoutineTrigger): boolean {

@@ -44,6 +44,15 @@ export class RoutineTurns implements PendingJobsPort {
   }
 
   async wake(due: RoutineCameDue): Promise<void> {
+    // The news came before, found the agent stopped, and comes again: the follow-up has its turn back, or was cancelled.
+    if (due.cause.kind === 'follow-up') {
+      const followUp = await this.routines.withId(due.routineId);
+
+      if (!followUp?.endedWith(due.cause)) {
+        return;
+      }
+    }
+
     const answer = await this.requests.request(
       due.agent.id,
       due.place,
