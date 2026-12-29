@@ -98,7 +98,7 @@ export class AdmitWakeUps {
       await this.spends.save(held.release(key, now));
     }
 
-    const spend =
+    const before =
       (await this.spends.of(agent.id, month)) ??
       AgentSpend.start({
         agentId: agent.id,
@@ -106,17 +106,37 @@ export class AdmitWakeUps {
         teamId: agent.teamId,
         month,
       });
+    // One that it overtook may hold what it needs, and nothing else would give that back.
+    const spend =
+      WakeUpAdmission.room(waiting, before, agent) === 'not-yet'
+        ? await this.withoutOvertaken(waiting, before, now)
+        : before;
     const room = WakeUpAdmission.room(waiting, spend, agent);
     const next =
       room === 'yes'
         ? spend.reserve(key, now)
         : spend.release(key, now).weigh(agent, now);
 
-    if (next !== spend) {
+    if (next !== before) {
       await this.spends.save(next);
     }
 
     return room;
+  }
+
+  // One that still waits reserves anew when its turn comes.
+  private async withoutOvertaken(
+    waiting: WakeUp,
+    spend: AgentSpend,
+    at: Date,
+  ): Promise<AgentSpend> {
+    const agentId = waiting.agent.id;
+
+    await this.wakeUps.lockOf(agentId);
+
+    return (await this.wakeUps.waitingOf(agentId))
+      .filter((each) => !each.id.equals(waiting.id))
+      .reduce((left, each) => left.release(each.id.value, at), spend);
   }
 
   // Until the transaction ends, nobody lets it go.

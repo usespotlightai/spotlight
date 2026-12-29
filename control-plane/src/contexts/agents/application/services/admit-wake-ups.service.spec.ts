@@ -239,6 +239,28 @@ describe('AdmitWakeUps', () => {
     expect(wakeUps.state('wake_1')).toBe('admitted');
   });
 
+  it('takes back what a look reserved that other work overtook', async () => {
+    const { wakeUps, spends, next } = begun(
+      juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+    );
+
+    await wakeUps.waiting('wake_1', NOON, causeOf('look', 'team-task-ended'));
+    await spends.port.save(spentOf(0.2).reserve('wake_1', NOON));
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('question', 'task-asked'),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+    expect(spends.charges).toEqual([
+      ['earlier', 'settled', 0.2],
+      ['wake_2', 'reserved', 0.5],
+    ]);
+  });
+
   it('charges the month in which it goes, not the one in which it had its reservation', async () => {
     const { wakeUps, spends, next } = begun();
 
