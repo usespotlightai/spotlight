@@ -106,6 +106,33 @@ describe('KeptServers', () => {
       expect(kept.serverOn(6006)?.keptIn(LATER)).toBe(true);
     });
 
+    it('changes nothing when it is reported with no command again', () => {
+      expect(
+        takenOver().keep(LATER, [reported([], 'sandbox_2', { label: 'Docs' })]),
+      ).toBe(false);
+    });
+
+    it('gives neither its command nor its label to another process without a command', () => {
+      const kept = takenOver();
+
+      kept.keep(LATER, [
+        KeptServer.reported(
+          {
+            port: 6006,
+            address: '127.0.0.1',
+            process: 'other',
+            command: [],
+            cwd: '/workspace',
+            sandboxId: 'sandbox_2',
+          },
+          sha256,
+        ),
+      ]);
+
+      expect(kept.serverOn(6006)?.label).toBeNull();
+      expect(kept.serverOn(6006)?.server.command.digest).toBeNull();
+    });
+
     it('does not take a server with another command or in another folder for it', () => {
       expect(
         takenOver().labelOf(reported(['node', 'vite'], 'sandbox_2').server),

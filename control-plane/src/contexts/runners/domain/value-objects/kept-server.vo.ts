@@ -75,6 +75,7 @@ export class KeptServer {
       this.server.command.unknown &&
       earlier.server.command.digest !== null &&
       this.port === earlier.port &&
+      this.server.process === earlier.server.process &&
       this.server.cwd === earlier.server.cwd
       ? new KeptServer(
           this.server.startedWith(earlier.server.command),
