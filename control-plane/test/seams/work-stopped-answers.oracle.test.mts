@@ -97,8 +97,9 @@ interface Said {
   // Since the question, or since the stop.
   readonly taggedSince: readonly Agent[];
   readonly first: Agent | null;
-  // The agent that had this question first.
+  // The agent that had this question first, and whether people had it since.
   readonly bound: Agent | null;
+  readonly isBoundOver: boolean;
   readonly toldOfAStop: readonly Agent[];
   // How often an agent was asked to answer first, which costs a turn of it.
   readonly asked: number;
@@ -115,6 +116,7 @@ const begun = (follower: Agent | null): Said => ({
   taggedSince: [],
   first: null,
   bound: null,
+  isBoundOver: false,
   toldOfAStop: [],
   asked: 0,
 });
@@ -139,13 +141,14 @@ const goesOn = (said: Said): Said => ({
   taggedSince: [],
   first: null,
   bound: null,
+  isBoundOver: false,
 });
 
 const mayAnswer = (said: Said, agent: Agent): boolean =>
   said.waits &&
   (said.taggedSince.includes(agent) ||
     // The agent that had the question first cannot answer it any more once it is left to people.
-    (!said.isPeoples && (said.bound !== agent || said.first !== null)));
+    (!said.isPeoples && (said.bound !== agent || !said.isBoundOver)));
 
 // The agent's step, or null where it is refused.
 const byAgent = (
@@ -170,7 +173,9 @@ const byAgent = (
         return said.first === agent ? taken : askedFirst(taken, agent);
       }
 
-      return said.first === null ? taken : { ...taken, first: agent };
+      return said.first === null || !(said.bound !== agent || !said.isBoundOver)
+        ? { ...taken, first: null }
+        : { ...taken, first: agent };
     }
   }
 };
@@ -183,8 +188,7 @@ const withTag = (said: Said, agent: Agent): Said => ({
     : [],
 });
 
-// Null where the step cannot come then, and `refused` where the task does not take it.
-const after = (said: Said, step: Step): Said | 'refused' | null => {
+const stepped = (said: Said, step: Step): Said | 'refused' | null => {
   if (isStop(step)) {
     return said.run === 'works' ||
       (said.run === 'waits' && STOPS_WHILE_WAITING.includes(step))
@@ -242,6 +246,19 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
     case 'milo takes over':
       return byAgent(said, 'milo', 'takes over') ?? 'refused';
   }
+};
+
+// Null where the step cannot come then, and `refused` where the task does not take it.
+const after = (said: Said, step: Step): Said | 'refused' | null => {
+  const next = stepped(said, step);
+
+  return next !== null &&
+    next !== 'refused' &&
+    said.first !== null &&
+    next.first === null &&
+    next.waits
+    ? { ...next, isBoundOver: true }
+    : next;
 };
 
 interface History {

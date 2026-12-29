@@ -31,7 +31,8 @@ const RAISED_AGAIN: Readonly<Record<SpotlightQuestion, string>> = {
   'no-hand-over': 'The run ended without a hand-over again.',
   'not-followed': 'The hand-over failed again.',
   'no-pull-request': 'The task still has no pull request.',
-  'closed-pull-request': 'The task still has no open or merged pull request.',
+  'closed-pull-request':
+    'A pull request of the task is still closed without merging.',
   'failing-checks': 'The checks failed again.',
   'unread-checks': 'Spotlight could not read the checks this time either.',
 };

@@ -8,6 +8,7 @@
 //   any of them; maya tags milo; milo answers                                // → the run goes on. juno still cannot answer
 //   milo tagged; juno's task; the run asks; 14:59 pass; milo takes over      // → people get it one millisecond later
 //   the same, and an hour passes; milo answers; juno answers                 // → milo's is taken, juno's is not
+//   juno was too late; maya tags milo, who takes over; juno answers          // → juno's is not taken, though milo has time
 //   the same; the wake-up of juno ends                                       // → milo still has the question
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -116,8 +117,10 @@ interface Said {
   readonly wanted: readonly Agent[];
   readonly first: Agent | null;
   readonly until: number;
-  // The agent that had this question first. The 15 minutes hold for it, whoever follows the task by now.
+  // The agent that had this question first. Its 15 minutes hold for it, whoever follows the task by now, and are over
+  // for good once people have the question.
   readonly bound: Agent | null;
+  readonly boundUntil: number;
   // How often people were told that they have a question now that an agent had.
   readonly left: number;
   readonly moved: boolean;
@@ -144,6 +147,7 @@ const begun = (follower: Agent | null): Said => ({
   first: null,
   until: 0,
   bound: null,
+  boundUntil: 0,
   left: 0,
   moved: false,
   asked: 0,
@@ -178,7 +182,7 @@ const deniedTo = (said: Said, agent: Agent): Denied | null => {
     return reason;
   }
 
-  return said.bound === agent && (said.first === null || said.now >= said.until)
+  return said.bound === agent && said.now >= said.boundUntil
     ? 'with-people'
     : null;
 };
@@ -187,6 +191,7 @@ const askedFirst = (said: Said, agent: Agent): Said => ({
   ...said,
   first: agent,
   bound: said.bound ?? agent,
+  boundUntil: said.bound ? said.boundUntil : said.now + MINUTES_15,
   until: said.now + MINUTES_15,
   asked: said.asked + 1,
 });
@@ -212,6 +217,7 @@ const goesOn = (said: Said): Said => ({
   first: null,
   until: 0,
   bound: null,
+  boundUntil: 0,
   told: null,
 });
 
@@ -271,8 +277,14 @@ const byAgent = (
       }
 
       // It has what is left of the 15 minutes of the one before it, and no turn of its own for that.
-      return said.first !== null && said.now < said.until
-        ? { ...taken, first: agent }
+      // The one that had the question first has no more than its own.
+      const until =
+        said.bound === agent
+          ? Math.min(said.until, said.boundUntil)
+          : said.until;
+
+      return said.first !== null && said.now < until
+        ? { ...taken, first: agent, until }
         : { ...taken, first: null, until: 0 };
     }
   }
@@ -367,7 +379,11 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
     said.first !== null &&
     next.first === null &&
     next.asks
-    ? { ...next, left: next.left + 1 }
+    ? {
+        ...next,
+        left: next.left + 1,
+        boundUntil: Math.min(next.boundUntil, next.now),
+      }
     : next;
 };
 
@@ -452,6 +468,28 @@ const BEFORE: readonly (readonly Step[])[] = [
   ['maya tags milo', 'the run asks'],
   ['maya tags milo', 'the run asks', 'the 15 minutes pass'],
   ['maya tags juno', 'maya tags milo', 'the run asks', 'milo takes over'],
+  [
+    'maya tags juno',
+    'the run asks',
+    'the 15 minutes pass',
+    'the timer runs',
+    'maya tags milo',
+    'milo takes over',
+  ],
+  [
+    'maya tags juno',
+    'the run asks',
+    'juno passes it on',
+    'maya tags milo',
+    'milo takes over',
+  ],
+  [
+    'maya tags juno',
+    'the run asks',
+    'maya tags milo',
+    'all but the last millisecond of the 15 minutes passes',
+    'milo takes over',
+  ],
 ];
 
 const HISTORIES: readonly History[] = [
@@ -657,11 +695,11 @@ oracleProperty({
   id: 'work-agents-answers',
   law: {
     statement:
-      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the station fails again in the same kind of way, or Spotlight finds the same problem again, after the work went on in the conversation that is open there, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. For an answer it must be known who the person is. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. The 15 minutes bind the agent that had the question first. One that could answer before it took the task over still can afterwards. When the wake-up of an agent ends, it leaves only a question that this agent has. Where an agent would have been first, people read why the question is theirs under it, and not under one that they get back from an agent.',
+      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the station fails again in the same kind of way, or Spotlight finds the same problem again, after the work went on in the conversation that is open there, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. For an answer it must be known who the person is. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. The 15 minutes bind the agent that had the question first, and are over for it once people have the question, whoever gets time for it later. One that could answer before it took the task over still can afterwards. When the wake-up of an agent ends, it leaves only a question that this agent has. Where an agent would have been first, people read why the question is theirs under it, and not under one that they get back from an agent.',
     authority:
       "The owner's decisions on the limits of what agents answer. task.first-responder.spec.ts, 'Task that limits what agents answer'.",
     limits:
-      'One task with one or two stations. Its history starts new or with up to five answers and questions, and goes on for up to three steps, or four where juno has the task from the start. Approvals, connections and holds, which no agent answers anyway, and moves by hand are in task.first-responder.spec.ts. That a late answer becomes advice is in task-questions.service.spec.ts. What is stored, and the inbox, are in agent-answers-first.e2e-spec.ts. Every kind of stop is in work-stopped-answers.',
+      'One task with one or two stations. Its history starts new or with up to twelve steps, and goes on for up to three steps, or four where juno has the task from the start. Approvals, connections and holds, which no agent answers anyway, and moves by hand are in task.first-responder.spec.ts. That a late answer becomes advice is in task-questions.service.spec.ts. What is stored, and the inbox, are in agent-answers-first.e2e-spec.ts. Every kind of stop is in work-stopped-answers.',
   },
   owns: [
     'src/contexts/work/domain/services/agents-answers.ts#AgentsAnswers.withheld',

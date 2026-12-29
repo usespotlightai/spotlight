@@ -48,6 +48,7 @@ import type { CorrelationKeys } from '@work/domain/value-objects/correlation-key
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
@@ -250,7 +251,10 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     stoppedAfter:
       row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
     raisedFor: row.raisedFor,
-    askedFirst: row.askedFirst === null ? null : AgentId.of(row.askedFirst),
+    askedFirst:
+      row.askedFirst !== null && row.askedFirstUntil
+        ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
+        : null,
   });
 
 const speakingAgentOf = (
@@ -1390,7 +1394,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           suggestsClosing: note.suggestsClosing,
           stoppedAfter: note.stoppedAfter?.value ?? null,
           raisedFor: note.raisedFor,
-          askedFirst: note.askedFirst?.value ?? null,
+          askedFirst: note.askedFirst?.agent.value ?? null,
+          askedFirstUntil: note.askedFirst?.until ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )
@@ -1408,6 +1413,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closesConversation: sql`excluded.closes_conversation`,
           stoppedAfter: sql`excluded.stopped_after`,
           askedFirst: sql`excluded.asked_first`,
+          askedFirstUntil: sql`excluded.asked_first_until`,
         },
       });
   }

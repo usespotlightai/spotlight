@@ -15,6 +15,7 @@ import {
   START,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
@@ -916,9 +917,9 @@ describe('Task that limits what agents answer', () => {
       expect(
         tagged(task).answeredByAgent(by(JUNO, minute(60))).waitsOnAQuestion,
       ).toBe(false);
-      expect(() => tagged(task, MILO).answeredByAgent(by(JUNO))).toThrow(
-        InvalidTaskTransitionError,
-      );
+      expect(() =>
+        tagged(task, MILO).answeredByAgent(by(JUNO, minute(60))),
+      ).toThrow(InvalidTaskTransitionError);
     }
   });
 
@@ -952,6 +953,26 @@ describe('Task that limits what agents answer', () => {
         .takenOver(by(MILO, minute(20)))
         .takenOver(by(MILO, minute(30))).firstResponder?.until,
     ).toEqual(minute(35));
+  });
+
+  it.each<[SpotlightQuestion, string]>([
+    ['no-hand-over', 'The run ended without a hand-over again.'],
+    ['not-followed', 'The hand-over failed again.'],
+    ['no-pull-request', 'The task still has no pull request.'],
+    [
+      'closed-pull-request',
+      'A pull request of the task is still closed without merging.',
+    ],
+    ['failing-checks', 'The checks failed again.'],
+    ['unread-checks', 'Spotlight could not read the checks this time either.'],
+  ])('says for %s that it came again', (cause, sentence) => {
+    const again = raised(
+      raised(taskOf(JUNO), cause).answeredByAgent(by(JUNO)),
+      cause,
+    );
+
+    expect(askWords(again)).toBe(`Checks fail.\n\n**${sentence}**`);
+    expect(() => again.answeredByAgent(by(JUNO))).toThrow(sentence);
   });
 
   it('names a hook whose failure comes again', () => {
@@ -1000,6 +1021,60 @@ describe('Task that limits what agents answer', () => {
     ).toBe('with-people');
     expect(late.answerDenied(JUNO.id, minute(16))).toBe('with-people');
     expect(late.answerDenied(MILO.id, minute(16))).toBeNull();
+  });
+
+  it.each([
+    ['was too late', (task: Task) => task.leftToPeople(null, minute(15))],
+    ['passed it on', (task: Task) => task.passedToPeople(by(JUNO, minute(5)))],
+  ])(
+    'keeps the question from the first agent that %s, though another one has new time for it',
+    (_how, ends) => {
+      const asked = asking(tagged(tagged(taskOf(JUNO)), MILO));
+      const milos = tagged(ends(asked), MILO).takenOver(by(MILO, minute(21)));
+      const back = milos.takenOver(by(JUNO, minute(22)));
+
+      expect(milos.firstResponder?.until).toEqual(minute(36));
+      expect(milos.answerDenied(JUNO.id, minute(22))).toBe('with-people');
+      expect(milos.answerDenied(MILO.id, minute(22))).toBeNull();
+      expect(back.follower).toEqual(JUNO);
+      expect(back.firstResponder).toBeNull();
+      expect(back.answerDenied(JUNO.id, minute(22))).toBe('with-people');
+      expect(
+        instanceOf(
+          TaskAskLeftToPeople,
+          back
+            .pullEvents()
+            .filter((event) => event instanceof TaskAskLeftToPeople)
+            .pop(),
+        ).agent,
+      ).toEqual(MILO.id);
+      expect(tagged(back).answerDenied(JUNO.id, minute(22))).toBeNull();
+    },
+  );
+
+  it('leaves the first agent its own 15 minutes when it takes the task back in time', () => {
+    const milos = tagged(asking(tagged(taskOf(JUNO))), MILO).takenOver(
+      by(MILO, minute(2)),
+    );
+
+    expect(milos.firstResponder?.until).toEqual(minute(17));
+    expect(milos.answerDenied(JUNO.id, minute(3))).toBeNull();
+    expect(milos.takenOver(by(JUNO, minute(3))).firstResponder?.until).toEqual(
+      minute(15),
+    );
+  });
+
+  it('keeps to the 15 minutes for a question from before Spotlight noted who had it first', () => {
+    const asked = asking(taskOf(JUNO));
+    const older = Task.rehydrate({
+      ...asked,
+      notes: asked.notes.map((note) =>
+        TaskNote.of({ ...note, askedFirst: null }),
+      ),
+    });
+
+    expect(older.answerDenied(JUNO.id, minute(14))).toBeNull();
+    expect(older.answerDenied(JUNO.id, minute(15))).toBe('with-people');
   });
 
   it('tells that people have the question when an agent takes over too late, before the timer', () => {

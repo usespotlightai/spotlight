@@ -135,6 +135,7 @@ import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
@@ -313,6 +314,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskToldAgent,
   FirstResponder,
   SkippedLook,
+  FirstTurn,
   SpeakingAgent,
   TaskRevision,
   TaskTitle,

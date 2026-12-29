@@ -280,8 +280,9 @@ export const taskNote = pgTable(
     stoppedAfter: integer('stopped_after'),
     // Why Spotlight asked it itself.
     raisedFor: text('raised_for', { enum: SPOTLIGHT_QUESTIONS }),
-    // The agent that had the question first.
+    // The agent that had the question first, and until when.
     askedFirst: text('asked_first'),
+    askedFirstUntil: timestamptz('asked_first_until'),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
     readBy: text('read_by'),

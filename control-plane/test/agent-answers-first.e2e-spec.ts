@@ -460,7 +460,16 @@ describe('a question that an agent gets first', () => {
     );
 
     expect((await stored()).firstResponder?.is(MILO.id)).toBe(true);
-    expect((await stored()).pendingAsk?.askedFirst).toEqual(MILO.id);
+    expect((await stored()).pendingAsk?.askedFirst).toMatchObject({
+      agent: MILO.id,
+      until: new Date(+NOW + FIRST_RESPONSE_MS),
+    });
+
+    const early = new Date(+NOW + 60_000);
+
+    await tasks.save((await stored()).leftToPeople(null, early));
+
+    expect((await stored()).pendingAsk?.askedFirst?.until).toEqual(early);
   });
 
   it('is found when its agent is overdue, and not before', async () => {

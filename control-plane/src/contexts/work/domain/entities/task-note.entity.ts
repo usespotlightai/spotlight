@@ -1,5 +1,4 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -15,6 +14,7 @@ import type {
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
+import type { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -99,7 +99,7 @@ export class TaskNote {
     // Why Spotlight asks this itself. Null where a run or a rule of the line asks, on a failure, and where Spotlight did not note it yet.
     readonly raisedFor: SpotlightQuestion | null,
     // The agent that had the question first. Null where people had it at once, and where Spotlight did not note it yet.
-    readonly askedFirst: AgentId | null,
+    readonly askedFirst: FirstTurn | null,
   ) {}
 
   static of(input: {
@@ -128,7 +128,7 @@ export class TaskNote {
     tagged?: readonly SpeakingAgent[];
     stoppedAfter?: NotePosition | null;
     raisedFor?: SpotlightQuestion | null;
-    askedFirst?: AgentId | null;
+    askedFirst?: FirstTurn | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -392,8 +392,14 @@ export class TaskNote {
   }
 
   // Only the first one counts, whoever has it later.
-  putTo(agent: AgentId): TaskNote {
-    return this.askedFirst ? this : this.with({ askedFirst: agent });
+  putTo(turn: FirstTurn): TaskNote {
+    return this.askedFirst ? this : this.with({ askedFirst: turn });
+  }
+
+  leftToPeople(at: Date): TaskNote {
+    return this.askedFirst
+      ? this.with({ askedFirst: this.askedFirst.endedAt(at) })
+      : this;
   }
 
   /** Adds what Spotlight says under the note, below what it already found there. */
@@ -476,7 +482,7 @@ export class TaskNote {
     approval?: Approval;
     connectionAsk?: ConnectionAsk;
     stoppedAfter?: NotePosition;
-    askedFirst?: AgentId;
+    askedFirst?: FirstTurn;
     body?: TaskNoteBody;
     notice?: string;
   }): TaskNote {

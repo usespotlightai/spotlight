@@ -176,6 +176,7 @@ import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
@@ -1025,13 +1026,14 @@ export class Task extends EventRecorder {
     const ask = this.pendingAsk;
 
     // A question from before Spotlight noted that.
-    const first = ask?.askedFirst ?? this.firstResponder?.agent.id;
+    const first = ask?.askedFirst ?? this.firstResponder;
 
     return (
       ask !== null &&
-      (first?.equals(agent) ?? false) &&
-      !AgentsAnswers.wanted(this.notes, ask, agent) &&
-      (this.firstResponder?.isOver(at) ?? true)
+      first !== null &&
+      first.is(agent) &&
+      first.isOver(at) &&
+      !AgentsAnswers.wanted(this.notes, ask, agent)
     );
   }
 
@@ -4005,12 +4007,13 @@ export class Task extends EventRecorder {
       return this;
     }
 
-    const agent = this.follower.id;
+    const firstResponder = FirstResponder.askedAt(this.follower, at);
+    const turn = FirstTurn.of(this.follower.id, firstResponder.until);
 
     const asked = this.with({
-      firstResponder: FirstResponder.askedAt(this.follower, at),
+      firstResponder,
       notes: this.notes.map((note) =>
-        note.equals(ask) ? note.putTo(agent) : note,
+        note.equals(ask) ? note.putTo(turn) : note,
       ),
     });
 
@@ -4050,7 +4053,12 @@ export class Task extends EventRecorder {
       return this;
     }
 
-    const left = this.with({ firstResponder: null });
+    const left = this.with({
+      firstResponder: null,
+      notes: this.notes.map((note) =>
+        note.equals(ask) ? note.leftToPeople(at) : note,
+      ),
+    });
 
     left.record(
       new TaskAskLeftToPeople(
@@ -4094,6 +4102,7 @@ export class Task extends EventRecorder {
   }
 
   // An agent that takes a task over on its own has the open question only as long as the one before it had. People don't wait longer.
+  // One whose own time for it is over cannot take it back, so people get it.
   private takenFrom(before: Task, agent: SpeakingAgent, at: Date): Task {
     const ask = this.pendingAsk;
 
@@ -4102,14 +4111,19 @@ export class Task extends EventRecorder {
     }
 
     const has = before.firstResponder;
+    const first = ask?.askedFirst;
+    const own = first?.is(agent.id) ? first.until : null;
 
     if (!has) {
       return this.with({ follower: agent });
     }
 
-    return has.isOver(at)
+    return has.isOver(at) || this.isLate(agent.id, at)
       ? this.leftToPeople(null, at).with({ follower: agent })
-      : this.with({ follower: agent, firstResponder: has.followedBy(agent) });
+      : this.with({
+          follower: agent,
+          firstResponder: has.followedBy(agent, own),
+        });
   }
 
   answeredByAgent(newNote: NewNote): Task {
