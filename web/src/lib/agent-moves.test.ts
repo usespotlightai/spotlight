@@ -10,15 +10,14 @@ import {
 const NOTHING = { yaw: 0, lift: 0, smile: 0, squash: 0, size: 1 };
 
 describe('moves', () => {
-  it.each(['arrive', 'hop', 'turn', 'refuse'] as const)(
+  it.each(['arrive', 'hop', 'restyle', 'refuse'] as const)(
     'ends %s where the agent stood, without a jump',
     (move) => {
       const moves = startMove(new Map(), move, 0);
       const last = offsetAt(moves, MOVE_SECONDS[move] - 0.001);
 
       expect(offsetAt(moves, MOVE_SECONDS[move])).toEqual(NOTHING);
-      expect(Math.sin(last.yaw)).toBeCloseTo(0, 1);
-      expect(Math.cos(last.yaw)).toBeCloseTo(1, 1);
+      expect(last.yaw).toBeCloseTo(0, 1);
       expect(last.lift).toBeCloseTo(0, 1);
       expect(last.smile).toBeCloseTo(0, 1);
       expect(last.squash).toBeCloseTo(0, 1);
@@ -38,9 +37,9 @@ describe('moves', () => {
   });
 
   it('does not start a move again before it ends', () => {
-    const first: Moves = startMove(new Map(), 'turn', 0);
+    const first: Moves = startMove(new Map(), 'restyle', 0);
 
-    expect(startMove(first, 'turn', 0.5).get('turn')).toBe(0);
-    expect(startMove(first, 'turn', 2).get('turn')).toBe(2);
+    expect(startMove(first, 'restyle', 0.2).get('restyle')).toBe(0);
+    expect(startMove(first, 'restyle', 2).get('restyle')).toBe(2);
   });
 });
