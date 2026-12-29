@@ -803,9 +803,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     });
     const teamId = team.teamId.value;
 
-    expect(await dates.of(team.workspaceId, one.person)).toEqual(
-      new Map([[teamId, joined]]),
-    );
+    expect(await dates.of(one.person)).toEqual(new Map([[teamId, joined]]));
 
     const all = await dates.ofAll(team.workspaceId);
 

@@ -184,26 +184,20 @@ export class WorkAccess {
     workspaceId: WorkspaceId,
     viewer: UserId,
   ): Promise<InboxScope | null> {
-    const access = await this.access.teamAccessOfMember(workspaceId, viewer);
+    const [access, joinDates] = await Promise.all([
+      this.access.teamAccessOfMember(workspaceId, viewer),
+      this.joined.of(viewer),
+    ]);
 
-    return access
-      ? inboxScopeOf(
-          access,
-          viewer,
-          await this.joined.of(access.workspaceId, viewer),
-        )
-      : null;
+    return access ? inboxScopeOf(access, viewer, joinDates) : null;
   }
 
   async inboxOf(slug: string, viewer: UserId): Promise<InboxScope | null> {
-    const access = await this.access.teamAccessIn(slug, viewer);
+    const [access, joinDates] = await Promise.all([
+      this.access.teamAccessIn(slug, viewer),
+      this.joined.of(viewer),
+    ]);
 
-    return access
-      ? inboxScopeOf(
-          access,
-          viewer,
-          await this.joined.of(access.workspaceId, viewer),
-        )
-      : null;
+    return access ? inboxScopeOf(access, viewer, joinDates) : null;
   }
 }

@@ -8,22 +8,17 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleTeamJoinDatesReader implements TeamJoinDatesPort {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
 
-  async of(workspaceId: WorkspaceId, person: UserId): Promise<TeamJoinDates> {
+  async of(person: UserId): Promise<TeamJoinDates> {
     const rows = await this.db
       .select({ teamId: teamMember.teamId, at: teamMember.createdAt })
       .from(teamMember)
-      .where(
-        and(
-          eq(teamMember.userId, person.value),
-          eq(teamMember.workspaceId, workspaceId.value),
-        ),
-      );
+      .where(eq(teamMember.userId, person.value));
 
     return new Map(rows.map(({ teamId, at }) => [teamId, at]));
   }

@@ -7,7 +7,8 @@ export const TEAM_JOIN_DATES = Symbol('TEAM_JOIN_DATES');
 export type TeamJoinDates = ReadonlyMap<string, Date>;
 
 export interface TeamJoinDatesPort {
-  of(workspaceId: WorkspaceId, person: UserId): Promise<TeamJoinDates>;
+  // In every workspace, so that a reader needs to know no workspace first.
+  of(person: UserId): Promise<TeamJoinDates>;
 
   // Of everybody in the workspace, by person.
   ofAll(workspaceId: WorkspaceId): Promise<ReadonlyMap<string, TeamJoinDates>>;
