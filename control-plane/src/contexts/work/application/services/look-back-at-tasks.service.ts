@@ -38,7 +38,8 @@ export class LookBackAtTasks {
     private readonly clock: ClockPort,
   ) {}
 
-  /** Its pull request can also be merged after it is completed. Both together are one completion. */
+  /** Its pull request can also be merged after it is completed. Both together are one completion. One that finished
+   * where it was, and that a person completes later, is looked at again. */
   async onFinishedOrMerged(
     event: TaskFinished | TaskPullRequestClosed,
   ): Promise<void> {

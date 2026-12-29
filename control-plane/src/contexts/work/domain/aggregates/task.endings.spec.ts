@@ -268,6 +268,38 @@ describe('whether an agent looks what a task left behind', () => {
     expect(moved?.callsForALookBack(line)).toBe(true);
   });
 
+  it('does when it is merged after it was completed, also where each merge leads elsewhere', () => {
+    const line = lineMapOf({
+      ...DELIVERY,
+      reactions: [Reaction.of({ happening: closeHappening(true), to: BUILD })],
+    });
+    const completed = opened()
+      .leaveRun(RUN, NOW)
+      .moveTo(line, COMPLETED, TaskRank.of('i'), note('Completed.'), {
+        mover: UserId.of('user_leon'),
+      });
+
+    expect(completed.callsForALookBack(line)).toBe(false);
+    expect(merged(completed).callsForALookBack(line)).toBe(true);
+  });
+
+  it('does not while another pull request still holds the move back', () => {
+    const line = lineMapOf({
+      ...DELIVERY,
+      reactions: [
+        Reaction.of({
+          happening: closeHappening(true),
+          from: BUILD,
+          to: COMPLETED,
+        }),
+      ],
+    });
+    const other = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
+    const both = finished(opened().recordPullRequest(RUN, other, NOW, LINE));
+
+    expect(merged(both).callsForALookBack(line)).toBe(false);
+  });
+
   it('does not when nothing was merged', () => {
     const closed = finished(opened()).pullRequestClosed(
       URL,
