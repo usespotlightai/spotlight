@@ -2,8 +2,8 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { GoalDto, GoalTermsDto } from '@work/application/dto/goal.dto';
 import type {
-  GoalProgress,
   GoalProgressPort,
+  GoalWork,
 } from '@work/application/ports/goal-progress.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
@@ -19,7 +19,7 @@ const termsDto = (terms: GoalTerms): GoalTermsDto => ({
 
 const shown = (
   goal: Goal,
-  progress: GoalProgress,
+  progress: GoalWork,
   canDecide: boolean,
 ): GoalDto => ({
   id: goal.id.value,

@@ -90,7 +90,7 @@ export const ProposedToAViewer: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Once approved, Juno starts tasks without asking until the budget is spent.',
+        'Once approved, Juno starts tasks without asking until the budget is spent. Open tasks still finish.',
       ),
     ).toBeVisible();
     await expect(

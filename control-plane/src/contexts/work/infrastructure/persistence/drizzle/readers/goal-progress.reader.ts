@@ -6,10 +6,12 @@ import {
   type RunUsageReaderPort,
 } from '@runs/application/ports/run-usage-reader.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type {
   GoalProgress,
   GoalProgressPort,
+  GoalWork,
 } from '@work/application/ports/goal-progress.port';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import {
@@ -55,22 +57,21 @@ export class DrizzleGoalProgress implements GoalProgressPort {
       throw new InconsistentStateError('goal', 'has no progress');
     }
 
-    return progress;
+    return { ...progress, starting: await this.startingFor(goalId) };
   }
 
   async ofEach(
     goalIds: readonly GoalId[],
-  ): Promise<ReadonlyMap<string, GoalProgress>> {
+  ): Promise<ReadonlyMap<string, GoalWork>> {
     if (goalIds.length === 0) {
       return new Map();
     }
 
     const ids = goalIds.map((each) => each.value);
-    const [tasks, ended, starting] = await Promise.all([
-      this.tasksOf(ids),
-      this.endedRunsOf(ids),
-      this.startingFor(ids),
-    ]);
+    const [tasks, ended] = await this.context.concurrently(
+      () => this.tasksOf(ids),
+      () => this.endedRunsOf(ids),
+    );
     const usages = await this.usages.forRuns(
       ended.map((each) => RunId.of(each.id)),
     );
@@ -90,7 +91,6 @@ export class DrizzleGoalProgress implements GoalProgressPort {
               0,
             ),
             unpricedRuns: costs.filter((each) => each === null).length,
-            starting: starting.find((each) => each.goalId === id)?.tasks ?? 0,
           },
         ];
       }),
@@ -131,18 +131,21 @@ export class DrizzleGoalProgress implements GoalProgressPort {
   }
 
   // A proposal does not say its goal. So each one of the agent that is about to become a task counts.
-  private startingFor(goalIds: string[]) {
-    return this.context.db
-      .select({ goalId: goal.id, tasks: count() })
-      .from(goal)
-      .innerJoin(chat, eq(chat.agentId, goal.agentId))
-      .innerJoin(chatMessage, eq(chatMessage.chatId, chat.id))
-      .where(
-        and(
-          inArray(goal.id, goalIds),
-          sql`${chatMessage.proposal} ->> 'state' = 'accepted'`,
+  private async startingFor(goalId: GoalId): Promise<number> {
+    const found = firstOf(
+      await this.context.db
+        .select({ tasks: count() })
+        .from(goal)
+        .innerJoin(chat, eq(chat.agentId, goal.agentId))
+        .innerJoin(chatMessage, eq(chatMessage.chatId, chat.id))
+        .where(
+          and(
+            eq(goal.id, goalId.value),
+            sql`${chatMessage.proposal} ->> 'state' = 'accepted'`,
+          ),
         ),
-      )
-      .groupBy(goal.id);
+    );
+
+    return found?.tasks ?? 0;
   }
 }

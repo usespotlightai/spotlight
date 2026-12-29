@@ -57,7 +57,11 @@ const steeringWith = (goal: Goal, spentDollars = 0) => {
           starting: 0,
         }),
       }),
-      partial<TaskRepository>({ find: async () => task, save, remove }),
+      partial<TaskRepository>({
+        findUnchanging: async () => task,
+        save,
+        remove,
+      }),
       partial<LineMapsPort>({ findByStation: async () => LINE }),
       agentsOf([
         partial<TeamAgent>({ id: JUNO, teamId: TEAM_ID, name: 'Juno' }),

@@ -283,12 +283,13 @@
   },
   "goalDecision": {
     "changes": "Changes to {{title}}",
-    "consequence": "Once approved, {{name}} starts tasks without asking until the budget is spent.",
+    "consequence": "Once approved, {{name}} starts tasks without asking until the budget is spent. Open tasks still finish.",
     "dismiss": "Dismiss",
     "approve": "Approve goal",
     "approveChanges": "Approve changes",
     "approveThis": "Approve this goal?",
-    "approveTheseChanges": "Approve these changes?"
+    "approveTheseChanges": "Approve these changes?",
+    "changesConsequence": "Until you decide, the current terms apply."
   },
   "goalTasks": {
     "done": "Done",

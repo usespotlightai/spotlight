@@ -9,6 +9,7 @@ import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { useDecideGoal } from '@/hooks/api/useDecideGoal';
 import { useLines } from '@/hooks/api/useLines';
 import type { GoalResponseDto } from '@/lib/api';
+import { changedTerms } from '@/lib/goal';
 import { t } from '@/lib/i18n';
 
 type GoalDecisionProps = {
@@ -35,6 +36,8 @@ export function GoalDecision({
   const { data: lines } = useLines(teamId);
   const { wantedTerms } = goal;
   const terms = wantedTerms ?? goal.terms;
+  const asksForLines =
+    wantedTerms === null || changedTerms(goal.terms, wantedTerms).lines;
   const asked = wantedTerms
     ? t('agents.goalDecision.changes', { title: goal.title })
     : goal.title;
@@ -59,11 +62,11 @@ export function GoalDecision({
         instead={wantedTerms ? goal.terms : undefined}
       />
 
-      {!wantedTerms && (
-        <p className="m-0 text-muted-foreground text-sm">
-          {t('agents.goalDecision.consequence', { name })}
-        </p>
-      )}
+      <p className="m-0 text-muted-foreground text-sm">
+        {wantedTerms
+          ? t('agents.goalDecision.changesConsequence')
+          : t('agents.goalDecision.consequence', { name })}
+      </p>
 
       {children}
 
@@ -83,7 +86,7 @@ export function GoalDecision({
           </DecisionButton>
           <DecisionButton
             variant="default"
-            disabled={decide.isPending || lines === undefined}
+            disabled={decide.isPending || (asksForLines && lines === undefined)}
             onClick={() =>
               decide.mutate({
                 teamId,

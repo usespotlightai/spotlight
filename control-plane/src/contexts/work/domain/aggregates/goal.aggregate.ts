@@ -71,7 +71,7 @@ const WHY_NOT: Readonly<Record<GoalStartRefusal, string>> = {
     'Goal does not cover this line. Ask for it with change-goal, and a person decides.',
   'budget-used-up':
     'Goal has used up its budget. Ask for more with change-goal, and a person decides.',
-  'too-many-open': `Goal already has ${MAX_OPEN_TASKS} open tasks. Start the next one when one of them ends.`,
+  'too-many-open': `Goal already has ${MAX_OPEN_TASKS} open tasks, with any that you started a moment ago. Start the next one when one of them ends.`,
 };
 
 // An outcome that an agent answers for. A person approves its terms once, and within them the agent starts its tasks

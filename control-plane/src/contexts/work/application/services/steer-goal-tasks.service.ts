@@ -23,7 +23,10 @@ export class SteerGoalTasks {
   constructor(
     private readonly goals: Pick<GoalRepository, 'findUnchanging'>,
     private readonly progress: Pick<GoalProgressPort, 'of'>,
-    private readonly tasks: Pick<TaskRepository, 'find' | 'save' | 'remove'>,
+    private readonly tasks: Pick<
+      TaskRepository,
+      'findUnchanging' | 'save' | 'remove'
+    >,
     private readonly lines: Pick<LineMapsPort, 'findByStation'>,
     private readonly agents: Pick<AgentsPort, 'find'>,
     private readonly dispatch: TaskDispatching,
@@ -73,7 +76,8 @@ export class SteerGoalTasks {
     steer: (goal: Goal, task: Task, line: LineMap) => Promise<void>,
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
-      const task = await this.tasks.find(taskId);
+      // The task before its goal, as where a task that waits for it is created.
+      const task = await this.tasks.findUnchanging(taskId);
       const goal = task?.goal
         ? await this.goals.findUnchanging(task.goal)
         : null;
