@@ -8,6 +8,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 import { describe, expect, it } from 'vitest';
 
 const AGENT = AgentId.of('agent_1');
@@ -84,10 +85,10 @@ describe('ArtifactAccess of the agent', () => {
 });
 
 describe('ArtifactPublishing', () => {
-  const place = (scope: ChatScope, wokenFromOutside = false) => ({
+  const place = (scope: ChatScope, limit: UnattendedLimit | null = null) => ({
     startedBy: scope.isShared ? null : ADA,
     scope,
-    wokenFromOutside,
+    limit,
   });
 
   it('allows the agent of the chat', () => {
@@ -96,13 +97,16 @@ describe('ArtifactPublishing', () => {
     );
   });
 
-  it('refuses a chat without an agent, and a run that an outside event started', () => {
+  it('refuses a chat without an agent, and a run that may only read and propose', () => {
     expect(() =>
       ArtifactPublishing.allowedFor(place(ChatScope.private())),
     ).toThrow(ArtifactNotPublishableError);
-    expect(() =>
-      ArtifactPublishing.allowedFor(place(ChatScope.main(AGENT), true)),
-    ).toThrow(ArtifactNotPublishableError);
+
+    for (const limit of ['woken-from-outside', 'only-looks-back'] as const) {
+      expect(() =>
+        ArtifactPublishing.allowedFor(place(ChatScope.main(AGENT), limit)),
+      ).toThrow(ArtifactNotPublishableError);
+    }
   });
 
   it('takes the readers of the chat as the audience', () => {

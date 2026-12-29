@@ -9,6 +9,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
@@ -28,6 +29,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskProposalVersionConflictError } from '@work/domain/exceptions/task-proposal-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
+import { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
@@ -36,6 +38,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleTaskProposalSetRepository } from '@work/infrastructure/persistence/drizzle/repositories/task-proposal-set.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
@@ -465,5 +468,79 @@ describe('proposals of a task, against Postgres (e2e)', () => {
         .from(schema.taskProposal)
         .where(eq(schema.taskProposal.taskId, task.id.value)),
     ).toEqual([]);
+  });
+
+  it('lists what a team turned down with the reason, without what stays in a private chat', async () => {
+    const task = await proposing();
+    const inChat = async (
+      scope: 'main' | 'private',
+      title: string,
+      decidedAt: string,
+    ) => {
+      const id = randomUUID();
+
+      await database.db.insert(schema.chat).values({
+        id,
+        workspaceId: line.workspaceId.value,
+        teamId: line.teamId.value,
+        startedById: owner.value,
+        agentId: randomUUID(),
+        scope,
+        title: 'Juno',
+      });
+      await database.db.insert(schema.chatMessage).values({
+        chatId: id,
+        position: 0,
+        kind: 'proposed',
+        body: '',
+        at: NOW,
+        runId: 'run_1',
+        proposal: {
+          lineId: line.id.value,
+          stationId: line.backlog.id.value,
+          title,
+          description: 'Nothing calls it.',
+          base: null,
+          state: 'dismissed',
+          taskId: null,
+          decidedAt,
+          dismissedBecause: 'We still need it',
+        },
+      });
+    };
+
+    await proposalSets.save(
+      proposed(
+        proposed(startedFor(task), 'Drop the cache'),
+        'Still open',
+      ).dismiss(1, NOW, DismissalReason.of('Too risky')),
+    );
+    await inChat('main', 'Drop the old login', '2100-01-01T00:00:00.000Z');
+    await inChat('private', 'Only for me', '2100-01-02T00:00:00.000Z');
+
+    const reader = new DrizzleDismissedProposalReader(database.db);
+    const [first, ...rest] = await reader.ofTeam(line.teamId, 50);
+
+    expect(first).toEqual({
+      title: 'Drop the old login',
+      description: 'Nothing calls it.',
+      dismissedAt: new Date('2100-01-01T00:00:00.000Z'),
+      because: 'We still need it',
+    });
+    expect(rest).toContainEqual(
+      expect.objectContaining({
+        title: 'Drop the cache',
+        because: 'Too risky',
+      }),
+    );
+    expect(rest.map((each) => each.title)).not.toContain('Still open');
+    expect(await reader.ofTeam(line.teamId, 1)).toEqual([first]);
+    expect(await reader.ofTeam(TeamId.of(randomUUID()), 50)).toEqual([]);
+
+    await proposalSets.save((await stored(task)).restore(1));
+
+    expect(
+      (await stored(task)).entryOf(1).proposal.dismissedBecause,
+    ).toBeNull();
   });
 });

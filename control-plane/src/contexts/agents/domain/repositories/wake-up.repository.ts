@@ -1,6 +1,5 @@
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
-import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -18,9 +17,9 @@ export interface WakeUpRepository {
   // The one that an occurrence joined, whatever became of it.
   withCause(agentId: AgentId, key: string): Promise<WakeUp | null>;
 
-  waitingAt(agentId: AgentId, place: WakeUpPlace): Promise<WakeUp | null>;
+  waitingIn(agentId: AgentId, queue: string): Promise<WakeUp | null>;
 
-  // At most one in each place, oldest first.
+  // At most one in each queue, oldest first.
   waitingOf(agentId: AgentId): Promise<readonly WakeUp[]>;
 
   inFlightOf(agentId: AgentId): Promise<WakeUp | null>;

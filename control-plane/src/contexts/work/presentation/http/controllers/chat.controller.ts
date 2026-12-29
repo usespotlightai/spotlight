@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -69,6 +70,7 @@ import {
   ChatSummaryPageResponseDto,
   ChatSummaryResponseDto,
 } from '@work/presentation/http/dto/chat.response.dto';
+import { DismissProposalRequestDto } from '@work/presentation/http/dto/dismiss-proposal.request.dto';
 import {
   JournalledRunResponseDto,
   RunJournalResponseDto,
@@ -524,6 +526,7 @@ export class ChatController {
     );
   }
 
+  @ApiBody({ type: DismissProposalRequestDto, required: false })
   @Post(':chatId/proposals/:position/dismissal')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -540,9 +543,16 @@ export class ChatController {
     @Param('chatId') chatId: string,
     @Param('position', ParseIntPipe) position: number,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() body?: DismissProposalRequestDto,
   ): Promise<void> {
     await this.commandBus.execute(
-      new DismissProposalCommand(teamId, chatId, position, user.id),
+      new DismissProposalCommand(
+        teamId,
+        chatId,
+        position,
+        user.id,
+        choiceInput(body?.because, 'because') ?? null,
+      ),
     );
   }
 

@@ -165,6 +165,7 @@ describe('ChatMessage', () => {
     ['happened', 'by a run', RUN, null, null],
     ['happened', 'by a person', null, ADA, null],
     ['happened', 'with a pull request', null, null, OPENED],
+    ['look-skipped', 'without a skipped look', null, null, null],
     ['failed', 'by no run', null, null, null],
     ['failed', 'by a person', RUN, ADA, null],
     ['failed', 'with a pull request', RUN, null, OPENED],

@@ -54,6 +54,7 @@ import {
   LARGE_SESSION,
   SessionSize,
 } from '@work/domain/value-objects/session-size.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
@@ -111,6 +112,7 @@ const toProposal = (
           decidedAt: nonEmpty(row.decidedAt) ? new Date(row.decidedAt) : null,
           replacedBy:
             typeof row.replacedBy === 'number' ? row.replacedBy : null,
+          dismissedBecause: row.dismissedBecause ?? null,
         }),
         blockedBy: (row.blockedBy ?? []).map((each) =>
           ProposalPosition.of(each),
@@ -135,6 +137,7 @@ const fromProposal = (proposal: TaskProposal | null): ProposalRow | null =>
         blockedBy: proposal.blockedBy.map((each) => each.value),
         blockedByTasks: proposal.blockedByTasks.map((each) => each.value),
         replacedBy: proposal.replacedBy?.value ?? null,
+        dismissedBecause: proposal.dismissedBecause?.value ?? null,
       }
     : null;
 
@@ -204,6 +207,15 @@ const toMessage = (
           ...row.renewal,
           harness: HarnessId.of(row.renewal.harness),
           kept: row.renewal.kept.map((each) => MessagePosition.of(each)),
+        })
+      : null,
+    skippedLook: row.skippedLook
+      ? SkippedLook.of({
+          ...row.skippedLook,
+          tasks: row.skippedLook.tasks.map((each) => ({
+            id: TaskId.of(each.id),
+            title: TaskTitle.of(each.title),
+          })),
         })
       : null,
     timeZone: row.timeZone,
@@ -650,6 +662,16 @@ export class DrizzleChatRepository implements ChatRepository {
                 harness: message.renewal.harness.value,
                 kept: message.renewal.kept.map((each) => each.value),
                 notebookRevision: message.renewal.notebookRevision,
+              }
+            : null,
+          skippedLook: message.skippedLook
+            ? {
+                reference: message.skippedLook.reference,
+                because: message.skippedLook.because,
+                tasks: message.skippedLook.tasks.map((each) => ({
+                  id: each.id.value,
+                  title: each.title.value,
+                })),
               }
             : null,
           acknowledgedAt: message.acknowledgedAt,

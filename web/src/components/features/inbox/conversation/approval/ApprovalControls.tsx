@@ -1,6 +1,6 @@
 import { ApprovalDecision } from '@/components/features/inbox/conversation/approval/ApprovalDecision';
-import { ApprovalDismissal } from '@/components/features/inbox/conversation/approval/ApprovalDismissal';
 import { ApprovalEditControls } from '@/components/features/inbox/conversation/approval/ApprovalEditControls';
+import { DismissalForm } from '@/components/shared/DismissalForm';
 import type { Approval, ApprovalAnswer } from '@/lib/approval';
 import type {
   ApprovalCard,
@@ -49,8 +49,8 @@ export function ApprovalControls({
       );
     case 'dismissing':
       return (
-        <ApprovalDismissal
-          approval={approval}
+        <DismissalForm
+          name={approval.name}
           pending={pending}
           reason={card.reason}
           onReason={(reason) => onEvent({ type: 'reasoned', reason })}

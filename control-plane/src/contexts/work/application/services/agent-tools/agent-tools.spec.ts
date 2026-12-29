@@ -10,6 +10,8 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
+import type { DismissedProposalReaderPort } from '@work/application/ports/dismissed-proposal-reader.port';
+import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
@@ -265,5 +267,35 @@ describe('search-conversation', () => {
       ],
       more: false,
     });
+  });
+});
+
+describe('dismissed-proposals', () => {
+  it('lists what the team of the chat turned down, with the reason', async () => {
+    const ofTeam = vi.fn<DismissedProposalReaderPort['ofTeam']>(async () => [
+      {
+        title: 'Drop the cache',
+        description: 'x'.repeat(1_000),
+        dismissedAt: NOW,
+        because: 'Too risky',
+      },
+    ]);
+    const answer = await new DismissedProposalsTool({ ofTeam }).call(
+      { ...context(), teamId: 'team_1' },
+      {},
+    );
+
+    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), 50);
+    expect(answer).toEqual({
+      proposals: [
+        {
+          title: 'Drop the cache',
+          description: expect.stringMatching(/^x{200,}/) as unknown,
+          dismissedAt: NOW.toISOString(),
+          because: 'Too risky',
+        },
+      ],
+    });
+    expect(JSON.stringify(answer).length).toBeLessThan(600);
   });
 });

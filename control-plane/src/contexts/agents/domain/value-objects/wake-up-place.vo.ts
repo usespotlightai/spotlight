@@ -8,7 +8,7 @@ export type WakeUpPlaceKind = (typeof WAKE_UP_PLACES)[number];
 /** Internal: only the team wrote what woke it. External: text from anybody did, so the run may only read and propose. */
 export type Trust = 'internal' | 'external';
 
-/** Where a wake-up reaches people. Those of one place wait as one. */
+/** Where a wake-up reaches people. */
 export class WakeUpPlace {
   private constructor(
     readonly kind: WakeUpPlaceKind,

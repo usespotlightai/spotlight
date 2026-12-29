@@ -1934,7 +1934,14 @@ export const restoreTaskProposal = <ThrowOnError extends boolean = false>(option
 /**
  * Turn down a task a run proposed
  */
-export const dismissTaskProposal = <ThrowOnError extends boolean = false>(options: Options<DismissTaskProposalData, ThrowOnError>): RequestResult<DismissTaskProposalResponses, DismissTaskProposalErrors, ThrowOnError> => (options.client ?? client).post<DismissTaskProposalResponses, DismissTaskProposalErrors, ThrowOnError>({ url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal', ...options });
+export const dismissTaskProposal = <ThrowOnError extends boolean = false>(options: Options<DismissTaskProposalData, ThrowOnError>): RequestResult<DismissTaskProposalResponses, DismissTaskProposalErrors, ThrowOnError> => (options.client ?? client).post<DismissTaskProposalResponses, DismissTaskProposalErrors, ThrowOnError>({
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
 
 /**
  * Every run of a task, as one trace
@@ -2134,7 +2141,14 @@ export const restoreProposal = <ThrowOnError extends boolean = false>(options: O
 /**
  * Turn down a task the agent proposed
  */
-export const dismissProposal = <ThrowOnError extends boolean = false>(options: Options<DismissProposalData, ThrowOnError>): RequestResult<DismissProposalResponses, DismissProposalErrors, ThrowOnError> => (options.client ?? client).post<DismissProposalResponses, DismissProposalErrors, ThrowOnError>({ url: '/teams/{teamId}/chats/{chatId}/proposals/{position}/dismissal', ...options });
+export const dismissProposal = <ThrowOnError extends boolean = false>(options: Options<DismissProposalData, ThrowOnError>): RequestResult<DismissProposalResponses, DismissProposalErrors, ThrowOnError> => (options.client ?? client).post<DismissProposalResponses, DismissProposalErrors, ThrowOnError>({
+  url: '/teams/{teamId}/chats/{chatId}/proposals/{position}/dismissal',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
 
 /**
  * Whether an editor holds the sandbox of a task or a chat now

@@ -121,6 +121,7 @@ const refusal = (
   to: string = PUSHED,
   followsTextFromOutside = false,
   repository = Repository.of('acme/web'),
+  onlyLooksBack = false,
 ) =>
   ChatPush.refusal({
     chat: CHAT,
@@ -129,6 +130,7 @@ const refusal = (
     owner,
     repository,
     followsTextFromOutside,
+    onlyLooksBack,
   });
 
 describe('ChatPush, which branches a chat may push', () => {
@@ -208,5 +210,20 @@ describe('ChatPush, which branches a chat may push', () => {
       branch: BRANCH,
       completed: true,
     });
+  });
+
+  it('lets a run that only looks back push nothing, also not to a branch of its chat', () => {
+    for (const owner of [null, heldBy(CHAT)]) {
+      expect(
+        refusal(
+          `refs/heads/${BRANCH.value}`,
+          owner,
+          PUSHED,
+          false,
+          Repository.of('acme/web'),
+          true,
+        ),
+      ).toEqual({ kind: 'push-while-looking-back', branch: BRANCH });
+    }
   });
 });

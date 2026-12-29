@@ -10,6 +10,7 @@ export type ChatRefusal =
       readonly providedBy: string;
     }
   | { readonly kind: 'woken-from-outside'; readonly tool: Tool }
+  | { readonly kind: 'only-looks-back'; readonly tool: Tool }
   // Another person approved another call of the tool, which goes first.
   | { readonly kind: 'another-approval-first'; readonly tool: Tool }
   // Several people wrote to the run, or it started by itself.
@@ -20,6 +21,7 @@ export type ChatRefusal =
   | BranchPushRefusal
   | { readonly kind: 'push-to-default-branch'; readonly branch: Branch }
   | { readonly kind: 'push-after-text-from-outside'; readonly branch: Branch }
+  | { readonly kind: 'push-while-looking-back'; readonly branch: Branch }
   | { readonly kind: 'branch-of-another-task'; readonly branch: Branch }
   | {
       readonly kind: 'base-differs-from-task';

@@ -435,6 +435,10 @@ import {
   type ContentHashPort,
 } from '@work/application/ports/content-hash.port';
 import {
+  DISMISSED_PROPOSAL_READER,
+  type DismissedProposalReaderPort,
+} from '@work/application/ports/dismissed-proposal-reader.port';
+import {
   DISPATCHED_RUNS,
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
@@ -787,6 +791,7 @@ import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { AgentTags } from '@work/application/services/agent-tags.service';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
+import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { ReadArtifactTool } from '@work/application/services/agent-tools/read-artifact.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
@@ -827,6 +832,7 @@ import { IntegrationTools } from '@work/application/services/integration-tools.s
 import { LaterPushHook } from '@work/application/services/later-push-hook';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
+import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
 import { NamedAgents } from '@work/application/services/named-agents.service';
@@ -955,6 +961,7 @@ import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
+import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/readers/dispatched-runs.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleOpenTaskReader } from '@work/infrastructure/persistence/drizzle/readers/open-task.reader';
@@ -1599,6 +1606,10 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: TASK_LOOKUP_READER, useClass: DrizzleTaskLookupReader },
   { provide: TASK_MESSAGES, useClass: DrizzleTaskMessages },
   { provide: OPEN_TASK_READER, useClass: DrizzleOpenTaskReader },
+  {
+    provide: DISMISSED_PROPOSAL_READER,
+    useClass: DrizzleDismissedProposalReader,
+  },
 
   {
     provide: ATTACHMENT_STORE,
@@ -2746,6 +2757,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       StartAgentTasks,
       ARTIFACT_READER,
       ATTACHMENT_STORE,
+      DISMISSED_PROPOSAL_READER,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2760,6 +2772,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ownTasks: StartAgentTasks,
       artifacts: ArtifactReaderPort,
       files: AttachmentStorePort,
+      dismissed: DismissedProposalReaderPort,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -2774,6 +2787,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));
       extensions.register(new StartTaskTool(ownTasks));
+      extensions.register(new DismissedProposalsTool(dismissed));
 
       return extensions;
     },
@@ -2854,6 +2868,37 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         people,
+      ),
+  },
+
+  {
+    provide: LookBackAtTasks,
+    inject: [
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      AGENTS,
+      WAKE_UPS,
+      CHAT_REPOSITORY,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+      agents: AgentsPort,
+      wakeUps: WakeUpsPort,
+      chats: ChatRepository,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new LookBackAtTasks(
+        tasks,
+        lines,
+        agents,
+        wakeUps,
+        chats,
+        transaction,
+        clock,
       ),
   },
 
@@ -3082,6 +3127,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CHAT_REPLIES,
       AgentInbox,
       TaskQuestions,
+      LookBackAtTasks,
       RUN_FACTS,
     ],
     useFactory: (
@@ -3136,6 +3182,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       replies: ChatRepliesPort,
       agentInbox: AgentInbox,
       taskQuestions: TaskQuestions,
+      lookBack: LookBackAtTasks,
       facts: RunFactsPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
@@ -3228,6 +3275,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           agentWakeUps,
           agentInbox,
           taskQuestions,
+          lookBack,
           agentWords: new KeepAgentWords(
             chats,
             journals,

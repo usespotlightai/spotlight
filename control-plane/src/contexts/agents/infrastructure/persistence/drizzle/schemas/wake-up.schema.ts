@@ -34,7 +34,7 @@ export const wakeUp = pgTable(
     placeKind: text('place_kind', { enum: WAKE_UP_PLACES }).notNull(),
     placeReference: text('place_reference'),
     personId: text('person_id'),
-    // The place as one word, so that no part of it is null in an index.
+    // The queue it waits in: its place as one word, so that no part of it is null in an index.
     placeKey: text('place_key').notNull(),
     state: text('state', { enum: WAKE_UP_STATES }).notNull(),
     runId: text('run_id'),

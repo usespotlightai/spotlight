@@ -14,6 +14,7 @@ export const ChatPush = {
     repository: Repository;
     // Then it only goes on with a pull request that its chat opened.
     followsTextFromOutside: boolean;
+    onlyLooksBack: boolean;
   }): ChatRefusal | null {
     const { chat, update, defaultBranch, owner } = input;
     const target = update.target;
@@ -35,6 +36,10 @@ export const ChatPush = {
       !(held && owner?.pullRequestIn(input.repository))
     ) {
       return { kind: 'push-after-text-from-outside', branch };
+    }
+
+    if (input.onlyLooksBack) {
+      return { kind: 'push-while-looking-back', branch };
     }
 
     if (!owner || held) {

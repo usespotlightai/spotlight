@@ -157,8 +157,8 @@ export class DispatchChat implements ChatDispatching {
         return NOTHING_REMEMBERED;
       });
     const offered = await this.extensions.offeredTo(chat);
-    const tools = (await this.agents.toolsFor(chat)).filter(
-      (each) => chat.toolRefusal(each) === null,
+    const tools = (await this.agents.toolsFor(chat)).filter((each) =>
+      chat.offers(each),
     );
     const briefing = await this.briefed(
       chat,
@@ -219,7 +219,7 @@ export class DispatchChat implements ChatDispatching {
           ...offered.map((each) => each.declared),
           ...tools,
         ]
-          .filter((each) => chat.toolRefusal(each) === null)
+          .filter((each) => chat.offers(each))
           .map(toolManifestOf),
         attachments: Attached.shapes(chat.sharedAttachments),
       },

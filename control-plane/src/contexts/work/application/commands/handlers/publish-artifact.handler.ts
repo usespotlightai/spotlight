@@ -88,7 +88,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
     const place = {
       startedBy: chat.startedBy,
       scope: chat.scope,
-      wokenFromOutside: source.wokenFromOutside,
+      limit: source.limit,
     };
     const agent = ArtifactPublishing.allowedFor(place);
     const runId = RunId.of(command.runId);

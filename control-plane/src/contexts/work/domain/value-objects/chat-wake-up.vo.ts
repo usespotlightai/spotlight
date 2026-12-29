@@ -1,12 +1,15 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+export const PROPOSALS_PER_COMPLETED_TASK = 2;
+
 export type WakeUpTrust = 'internal' | 'external';
 
 type WakeUpCauseKind =
   | 'task-tagged'
   | 'task-asked'
   | 'task-ended'
+  | 'team-task-ended'
   | 'routine'
   | 'follow-up'
   | 'resumed';
@@ -75,13 +78,24 @@ export class ChatWakeUp {
       ({ kind }) =>
         kind === 'task-tagged' ||
         kind === 'task-asked' ||
-        kind === 'task-ended',
+        kind === 'task-ended' ||
+        kind === 'team-task-ended',
     );
   }
 
   // A task asked it something, and is on hold until it is answered.
   get answersAQuestion(): boolean {
     return this.causes.some(({ kind }) => kind === 'task-asked');
+  }
+
+  /** It looks what completed tasks left behind, and has nothing else to do. */
+  get onlyLooksBack(): boolean {
+    return this.causes.every(({ kind }) => kind === 'team-task-ended');
+  }
+
+  /** How many tasks a run that only looks back may propose. */
+  get proposalsAtMost(): number {
+    return this.causes.length * PROPOSALS_PER_COMPLETED_TASK;
   }
 
   get isQuiet(): boolean {

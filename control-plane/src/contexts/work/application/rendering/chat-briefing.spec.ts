@@ -30,6 +30,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
@@ -492,6 +493,66 @@ describe('ChatBriefing, for a named agent', () => {
     ).toEqual([
       expect.stringContaining('From Spotlight:\n\nLeon cancelled Zone check.'),
     ]);
+  });
+
+  it('says which completed tasks the agent did not look at', () => {
+    const chat = main().skippedLook(
+      SkippedLook.of({
+        reference: 'wake_1',
+        because: 'paused',
+        tasks: [
+          { id: TaskId.of('task_1'), title: TaskTitle.of('Remove the login') },
+        ],
+      }),
+      NOW,
+    );
+    const told: unknown = expect.stringMatching(
+      /From Spotlight:\n\nYou did not look .* because you were paused\.[^]*- "Remove the login" \(task_1\)/,
+    );
+
+    expect(briefed(chat)).toEqual(told);
+    expect(
+      chat.messages
+        .slice(-1)
+        .map((message) => ChatBriefing.said(message, chat, new Map()).value),
+    ).toEqual([told]);
+  });
+
+  it('names a task that was completed twice once', () => {
+    const look = (reference: string) =>
+      SkippedLook.of({
+        reference,
+        because: 'paused',
+        tasks: [{ id: TaskId.of('task_1'), title: TaskTitle.of('Old') }],
+      });
+    const chat = main()
+      .skippedLook(look('wake_1'), NOW)
+      .skippedLook(look('wake_2'), NOW);
+
+    expect(briefed(chat).split('(task_1)')).toHaveLength(2);
+  });
+
+  it('says it once after a long pause, and names only the latest tasks', () => {
+    const chat = Array.from({ length: 300 }, (_, at) => at).reduce(
+      (told, at) =>
+        told.skippedLook(
+          SkippedLook.of({
+            reference: `wake_${at}`,
+            because: at < 150 ? 'paused' : 'at-ceiling',
+            tasks: [
+              { id: TaskId.of(`task_${at}`), title: TaskTitle.of('Old') },
+            ],
+          }),
+          NOW,
+        ),
+      main(),
+    );
+    const told = briefed(chat);
+
+    expect(told.split('You did not look')).toHaveLength(2);
+    expect(told).toContain('you were paused or you were at your monthly');
+    expect(told).toContain('- 280 earlier tasks\n- "Old" (task_280)');
+    expect(told).toContain('(task_299)');
   });
 
   describe('with text from outside', () => {

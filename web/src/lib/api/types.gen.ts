@@ -5235,6 +5235,10 @@ export type ProposalResponseDto = {
    * The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this
    */
   replacedBy: number | null;
+  /**
+   * Why a person dismissed it. Null unless it is dismissed and they said why
+   */
+  dismissedBecause: string | null;
 };
 
 export type TaskProposalResponseDto = {
@@ -5249,6 +5253,13 @@ export type TaskProposalResponseDto = {
   proposedAt: string;
   attachments: Array<AttachmentResponseDto>;
   proposal: ProposalResponseDto;
+};
+
+export type DismissProposalRequestDto = {
+  /**
+   * Why. Agents read it before they propose something similar again
+   */
+  because?: string;
 };
 
 export type AddTaskRequestDto = {
@@ -5572,6 +5583,19 @@ export type ChatRenewalResponseDto = {
   summary: string;
 };
 
+export type ChatUnseenTaskResponseDto = {
+  id: string;
+  title: string;
+};
+
+export type ChatSkippedLookResponseDto = {
+  /**
+   * Why the agent did not look: it was paused, or at its monthly ceiling
+   */
+  because: 'paused' | 'at-ceiling';
+  tasks: Array<ChatUnseenTaskResponseDto>;
+};
+
 export type ChatApprovalResponseDto = {
   /**
    * Whether a tool call or a harness asking permission waits on a person
@@ -5615,9 +5639,9 @@ export type ChatApprovalResponseDto = {
 export type ChatMessageResponseDto = {
   position: number;
   /**
-   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, or approval the agent asks for. A failed message holds the reason the run gave in its body.
+   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body.
    */
-  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting' | 'noted' | 'wake-up' | 'renewed' | 'approval' | 'decided';
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting' | 'noted' | 'wake-up' | 'renewed' | 'look-skipped' | 'approval' | 'decided';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
@@ -5651,6 +5675,10 @@ export type ChatMessageResponseDto = {
    * The summary the chat went on from, on a renewed message
    */
   renewal: ChatRenewalResponseDto | null;
+  /**
+   * The completed tasks whose related work the agent did not look for, on a look-skipped message
+   */
+  skippedLook: ChatSkippedLookResponseDto | null;
   /**
    * The tool call the agent asked approval for, on an approval message
    */
@@ -6261,7 +6289,7 @@ export type WakeUpPlaceResponseDto = {
 };
 
 export type WakeUpCauseResponseDto = {
-  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'routine' | 'follow-up' | 'resumed';
+  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
   /**
    * The title of the task or routine
    */
@@ -23052,7 +23080,7 @@ export type RestoreTaskProposalResponses = {
 export type RestoreTaskProposalResponse = RestoreTaskProposalResponses[keyof RestoreTaskProposalResponses];
 
 export type DismissTaskProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     taskId: string;
@@ -23901,7 +23929,7 @@ export type RestoreProposalResponses = {
 export type RestoreProposalResponse = RestoreProposalResponses[keyof RestoreProposalResponses];
 
 export type DismissProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     chatId: string;

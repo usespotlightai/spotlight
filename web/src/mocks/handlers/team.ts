@@ -11,6 +11,7 @@ import type {
   RememberRequestDto,
   SendChatMessageRequestDto,
   StartChatRequestDto,
+  DismissProposalRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
@@ -438,9 +439,9 @@ const chatHandlers = [
     },
   ),
 
-  api.post(
+  api.post<DismissProposalRequestDto>(
     '/teams/:teamId/chats/:chatId/proposals/:position/dismissal',
-    ({ params }) => {
+    async ({ params, request }) => {
       const record = chatIn(String(params.teamId), params.chatId);
       const proposal = record?.chat.messages.find(
         (each) => each.position === Number(params.position),
@@ -452,7 +453,9 @@ const chatHandlers = [
         return problem(409, 'Sorry, that proposal was already decided.');
       }
 
+      const { because } = await request.json();
       proposal.state = 'dismissed';
+      proposal.dismissedBecause = nonEmpty(because) ? because : null;
 
       return noContent();
     },
@@ -477,6 +480,7 @@ const chatHandlers = [
 
       proposal.state = 'open';
       proposal.replacedBy = null;
+      proposal.dismissedBecause = null;
 
       return noContent();
     },

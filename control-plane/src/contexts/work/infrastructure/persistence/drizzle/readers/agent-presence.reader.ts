@@ -33,7 +33,7 @@ import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 const asDate = (value: string): Date => new Date(value);
 
 // When the last thing in the chat was a run that failed.
-const failedAt = sql<Date | null>`(select case when "last"."kind"::text = 'failed' then "last"."at" end from "chat_message" "last" where "last"."chat_id" = "chat"."id" and "last"."kind"::text <> 'noted' order by "last"."position" desc limit 1)`;
+const failedAt = sql<Date | null>`(select case when "last"."kind"::text = 'failed' then "last"."at" end from "chat_message" "last" where "last"."chat_id" = "chat"."id" and "last"."kind"::text not in ('noted', 'look-skipped') order by "last"."position" desc limit 1)`;
 
 const mergedAt = sql<Date | null>`(select max("ended"."at") from "chat_message" "ended" where "ended"."chat_id" = "chat"."id" and "ended"."kind"::text = 'task-ended' and "ended"."task_ending"->>'state' = 'completed' and jsonb_array_length("ended"."task_ending"->'pullRequests') > 0)`;
 

@@ -31,7 +31,7 @@ export function useChatDecisions(
   chat: Chat | undefined,
   moments: readonly ChatMoment[],
 ): ChatDecisions {
-  const waits = useProposalWaits();
+  const waits = useProposalWaits(chat?.id ?? 'new');
 
   const cardOf = (moment: DecisionMoment): ReactNode => {
     if (!chat) {

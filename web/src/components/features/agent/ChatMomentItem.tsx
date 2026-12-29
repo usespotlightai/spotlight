@@ -2,6 +2,7 @@ import { AgentText } from '@/components/features/agent/AgentText';
 import { ChatChecks } from '@/components/features/agent/ChatChecks';
 import { ChatRenewed } from '@/components/features/agent/ChatRenewed';
 import { ChatRunFailed } from '@/components/features/agent/ChatRunFailed';
+import { ChatSkippedLooks } from '@/components/features/agent/ChatSkippedLooks';
 import { ChatTaskEnding } from '@/components/features/agent/ChatTaskEnding';
 import { ChatWoke } from '@/components/features/agent/ChatWoke';
 import {
@@ -56,6 +57,10 @@ export function ChatMomentItem({
     case 'checked':
       return (
         <ChatChecks teamId={teamId} chatId={chat.id} checks={moment.checks} />
+      );
+    case 'look-skipped':
+      return (
+        <ChatSkippedLooks slug={slug} teamId={teamId} look={moment.look} />
       );
     case 'renewed':
       return <ChatRenewed slug={slug} chat={chat} renewal={moment.renewal} />;

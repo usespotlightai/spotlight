@@ -205,12 +205,12 @@ export class AgentWork {
           each.agent.id.equals(agentId) &&
           each.causes.some((cause) => cause.key === key),
       ),
-    waitingAt: async (agentId, place) =>
+    waitingIn: async (agentId, queue) =>
       this.wakeUpWhere(
         (each) =>
           each.agent.id.equals(agentId) &&
           each.state === 'waiting' &&
-          each.place.key === place.key,
+          each.queue === queue,
       ),
     waitingOf: async (agentId) =>
       this.wakeUpsWhere(

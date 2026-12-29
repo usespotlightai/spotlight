@@ -6,6 +6,7 @@ import {
   TASK_PROPOSAL_LIFECYCLE,
 } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import type { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import type { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
@@ -17,7 +18,10 @@ export type ProposalStage = StateOf<
     open: object;
     accepted: { readonly decidedAt: Date };
     created: { readonly taskId: TaskId; readonly decidedAt: Date };
-    dismissed: { readonly decidedAt: Date };
+    dismissed: {
+      readonly decidedAt: Date;
+      readonly because: DismissalReason | null;
+    };
     replaced: {
       readonly decidedAt: Date;
       readonly replacedBy: ProposalPosition | null;
@@ -120,6 +124,10 @@ export class TaskProposal {
     return this.stage.kind === 'replaced' ? this.stage.replacedBy : null;
   }
 
+  get dismissedBecause(): DismissalReason | null {
+    return this.stage.kind === 'dismissed' ? this.stage.because : null;
+  }
+
   get taskId(): TaskId | null {
     return this.stage.kind === 'created' ? this.stage.taskId : null;
   }
@@ -161,10 +169,11 @@ export class TaskProposal {
     });
   }
 
-  dismiss(at: Date): TaskProposal {
+  dismiss(at: Date, because: DismissalReason | null = null): TaskProposal {
     return this.with({
       kind: TASK_PROPOSAL_LIFECYCLE.next('dismiss', this.state),
       decidedAt: at,
+      because,
     });
   }
 
