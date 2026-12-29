@@ -38,10 +38,15 @@ export class DeleteReplays {
   }
 
   async replaysOfSet(setId: ReplaySetId): Promise<void> {
-    for (const replay of await this.replays.ofSet(setId)) {
-      await this.transaction.inTransaction(() =>
-        this.replays.save(replay.delete()),
-      );
+    for (const { id } of await this.replays.ofSet(setId)) {
+      await this.transaction.inTransaction(async () => {
+        // Its runs may be starting: a delete that only read it would be too late, and the runs would go on.
+        const replay = await this.replays.locked(id);
+
+        if (replay) {
+          await this.replays.save(replay.delete());
+        }
+      });
     }
   }
 }

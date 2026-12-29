@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"usespotlight.ai/data-plane/host/internal/sandbox"
@@ -31,6 +32,65 @@ func (h *Host) handOver(why string) {
 	h.log.Info(why+"; it restarts now, and the restarted host takes over its running sandboxes", "running", running)
 	if stop != nil {
 		stop()
+	}
+}
+
+// departure has a handover let all sandboxes go at once, so that until then a stop finds every one still supervised.
+type departure struct {
+	mu      sync.Mutex
+	held    int
+	ready   int
+	changed *sync.Cond
+	// decided closes once the sandboxes were let go, or never will be.
+	decided  chan struct{}
+	deciding sync.Once
+}
+
+func newDeparture() *departure {
+	d := &departure{decided: make(chan struct{})}
+	d.changed = sync.NewCond(&d.mu)
+	return d
+}
+
+func (d *departure) count(held, ready int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.held, d.ready = d.held+held, d.ready+ready
+	d.changed.Broadcast()
+}
+
+// allReady waits until every sandbox can be let go, or ctx ends.
+func (d *departure) allReady(ctx context.Context) {
+	defer context.AfterFunc(ctx, func() { d.count(0, 0) })()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for d.ready < d.held && ctx.Err() == nil {
+		d.changed.Wait()
+	}
+}
+
+func (h *Host) holdSandbox(run func()) {
+	h.departure.count(1, 0)
+	h.sandboxes.Go(func() {
+		defer h.departure.count(-1, 0)
+		run()
+	})
+}
+
+// letGo settles a handover: it lets the sandboxes go, unless the host was told to stop.
+func (h *Host) letGo(ctx context.Context) {
+	h.stopIfAsked(ctx)
+	h.mu.Lock()
+	_ = h.advance(sandboxesLetGo)
+	h.mu.Unlock()
+	h.departure.deciding.Do(func() { close(h.departure.decided) })
+}
+
+func (h *Host) stopIfAsked(ctx context.Context) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() != nil {
+		_ = h.advance(stopAsked)
 	}
 }
 
@@ -206,7 +266,7 @@ func (h *Host) superviseTaken(claiming, serving context.Context, taken []taken) 
 		workingCopy := h.adoptWorkingCopy(each.live, log)
 		live := each.live
 		live.keepsWorkingCopy = workingCopy != nil
-		h.sandboxes.Go(func() {
+		h.holdSandbox(func() {
 			defer h.slots.give()
 			if ended := h.supervise(serving, claiming, live, each.holding, since, log); !ended.kept {
 				each.live.sidecar.close()

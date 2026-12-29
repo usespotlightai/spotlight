@@ -44,10 +44,14 @@ const escaped = (path: string): string => path.replace(/[\\%_]/g, '\\$&');
 const lies = (path: string, within: readonly WorkingCopyPath[]): boolean =>
   within.length === 0 || within.some((each) => each.covers(path));
 
+// The opposite of `Decision.withdrawn` in the domain, which owns the rule.
+const standing = sql`${decision.withdrawnWith} = '[]'::jsonb`;
+
 const shipped = (within: readonly WorkingCopyPath[]): SQL =>
   sql`exists (
     select 1 from ${decision}, jsonb_array_elements_text(${decision.paths}) as touched(path)
     where ${decision.setId} = ${decisionSetMerge.setId}
+    and ${standing}
     and starts_with(lower(touched.path), lower(split_part(${decisionSetMerge.repository}, '/', 2)) || '/')
     ${
       within.length > 0
@@ -77,11 +81,15 @@ const toDecision = (
   title: row.title,
   why: row.why,
   alternatives: row.alternatives,
-  paths: row.paths,
+  paths: row.paths.filter((each) => WorkingCopyPath.parsed(each) !== null),
   runId: row.runId,
   journalSteps: row.journalSteps,
   disputes: disputes
-    .filter((dispute) => dispute.decisionId === row.id)
+    .filter(
+      (dispute) =>
+        dispute.decisionId === row.id &&
+        WorkingCopyPath.parsed(dispute.path) !== null,
+    )
     .map((dispute) => ({
       id: dispute.id,
       path: dispute.path,
@@ -128,6 +136,11 @@ export class DrizzleDecisionReader implements DecisionReaderPort {
       .where(eq(decisionSetMerge.setId, set.id))
       .orderBy(asc(decisionSetMerge.mergedAt));
 
+    // As before any run recorded one.
+    if (decisions.length === 0 && merges.length === 0) {
+      return null;
+    }
+
     return {
       status: set.status,
       merges: merges.map(toMerge),
@@ -167,7 +180,7 @@ export class DrizzleDecisionReader implements DecisionReaderPort {
       const matching = decisionsIn(set, decisions, disputes, (each) =>
         each.paths.some(
           (path) =>
-            WorkingCopyPath.of(path).isWithin(repository) &&
+            WorkingCopyPath.parsed(path)?.isWithin(repository) &&
             lies(path, sought.within),
         ),
       );
@@ -197,7 +210,7 @@ export class DrizzleDecisionReader implements DecisionReaderPort {
     const decisions = await this.context.db
       .select()
       .from(decision)
-      .where(inArray(decision.setId, [...setIds]))
+      .where(and(inArray(decision.setId, [...setIds]), standing))
       .orderBy(asc(decision.position));
     const disputes =
       decisions.length > 0

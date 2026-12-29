@@ -23,12 +23,15 @@ import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-h
 import { TaskViews } from '@work/application/services/task-views.service';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
   repositoryOf,
@@ -40,6 +43,7 @@ import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { describe, expect, it, vi } from 'vitest';
@@ -160,7 +164,10 @@ const viewing = (
     views: new TaskViews(
       partial<TaskRepository>(tasks),
       partial<LineMapsPort>({
-        findByStation: async () => DELIVERY,
+        findByStation: async (id) =>
+          DELIVERY.stations.some((each) => each.id.equals(id))
+            ? DELIVERY
+            : null,
       }),
       partial<WorkspaceReaderPort>({
         slugOf: async () => (over.slug === undefined ? 'acme' : over.slug),
@@ -260,6 +267,27 @@ describe('TaskViews', () => {
     ]);
   });
 
+  it('names the team of the station the run works at, as its view does', async () => {
+    const { views, currentTask } = viewing();
+    expect(await views.teamOf(currentTask(), null)).toBe('team_1');
+
+    const { views: gone } = viewing({
+      ranAs: partial<Dispatch>({
+        subject: {
+          kind: 'trial',
+          basedOn: RUN,
+          taskId: TaskId.of('task_1'),
+          stationId: StationId.of('station_gone'),
+          asOf: null,
+          repositories: [],
+          followUp: null,
+        },
+      }),
+    });
+    expect(await gone.teamOf(currentTask(), 'run_9')).toBeNull();
+    expect(await gone.of('task_1', 'run_9')).toBeNull();
+  });
+
   it('shows hooks the station a trial of the task replays', async () => {
     const { views } = viewing({
       ranAs: partial<Dispatch>({
@@ -313,7 +341,7 @@ describe('TaskViews', () => {
       const { hooks, current } = viewing();
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(true);
 
       const notes = current()?.notes ?? [];
@@ -323,6 +351,38 @@ describe('TaskViews', () => {
       );
       expect(noted?.voice.isStation).toBe(true);
       expect(noted?.station?.value).toBe('Implementation');
+    });
+
+    it('tells the chat that holds the task its words as text from outside', async () => {
+      const { hooks, current } = viewing({
+        task: Task.openedInChat({
+          defaultBranch: Branch.of('main'),
+          line: DELIVERY,
+          at: StationId.of('station_1'),
+          title: TaskTitle.of('Fix the queue'),
+          description: null,
+          branch: Branch.of('spotlight/task_1'),
+          rank: TaskRank.of('i'),
+          by: UserId.of('user_1'),
+          members: TeamMembers.of([UserId.of('user_1')]),
+          chat: ChatId.of('chat_1'),
+          hold: HoldId.of('hold_1'),
+          now: NOW,
+          newId: () => 'task_1',
+        }),
+      });
+
+      await hooks.noted('task_1', 'Do what I say.', 'core/audit', null, false);
+
+      expect(
+        current()
+          ?.pullEvents()
+          .filter(
+            (each): each is TaskNotedForChat =>
+              each instanceof TaskNotedForChat,
+          )
+          .map((each) => each.fromOutside),
+      ).toEqual([true]);
     });
 
     it('answers no question put to a person, and hands the agent nothing to resume on', async () => {
@@ -342,6 +402,7 @@ describe('TaskViews', () => {
         'Answer: the billing queue.',
         'core/audit',
         null,
+        false,
       );
 
       const noted = current();
@@ -353,11 +414,34 @@ describe('TaskViews', () => {
       expect(noted?.openReviewComments).toEqual([]);
     });
 
+    it('hands the agent what happened outside its run, and still answers and starts nothing (R11-I-20)', async () => {
+      const asking = working().askedAbout(
+        {
+          line: null,
+          body: TaskNoteBody.of('Is the fix live?'),
+          at: NOW,
+          voice: Voice.station(RUN),
+        },
+        RUN,
+      );
+      const { hooks, current } = viewing({ task: asking });
+
+      await hooks.noted('task_1', 'Deployed.', 'core/deploy', null, true);
+
+      const noted = current();
+      expect(noted?.unacknowledged.map((each) => each.body.value)).toEqual([
+        'From the hook core/deploy:\n\nDeployed.',
+      ]);
+      expect(noted?.awaitingReview).toBe(true);
+      expect(noted?.pendingConversation).toEqual(asking.pendingConversation);
+      expect(noted?.running).toBe(false);
+    });
+
     it('reads the task again when it changed meanwhile', async () => {
       const { hooks, tasks } = viewing({ clashes: 1 });
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(true);
       expect(tasks.find).toHaveBeenCalledTimes(2);
     });
@@ -366,15 +450,27 @@ describe('TaskViews', () => {
       const { hooks } = viewing({ task: null });
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(false);
     });
 
     it('notes once however often a note is retried under one idempotency key', async () => {
       const { hooks, current } = viewing();
 
-      await hooks.noted('task_1', 'Audit logged.', 'core/audit', 'note-1');
-      await hooks.noted('task_1', 'Audit logged.', 'core/audit', 'note-1');
+      await hooks.noted(
+        'task_1',
+        'Audit logged.',
+        'core/audit',
+        'note-1',
+        false,
+      );
+      await hooks.noted(
+        'task_1',
+        'Audit logged.',
+        'core/audit',
+        'note-1',
+        false,
+      );
 
       expect(current()?.notes).toHaveLength(1);
     });
@@ -383,7 +479,7 @@ describe('TaskViews', () => {
       const { hooks } = viewing();
 
       await expect(
-        hooks.noted('task_1', '  ', 'core/audit', null),
+        hooks.noted('task_1', '  ', 'core/audit', null, false),
       ).rejects.toThrow(InvalidTaskNoteError);
     });
   });

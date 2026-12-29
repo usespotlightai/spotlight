@@ -3,8 +3,13 @@ import {
   type AssistSessionLabelsPort,
 } from '@assist/application/ports/assist-session-labels.port';
 import {
+  ASSIST_SESSION_WAITS,
+  type AssistSessionWaitsPort,
+} from '@assist/application/ports/assist-session-waits.port';
+import {
   ASSIST_SESSIONS,
   type AssistSessionsPort,
+  type AssistWithdrawalsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import {
   HELD_RUN_STACKS,
@@ -35,6 +40,10 @@ import {
   type TeamJudgeReadingsPort,
 } from '@configuration/application/ports/team-judge-readings.port';
 import {
+  BRANCH_ACTIVITY,
+  type BranchActivityPort,
+} from '@github/application/ports/branch-activity.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -42,6 +51,10 @@ import {
   REPOSITORY_CONTENTS,
   type RepositoryContentsPort,
 } from '@github/application/ports/repository-contents.port';
+import {
+  REPOSITORY_SETTINGS,
+  type RepositorySettingsPort,
+} from '@github/application/ports/repository-settings.port';
 import {
   TEAM_DIRECTORY,
   type TeamDirectoryPort,
@@ -148,6 +161,10 @@ import {
   type JudgesPort,
 } from '@replays/application/ports/judges.port';
 import {
+  JUDGING_WAITS,
+  type JudgingWaitsPort,
+} from '@replays/application/ports/judging-waits.port';
+import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
@@ -176,6 +193,10 @@ import {
   type PeoplePort,
 } from '@replays/application/ports/people.port';
 import { PLANNED_HOOKS } from '@replays/application/ports/planned-hooks.port';
+import {
+  PULL_REQUEST_HEADS,
+  type PullRequestHeadsPort,
+} from '@replays/application/ports/pull-request-heads.port';
 import {
   PULLED_CHANGES,
   type PulledChangesPort,
@@ -251,7 +272,9 @@ import { ReadStationSearchabilityQuery } from '@replays/application/queries/read
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
+import { CalibrationWaits } from '@replays/application/services/calibration-waits.service';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { ChangeJudge } from '@replays/application/services/change-judge.service';
@@ -280,6 +303,7 @@ import { JudgeOwnWork } from '@replays/application/services/judge-own-work.servi
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
+import { JudgingsNeeded } from '@replays/application/services/judgings-needed.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
@@ -346,6 +370,7 @@ import { StopSupersededChecks } from '@replays/application/services/stop-superse
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
+import { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -364,6 +389,7 @@ import { LiveConfigRuns } from '@replays/infrastructure/acl/live-config-runs.ada
 import { LiveSpend } from '@replays/infrastructure/acl/live-spend.adapter';
 import { People } from '@replays/infrastructure/acl/people.adapter';
 import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.adapter';
+import { PullRequestHeads } from '@replays/infrastructure/acl/pull-request-heads.adapter';
 import { PulledChanges } from '@replays/infrastructure/acl/pulled-changes.adapter';
 import { ReplayRunStartGate } from '@replays/infrastructure/acl/replay-run-start-gate';
 import { ReplayStartHooks } from '@replays/infrastructure/acl/replay-start-hooks.adapter';
@@ -379,6 +405,7 @@ import { TrialableRuns } from '@replays/infrastructure/acl/trialable-runs.adapte
 import { REPLAYS_PAYLOAD_TYPES } from '@replays/infrastructure/events/replays-payload-types';
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
+import { AssistJudgingWaits } from '@replays/infrastructure/judging/assist-judging-waits';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { DrizzleJudgeBudgetWaits } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger';
 import { DrizzleJudgeRefusals } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-refusals.ledger';
@@ -428,6 +455,10 @@ import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
+import {
+  QUEUED_WAITS,
+  type QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import {
   RUN_FACTS,
   type RunFactsPort,
@@ -482,6 +513,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   CHAT_TOOL_EXTENSIONS,
@@ -589,13 +624,14 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   DrizzleReplayRunDecisionRepository,
   {
     provide: RUNS,
-    inject: [WORK_RUNS, RUN_FACTS, RUN_LEASES, HARNESS_COMMANDS],
+    inject: [WORK_RUNS, RUN_FACTS, QUEUED_WAITS, RUN_LEASES, HARNESS_COMMANDS],
     useFactory: (
       runs: WorkRunsPort,
       facts: RunFactsPort,
+      waits: QueuedWaitsPort,
       leases: RunLeasesPort,
       commands: HarnessCommandsPort,
-    ) => new Runs(runs, facts, leases, commands),
+    ) => new Runs(runs, facts, waits, leases, commands),
   },
   {
     provide: STATION_TRIALS,
@@ -719,6 +755,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
       DrizzleReplayJudgeSpends,
+      DrizzleLineSearchBudgetRepository,
+      DrizzleChangeJudgingRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -728,6 +766,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
       replaySpends: DrizzleReplayJudgeSpends,
+      budgets: DrizzleLineSearchBudgetRepository,
+      judgings: DrizzleChangeJudgingRepository,
     ) =>
       new SearchMonths(
         searches,
@@ -737,6 +777,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         replaySpends,
+        budgets,
+        judgings,
       ),
   },
   {
@@ -932,13 +974,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: CHANGE_JUDGE_SESSIONS,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistWithdrawalsPort) =>
       new AssistChangeJudge(sessions),
+  },
+  {
+    provide: JUDGING_WAITS,
+    inject: [ASSIST_SESSION_WAITS],
+    useFactory: (sessions: AssistSessionWaitsPort) =>
+      new AssistJudgingWaits(sessions),
   },
   {
     provide: SIDE_BY_SIDE_JUDGE_SESSIONS,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistWithdrawalsPort) =>
       new AssistSideBySideJudge(sessions),
   },
   {
@@ -1126,11 +1174,47 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) => new RequestSideBySideJudging(judgings, transaction, clock),
   },
   {
+    provide: JudgingsNeeded,
+    inject: [DrizzleReplayRepository, DrizzleSearchRepository],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
+    ) => new JudgingsNeeded(replays, searches),
+  },
+  {
+    provide: WakeUnneededJudgings,
+    inject: [
+      DrizzleReplayRepository,
+      DrizzleSearchRepository,
+      DrizzleChangeJudgingRepository,
+      DrizzleSideBySideJudgingRepository,
+      JudgingsNeeded,
+      CLOCK,
+    ],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
+      judgings: DrizzleChangeJudgingRepository,
+      comparisons: DrizzleSideBySideJudgingRepository,
+      needs: JudgingsNeeded,
+      clock: ClockPort,
+    ) =>
+      new WakeUnneededJudgings(
+        replays,
+        searches,
+        judgings,
+        comparisons,
+        needs,
+        clock,
+      ),
+  },
+  {
     provide: WorkChangeJudgings,
     inject: [
       DrizzleChangeJudgingRepository,
       CHANGE_JUDGE,
       JudgedCeilings,
+      JudgingsNeeded,
       JUDGES,
       DrizzleJudgeRefusals,
       CLOCK,
@@ -1143,6 +1227,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judgings: DrizzleChangeJudgingRepository,
       judge: ChangeJudgePort,
       ceilings: JudgedCeilings,
+      needs: JudgingsNeeded,
       judges: JudgesPort,
       refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
@@ -1155,6 +1240,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         judgings,
         judge,
         ceilings,
+        needs,
         judges,
         refusals,
         clock,
@@ -1169,6 +1255,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleSideBySideJudgingRepository,
       PAIR_JUDGE,
+      JudgingsNeeded,
       JUDGES,
       DrizzleJudgeRefusals,
       CLOCK,
@@ -1180,6 +1267,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       judgings: DrizzleSideBySideJudgingRepository,
       judge: PairJudgePort,
+      needs: JudgingsNeeded,
       judges: JudgesPort,
       refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
@@ -1191,6 +1279,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new WorkSideBySideJudgings(
         judgings,
         judge,
+        needs,
         judges,
         refusals,
         clock,
@@ -1351,19 +1440,50 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) => new StopMispricedCalibrations(replays, transaction, clock),
   },
   {
+    provide: PULL_REQUEST_HEADS,
+    inject: [PULL_REQUESTS, BRANCH_ACTIVITY, REPOSITORY_SETTINGS],
+    useFactory: (
+      pullRequests: PullRequestPort,
+      branches: BranchActivityPort,
+      settings: RepositorySettingsPort,
+    ) => new PullRequestHeads(pullRequests, branches, settings),
+  },
+  {
+    provide: AskedPushes,
+    inject: [DrizzleReplayCheckRepository, PULL_REQUEST_HEADS, CLOCK, LOGGER],
+    useFactory: (
+      checks: DrizzleReplayCheckRepository,
+      heads: PullRequestHeadsPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new AskedPushes(checks, heads, clock, logger),
+  },
+  {
     provide: StopSupersededChecks,
     inject: [
       DrizzleReplayCheckRepository,
+      DrizzleReplaySetRepository,
       DrizzleReplayRepository,
+      CheckEvaluations,
       CLOCK,
       TRANSACTION,
     ],
     useFactory: (
       checks: DrizzleReplayCheckRepository,
+      sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
+      evaluations: CheckEvaluations,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new StopSupersededChecks(checks, replays, clock, transaction),
+    ) =>
+      new StopSupersededChecks(
+        checks,
+        sets,
+        replays,
+        evaluations,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: DeleteChangeJudgings,
@@ -1446,6 +1566,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     StationConfigs,
     LiveCandidates,
     StartCheckReplays,
+    StopSupersededChecks,
+    AskedPushes,
     CheckEvaluations,
     SearchReplaysToReuse,
     DrizzleReplaySetRepository,
@@ -1533,7 +1655,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations, JUDGES],
+    [ReplaysAccess, ReplayCalibrations],
   ),
   ...bindCommandHandler(
     StopStationCalibrationCommand,
@@ -1579,6 +1701,25 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DrizzleReplayCheckRepository,
     CheckEvaluations,
   ]),
+  {
+    provide: CalibrationWaits,
+    inject: [
+      RUNS,
+      JUDGING_WAITS,
+      JUDGES,
+      DrizzleChangeJudgingRepository,
+      DrizzleOwnWorkJudgmentRepository,
+      CLOCK,
+    ],
+    useFactory: (
+      runs: RunsPort,
+      judging: JudgingWaitsPort,
+      judges: JudgesPort,
+      judgings: DrizzleChangeJudgingRepository,
+      ownWork: DrizzleOwnWorkJudgmentRepository,
+      clock: ClockPort,
+    ) => new CalibrationWaits(runs, judging, judges, judgings, ownWork, clock),
+  },
   ...bindQueryHandler(
     ReadStationRunningReplaysQuery,
     ReadStationRunningReplaysHandler,
@@ -1592,6 +1733,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchJudgeSpends,
       DrizzleReplayJudgeSpends,
       SEARCH_ASK_TITLES,
+      CalibrationWaits,
       CLOCK,
     ],
   ),
@@ -1610,6 +1752,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       REPLAYS_LINES,
       StationConfigs,
+      SourceDrifts,
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
@@ -1651,6 +1794,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ENV,
       DrizzleOwnWorkJudgmentRepository,
       DrizzleJudgeBudgetWaits,
+      RequestChangeJudging,
     ],
     useFactory: (
       proposals: DrizzleJudgeProposalRepository,
@@ -1675,6 +1819,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       env: Env,
       ownWork: DrizzleOwnWorkJudgmentRepository,
       waits: DrizzleJudgeBudgetWaits,
+      requests: RequestChangeJudging,
     ) =>
       new JudgeProposals(
         proposals,
@@ -1699,6 +1844,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
         ownWork,
         waits,
+        requests,
       ),
   },
   {
@@ -1803,6 +1949,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
       StationConfigs,
+      FollowConfigPullRequests,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1825,6 +1972,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
       stationConfigs: StationConfigs,
+      following: FollowConfigPullRequests,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1847,6 +1995,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         stationConfigs,
+        following,
       ),
   },
   {
@@ -1882,6 +2031,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       StartProposedCanaries,
+      FollowConfigPullRequests,
+      ENTRIES_APART,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1890,6 +2041,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       proposed: StartProposedCanaries,
+      follow: FollowConfigPullRequests,
+      apart: EntriesApartOf,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1898,6 +2051,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         proposed,
+        follow,
+        apart,
       ),
   },
   {
@@ -2098,13 +2253,30 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CancelSearch,
-    inject: [DrizzleReplayRepository, SearchRunDispatch, CLOCK, TRANSACTION],
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleReplayRepository,
+      SearchRunDispatch,
+      CancelReplayRuns,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
+      searches: DrizzleSearchRepository,
       replays: DrizzleReplayRepository,
       searchRuns: SearchRunDispatch,
+      replayRuns: CancelReplayRuns,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new CancelSearch(replays, searchRuns, clock, transaction),
+    ) =>
+      new CancelSearch(
+        searches,
+        replays,
+        searchRuns,
+        replayRuns,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: DeleteSearches,
@@ -2125,6 +2297,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DispatchSearchIteration,
       HoldOutSearch,
       RecordSearchProgress,
+      StartSearchReplays,
       CancelSearch,
       CLOCK,
       LOGGER,
@@ -2136,6 +2309,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       dispatching: DispatchSearchIteration,
       holdingOut: HoldOutSearch,
       recording: RecordSearchProgress,
+      starting: StartSearchReplays,
       cancellingSearches: CancelSearch,
       clock: ClockPort,
       logger: LoggerPort,
@@ -2147,6 +2321,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         dispatching,
         holdingOut,
         recording,
+        starting,
         cancellingSearches,
         clock,
         logger,
@@ -2340,6 +2515,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       JUDGES,
+      SetUsage,
     ],
     useFactory: (
       snapshots: LiveCandidates,
@@ -2354,6 +2530,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       judges: JudgesPort,
+      usage: SetUsage,
     ) =>
       new StartSearch(
         snapshots,
@@ -2368,6 +2545,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         judges,
+        usage,
       ),
   },
   {
@@ -2453,6 +2631,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       CONFIG_REPOSITORY,
       STATION_SOURCE_EDITOR,
+      DrizzleConfigPullRequestRepository,
       LOGGER,
     ],
     useFactory: (
@@ -2461,8 +2640,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       configs: ConfigRepositoryPort,
       editor: StationSourceEditorPort,
+      pullRequests: DrizzleConfigPullRequestRepository,
       logger: LoggerPort,
-    ) => new SourceDrifts(lines, stations, people, configs, editor, logger),
+    ) =>
+      new SourceDrifts(
+        lines,
+        stations,
+        people,
+        configs,
+        editor,
+        pullRequests,
+        logger,
+      ),
   },
   {
     provide: SEARCH_OUTCOMES,
@@ -2581,6 +2770,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CancelSearch,
       SetUsage,
       HARNESS_MODELS,
+      LOGGER,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -2604,6 +2794,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       cancelling: CancelSearch,
       usage: SetUsage,
       models: HarnessModelsPort,
+      logger: LoggerPort,
     ) =>
       new StationChangeTests(
         lines,
@@ -2627,6 +2818,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         cancelling,
         usage,
         models,
+        logger,
       ),
   },
   {
@@ -2638,7 +2830,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchRunDispatch,
       ReplayCalibrations,
       SearchMonths,
-      DrizzleLineSearchBudgetRepository,
       HASH,
       ID_GENERATOR,
       CLOCK,
@@ -2650,7 +2841,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       searchRuns: SearchRunDispatch,
       calibrations: ReplayCalibrations,
       months: SearchMonths,
-      budgets: DrizzleLineSearchBudgetRepository,
       hash: HashPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -2662,7 +2852,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         searchRuns,
         calibrations,
         months,
-        budgets,
         hash,
         ids,
         clock,
@@ -2718,6 +2907,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       REPLAYS_LINES,
       SearchThresholds,
       StationConfigs,
+      JUDGES,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -2734,6 +2924,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       lines: ReplaysLinesPort,
       thresholds: SearchThresholds,
       configs: StationConfigs,
+      judges: JudgesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -2750,6 +2941,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         lines,
         thresholds,
         configs,
+        judges,
         ids,
         clock,
         transaction,
@@ -2977,11 +3169,16 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: RequestReplayRejudging,
-    inject: [RequestChangeJudging, RecordReplayVerdict],
+    inject: [
+      DrizzleReplayRepository,
+      RequestChangeJudging,
+      RecordReplayVerdict,
+    ],
     useFactory: (
+      replays: DrizzleReplayRepository,
       judgings: RequestChangeJudging,
       verdicts: RecordReplayVerdict,
-    ) => new RequestReplayRejudging(judgings, verdicts),
+    ) => new RequestReplayRejudging(replays, judgings, verdicts),
   },
   {
     provide: RequestReplayRecheck,
@@ -3053,6 +3250,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: StartWantedBaseline,
     inject: [
+      DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
@@ -3061,6 +3259,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       JUDGES,
     ],
     useFactory: (
+      checks: DrizzleReplayCheckRepository,
       sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
@@ -3069,6 +3268,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judges: JudgesPort,
     ) =>
       new StartWantedBaseline(
+        checks,
         sets,
         replays,
         candidates,
@@ -3237,6 +3437,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TurnOffSearches,
       FollowConfigPullRequests,
       WorkChangeJudgings,
+      WakeUnneededJudgings,
       WorkSideBySideJudgings,
       RecordJudgeSpend,
       JudgedCeilings,
@@ -3293,6 +3494,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       turningOff: TurnOffSearches,
       following: FollowConfigPullRequests,
       wakingChangeJudgings: WorkChangeJudgings,
+      wakingUnneededJudgings: WakeUnneededJudgings,
       wakingSideBySideJudgings: WorkSideBySideJudgings,
       judgeSpend: RecordJudgeSpend,
       judgedCeilings: JudgedCeilings,
@@ -3349,6 +3551,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           turningOff,
           following,
           wakingChangeJudgings,
+          wakingUnneededJudgings,
           wakingSideBySideJudgings,
           judgeSpend,
           judgedCeilings,

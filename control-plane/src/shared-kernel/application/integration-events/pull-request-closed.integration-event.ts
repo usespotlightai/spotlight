@@ -7,6 +7,8 @@ export type PullRequestClosedIntegrationEvent = {
   readonly repository: string;
   readonly gitHubId: number | null;
   readonly closedAt: string | null;
+  // The order of its closes, merges and reopens, as the GitHub context decided it: each is later than the one before, however late it arrives. Left out by older versions.
+  readonly stateAt?: string;
   // True when GitHub never sent the webhook of the close, and Spotlight found it by asking GitHub. Left out when the webhook came.
   readonly reconciled?: boolean;
 } & (

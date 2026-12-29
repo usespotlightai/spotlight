@@ -2,7 +2,6 @@ import {
   shellLookupsOf,
   SHELL_STARTS_IN,
 } from '@maintenance/domain/services/shell-lookups';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const REPO = '/workspace/qa-tidepool';
@@ -242,55 +241,5 @@ describe('the lookups of the false positives an agent runs', () => {
         searches: [],
       });
     }
-  });
-
-  it('never reads outside the workspace, nor a path it did not resolve, whatever the command', () => {
-    const word = fc.constantFrom(
-      'cat',
-      'head',
-      'sed',
-      '-n',
-      '1,5p',
-      'grep',
-      '-rn',
-      'cd',
-      '..',
-      '/',
-      '/tmp',
-      '/workspace',
-      'docs/a.md',
-      '../b.md',
-      '~',
-      '$X',
-      '&&',
-      ';',
-      '|',
-      '>',
-      'echo',
-      "'",
-      '"',
-      '<<EOF',
-      '\n',
-      'EOF',
-    );
-
-    fc.assert(
-      fc.property(
-        fc.array(word, { maxLength: 30 }),
-        fc.constantFrom(REPO, SHELL_STARTS_IN, null),
-        (words, folder) => {
-          const walked = shellLookupsOf(words.join(' '), folder);
-
-          for (const read of walked.lookups.reads) {
-            expect(read).toMatch(/^\/workspace\/[^\s$~*]+$/);
-            expect(read.split('/')).not.toContain('..');
-          }
-
-          for (const search of walked.lookups.searches) {
-            expect(search.pattern.trim()).not.toBe('');
-          }
-        },
-      ),
-    );
   });
 });

@@ -58,7 +58,11 @@ import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
-import { isWithoutAVerdict } from '@replays/domain/value-objects/search-stop-reason';
+import {
+  isWithoutAVerdict,
+  SEARCH_STOP_REASONS,
+  type SearchStopReason,
+} from '@replays/domain/value-objects/search-stop-reason';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
@@ -112,6 +116,9 @@ const proposing = (
     (built, name) => built.acceptProposal(run(number), proposal(name), null),
     search,
   );
+
+const stageStopped = ({ stage }: Search) =>
+  stage.kind === 'stopped' ? stage : null;
 
 const endingReplays = (
   search: Search,
@@ -267,6 +274,7 @@ describe('Search', () => {
         heldOutTasks: 3,
         repeats: 1,
         objective: 'success',
+        keep: [],
       });
     });
 
@@ -699,6 +707,40 @@ describe('Search', () => {
       expect(() => search.proposalRejected(run(1))).toThrow(
         SearchProposalsExhaustedError,
       );
+    });
+
+    it('keeps why the station’s file took no proposal, of the last one refused for it', () => {
+      const search = searching()
+        .proposalRejected(run(1), 'It holds a comment.')
+        .proposalRejected(run(1), `It is one line.${' '.repeat(2_000)}`)
+        .proposalRejected(run(1));
+
+      expect(search.iterations[0]?.attempts).toBe(3);
+      expect(search.iterations[0]?.unwritable).toMatch(/^It is one line\./);
+      expect(search.iterations[0]?.unwritable?.length).toBeLessThanOrEqual(
+        1_000,
+      );
+    });
+
+    it('knows whether a person asked for it, also when they join a search that Spotlight started', () => {
+      const askOf = (requestedBy: string | null, from = 1) =>
+        SearchAsk.of({
+          id: CandidateId.of(`ask_${requestedBy ?? 'spotlight'}`),
+          name: CandidateName.searched(requestedBy === null ? 'own' : 'theirs'),
+          hypothesis: Hypothesis.of('The agents skip the tests.'),
+          requestedBy: requestedBy === null ? null : UserId.of(requestedBy),
+          from,
+        });
+      const own = aSearch({ asks: [askOf(null)] });
+
+      expect(aSearch().somebodyAskedForIt).toBe(false);
+      expect(own.somebodyAskedForIt).toBe(false);
+      expect(own.ask(askOf('user_1')).somebodyAskedForIt).toBe(true);
+      expect(aSearch().ask(askOf('user_1')).somebodyAskedForIt).toBe(true);
+      expect(aSearch({ asks: [askOf('user_1')] }).somebodyAskedForIt).toBe(
+        true,
+      );
+      expect(aSearch({ requestedBy: 'user_1' }).somebodyAskedForIt).toBe(true);
     });
 
     it('takes no candidate once its run ended, nor from a run that was never its run', () => {
@@ -1255,6 +1297,7 @@ describe('Search', () => {
       expect(ended.activeRun).toBeNull();
       expect(ended.iterations[2]?.result).toBe('no-failures');
       expect(ended.iterations[2]?.endedSearch).toBe(true);
+      expect(ended.endingReflection).toBe(ended.iterations[2]);
       expect(ended.pullEvents()).toContainEqual(expect.any(SearchEnded));
     });
 
@@ -1411,6 +1454,27 @@ describe('Search', () => {
       expect(next.current).toBe('searching');
       expect(next.iterations[2]?.result).toBe('no-config-cause');
       expect(next.wantedIteration?.kind).toBe('request');
+    });
+
+    it('gives a waiting ask its iteration before it ends stalled', () => {
+      const search = stalledAgain(aBudget({ iterations: 6 }));
+      const next = reflected(
+        search
+          .ask(
+            SearchAsk.of({
+              id: CandidateId.of('ask_changelog'),
+              name: CandidateName.searched('changelog'),
+              hypothesis: Hypothesis.of('The agents skip the CHANGELOG.'),
+              requestedBy: UserId.of('user_asking'),
+              from: search.askIteration,
+            }),
+          )
+          .recordCause(run(3), causeInput(search, 0, 'task'), later(4)),
+      );
+
+      expect(next.current).toBe('searching');
+      expect(next.wantedIteration?.kind).toBe('propose');
+      expect(next.endingReflection).toBeNull();
     });
 
     it('ends stalled when its run failed before it said anything', () => {
@@ -2391,6 +2455,36 @@ describe('Search', () => {
     });
   });
 
+  it('is wanted no more once it was stopped as requested, turned off or replaced, for no other reason to end', () => {
+    const search = aSearch();
+    const stopped = search.stop(NOW, BY);
+    const endedFor = (stopReason: SearchStopReason): Search =>
+      Search.rehydrate({
+        id: search.id,
+        station: search.station,
+        setId: search.setId,
+        agent: search.agent,
+        budget: search.budget,
+        objective: search.objective,
+        aim: null,
+        split: search.split,
+        calibrates: false,
+        seed: search.seed,
+        stage: { ...present(stageStopped(stopped)), stopReason },
+        iterations: [],
+        asks: [],
+        trigger: 'schedule',
+        startedAt: NOW,
+        version: 1,
+        judgeSpends: [],
+      });
+
+    expect(search.wantedNoMore).toBe(false);
+    expect(
+      SEARCH_STOP_REASONS.filter((reason) => endedFor(reason).wantedNoMore),
+    ).toEqual(['turned-off', 'superseded', 'requested']);
+  });
+
   it('rejects a stored search whose iterations skip a number', () => {
     const runIds = searchRunIds();
     const search = iterated(searching(aSearch(), runIds), 1, ['one'], runIds);
@@ -2781,9 +2875,10 @@ describe('a search asked to fix a problem without a change of its own', () => {
     const asked = search.ask(askOf('pattern-a', 2));
 
     expect(
-      asked.askedAs(
+      asked.earlierAsk(
         UserId.of('user_asking'),
         CandidateName.searched('pattern-a'),
+        null,
       )?.from,
     ).toBe(2);
     expect(() => asked.ask(askOf('pattern-a', 2))).toThrow(
@@ -2843,6 +2938,119 @@ describe('a search asked to fix a problem without a change of its own', () => {
         }),
       ).takesAsks,
     ).toBe(false);
+  });
+
+  describe('while an ask waits for its iteration', () => {
+    const requestOf = (name: string) =>
+      SearchRequest.of({
+        candidateId: CandidateId.of(`candidate_${name}`),
+        name: CandidateName.searched(name),
+        requestedBy: UserId.of('user_asking'),
+      });
+    const nothingIn = (
+      search: Search,
+      number: number,
+      runIds: () => RunId,
+    ): Search =>
+      search
+        .recordRunEnd(
+          run(number),
+          { failed: false, started: true },
+          later(number),
+          runIds,
+        )
+        .recordAgentSpend(run(number), NO_SPEND, later(number), runIds);
+    // Its first iteration came to nothing, and the ask came during its second.
+    const askedInSecond = (iterations: number, runIds: () => RunId): Search =>
+      nothingIn(
+        searching(aSearch({ budget: aBudget({ iterations }) }), runIds),
+        1,
+        runIds,
+      ).ask(askOf('pattern-a', 3));
+
+    it('refuses a request that would take the last iteration from it', () => {
+      const search = searching(aSearch({ budget: aBudget({ iterations: 2 }) }));
+
+      expect(search.takesRequests).toBe(true);
+
+      const waiting = search.ask(askOf('pattern-a', 2));
+
+      expect(waiting.takesRequests).toBe(false);
+      expect(() => waiting.request(requestOf('one'))).toThrow(
+        SearchTakesNoRequestsError,
+      );
+    });
+
+    it('takes a request that leaves it an iteration, and others into the same one', () => {
+      const runIds = searchRunIds();
+      const both = searching(
+        aSearch({ budget: aBudget({ iterations: 3 }) }),
+        runIds,
+      )
+        .ask(askOf('pattern-a', 2))
+        .request(requestOf('one'))
+        .request(requestOf('two'));
+      const next = nothingIn(both, 1, runIds);
+
+      expect(next.wantedIteration?.kind).toBe('request');
+
+      const last = endingReplays(
+        next.requestsTaken(
+          (() => {
+            const ids = ['replay_one', 'replay_two'];
+
+            return () => ReplayId.of(ids.shift() ?? 'none');
+          })(),
+          later(2),
+          runIds,
+        ),
+        ['one', 'two'],
+        'finished',
+        runIds,
+      );
+
+      expect(last.wantedIteration?.kind).toBe('propose');
+      expect(last.wantedIteration?.number).toBe(3);
+    });
+
+    it('gives it that iteration before the search ends stalled, or looks into why', () => {
+      for (const iterations of [3, 6]) {
+        const runIds = searchRunIds();
+        const next = nothingIn(askedInSecond(iterations, runIds), 2, runIds);
+
+        expect(next.current).toBe('searching');
+        expect(next.wantedIteration?.kind).toBe('propose');
+      }
+    });
+
+    it('ends, its ceiling reached, when no money is left for that iteration', () => {
+      const runIds = searchRunIds();
+      const asked = searching(
+        aSearch({ budget: aBudget({ iterations: 5, ceiling: 20 }) }),
+        runIds,
+      ).ask(askOf('pattern-a', 2));
+      const over = endingReplays(
+        nothingIn(proposing(asked, 1, ['costly']), 1, runIds),
+        ['costly'],
+        'finished',
+        runIds,
+        14.9,
+      );
+
+      expect(over.wantedIteration).toBeNull();
+      expect(over.stopReason).toBe('ceiling-reached');
+    });
+
+    it('stalls as before once that iteration ran, whatever came of it', () => {
+      const runIds = searchRunIds();
+      const search = nothingIn(
+        nothingIn(askedInSecond(6, runIds), 2, runIds),
+        3,
+        runIds,
+      );
+
+      expect(search.wantedIteration?.kind).toBe('reflect');
+    });
   });
 
   it('rejects a stored search asked for by a person that holds neither a candidate nor an ask', () => {
@@ -3418,6 +3626,8 @@ describe('a search that aims at a pattern', () => {
       heldOutScore: null,
       heldOutInterval: null,
       costPerRun: 1,
+      costAgainstSeed: null,
+      comparableCost: 1,
       spent: usd(1),
     });
 
@@ -3536,6 +3746,8 @@ describe('a pattern search that gates on new tasks', () => {
     heldOutScore: null,
     heldOutInterval: null,
     costPerRun: 1,
+    costAgainstSeed: null,
+    comparableCost: 1,
     spent: usd(1),
   });
   const gateTask = (number: number) => ({
@@ -4043,6 +4255,46 @@ describe('a pattern search that gates on new tasks', () => {
     expect(ended.gate?.spentTasks).toEqual([]);
   });
 
+  it('runs no replay once stopped, though its gate still waited for tasks or replayed them', () => {
+    const ids = ['gate_seed', 'gate_one'];
+    const tasks = [1, 2, 3].map(gateTask);
+    const waited = waiting().gateTasksFound(tasks.slice(0, 2));
+    const probed = waited.gateProbed(
+      tasks.slice(0, 2),
+      ReplayId.of('gate_probe'),
+    );
+    const replaying = waiting()
+      .gateTasksFound(tasks)
+      .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY));
+
+    expect(probed.current).toBe('waiting');
+    expect(replaying.current).toBe('holding-out');
+    for (const each of [waited, probed, replaying]) {
+      expect(each.runsReplays).toBe(true);
+      expect(each.turnOff(later(5)).runsReplays).toBe(false);
+    }
+  });
+
+  it('does not end its wait while its probe is still to be read, as it may need no more tasks', () => {
+    const tasks = [1, 2].map(gateTask);
+    const unread = waiting()
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .recordReplayEndState(
+        ReplayId.of('gate_probe'),
+        'finished',
+        charged(1),
+        later(DAY),
+        searchRunIds(),
+        true,
+      );
+
+    expect(unread.gateTimedOut(later(30 * DAY))).toBe(unread);
+    expect(
+      unread.gateProbeRead(false).gateTimedOut(later(30 * DAY)).current,
+    ).toBe('finished');
+  });
+
   it('probes only fewer tasks than the sign test needs, and only once', () => {
     const tasks = [1, 2].map(gateTask);
 
@@ -4145,6 +4397,22 @@ describe('a pattern search that gates on new tasks', () => {
 
     expect(gating.gate?.tasks).toHaveLength(3);
     expect(gating.held.amount).toBe(0);
+  });
+
+  it('ends once its wait ran out when too few of its tasks can still be replayed, and keeps nothing of the month', () => {
+    const tasks = [1, 2, 3].map(gateTask);
+    const enough = waiting().gateTasksFound(tasks);
+    const replayable = tasks.slice(0, 2);
+
+    expect(enough.gateTimedOut(later(20 * DAY), replayable)).toBe(enough);
+    expect(enough.gateTimedOut(later(22 * DAY), tasks)).toBe(enough);
+
+    const ended = enough.gateTimedOut(later(22 * DAY), replayable);
+
+    expect(ended.current).toBe('finished');
+    expect(ended.gateShort).toBe(true);
+    expect(ended.gate?.tasks).toEqual(replayable);
+    expect(ended.held.amount).toBe(0);
   });
 
   it('reopens its gate once after it finished, when its tasks could not decide gate (a), and picks once the kept candidate replayed on new tasks (DOP-13)', () => {
@@ -4272,6 +4540,105 @@ describe('a pattern search that gates on new tasks', () => {
     expect(() =>
       reopened.gateReopened({ needed: 3, waitDays: 21 }, keep, later(32 * DAY)),
     ).toThrow(InvalidSearchError);
+  });
+
+  describe('once its gate reopened after it finished', () => {
+    const reopened = (): Search =>
+      waiting()
+        .gateTasksFound([gateTask(1)])
+        .gateTimedOut(later(30 * DAY))
+        .gateReopened(
+          { needed: 3, waitDays: 21 },
+          [CandidateId.of('candidate_one')],
+          later(31 * DAY),
+        );
+    const replayingAgain = (): Search => {
+      const ids = ['again_seed', 'again_one'];
+      const fresh = [4, 5, 6].map(gateTask);
+
+      return reopened()
+        .gateTasksFound(fresh)
+        .gatedOn(
+          fresh,
+          () => ReplayId.of(ids.shift() ?? 'none'),
+          later(32 * DAY),
+        );
+    };
+    const at = later(33 * DAY);
+    const stops = [
+      ['requested', (search: Search) => search.stop(at, BY)],
+      [
+        'requested',
+        (search: Search) => search.withdrawn(['pattern-a'], at, BY),
+      ],
+      ['turned-off', (search: Search) => search.turnOff(at)],
+      ['judge-changed', (search: Search) => search.judgeChanged(at)],
+      ['station-gone', (search: Search) => search.stationLeft(at)],
+    ] as const;
+
+    it.each(stops)(
+      'stays finished when it is stopped as %s, and declines without a result, saying why its gate closed',
+      (why, stop) => {
+        for (const search of [reopened(), replayingAgain()]) {
+          search.pullEvents();
+          const stopped = stop(search);
+
+          expect(stopped.current).toBe('finished');
+          expect(stopped.stopReason).toBe(search.stopReason);
+          expect(stopped.endedAt).toEqual(search.endedAt);
+          expect(stopped.gateStoppedFor).toBe(why);
+          expect(stopped.wantedNoMore).toBe(
+            why === 'requested' || why === 'turned-off',
+          );
+          expect(stopped.pick).toEqual({
+            outcome: 'declined',
+            reason: 'inconclusive',
+            decidedAt: at,
+          });
+          expect(stopped.gateShort).toBe(false);
+          expect(stopped.awaitsPick).toBe(false);
+          expect(stopped.runsReplays).toBe(false);
+          expect(stopped.waitsForGateTasks).toBe(false);
+          expect(
+            stopped
+              .pullEvents()
+              .map((each) => each.kind)
+              .filter((kind) => kind !== 'search.stop-requested'),
+          ).toEqual(['search.pick-declined', 'search.gate-settled']);
+        }
+      },
+    );
+
+    it('is stopped once, and picks nothing when a replay it cancelled ends after all', () => {
+      const stopped = replayingAgain().turnOff(at);
+
+      expect(stopped.judgeChanged(at)).toBe(stopped);
+      expect(() => stopped.stop(at, BY)).toThrow(SearchEndedError);
+
+      stopped.pullEvents();
+      const late = ['again_seed', 'again_one'].reduce(
+        (built, id) =>
+          built.recordReplayEndState(
+            ReplayId.of(id),
+            'finished',
+            charged(1),
+            later(34 * DAY),
+            searchRunIds(),
+            true,
+          ),
+        stopped,
+      );
+
+      expect(late.pick).toBe(stopped.pick);
+      expect(late.spent.amount - stopped.spent.amount).toBe(2);
+      expect(late.pullEvents()).toEqual([]);
+    });
+
+    it('goes on when only another ask is withdrawn', () => {
+      const search = reopened();
+
+      expect(search.withdrawn(['another'], at, BY)).toBe(search);
+    });
   });
 
   it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {

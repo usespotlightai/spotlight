@@ -71,10 +71,14 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { scheduleOf } from './support/auto-searches';
+import {
+  activeSearchAt,
+  cooldownLifted,
+  scheduleOf,
+} from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { readNow } from './support/canaries';
 import { eventually } from './support/eventually';
@@ -100,10 +104,12 @@ import {
   PROMPT_FILE,
   proposing,
   replayEnded,
+  searchedAt,
   searchRow,
   searchState,
   startSearch,
   team,
+  turnedOff,
   WITHIN,
 } from './support/search-flow';
 
@@ -130,6 +136,7 @@ const aSearchedPattern = async (stationId: typeof BUILD): Promise<Pattern> => {
     stationId: StationId.of(stationId),
     at: new Date(Date.now() - 60_000),
     by: 'person' as const,
+    revert: false,
   });
   const now = new Date();
   const surfaced = Pattern.ofCorrection({
@@ -345,6 +352,42 @@ const closedOnGitHub = (number: number, merged: boolean, at: Date) => {
   return delivered(closed);
 };
 
+// A test that failed halfway leaves its search and its pull request behind, and Spotlight would refuse the search of the next test.
+const stationFreed = async (stationId: typeof BUILD): Promise<void> => {
+  const active = await activeSearchAt(searchedAt(stationId));
+
+  if (active) {
+    await turnedOff(active.id);
+  }
+
+  await eventually(async () => {
+    await app.get(OpenConfigPullRequests).processDue();
+    const left = firstOf(
+      await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(
+          and(
+            eq(schema.configPullRequest.stationId, stationId),
+            eq(schema.configPullRequest.open, true),
+          ),
+        ),
+    );
+
+    if (left?.state === 'opened') {
+      await closedOnGitHub(left.number ?? 0, false, new Date());
+    }
+
+    return left === undefined;
+  }, WITHIN);
+};
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') {
+    await stationFreed(BUILD);
+  }
+}, 150_000);
+
 const revertedOnGitHub = (number: number, revert: number, at: Date) => {
   const updated: PullRequestUpdatedIntegrationEvent = {
     kind: PULL_REQUEST_UPDATED,
@@ -378,19 +421,13 @@ const revertedOnGitHub = (number: number, revert: number, at: Date) => {
   return delivered(updated);
 };
 
-// A rejected or reverted config cools the station's searches down; each test searches afresh.
-const cooledDown = (stationId: typeof BUILD) =>
-  db
-    .update(schema.stationSearchSchedule)
-    .set({ lastRejectedAt: null })
-    .where(eq(schema.stationSearchSchedule.stationId, stationId));
-
 const searchedAndOpened = async (
   pattern: Pattern,
   stationId: typeof BUILD,
   prompt = 'Build it, draining in order.\n',
 ) => {
-  await cooledDown(stationId);
+  // The test before may have rejected or reverted a config; each test searches afresh.
+  await cooldownLifted({ db, stationId });
 
   const originals = [];
 
@@ -463,7 +500,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       verdictBy: new Date(
         mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS,
       ).toISOString(),
-      says: 'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station.',
+      says: 'The change merged, but Spotlight has not seen the station take it yet. It reaches the runs only when a person applies the Terraform of the line. Spotlight judges it on runs after that, up to 28 days after the merge.',
     });
 
     // Four weeks on, before any revert, the sweep records a verdict on the change from the corrections before and after the merge.
@@ -478,11 +515,13 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       clock.now = now;
     }
 
-    // No run came after the merge, so the verdict says it was not exercised rather than inconclusive (DOP-51).
-    expect((await patternOf(pattern)).searchFix?.verdict).toMatchObject({
-      kind: 'not-exercised',
-      before: { count: 3 },
-      after: { count: 0, runs: 0 },
+    // Nobody applied the change, so the station never took it: nothing was compared, and with no run since the merge the pattern stays fixing.
+    expect(await patternOf(pattern)).toMatchObject({
+      state: 'fixing',
+      searchFix: {
+        takenAt: null,
+        verdict: { kind: 'not-exercised', take: 'not-seen' },
+      },
     });
     const ended = firstOf(
       await app.get(PatternViews).summaries([await patternOf(pattern)]),
@@ -496,10 +535,10 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       endedAt: later.toISOString(),
       outcome: 'not-exercised',
       counts: 'pattern',
-      before: { count: 3 },
-      after: { count: 0, runs: 0 },
+      before: null,
+      after: null,
       afterDays: 28,
-      says: 'Not exercised: no run at the station in the 28 days after the change, so Spotlight could not tell whether it helped.',
+      says: 'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.',
     });
 
     await revertedOnGitHub(number, number + 100, new Date());
@@ -541,7 +580,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         )?.rejected.includes(opened.proposing ?? '') ?? false,
       WITHIN,
     );
-  }, 300_000);
+  }, 600_000);
 
   it('records a decisive drop on the hourly sweep days after the merge, per run of the station, rather than four weeks on (DOP-23)', async () => {
     // Far enough ahead that no other run of the station falls in its windows.
@@ -552,6 +591,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       stationId: StationId.of(BUILD),
       at,
       by: 'person' as const,
+      revert: false,
     });
     const now = new Date();
     let seen = Pattern.ofCorrection({
@@ -583,8 +623,8 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         files: null,
         mergedAt,
         basedOn: null,
-        fingerprint: null,
-        liveSince: null,
+        fingerprint: 'config_fix',
+        takenAt: mergedAt,
       });
 
     await patterns().add(merged);
@@ -667,8 +707,8 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         files: null,
         mergedAt,
         basedOn: null,
-        fingerprint: null,
-        liveSince: null,
+        fingerprint: 'config_fix',
+        takenAt: mergedAt,
       });
 
     await patterns().add(merged);
@@ -759,7 +799,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);
@@ -905,7 +945,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);

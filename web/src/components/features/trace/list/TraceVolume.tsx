@@ -6,6 +6,7 @@ import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import type { TraceVolumeBucketResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { spanned } from '@/lib/trace-list';
 
 const HEIGHT = 180;
@@ -80,8 +81,8 @@ const TipContent = ({
       note={{
         title: spanned(bucket.from, bucket.to),
         rows: [
-          ['Traces', `${bucket.count}`],
-          ['Errors', `${bucket.errors}`],
+          [t('trace.traceVolume.traces'), `${bucket.count}`],
+          [t('trace.traceVolume.errors'), `${bucket.errors}`],
         ],
       }}
     />
@@ -121,7 +122,7 @@ export function TraceVolume({
       >
         <ResponsiveChart height={HEIGHT}>
           <BarChart
-            title="Traces and errors over time"
+            title={t('trace.traceVolume.title')}
             data={buckets}
             barGap={0}
             margin={{ top: TOP_ROOM, right: 8, bottom: 0, left: 8 }}
@@ -145,14 +146,14 @@ export function TraceVolume({
 
             <Bar
               dataKey="count"
-              name="Traces"
+              name={t('trace.traceVolume.traces')}
               fill={TRACES_FILL}
               radius={[2, 2, 0, 0]}
               isAnimationActive={false}
             />
             <Bar
               dataKey="errors"
-              name="Errors"
+              name={t('trace.traceVolume.errors')}
               fill="var(--destructive)"
               radius={[2, 2, 0, 0]}
               isAnimationActive={false}

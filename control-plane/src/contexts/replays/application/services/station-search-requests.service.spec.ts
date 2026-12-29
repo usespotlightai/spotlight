@@ -63,7 +63,10 @@ interface Shape {
   readonly stopReason?: SearchStopReason | null;
   readonly asked?: readonly string[];
   readonly dropped?: boolean;
-  readonly asking?: { readonly briefed: boolean };
+  readonly asking?: {
+    readonly briefed: boolean;
+    readonly unwritable?: string;
+  };
   readonly aim?: PatternAim | null;
   readonly proposals?: readonly SearchProposal[];
 }
@@ -79,6 +82,7 @@ const aSearch = (shape: Shape): Search => {
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
     waitsForPullRequest: shape.waitsForPullRequest ?? false,
+    gateStoppedFor: null,
     endedAt: shape.endedAt ?? null,
     pick: shape.pick ?? null,
     stopReason: shape.stopReason ?? null,
@@ -100,6 +104,7 @@ const aSearch = (shape: Shape): Search => {
     proposals: shape.proposals ?? [],
     briefed: () => shape.asking?.briefed ?? false,
     agentProposedFor: () => false,
+    unwritableFor: () => shape.asking?.unwritable ?? null,
   });
 };
 
@@ -462,7 +467,7 @@ describe('where a station search request is', () => {
           },
           later(9),
         )
-        .closed(later(10));
+        .closed(later(10), later(10));
 
       expect(await progressOf(picked, closed)).toEqual({
         state: 'proposed',
@@ -482,7 +487,7 @@ describe('where a station search request is', () => {
       expect(
         await progressOf(
           picked,
-          opened().closeAfterCanary(later(9)).closed(later(10)),
+          opened().closeAfterCanary(later(9)).closed(later(10), later(10)),
         ),
       ).toMatchObject({
         pullRequest: {
@@ -679,6 +684,25 @@ describe('where a station search request is', () => {
       handOver: null,
     });
     expect(
+      await progressOf([
+        aSearch({
+          ...declined,
+          asking: {
+            briefed: true,
+            unwritable:
+              '`prompt` has a comment that this edit would remove. Edit it manually in the Terraform source.',
+          },
+        }),
+      ]),
+    ).toEqual({
+      state: 'ended',
+      comparedOn: null,
+      reason:
+        "Spotlight can't write what the search agent proposed into the station's file, so it replayed nothing for it. `prompt` has a comment that this edit would remove. Edit it manually in the Terraform source.",
+      waitsFor: 'team',
+      handOver: null,
+    });
+    expect(
       await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
     ).toEqual({
       state: 'ended',
@@ -722,8 +746,7 @@ describe('withdrawing station search requests', () => {
     const requests = new StationSearchRequests(
       partial<StationChangeTests>({}),
       partial<SearchRepository>({
-        activeAtStation: async () => active,
-        waiting: async () => [],
+        runningReplays: async () => (active ? [active] : []),
         locked: async () => active,
         save: async (search) => {
           saved.push(search);

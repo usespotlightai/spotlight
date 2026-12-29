@@ -1,0 +1,114 @@
+{
+  "agentChatSkeleton": {
+    "agent": "Agent",
+    "loading": "Loading chat",
+    "placeholder": "Reply…"
+  },
+  "agentChats": {
+    "loading": "Loading chats",
+    "loadErrorSubject": "Couldn’t load chats.",
+    "olderChats": "Couldn’t load older chats."
+  },
+  "agentQueued": {
+    "startsWhenRunnerFree": "Waiting for an available runner.",
+    "queued": "Queued. {{why}}",
+    "noHostForAdmin": "Queued. This workspace has no host. <host>Add a host</host>",
+    "noHostForMember": "Queued. Ask an admin to add a host to this workspace."
+  },
+  "agentText": {
+    "label": "Agent message"
+  },
+  "agentWorking": {
+    "stopping": "Stopping…",
+    "preparing": "Preparing the workspace…",
+    "working": "The agent is working…",
+    "step": "{{doing}}…"
+  },
+  "chatComposer": {
+    "label": "Message the agent",
+    "placeholder": "Reply…"
+  },
+  "chatEmpty": {
+    "description": "Describe your plan. The agent will help you turn it into tasks.",
+    "title": "No messages yet"
+  },
+  "chatPullRequest": {
+    "handToLineError": "Couldn’t send the task to the line"
+  },
+  "chatTaskEnding": {
+    "completed": "Completed <task/>.",
+    "completedInPullRequest": "Completed <task/> in <pr/>.",
+    "failed": "<task/> failed.",
+    "failedAtStation": "<task/> failed at <station/>.",
+    "deleted": "Deleted <task/>.",
+    "cancelled": "{{person}} cancelled <task/>."
+  },
+  "chatPullRequestCard": {
+    "openTask": "Open task",
+    "handToLine": "Send to line",
+    "state": {
+      "held": "Send <task/> in <pr/> to the line.",
+      "line": "Sent <task/> in <pr/> to the line.",
+      "completed": "Completed <task/> in <pr/>.",
+      "gone": "Deleted the task for <task/> in <pr/>."
+    },
+    "stateAtStation": {
+      "held": "Send <task/> in <pr/> to the line at <station/>.",
+      "line": "Sent <task/> in <pr/> to the line at <station/>.",
+      "completed": "Completed <task/> in <pr/> at <station/>."
+    }
+  },
+  "chatRunFailed": {
+    "title": "Run failed"
+  },
+  "chatThread": {
+    "taskProposal": "Task proposal",
+    "tasksProposed": "Tasks proposed",
+    "pullRequestOnHold": "Pull request on hold",
+    "pullRequestsOnHold": "Pull requests on hold"
+  },
+  "proposedTaskCard": {
+    "dismiss": "Dismiss",
+    "createTask": "Create task",
+    "restoreLabel": "Restore {{title}}",
+    "copy": "Copy {{title}}",
+    "restore": "Restore",
+    "proposal": "the proposal",
+    "because": "Reason: {{reason}}"
+  },
+  "proposedTaskFacts": {
+    "descriptionLabel": "Description of {{title}}",
+    "starts": "<task/> starts at <station/>",
+    "wouldStart": "<task/> would start at <station/>",
+    "started": "<task/> started at <station/>",
+    "startsAtDeletedStation": "<task/> starts at a station that was deleted",
+    "wouldStartDeletedStation": "<task/> would start at a station that was deleted",
+    "startedAtDeletedStation": "<task/> started at a station that was deleted",
+    "sentence": "<start/>.",
+    "sentenceAfterTasks": "<start/>, after <tasks/>."
+  },
+  "chatWoke": {
+    "wokeUp": "Woke up for “{{subject}}”"
+  },
+  "chatChecks": {
+    "once": "Checked “{{subject}}”, nothing new",
+    "many_one": "Checked {{count}} time, nothing new",
+    "many_other": "Checked {{count}} times, nothing new",
+    "loading": "Loading what it did",
+    "loadErrorSubject": "Couldn’t load what it did."
+  },
+  "chatSkippedLooks": {
+    "oncePaused": "Didn’t look for work related to <task/> while paused.",
+    "onceAtCeiling": "To stay within its monthly ceiling, it didn’t look for work related to <task/>.",
+    "manyPaused_one": "Didn’t look for work related to {{count}} completed task while paused",
+    "manyPaused_other": "Didn’t look for work related to {{count}} completed tasks while paused",
+    "manyAtCeiling_one": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed task",
+    "manyAtCeiling_other": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed tasks"
+  },
+  "chatRenewed": {
+    "agent": "The agent",
+    "summarized": "{{name}} summarized the conversation so far",
+    "newHarness": "{{name}} now runs on {{harness}} and summarized the conversation so far",
+    "summary": "Summary"
+  }
+}

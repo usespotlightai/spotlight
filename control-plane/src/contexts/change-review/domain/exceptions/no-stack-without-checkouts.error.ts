@@ -5,7 +5,7 @@ export class NoStackWithoutCheckoutsError extends DomainError {
 
   constructor() {
     super(
-      'A run without checkouts has no change stack. It changes no repository.',
+      'This run has no repositories checked out, so there’s no change stack to review.',
     );
     this.name = 'NoStackWithoutCheckoutsError';
   }

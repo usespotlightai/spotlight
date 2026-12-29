@@ -4,6 +4,7 @@ import { FilePatternDialog } from '@/components/features/maintenance/FilePattern
 import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import {
   type Pattern,
   fileLabelOf,
@@ -21,6 +22,7 @@ type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
   blocked: string | null;
+  dismissBlocked: string | null;
   offered: boolean;
   pending: boolean;
   onDecide: (decision: Decision) => void;
@@ -31,6 +33,7 @@ export function PatternDecision({
   teamId,
   pattern,
   blocked,
+  dismissBlocked,
   offered,
   pending,
   onDecide,
@@ -71,13 +74,18 @@ export function PatternDecision({
     </DisabledReasonTooltip>
   );
   const dismiss = dismissable && (
-    <Button
-      variant="outline"
-      disabled={pending}
-      onClick={() => onDecide('dismiss')}
-    >
-      Dismiss
-    </Button>
+    <DisabledReasonTooltip reason={dismissBlocked}>
+      {(describedBy) => (
+        <Button
+          variant="outline"
+          disabled={pending || dismissBlocked !== null}
+          aria-describedby={describedBy}
+          onClick={() => onDecide('dismiss')}
+        >
+          {t('maintenance.patternDecision.dismiss')}
+        </Button>
+      )}
+    </DisabledReasonTooltip>
   );
 
   return (

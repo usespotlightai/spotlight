@@ -1,28 +1,21 @@
 import { Fragment, type ReactNode } from 'react';
 
-const joinerBefore = (at: number, count: number): string => {
-  if (at === 0) {
-    return '';
-  }
-
-  if (at < count - 1) {
-    return ', ';
-  }
-
-  return count === 2 ? ' and ' : ', and ';
-};
+import { joinersWithCommaOf } from '@/lib/list-format';
 
 type Listed = { readonly key: string; readonly node: ReactNode };
 
 export function Listing({ items }: { items: readonly Listed[] }) {
+  const joiners = joinersWithCommaOf(items.length);
+
   return (
     <>
       {items.map((item, at) => (
         <Fragment key={item.key}>
-          {joinerBefore(at, items.length)}
+          {joiners.before[at]}
           {item.node}
         </Fragment>
       ))}
+      {joiners.after}
     </>
   );
 }

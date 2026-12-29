@@ -465,6 +465,7 @@ describe('compileLine', () => {
         catastropheMargin: 0.2,
         gateTasks: 8,
         gateWaitDays: 28,
+        keep: ['model'],
       },
     });
 
@@ -481,6 +482,7 @@ describe('compileLine', () => {
       catastropheMargin: 0.2,
       gateTasks: 8,
       gateWaitDays: 28,
+      keep: ['model'],
     });
 
     const unset = compileLine(DELIVERY);
@@ -501,6 +503,7 @@ describe('compileLine', () => {
     expect(at({ period: '2d' })).toBe('search.cooldown');
     expect(at({ requestsPerDay: 0 })).toBe('search.requestsPerDay');
     expect(at({ catastropheMargin: 2 })).toBe('search.catastropheMargin');
+    expect(at({ keep: ['judge'] })).toBe('search.keep');
   });
 
   it('reads a station’s own search settings, and none where it has none', () => {
@@ -514,6 +517,7 @@ describe('compileLine', () => {
           iterations: 4,
           objective: 'cost',
           requestsPerDay: 6,
+          keep: [],
         },
       }),
     );
@@ -531,6 +535,7 @@ describe('compileLine', () => {
       repeats: null,
       objective: 'cost',
       requestsPerDay: 6,
+      keep: [],
     });
     expect(compiled.ok && compiled.line.stations[0]?.search).toBeNull();
   });
@@ -545,6 +550,7 @@ describe('compileLine', () => {
     expect(at({ iterations: 11 })).toBe('stations.1.search.iterations');
     expect(at({ repeats: 0 })).toBe('stations.1.search.repeats');
     expect(at({ requestsPerDay: 21 })).toBe('stations.1.search.requestsPerDay');
+    expect(at({ keep: ['name'] })).toBe('stations.1.search.keep');
     expect(at({ objective: 'speed' })).toBe('stations.1.search.objective');
     expect(at({ cooldown: '10m' })).toBe('stations.1.search.cooldown');
     expect(at({ agent: { harness: ' ' } })).toBe(

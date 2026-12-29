@@ -163,7 +163,7 @@ export class StationAlertState extends EventRecorder {
             taskId: reading.taskId,
             firedAt: at,
             resolvedAt: null,
-            lastSeen: reading.runId,
+            seen: [reading.runId],
           }),
         );
       }

@@ -277,7 +277,9 @@ describe('reading what a task’s runs changed', () => {
 
     const touched = await new TouchedFiles(
       reader,
-      partial<PullRequestPort>({ changedIn: async () => [] }),
+      partial<PullRequestPort>({
+        changedIn: async () => ({ paths: [], complete: true }),
+      }),
       { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       { now: () => new Date(), sleep: () => new Promise(() => {}) },
       runJournalReadings(),

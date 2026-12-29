@@ -25,7 +25,7 @@ export interface WorkspaceInviteDto {
 }
 
 export interface InvitePreviewDto {
-  readonly email: string;
+  readonly viewerIsInvitee: boolean | null;
   readonly workspaceName: string;
   readonly invitedBy: string | null;
   readonly role: InvitableRoleName;

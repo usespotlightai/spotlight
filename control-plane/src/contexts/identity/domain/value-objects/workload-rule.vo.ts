@@ -10,7 +10,21 @@ const REGISTERED = new Set(['iss', 'sub', 'aud', 'exp', 'nbf', 'iat', 'jti']);
 
 const MAX_CLAIMS = 16;
 
-const OWNER_END = '/';
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+// The owner ends at the first /, as in repo:acme/ or acme.example/.
+const OWNER_BEFORE_SLASH = /^[^/]*[^/:]\//;
+
+// How Buildkite and GitHub name the owner alone.
+const OWNER_AFTER_PREFIX =
+  /^(?:organization|repository_owner|repository_owner_id):[^:]+:/;
+
+interface RuleInput {
+  readonly issuer: string;
+  readonly audience: string;
+  readonly subject: string;
+  readonly claims: Readonly<Record<string, string>>;
+}
 
 export class WorkloadRule {
   private readonly kind = 'workload-rule';
@@ -33,12 +47,16 @@ export class WorkloadRule {
     return raw;
   }
 
-  static of(input: {
-    issuer: string;
-    audience: string;
-    subject: string;
-    claims: Readonly<Record<string, string>>;
-  }): WorkloadRule {
+  static of(input: RuleInput): WorkloadRule {
+    const rule = WorkloadRule.stored(input);
+
+    rule.assertNamesAnOwner();
+
+    return rule;
+  }
+
+  // Older rules may name no owner. They can still be read, but match nothing.
+  static stored(input: RuleInput): WorkloadRule {
     const customClaims = Object.entries(input.claims);
 
     if (customClaims.length > MAX_CLAIMS) {
@@ -54,21 +72,32 @@ export class WorkloadRule {
         ClaimPattern.of(pattern, `claims.${name}`),
       ]),
     );
-    const subject = ClaimPattern.of(input.subject);
-
-    if (!subject.isExact && !subject.literalStart.includes(OWNER_END)) {
-      throw new InvalidOidcTrustError(
-        'subject',
-        'must name an owner before any *, as in repo:acme/* or repo:acme/platform:*',
-      );
-    }
 
     return new WorkloadRule(
       OidcIssuer.of(input.issuer),
       OidcAudience.of(input.audience),
-      subject,
+      ClaimPattern.of(input.subject),
       claimed,
     );
+  }
+
+  get namesAnOwner(): boolean {
+    const start = this.subject.literalStart.replace(SCHEME, '');
+
+    return (
+      this.subject.isExact ||
+      OWNER_BEFORE_SLASH.test(start) ||
+      OWNER_AFTER_PREFIX.test(start)
+    );
+  }
+
+  assertNamesAnOwner(): void {
+    if (!this.namesAnOwner) {
+      throw new InvalidOidcTrustError(
+        'subject',
+        'must name one owner in full before any *, as in repo:acme/*, organization:acme:* or https://acme.example/*',
+      );
+    }
   }
 
   get claims(): Readonly<Record<string, string>> {
@@ -81,6 +110,7 @@ export class WorkloadRule {
     const customClaims = new Map(Object.entries(workload.customClaims));
 
     return (
+      this.namesAnOwner &&
       this.issuer.issued(workload.issuer) &&
       this.audience.among(workload.audiences) &&
       this.subject.matches(workload.subject) &&

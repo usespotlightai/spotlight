@@ -18,6 +18,7 @@ import {
   NoteResponseDto,
 } from '@work/presentation/http/dto/inbox.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
 export class RunStationResponseDto {
@@ -224,7 +225,7 @@ export class LatestRunResponseDto {
     enum: MESSAGE_OUTCOME_NAMES,
     example: 'message',
     description:
-      'What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.',
+      'What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.',
   })
   readonly yourMessage: string;
 
@@ -436,7 +437,7 @@ export class TaskRunResponseDto {
     enum: MESSAGE_OUTCOME_NAMES,
     example: 'message',
     description:
-      'What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.',
+      'What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.',
   })
   readonly yourMessage: string;
 
@@ -539,3 +540,8 @@ export class TeamRunResponseDto extends TaskRunResponseDto {
 }
 
 export const TeamRunPageResponseDto = pageResponseOf(TeamRunResponseDto);
+
+export const RunChangesResponseDto = listChangesResponseOf(
+  'RunChangesResponseDto',
+  TeamRunResponseDto,
+);

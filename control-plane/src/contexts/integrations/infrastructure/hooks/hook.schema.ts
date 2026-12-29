@@ -44,7 +44,7 @@ const header = z
   .string()
   .regex(HEADER, 'is a header name, as in x-team')
   .refine((name) => !isSetBySpotlight(name), {
-    message: SET_BY_SPOTLIGHT_REASON,
+    error: SET_BY_SPOTLIGHT_REASON,
   });
 
 const requestSchema = z
@@ -119,7 +119,7 @@ export const hookSchema = z
   .object({
     key: madeBy(HookKey.of),
     on: z.enum(HOOK_EVENTS, {
-      message: `is one of ${HOOK_EVENTS.join(', ')}`,
+      error: `is one of ${HOOK_EVENTS.join(', ')}`,
     }),
     match: matchSchema.default({
       tools: [],

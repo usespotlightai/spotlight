@@ -1,5 +1,5 @@
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-/** How many decisions one call may record, and how many a task keeps in all. */
+/** How many decisions one call may record, and how many a task keeps in all, withdrawn ones too. */
 export const DECISION_LIMITS = { atOnce: 20, perTask: 50 } as const;
 
 export interface DecidedTask {

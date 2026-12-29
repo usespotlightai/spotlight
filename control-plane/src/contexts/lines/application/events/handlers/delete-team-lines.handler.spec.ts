@@ -54,6 +54,7 @@ const deleting = (tasks: number) => {
         lockedTaskCountsAt: vi.fn(tally),
         release: vi.fn(async () => {}),
       } satisfies StationDeletionGuardPort,
+      { lock: async () => {} },
       { generate: () => 'id' },
     ),
     { inTransaction: (work) => work() },

@@ -14,6 +14,12 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
+import {
+  isSearchableField,
+  SEARCHABLE_FIELDS,
+  type SearchableField,
+  changeableRunFields,
+} from '@shared-kernel/domain/value-objects/searchable-field';
 
 const MAX_SEARCH_ITERATIONS = 10;
 
@@ -88,6 +94,36 @@ const countOf = (
   return value;
 };
 
+const keepOf = (raw: readonly string[]): readonly SearchableField[] => {
+  const unknown = raw.find((each) => !isSearchableField(each));
+
+  if (unknown !== undefined) {
+    throw new InvalidSearchPolicyError(
+      'keep',
+      `must list only fields a search may change (${SEARCHABLE_FIELDS.join(', ')}), not ${unknown}`,
+    );
+  }
+
+  const keep = SEARCHABLE_FIELDS.filter((each) => raw.includes(each));
+
+  if (changeableRunFields(keep).length === 0) {
+    throw new InvalidSearchPolicyError(
+      'keep',
+      'must leave at least one field besides description for the search to change',
+    );
+  }
+
+  return keep;
+};
+
+const sameKeep = (
+  one: readonly SearchableField[] | null,
+  other: readonly SearchableField[] | null,
+): boolean =>
+  one === null || other === null
+    ? one === other
+    : one.length === other.length && one.every((each) => other.includes(each));
+
 const optional = <T, R>(
   value: T | null | undefined,
   made: (value: T) => R,
@@ -150,6 +186,8 @@ export class StationSearchOverride {
     readonly repeats: number | null,
     readonly objective: SearchObjective | null,
     readonly requestsPerDay: number | null,
+    // Null takes the line's; an empty list keeps nothing, whatever the line keeps.
+    readonly keep: readonly SearchableField[] | null,
   ) {}
 
   static of(input: {
@@ -163,6 +201,7 @@ export class StationSearchOverride {
     repeats?: number | null;
     objective?: string | null;
     requestsPerDay?: number | null;
+    keep?: readonly string[] | null;
   }): StationSearchOverride {
     const ceiling = optional(input.ceiling, (value) => {
       const problem = spendAmountProblem(value);
@@ -201,6 +240,7 @@ export class StationSearchOverride {
       optional(input.requestsPerDay, (value) =>
         countOf('requestsPerDay', value, MAX_REQUESTS_PER_DAY),
       ),
+      optional(input.keep, keepOf),
     );
   }
 
@@ -221,7 +261,8 @@ export class StationSearchOverride {
       this.iterations === other.iterations &&
       this.repeats === other.repeats &&
       this.objective === other.objective &&
-      this.requestsPerDay === other.requestsPerDay
+      this.requestsPerDay === other.requestsPerDay &&
+      sameKeep(this.keep, other.keep)
     );
   }
 }
@@ -247,6 +288,8 @@ export interface SearchPolicy {
   readonly catastropheMargin: number;
   readonly gateTasks: number;
   readonly gateWaitDays: number;
+  // The fields its searches leave as their starting config has them.
+  readonly keep: readonly SearchableField[];
 }
 
 export interface SearchOverrideProblem {
@@ -272,6 +315,8 @@ export interface LineSearchPrimitives {
   // The new tasks the pattern must show on before a pattern search gates its fix on them, and how many days it waits for them.
   readonly gateTasks: number;
   readonly gateWaitDays: number;
+  // The fields its searches leave as their starting config has them.
+  readonly keep: readonly string[];
 }
 
 // The search ceiling a line that leaves it out is checked by, before Spotlight sizes a search's from its plan.
@@ -290,6 +335,7 @@ const BY_DEFAULT: LineSearchPrimitives = {
   catastropheMargin: 0.25,
   gateTasks: 6,
   gateWaitDays: 21,
+  keep: [],
 };
 
 // A written search ceiling must fit in the months the line writes: its monthly_ceiling and its canary_monthly_ceiling.
@@ -325,6 +371,7 @@ export class LineSearchPolicy {
     readonly catastropheMargin: number,
     readonly gateTasks: number,
     readonly gateWaitDays: number,
+    readonly keep: readonly SearchableField[],
   ) {}
 
   static of(written: Partial<LineSearchPrimitives>): LineSearchPolicy {
@@ -384,6 +431,7 @@ export class LineSearchPolicy {
       marginOf(input.catastropheMargin),
       countOf('gateTasks', input.gateTasks, MAX_GATE_TASKS),
       countOf('gateWaitDays', input.gateWaitDays, MAX_GATE_WAIT_DAYS),
+      keepOf(input.keep),
     );
   }
 
@@ -398,11 +446,13 @@ export class LineSearchPolicy {
   ): SearchOverrideProblem | null {
     const resolved = this.resolved(station);
 
-    const room = roomProblem(
-      resolved.ceiling,
-      this.monthlyCeiling,
-      this.writtenCanaryMonthlyCeiling,
-    );
+    const room = resolved.ceilingSized
+      ? null
+      : roomProblem(
+          resolved.ceiling,
+          this.monthlyCeiling,
+          this.writtenCanaryMonthlyCeiling,
+        );
 
     if (room !== null) {
       return {
@@ -446,6 +496,7 @@ export class LineSearchPolicy {
       catastropheMargin: this.catastropheMargin,
       gateTasks: this.gateTasks,
       gateWaitDays: this.gateWaitDays,
+      keep: this.keep,
     };
   }
 
@@ -469,7 +520,8 @@ export class LineSearchPolicy {
       this.requestsPerDay === other.requestsPerDay &&
       this.catastropheMargin === other.catastropheMargin &&
       this.gateTasks === other.gateTasks &&
-      this.gateWaitDays === other.gateWaitDays
+      this.gateWaitDays === other.gateWaitDays &&
+      sameKeep(this.keep, other.keep)
     );
   }
 
@@ -497,6 +549,7 @@ export class LineSearchPolicy {
       catastropheMargin: this.catastropheMargin,
       gateTasks: this.gateTasks,
       gateWaitDays: this.gateWaitDays,
+      keep: station?.keep ?? this.keep,
     };
   }
 }

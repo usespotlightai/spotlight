@@ -114,7 +114,7 @@ describe('ChangeMemberRoleHandler', () => {
 
     await expect(
       handler.execute(change({ role: 'owner', viewerId: 'user_admin' })),
-    ).rejects.toThrow(/cannot assign a role above your own/);
+    ).rejects.toThrow(/can’t assign a role higher than your own/);
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -143,12 +143,13 @@ describe('ChangeMemberRoleHandler', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('takes a role somebody already has for an answer', async () => {
-    const { handler, dispatched } = changing();
+  it('takes a role somebody already has for an answer, and writes nothing', async () => {
+    const { handler, dispatched, save } = changing();
 
     await expect(
       handler.execute(change({ userId: 'user_admin', role: 'admin' })),
     ).resolves.toBe(true);
     expect(dispatched).toEqual([]);
+    expect(save).not.toHaveBeenCalled();
   });
 });

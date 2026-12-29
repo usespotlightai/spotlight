@@ -7,6 +7,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { HarnessResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 type AgentHarnessMenuProps = {
   harnesses: readonly HarnessResponseDto[];
@@ -24,9 +25,9 @@ export function AgentHarnessMenu({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex-1">Harness</span>
+        <span className="flex-1">{t('stations.agentHarnessMenu.harness')}</span>
         <span className="truncate text-muted-foreground">
-          {offered?.name ?? 'No agent'}
+          {offered?.name ?? t('stations.agentHarnessMenu.noAgent')}
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-52">

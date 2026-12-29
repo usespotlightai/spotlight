@@ -1171,5 +1171,23 @@ export const runsOfTeam = (teamId: string): readonly HistoryRun[] =>
 export const tasksOfTeam = (teamId: string): readonly HistoryTask[] =>
   history().tasks.filter((task) => task.teamId === teamId);
 
+type EndedRun = {
+  readonly ending: RunEnding | null;
+  readonly failure: string | null;
+};
+
+const TIMED_OUT_ENDINGS: readonly (RunEnding | null)[] = [
+  'failed',
+  'exhausted',
+  'cancelled',
+];
+
+export const timedOut = (run: EndedRun): boolean =>
+  run.failure === 'timed-out' && TIMED_OUT_ENDINGS.includes(run.ending);
+
+// What the server counts as a failed run, and lists for the outcome Failed.
+export const countsAsFailed = (run: EndedRun): boolean =>
+  run.ending === 'failed' || timedOut(run);
+
 export const isLastCompletedVisit = (run: HistoryRun): boolean =>
   run.ending === 'completed' && !run.followed;

@@ -1,4 +1,5 @@
 import type { StopCanaryCommand } from '@replays/application/commands/stop-canary.command';
+import { reviseCanary } from '@replays/application/services/canary-revisions';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { UnknownCanaryError } from '@replays/domain/exceptions/unknown-canary.error';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
@@ -36,13 +37,22 @@ export class StopCanaryHandler implements CommandHandlerPort<
         return forbiddenTo('plan');
       }
 
-      await this.canaries.save(
-        canary.stop(
-          'stopped-by-person',
-          this.clock.now(),
-          command.actor.principal.userId,
-        ),
+      // One that ended meanwhile is refused, as one that had ended before.
+      const stopped = await reviseCanary(
+        this.canaries,
+        this.clock,
+        canary,
+        async (current) =>
+          current.stop(
+            'stopped-by-person',
+            this.clock.now(),
+            command.actor.principal.userId,
+          ),
       );
+
+      if (!stopped) {
+        throw new UnknownCanaryError(command.canaryId);
+      }
 
       return { outcome: 'updated', id: canary.id.value };
     } catch (error) {

@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 
@@ -6,10 +7,10 @@ const MAX_CHARACTERS = 2_000;
 const LATEST_NOTES = 3;
 
 const clipped = (parts: readonly (string | null | undefined)[]): string =>
-  parts
-    .filter((each): each is string => Boolean(each?.trim()))
-    .join('\n')
-    .slice(0, MAX_CHARACTERS);
+  startOf(
+    parts.filter((each): each is string => Boolean(each?.trim())).join('\n'),
+    MAX_CHARACTERS,
+  );
 
 export const taskWords = (task: Task): string =>
   clipped([

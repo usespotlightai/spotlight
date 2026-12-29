@@ -4,21 +4,31 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { useSendMessage, useSendTaskMessage } from '@/hooks/api/useSendMessage';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
+import { useMentions } from '@/hooks/useMentions';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
-import { nonEmpty } from '@/lib/non-empty';
-import { LINE_SETS_REPOSITORIES, type YourMessage } from '@/lib/run';
+import { t } from '@/lib/i18n';
+import {
+  LINE_SETS_REPOSITORIES,
+  WRITE_A_MESSAGE,
+  type YourMessage,
+} from '@/lib/run';
 
+// A task whose agent did not start has no run to message at its station.
 type Target =
-  | { runId: string; taskId: string | undefined }
-  | { runId: null; taskId: string };
+  | { toTask?: undefined; taskId: string | undefined }
+  | { toTask: { stationId: string }; taskId: string };
 
 type RunComposerProps = Target & {
+  runId: string;
+  shownRunId?: string;
   slug: string;
   teamId: string;
   station: string;
   stoppable: boolean;
   yourMessage: YourMessage;
-  onSent?: () => void;
+  /** Why what is written cannot be sent yet. */
+  heldBecause?: (written: string) => string | null;
+  onSent?: (body: string) => void;
 };
 
 type Mode = 'answering' | 'driving' | 'holds' | 'restarts' | 'kept' | 'message';
@@ -33,40 +43,41 @@ const MODES: Partial<Record<YourMessage, Mode>> = {
 
 const labelFor = (mode: Mode, station: string): string => {
   if (mode === 'answering') {
-    return `Answer ${station}`;
+    return t('runs.runComposer.label.answering', { station });
   }
   if (mode === 'restarts') {
-    return `Send it back to ${station}`;
+    return t('runs.runComposer.label.restarts', { station });
   }
-  return `Message ${station}`;
+  return t('runs.runComposer.label.message', { station });
 };
 
-export const WRITE_A_MESSAGE = 'Write a message…';
-
 const PLACEHOLDERS: Record<Mode, string> = {
-  answering: 'Reply to continue the run…',
-  driving: 'Tell the agent what to do next…',
-  holds: 'Your message puts the task on hold…',
-  restarts: 'Say what to change…',
-  kept: 'Your message goes to the agent chat that holds the task…',
+  answering: t('runs.runComposer.placeholder.answering'),
+  driving: t('runs.runComposer.placeholder.driving'),
+  holds: t('runs.runComposer.placeholder.holds'),
+  restarts: t('runs.runComposer.placeholder.restarts'),
+  kept: t('runs.runComposer.placeholder.kept'),
   message: WRITE_A_MESSAGE,
 };
 
 const placeholderFor = (mode: Mode, stoppable: boolean): string =>
   mode === 'holds' && stoppable
-    ? 'Your message stops the run and puts the task on hold…'
+    ? t('runs.runComposer.placeholder.holdsAndStops')
     : PLACEHOLDERS[mode];
 
 export function RunComposer({
   slug,
   teamId,
+  runId,
+  shownRunId,
   station,
   stoppable,
   yourMessage,
+  heldBecause,
   onSent,
   ...target
 }: RunComposerProps) {
-  const { runId, taskId } = target;
+  const { taskId } = target;
   const send = useSendMessage();
   const sendToTask = useSendTaskMessage();
   const stop = useStopRun();
@@ -79,6 +90,7 @@ export function RunComposer({
   const mode =
     answering && task?.hold ? 'driving' : (MODES[yourMessage] ?? 'message');
   const shared = useSharedDraft(taskId);
+  const mentions = useMentions({ slug, teamId });
 
   return (
     <ChatInput
@@ -86,8 +98,10 @@ export function RunComposer({
       label={labelFor(mode, station)}
       placeholder={placeholderFor(mode, stoppable)}
       pending={send.isPending || sendToTask.isPending}
+      heldBecause={heldBecause}
       running={stoppable}
       shared={shared}
+      mentions={mentions}
       settings={<FixedAgent agent={currentStation} />}
       below={
         <FixedRepositories
@@ -96,43 +110,45 @@ export function RunComposer({
           because={LINE_SETS_REPOSITORIES}
         />
       }
-      onStop={
-        nonEmpty(runId) ? () => stop.mutate({ teamId, runId }) : undefined
-      }
+      onStop={target.toTask ? undefined : () => stop.mutate({ teamId, runId })}
       onSend={(
         { body, attachments, files, coAuthors, draftGeneration },
         restore,
       ) => {
-        if (target.runId === null) {
+        const message = {
+          teamId,
+          runId,
+          shownRunId,
+          taskId,
+          body,
+          attachments,
+          files,
+          coAuthors,
+          draftGeneration,
+          answers: answering,
+        };
+
+        if (target.toTask) {
           sendToTask.mutate(
             {
-              teamId,
+              ...message,
               taskId: target.taskId,
-              body,
-              attachments,
-              coAuthors,
-              draftGeneration,
+              stationId: target.toTask.stationId,
             },
-            { onError: restore, onSuccess: onSent },
+            { onError: restore, onSuccess: () => onSent?.(body) },
           );
           return;
         }
 
         send.mutate(
           {
-            teamId,
-            runId: target.runId,
-            body,
-            attachments,
-            files,
-            coAuthors,
-            draftGeneration,
-            answers: answering,
+            ...message,
             startsWork: mode !== 'message' && mode !== 'kept',
+            stopsWork: mode === 'holds',
           },
           { onError: restore },
         );
-        onSent?.();
+        onSent?.(body);
       }}
     />
   );

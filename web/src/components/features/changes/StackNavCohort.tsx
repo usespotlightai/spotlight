@@ -15,6 +15,7 @@ import {
   layerTallyOf,
   type StackCohort,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type StackNavCohortProps = {
@@ -70,8 +71,11 @@ export function StackNavCohort({
           <CohortTally stack={stack} cohort={cohort} />
 
           <span className="text-muted-foreground">
-            {cohort.kind === 'incidental' ? 'Incidental · ' : ''}
-            {cohort.intent}
+            {cohort.kind === 'incidental'
+              ? t('changes.stackNavCohort.incidental', {
+                  intent: cohort.intent,
+                })
+              : cohort.intent}
           </span>
         </TooltipContent>
       </Tooltip>

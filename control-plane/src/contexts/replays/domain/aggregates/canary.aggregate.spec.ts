@@ -84,6 +84,18 @@ describe('a canary', () => {
     );
   });
 
+  it('compares only with the live config it is based on, and with none once its station is gone', () => {
+    const canary = started();
+
+    expect(canary.comparesWith(StationFingerprint.of('a'.repeat(64)))).toBe(
+      true,
+    );
+    expect(canary.comparesWith(StationFingerprint.of('b'.repeat(64)))).toBe(
+      false,
+    );
+    expect(canary.comparesWith(null)).toBe(false);
+  });
+
   it('keeps running while its reading is not clear and its window lasts', () => {
     const read = started().read(reading({ kind: 'continue' }), LATER);
 
@@ -183,5 +195,23 @@ describe('a canary', () => {
     expect(
       stopped.read(reading({ kind: 'pass', confidence: 'high' }), LATER),
     ).toBe(stopped);
+  });
+
+  it('ends when its pull request closed, unless that is open again and the canary started after the close', () => {
+    const canary = started();
+    const at = (milliseconds: number) => new Date(NOW.getTime() + milliseconds);
+    const end = { at: LATER, because: 'pull-request-closed', by: null };
+
+    expect(canary.pullRequestClosed(at(1), false, LATER).end).toEqual(end);
+    expect(canary.pullRequestClosed(at(-1), false, LATER).end).toEqual(end);
+    expect(canary.pullRequestClosed(at(1), true, LATER).end).toEqual(end);
+    expect(canary.pullRequestClosed(at(0), true, LATER).end).toEqual(end);
+    expect(canary.pullRequestClosed(at(-1), true, LATER)).toBe(canary);
+  });
+
+  it('stays as it ended when its pull request closes afterwards', () => {
+    const stopped = started().stop('canary-off', LATER);
+
+    expect(stopped.pullRequestClosed(LATER, false, ENDS)).toBe(stopped);
   });
 });

@@ -9,6 +9,7 @@ import { MemoryPlace } from '@/components/features/memory/MemoryPlace';
 import { MemoryRow } from '@/components/features/memory/MemoryRow';
 import type { LineResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { type Memory, memoryFileUrl, placeTreeOf } from '@/lib/memory';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +37,9 @@ export function TeamMemoryRow({
       onOpenChange={onOpenChange}
       footer={
         edit === null ? undefined : (
-          <GitHubFileLink href={edit}>Edit on GitHub</GitHubFileLink>
+          <GitHubFileLink href={edit}>
+            {t('memory.teamMemoryRow.editOnGithub')}
+          </GitHubFileLink>
         )
       }
     >
@@ -48,11 +51,13 @@ export function TeamMemoryRow({
               MEMORY_DETAIL_CELL,
             )}
           >
-            <MemoryCellLabel>Applies to</MemoryCellLabel>
+            <MemoryCellLabel>
+              {t('memory.teamMemoryRow.appliesTo')}
+            </MemoryCellLabel>
             <MemoryPlace tree={placeTreeOf(memory, lines)} open={expanded} />
           </span>
 
-          <MemoryDetailCell label="Since">
+          <MemoryDetailCell label={t('memory.teamMemoryRow.since')}>
             <time dateTime={memory.stoodFrom} className="truncate">
               {formatDate(new Date(memory.stoodFrom), {
                 month: 'short',
@@ -61,7 +66,7 @@ export function TeamMemoryRow({
             </time>
           </MemoryDetailCell>
 
-          <MemoryDetailCell label="Runs" numeric>
+          <MemoryDetailCell label={t('memory.teamMemoryRow.runs')} numeric>
             <span className="truncate">{memory.runs}</span>
           </MemoryDetailCell>
         </>

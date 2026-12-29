@@ -106,7 +106,10 @@ const setup = (input: {
     trailOf: async (runId: RunId, attempt: number) => {
       read.push(`${runId.value}:${attempt}`);
 
-      if (runId.value === 'broken') {
+      if (
+        runId.value === 'broken' ||
+        (runId.value === 'half' && attempt === 2)
+      ) {
         throw new Error('journal could not be built');
       }
 
@@ -208,6 +211,21 @@ describe('scoring runs on a pattern signal', () => {
     expect([...scored.values()]).toEqual([null, null, false]);
   });
 
+  it('leaves a run unscored when one of its attempts cannot be read, as the signal may show there', async () => {
+    const { signals } = setup({
+      attempts: { half: [1, 2] },
+      trails: { half: { kind: 'read', trail: trailCalling('Bash', false) } },
+    });
+
+    const scored = await scoredOf(
+      signals,
+      { mode: 'failing-tool-call', failure: 'f' },
+      ['half'],
+    );
+
+    expect([...scored.values()]).toEqual([null]);
+  });
+
   it('scores context and cost from what the run measured, without reading its journal', async () => {
     const { signals, read } = setup({
       attempts: {},
@@ -296,6 +314,7 @@ describe('scoring runs on a pattern signal', () => {
         stationId: partial({}),
         at: NOW,
         by: 'person' as const,
+        revert: false,
       })),
     });
     const { signals, read } = setup({

@@ -32,13 +32,13 @@ import {
 } from '@github/domain/services/revert-convention';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
-import {
-  type CheckSuiteReport,
-  HeadCheckSuites,
-  type SuiteRerun,
-} from '@github/domain/value-objects/head-check-suites.vo';
 import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
+import {
+  type CheckSuiteReport,
+  PullRequestChecks,
+  type SuiteRerun,
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import {
   type PullRequestMerge,
   mergeOf,
@@ -109,6 +109,7 @@ type LineCommentDetails = {
   readonly body: string;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  readonly updatedAt: Date | null;
   readonly commitId: string | null;
 } & CommentPlace;
 
@@ -178,6 +179,8 @@ interface Props {
   readonly draftPeriods: readonly DraftPeriod[];
   readonly stage: PullRequestStage;
   readonly updatedAt: Date;
+  // When it last closed, merged or reopened, as Spotlight tells other contexts. Each is later than the one before, also in one second of GitHub's, so they needn't work out the order themselves. Null while it never closed, as far as Spotlight knows.
+  readonly stateAt: Date | null;
   readonly reverts: RevertTarget | null;
   // Why this revert reverts, as its description says.
   readonly revertReason: string | null;
@@ -195,7 +198,7 @@ interface Props {
   readonly base: string | null;
   // When Spotlight next asks GitHub whether it merges: when it opens, when its head or its base moves. Null while nothing is to ask.
   readonly mergeabilityDue: MergeabilityDue | null;
-  readonly headChecks: HeadCheckSuites | null;
+  readonly headChecks: PullRequestChecks | null;
 }
 
 const UPDATED = 'pull-request.updated';
@@ -276,8 +279,9 @@ export class PullRequest extends EventRecorder {
             ? { kind: snapshot.state }
             : { kind: snapshot.state, closedAt },
         updatedAt,
-        reverts: revertTargetOf({ ...snapshot, repository }),
-        revertReason: revertReasonOf({ ...snapshot, repository }),
+        stateAt: closedAt,
+        reverts: revertTargetOf(snapshot),
+        revertReason: revertReasonOf(snapshot),
         reviews: [],
         dismissedReviews: [],
         comments: [],
@@ -312,7 +316,21 @@ export class PullRequest extends EventRecorder {
     now: Date,
   ): PullRequest | null {
     return PullRequest.openedThenClosed(workspaceId, snapshot, now, (opened) =>
-      opened.closedBy(closing),
+      opened.closing(closing, false),
+    );
+  }
+
+  // A pull request that Spotlight first hears of by its reopening is taken in as GitHub shows it, and its reopening is announced as for any other.
+  static fromReopenWebhook(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    reopening: PullRequestReopening,
+    now: Date,
+  ): PullRequest | null {
+    return (
+      PullRequest.fromWebhook(workspaceId, snapshot, now)?.reopenedBy(
+        reopening,
+      ) ?? null
     );
   }
 
@@ -334,6 +352,19 @@ export class PullRequest extends EventRecorder {
     );
   }
 
+  // A pull request first heard of by a snapshot that shows it closed is taken in with its close, as its own webhook may come after, or never.
+  static firstShownBy(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    now: Date,
+  ): PullRequest | null {
+    const closing = closingOf(snapshot);
+
+    return closing === null || closing === 'unproven'
+      ? PullRequest.fromWebhook(workspaceId, snapshot, now)
+      : PullRequest.fromReconciliation(workspaceId, snapshot, closing, now);
+  }
+
   private static openedThenClosed(
     workspaceId: WorkspaceId,
     snapshot: PullRequestSnapshot,
@@ -346,7 +377,7 @@ export class PullRequest extends EventRecorder {
 
     const opened = PullRequest.fromWebhook(
       workspaceId,
-      { ...snapshot, state: 'open', closedAt: null },
+      { ...snapshot, state: 'open' },
       now,
     );
 
@@ -360,7 +391,7 @@ export class PullRequest extends EventRecorder {
       repository: Repository;
       number: number;
       version: number;
-      headChecks?: HeadCheckSuites | null;
+      headChecks?: PullRequestChecks | null;
       mergeabilityDue?: MergeabilityDue | null;
       base?: string | null;
     } & Omit<Props, 'headChecks' | 'mergeabilityDue' | 'base'>,
@@ -389,6 +420,7 @@ export class PullRequest extends EventRecorder {
         draftPeriods: input.draftPeriods,
         stage: input.stage,
         updatedAt: input.updatedAt,
+        stateAt: input.stateAt,
         reverts: input.reverts,
         revertReason: input.revertReason,
         reviews: input.reviews,
@@ -461,6 +493,10 @@ export class PullRequest extends EventRecorder {
     return this.props.updatedAt;
   }
 
+  get stateAt(): Date | null {
+    return this.props.stateAt;
+  }
+
   get reverts(): RevertTarget | null {
     return this.props.reverts;
   }
@@ -514,7 +550,7 @@ export class PullRequest extends EventRecorder {
     return this.props.base;
   }
 
-  get headChecks(): HeadCheckSuites | null {
+  get headChecks(): PullRequestChecks | null {
     return this.props.headChecks;
   }
 
@@ -561,29 +597,8 @@ export class PullRequest extends EventRecorder {
         : this;
     }
 
-    const seen: PullRequestState =
-      this.state === 'merged'
-        ? 'merged'
-        : this.state === 'closed' &&
-            snapshot.state === 'open' &&
-            !this.newerThanStored(snapshot.updatedAt)
-          ? 'closed'
-          : snapshot.state;
-    const closes = this.state === 'open' && seen !== 'open';
-    const merge = mergeOf(seen === 'merged', snapshot.mergeCommit);
-    // A close is applied only with its announcement, and a merge is announced only with its commit, so a snapshot of a merge without one leaves the pull request open until a close proves it.
-    const shown: PullRequestState =
-      closes && merge.outcome === 'unproven' ? 'open' : seen;
-    const state =
-      shown === this.state
-        ? shown
-        : PULL_REQUEST_LIFECYCLE.next(ENTERED_BY[shown], this.state);
-    const closedAt =
-      state === 'open'
-        ? null
-        : this.state === 'merged'
-          ? this.closedAt
-          : (snapshot.closedAt ?? this.closedAt);
+    const { stage, announced } = this.stageShownBy(snapshot);
+    const reopened = this.state !== 'open' && stage.kind === 'open';
     const next: Props = {
       ...this.props,
       title: snapshot.title,
@@ -591,7 +606,7 @@ export class PullRequest extends EventRecorder {
       authorIsBot: nonEmpty(snapshot.author)
         ? snapshot.authorIsBot
         : this.props.authorIsBot,
-      branch: snapshot.branch ?? this.props.branch,
+      branch: snapshot.branch,
       size: snapshot.size ?? this.props.size,
       openedAt: snapshot.openedAt,
       draft: snapshot.draft,
@@ -603,8 +618,12 @@ export class PullRequest extends EventRecorder {
             : (snapshot.markedReadyAt ??
               laterOf(this.props.updatedAt, snapshot.updatedAt)))),
       draftPeriods: this.nextDraftPeriods(snapshot),
-      stage: state === 'open' ? { kind: state } : { kind: state, closedAt },
+      stage,
       updatedAt: laterOf(this.props.updatedAt, snapshot.updatedAt),
+      stateAt: announced?.stateAt ?? this.props.stateAt,
+      ...(reopened
+        ? this.mergeabilityAsked(snapshot.updatedAt ?? this.props.updatedAt)
+        : {}),
       reverts: revertTargetOf({
         title: snapshot.title,
         body: snapshot.body,
@@ -625,24 +644,11 @@ export class PullRequest extends EventRecorder {
 
     const updated = this.withEvent(next);
 
-    if (this.state !== 'merged' && state === 'merged') {
+    if (this.state !== 'merged' && stage.kind === 'merged') {
       updated.recordRevertMerged();
     }
 
-    // The snapshot of another delivery shows a close whose own webhook never came, so Spotlight announces it, as reconciled.
-    return this.state === 'open' && state !== 'open'
-      ? updated.noticed(
-          new PullRequestClosed(
-            this.workspaceId,
-            this.url,
-            snapshot.repository,
-            snapshot.gitHubId,
-            merge.outcome === 'merged' ? merge.merge : null,
-            closedAt,
-            true,
-          ),
-        )
-      : updated;
+    return announced ? updated.noticed(announced) : updated;
   }
 
   recordReview(
@@ -683,9 +689,11 @@ export class PullRequest extends EventRecorder {
       : submitted;
   }
 
-  // GitHub reported the close with its webhook. A pull request that is already closed or merged stays as it is, so each close is announced once, whichever way Spotlight learned of it first.
+  // GitHub reported the close with its webhook. A pull request that is already closed or merged stays as it is, so each close is announced once, whichever way Spotlight learned of it first. A close that arrives after GitHub showed the pull request open again is over, so it changes nothing.
   closedBy(closing: PullRequestClosing): PullRequest {
-    return this.closing(closing, false);
+    return closing.merge === null && this.reopenedSince(closing.closedAt)
+      ? this
+      : this.closing(closing, false);
   }
 
   // GitHub closed the pull request, but its webhook never came, and Spotlight found out by asking GitHub.
@@ -693,32 +701,61 @@ export class PullRequest extends EventRecorder {
     return this.closing(closing, true);
   }
 
-  // Its base may have moved while it was closed, so whether it merges is read again.
+  // Its base may have moved while it was closed, so whether it merges is read again. A reopen of a merged pull request, or older than the close of a closed one, is over, so it changes nothing. One in the second of the close came after it, as only a closed pull request reopens.
   reopenedBy(reopening: PullRequestReopening): PullRequest {
-    return this.withoutEvent({
+    const { reopenedAt } = reopening;
+
+    if (
+      this.state === 'merged' ||
+      (this.state === 'closed' && this.olderThanClose(reopenedAt))
+    ) {
+      return this;
+    }
+
+    const updatedAt = laterOf(this.props.updatedAt, reopenedAt);
+    const stateAt = this.nextStateAt(updatedAt);
+    const next: Props = {
       ...this.props,
-      mergeable: null,
-      mergeabilityDue: MergeabilityDue.at(
-        reopening.reopenedAt ?? this.props.updatedAt,
-      ),
-    }).noticed(
+      ...this.mergeabilityAsked(reopenedAt ?? this.props.updatedAt),
+      updatedAt,
+      stateAt,
+    };
+    const reopened =
+      this.state === 'closed'
+        ? this.withEvent({
+            ...next,
+            stage: { kind: PULL_REQUEST_LIFECYCLE.next('reopen', this.state) },
+          })
+        : this.withoutEvent(next);
+
+    return reopened.noticed(
       new PullRequestReopened(
         this.workspaceId,
         this.url,
         reopening.repository,
         reopening.gitHubId,
-        reopening.reopenedAt,
+        reopenedAt,
+        stateAt,
       ),
     );
   }
 
+  // A push that arrives after a newer one says nothing of the head.
   recordPush(pushing: PullRequestPushing): PullRequest {
+    const known = this.props.headChecks;
+
+    if (known?.pushedAfter(pushing.pushedAt)) {
+      return this;
+    }
+
     return this.withoutEvent({
       ...this.props,
       mergeable: null,
       mergeabilityDue:
         this.state === 'open' ? MergeabilityDue.at(pushing.pushedAt) : null,
-      headChecks: HeadCheckSuites.pushedTo(pushing.head),
+      headChecks: known
+        ? known.pushedTo(pushing.head, pushing.pushedAt)
+        : PullRequestChecks.pushed(pushing.head, pushing.pushedAt),
     }).noticed(
       new PullRequestPushed(
         this.workspaceId,
@@ -788,7 +825,7 @@ export class PullRequest extends EventRecorder {
             this.workspaceId,
             this.url,
             this.repository,
-            read.branch ?? this.props.branch,
+            read.branch,
             read.base ?? this.props.base ?? 'its base branch',
             read.baseMoved,
             now,
@@ -823,14 +860,16 @@ export class PullRequest extends EventRecorder {
         });
   }
 
-  // Keeps what GitHub reported of the checks on the head while the pull request is open, so nobody has to ask GitHub to show it.
+  // Keeps what GitHub reported of the checks on the head until the pull request merges, so nobody has to ask GitHub to show it. A closed one can open again, and its reopen can arrive after its checks.
   reportCheckSuite(report: CheckSuiteReport): PullRequest {
-    if (this.state !== 'open') {
+    if (this.state === 'merged') {
       return this;
     }
 
     const known = this.props.headChecks;
-    const next = known ? known.reported(report) : HeadCheckSuites.first(report);
+    const next = known
+      ? known.reported(report)
+      : PullRequestChecks.first(report);
 
     return next === known
       ? this
@@ -846,7 +885,7 @@ export class PullRequest extends EventRecorder {
     const known = this.props.headChecks;
     const next = known
       ? known.rerunning(head, rerun)
-      : HeadCheckSuites.rerunFirst(head, rerun);
+      : PullRequestChecks.rerunFirst(head, rerun);
 
     return next === known
       ? this
@@ -1009,10 +1048,106 @@ export class PullRequest extends EventRecorder {
     return purged;
   }
 
-  private newerThanStored(updatedAt: Date | null): boolean {
+  // What GitHub's snapshot says of the state, and what to announce of it. It can show a close, a merge or a reopen whose own webhook never came, so Spotlight announces it, a close as reconciled.
+  private stageShownBy(snapshot: PullRequestSnapshot): {
+    readonly stage: PullRequestStage;
+    readonly announced: PullRequestClosed | PullRequestReopened | null;
+  } {
+    const merge = mergeOf(snapshot.state === 'merged', snapshot.mergeCommit);
+    // A merge is announced only with its commit, so a snapshot of a merge without one changes no state until a close proves it.
+    const settled =
+      this.state === 'merged' ||
+      merge.outcome === 'unproven' ||
+      (this.state === 'closed' &&
+        snapshot.state === 'open' &&
+        !this.newerThanClose(snapshot.updatedAt)) ||
+      (snapshot.state === 'closed' && this.reopenedSince(snapshot.closedAt));
+    const state =
+      settled || snapshot.state === this.state
+        ? this.state
+        : PULL_REQUEST_LIFECYCLE.next(ENTERED_BY[snapshot.state], this.state);
+
+    if (state === 'open') {
+      return {
+        stage: { kind: state },
+        announced:
+          this.state === 'open'
+            ? null
+            : new PullRequestReopened(
+                this.workspaceId,
+                this.url,
+                snapshot.repository,
+                snapshot.gitHubId,
+                snapshot.updatedAt,
+                this.nextStateAt(
+                  laterOf(this.props.updatedAt, snapshot.updatedAt),
+                ),
+              ),
+      };
+    }
+
+    const closedAt =
+      this.state === 'merged'
+        ? this.closedAt
+        : (snapshot.closedAt ?? this.closedAt);
+
+    return {
+      stage: { kind: state, closedAt },
+      announced:
+        state === this.state
+          ? null
+          : new PullRequestClosed(
+              this.workspaceId,
+              this.url,
+              snapshot.repository,
+              snapshot.gitHubId,
+              merge.outcome === 'merged' ? merge.merge : null,
+              closedAt,
+              this.nextStateAt(
+                closedAt ?? laterOf(this.props.updatedAt, snapshot.updatedAt),
+              ),
+              true,
+            ),
+    };
+  }
+
+  // The time of its next close, merge or reopen: GitHub's, moved on where it isn't later than the one before.
+  private nextStateAt(at: Date): Date {
+    const { stateAt } = this.props;
+    // A close that an older version recorded left its time alone.
+    const last = stateAt ? laterOf(stateAt, this.closedAt) : this.closedAt;
+
+    return last && last.getTime() >= at.getTime()
+      ? new Date(last.getTime() + 1)
+      : at;
+  }
+
+  // Whether GitHub showed the pull request open after a close at that time. A merged pull request never opens again, so this is not asked of a merge.
+  private reopenedSince(closedAt: Date | null): boolean {
     return (
-      updatedAt !== null && updatedAt.getTime() > this.props.updatedAt.getTime()
+      this.state === 'open' &&
+      closedAt !== null &&
+      closedAt.getTime() < this.props.updatedAt.getTime()
     );
+  }
+
+  private mergeabilityAsked(
+    at: Date,
+  ): Pick<Props, 'mergeable' | 'mergeabilityDue'> {
+    return { mergeable: null, mergeabilityDue: MergeabilityDue.at(at) };
+  }
+
+  // GitHub can report another change in the second it reopens, so a reopen is compared with the close, not with what came last.
+  private olderThanClose(at: Date | null): boolean {
+    return at !== null && at.getTime() < this.lastClosedAt.getTime();
+  }
+
+  private newerThanClose(at: Date | null): boolean {
+    return at !== null && at.getTime() > this.lastClosedAt.getTime();
+  }
+
+  private get lastClosedAt(): Date {
+    return this.closedAt ?? this.props.updatedAt;
   }
 
   private botCommented(comment: PullRequestComment): PullRequest {
@@ -1099,24 +1234,26 @@ export class PullRequest extends EventRecorder {
     return changed;
   }
 
-  // Every close of an open pull request goes through here, and announces itself once.
+  // Every close goes through here, and announces itself once. A merge also applies to a closed pull request: it was reopened in between, and Spotlight did not hear of it.
   private closing(
     closing: PullRequestClosing,
     reconciled: boolean,
   ): PullRequest {
-    if (!PULL_REQUEST_LIFECYCLE.can('close', this.state)) {
+    const event = closing.merge ? 'merge' : 'close';
+
+    if (!PULL_REQUEST_LIFECYCLE.can(event, this.state)) {
       return this;
     }
 
-    const state = PULL_REQUEST_LIFECYCLE.next(
-      closing.merge ? 'merge' : 'close',
-      this.state,
-    );
+    const state = PULL_REQUEST_LIFECYCLE.next(event, this.state);
     const closedAt = closing.closedAt ?? this.closedAt;
+    const updatedAt = laterOf(this.props.updatedAt, closedAt);
+    const stateAt = this.nextStateAt(closedAt ?? updatedAt);
     const updated = this.withEvent({
       ...this.props,
       stage: { kind: state, closedAt },
-      updatedAt: laterOf(this.props.updatedAt, closedAt),
+      updatedAt,
+      stateAt,
       mergeabilityDue: null,
     });
 
@@ -1132,6 +1269,7 @@ export class PullRequest extends EventRecorder {
         closing.gitHubId,
         closing.merge,
         closing.closedAt,
+        stateAt,
         reconciled,
       ),
     );

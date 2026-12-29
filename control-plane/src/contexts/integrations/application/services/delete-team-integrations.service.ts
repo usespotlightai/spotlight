@@ -36,15 +36,11 @@ export class DeleteTeamIntegrations {
   }
 
   async disconnectConnections(teamId: TeamId): Promise<void> {
-    for (const connection of await this.connections.ofTeam(teamId)) {
-      await this.connections.remove(connection);
-    }
+    await this.connections.removeOfTeam(teamId);
   }
 
   async removeClientRegistrations(teamId: TeamId): Promise<void> {
-    for (const registration of await this.registrations.ofTeam(teamId)) {
-      await this.registrations.remove(registration);
-    }
+    await this.registrations.removeOfTeam(teamId);
   }
 
   async removeInferredOutputSchemas(teamId: TeamId): Promise<void> {

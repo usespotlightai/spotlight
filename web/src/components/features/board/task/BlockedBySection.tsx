@@ -3,6 +3,7 @@ import { LinkedTaskRow } from '@/components/features/board/task/LinkedTaskRow';
 import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
 import { useBlockTask } from '@/hooks/api/useBlockTask';
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import type { LinkedTask, Task } from '@/lib/task';
 
 type BlockedBySectionProps = {
@@ -25,11 +26,18 @@ export function BlockedBySection({
   }
 
   const save = (blockedBy: readonly LinkedTask[]) =>
-    mutate({ teamId, taskId: task.id, blockedBy });
+    mutate({
+      teamId,
+      taskId: task.id,
+      blockedBy,
+      was: task.blockedBy.map((each) => each.id),
+    });
 
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className={TASK_PROPERTIES_HEADING}>Blocked by</h2>
+      <h2 className={TASK_PROPERTIES_HEADING}>
+        {t('board.blockedBySection.title')}
+      </h2>
 
       {task.blockedBy.map((blocker) => (
         <LinkedTaskRow

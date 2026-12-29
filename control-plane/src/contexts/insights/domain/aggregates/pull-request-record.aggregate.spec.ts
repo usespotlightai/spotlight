@@ -48,7 +48,7 @@ describe('PullRequestRecord', () => {
     expect(owned.assignOwner(OWNER)).toBe(owned);
   });
 
-  it('remembers once each time its base moving made it conflict, only while a task owns it', () => {
+  it('remembers once each time its base moving made it conflict, and counts it only while a task owns it', () => {
     const owned = noted().assignOwner(OWNER);
     owned.pullEvents();
     const conflicted = owned
@@ -66,7 +66,9 @@ describe('PullRequestRecord', () => {
       LATER,
     ]);
     expect(
-      noted().conflicted({ baseMoved: true, at: LATER }).baseMovedConflicts,
+      PullRequestRecord.baseMovedConflictsOf([
+        noted().conflicted({ baseMoved: true, at: LATER }),
+      ]),
     ).toEqual([]);
     expect(
       owned.conflicted({ baseMoved: false, at: LATER }).baseMovedConflicts,
@@ -79,6 +81,30 @@ describe('PullRequestRecord', () => {
         .erasing(DeletionScope.ofTask(WorkspaceId.of('ws_1'), OWNER.taskId))
         ?.baseMovedConflicts,
     ).toEqual([]);
+  });
+
+  it('counts a conflict it received before the task that owned it then, and none from before the task owned it', () => {
+    const before = new Date(OWNER.openedAt.getTime() - 1);
+    const conflicted = noted()
+      .conflicted({ baseMoved: true, at: before })
+      .conflicted({ baseMoved: true, at: LATER });
+
+    expect(kinds(conflicted)).toEqual([]);
+    expect(
+      PullRequestRecord.baseMovedConflictsOf([conflicted.assignOwner(OWNER)]),
+    ).toEqual([LATER]);
+  });
+
+  it('is of the task that opened it later, in whatever order it receives them', () => {
+    const later = {
+      ...OWNER,
+      taskId: TaskId.of('task_later'),
+      openedAt: new Date(OWNER.openedAt.getTime() + 1),
+    };
+    const owned = noted().assignOwner(later);
+
+    expect(owned.assignOwner(OWNER)).toBe(owned);
+    expect(noted().assignOwner(OWNER).assignOwner(later).owner).toEqual(later);
   });
 
   it('remembers each review task that ran on it once', () => {
@@ -135,6 +161,19 @@ describe('PullRequestRecord', () => {
     expect(record.githubPurgedAt).toEqual(SEEN_AT);
     expect(back.seen?.title).toBe('Back');
     expect(back.githubPurgedAt).toBeNull();
+  });
+
+  it('keeps what GitHub recorded again after a purge, however late the purge or an older word of a higher version arrives', () => {
+    const old = seenOf({ title: 'Old', version: 6, updatedAt: SEEN_AT });
+    const again = seenOf({ title: 'Back', version: 1, updatedAt: LATER });
+
+    expect(
+      noted().seenAs(old).purgedByGitHub(SEEN_AT).seenAs(again).seenAs(old).seen
+        ?.title,
+    ).toBe('Back');
+    expect(
+      noted().seenAs(old).seenAs(again).purgedByGitHub(SEEN_AT).seen?.title,
+    ).toBe('Back');
   });
 
   it('turns away what GitHub said no later than when it purged the pull request', () => {

@@ -68,6 +68,7 @@ const monthOf = (ceiling: number, left: number) => ({
 const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
   paused: PAUSED,
   sameConfig: true,
+  sameRubric: true,
   judge: JUDGE,
   judging: true,
   threshold: written(3),
@@ -95,6 +96,20 @@ describe('calibrationResumeOf', () => {
     expect(calibrationResumeOf(terms({ sameConfig: false }))).toEqual({
       kind: 'stale',
     });
+    expect(calibrationResumeOf(terms({ sameRubric: false }))).toEqual({
+      kind: 'stale',
+    });
+  });
+
+  it('reads another rubric version under another judge as the judge’s change, and under none as judging held', () => {
+    expect(
+      calibrationResumeOf(terms({ sameRubric: false, judge: 'openai/gpt-6' })),
+    ).toEqual({ kind: 'judge-changed' });
+    expect(
+      calibrationResumeOf(
+        terms({ sameRubric: false, judge: null, judging: false }),
+      ),
+    ).toEqual({ kind: 'waits' });
   });
 
   it('ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed', () => {
@@ -300,6 +315,22 @@ describe('calibrationResumeOf', () => {
     expect(overspent.kind === 'paused' && overspent.pause).toMatchObject({
       kind: 'month',
       raiseTo: USD(Math.ceil(117.56 + REST_JUDGING.amount)),
+    });
+
+    // Room only second judgings hold returns with their verdicts, so nothing is to be raised.
+    const awaiting = calibrationResumeOf(
+      terms({
+        threshold: sized(),
+        month: { ...monthOf(100, 0.1), onceJudged: USD(100) },
+        search: policy(100),
+        renews,
+      }),
+    );
+
+    expect(awaiting.kind === 'paused' && awaiting.pause).toMatchObject({
+      kind: 'month',
+      awaitsVerdicts: true,
+      raise: null,
     });
 
     // No renewal helps when even a whole month cannot hold the rest.

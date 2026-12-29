@@ -1,43 +1,32 @@
 import { type ReactNode, useState } from 'react';
 
-import { AgentText } from '@/components/features/agent/AgentText';
 import { AgentWorking } from '@/components/features/agent/AgentWorking';
 import { ChatEmpty } from '@/components/features/agent/ChatEmpty';
+import { ChatMomentItem } from '@/components/features/agent/ChatMomentItem';
 import { ChatPersonMessage } from '@/components/features/agent/ChatPersonMessage';
-import { ChatProposal } from '@/components/features/agent/ChatProposal';
-import { ChatPullRequest } from '@/components/features/agent/ChatPullRequest';
-import { ChatRunFailed } from '@/components/features/agent/ChatRunFailed';
-import {
-  StepsWork,
-  StepsWorkPending,
-} from '@/components/features/inbox/conversation/StepsWork';
 import { TimeMarker } from '@/components/features/inbox/conversation/TimeMarker';
 import { WorldMessage } from '@/components/features/inbox/conversation/WorldMessage';
 import { Collapsible, COLLAPSE_MS } from '@/components/shared/Collapsible';
 import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { DecisionTray } from '@/components/shared/decision-tray/DecisionTray';
 import { DecisionTraySpace } from '@/components/shared/decision-tray/DecisionTraySpace';
-import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { Turn } from '@/components/shared/Turn';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { useDecisionTray } from '@/hooks/useDecisionTray';
+import { useChatDecisions } from '@/hooks/useChatDecisions';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { useJournalSight } from '@/hooks/useJournalSight';
-import { useProposalWaits } from '@/hooks/useProposalWaits';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
 import {
   type Chat,
   type ChatMoment,
+  hiddenRunsOf,
   momentsOf,
   phaseOf,
-  proposalsWaitedFor,
-  replacementIn,
   runsOfTurn,
-  stillOpen,
   turnsOf,
 } from '@/lib/chat';
-import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
+import { DecisionTrayContext } from '@/lib/decision-tray';
 import {
   type JournalledRun,
   type RunJournal,
@@ -69,67 +58,20 @@ export function ChatThread({
   notice,
   footer,
 }: ChatThreadProps) {
-  const resting = runs.filter(
-    (run) => chat.progress !== 'in-progress' || run.runId !== chat.runId,
+  const hidden = hiddenRunsOf(chat);
+  const moments = momentsOf(
+    chat.messages,
+    journals.filter((journal) => !hidden.has(journal.runId)),
+    runs.filter((run) => !hidden.has(run.runId)),
+    chat.progress === 'in-progress' ? chat.runId : null,
   );
-  const moments = momentsOf(chat.messages, journals, resting);
   const turns = turnsOf(moments);
   const scroller = useStickToBottom<HTMLDivElement>(
     turns.filter((turn) => turn.message).length,
   );
   const sight = useJournalSight(scroller);
   const lingering = useDelayedValue(chat.progress, COLLAPSE_MS);
-  const waits = useProposalWaits();
-  const proposalOf = (moment: Extract<ChatMoment, { kind: 'proposed' }>) => (
-    <ChatProposal
-      slug={slug}
-      teamId={teamId}
-      chatId={chat.id}
-      position={moment.message.position}
-      proposal={moment.proposal}
-      blockerTitles={proposalsWaitedFor(chat.messages, moment.proposal)}
-      replacement={replacementIn(chat.messages, moment.proposal)}
-      attachments={moment.message.attachments}
-      waits={waits}
-    />
-  );
-  const pullRequestOf = (moment: Extract<ChatMoment, { kind: 'opened' }>) => (
-    <ChatPullRequest
-      slug={slug}
-      teamId={teamId}
-      chatId={chat.id}
-      title={moment.message.body}
-      pullRequest={moment.pullRequest}
-    />
-  );
-  const tray = useDecisionTray(
-    `chat-${chat.id}`,
-    moments.flatMap((moment): DockedDecision[] => {
-      if (moment.kind === 'proposed' && stillOpen(moment.proposal)) {
-        return [
-          {
-            id: moment.key,
-            kind: 'Task proposal',
-            label: moment.proposal.title,
-            group: 'Tasks proposed',
-            content: proposalOf(moment),
-          },
-        ];
-      }
-      if (moment.kind === 'opened' && moment.pullRequest.state === 'held') {
-        return [
-          {
-            id: moment.key,
-            kind: 'Pull request on hold',
-            label: moment.message.body,
-            group: 'Pull requests on hold',
-            content: pullRequestOf(moment),
-          },
-        ];
-      }
-      return [];
-    }),
-  );
+  const { tray, cardOf } = useChatDecisions(slug, teamId, chat, moments);
   const [opened, setOpened] = useState(() => ({
     chatId: chat.id,
     keys: new Set(moments.map((moment) => moment.key)),
@@ -184,6 +126,7 @@ export function ChatThread({
                         attachments={[]}
                         authors={[]}
                         source={null}
+                        at={turn.message.at}
                         deferredTo={null}
                       />
                     ) : (
@@ -210,40 +153,18 @@ export function ChatThread({
                               '-mt-3',
                           )}
                         >
-                          {moment.kind === 'proposed' && (
-                            <Dockable id={moment.key}>
-                              {proposalOf(moment)}
-                            </Dockable>
-                          )}
-
-                          {moment.kind === 'opened' && (
-                            <Dockable id={moment.key}>
-                              {pullRequestOf(moment)}
-                            </Dockable>
-                          )}
-
-                          {moment.kind === 'answered' && (
-                            <AgentText text={moment.text} />
-                          )}
-
-                          {moment.kind === 'failed' && (
-                            <ChatRunFailed reason={moment.reason} />
-                          )}
-
-                          {moment.kind === 'pending' && (
-                            <StepsWorkPending count={moment.count} />
-                          )}
-
-                          {moment.kind === 'worked' && (
-                            <StepsWork
-                              steps={moment.steps}
-                              live={
-                                last &&
-                                chat.progress === 'in-progress' &&
-                                moment === lastWorked
-                              }
-                            />
-                          )}
+                          <ChatMomentItem
+                            slug={slug}
+                            teamId={teamId}
+                            chat={chat}
+                            moment={moment}
+                            live={
+                              last &&
+                              chat.progress === 'in-progress' &&
+                              moment === lastWorked
+                            }
+                            cardOf={cardOf}
+                          />
                         </li>
                       ))}
 
@@ -253,7 +174,7 @@ export function ChatThread({
                             <div className="pt-6">
                               <AgentWorking
                                 slug={slug}
-                                harness={chat.harness}
+                                harness={chat.harness ?? ''}
                                 progress={working}
                                 waiting={chat.waiting}
                                 phase={phaseOf(journals, chat.runId)}

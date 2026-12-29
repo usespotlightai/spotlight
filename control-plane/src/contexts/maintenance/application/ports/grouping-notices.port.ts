@@ -14,18 +14,23 @@ export interface GroupingHeldNotice {
   readonly until: Date;
 }
 
-// GitHub refuses Spotlight the team's repositories, so it cannot read whether a send-back came of the base moving.
-export interface CausesUnreadableNotice {
+export interface CausesStuckNotice {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
 }
 
+// GitHub refused Spotlight another repository of the team at refusedAt, the latest of them, so it cannot read whether a send-back came of the base moving.
+export interface CausesUnreadableNotice extends CausesStuckNotice {
+  readonly refusedAt: Date;
+}
+
 export interface GroupingNoticesPort {
   held(notice: GroupingHeldNotice): Promise<void>;
-  // One notice a team, resolved once GitHub answers again.
+  // One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.
   causesUnreadable(notice: CausesUnreadableNotice): Promise<void>;
-  causesReadable(teamId: TeamId): Promise<void>;
+  // Null when nothing was refused: it settles a notice raised before refusals were remembered, and leaves one that a person reopened after the last refusal had ended.
+  causesReadable(teamId: TeamId, at: Date | null): Promise<void>;
   // One notice a team while send-backs stay unread because something stored for them cannot be read, resolved once they read.
-  causesStuck(notice: CausesUnreadableNotice): Promise<void>;
+  causesStuck(notice: CausesStuckNotice): Promise<void>;
   causesUnstuck(teamId: TeamId): Promise<void>;
 }

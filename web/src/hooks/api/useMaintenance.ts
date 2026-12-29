@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   queryOptions,
   useMutation,
   useQuery,
@@ -27,6 +28,7 @@ import {
   unlinkPattern,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import type {
   GroupingSpend,
   PatternDetail,
@@ -40,7 +42,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
 const refused = (error: unknown): Error =>
-  new Error(messageOf(error, 'Sorry, that could not be saved.'));
+  new Error(messageOf(error, t('common.useMaintenance.saveError')));
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,
@@ -199,6 +201,11 @@ export function useTaskCorrections(
   });
 }
 
+// The page may be older than the refusal: read anew, it says what this person may do now.
+const rereadRefused = (queryClient: QueryClient, teamId: string): void => {
+  void queryClient.invalidateQueries({ queryKey: maintenanceKeys.all(teamId) });
+};
+
 type RetractCorrectionInput = {
   teamId: string;
   taskId: string;
@@ -242,6 +249,8 @@ export function useRetractCorrection(): UseMutationResult<
         queryKey: maintenanceKeys.all(teamId),
       });
     },
+
+    onError: (_error, { teamId }) => rereadRefused(queryClient, teamId),
   });
 }
 
@@ -289,6 +298,8 @@ export function useDecidePattern(): UseMutationResult<
         queryKey: inboxKeys.forWorkspace(slug),
       });
     },
+
+    onError: (_error, { teamId }) => rereadRefused(queryClient, teamId),
   });
 }
 
@@ -325,6 +336,8 @@ export function useUnlinkPattern(): UseMutationResult<
         queryKey: maintenanceKeys.all(teamId),
       });
     },
+
+    onError: (_error, { teamId }) => rereadRefused(queryClient, teamId),
   });
 }
 

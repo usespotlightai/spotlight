@@ -1,0 +1,21 @@
+{
+  "editorMenuItems": {
+    "open": "Open in {{editor}}"
+  },
+  "editorSetup": {
+    "notConnectedTitle": "Couldn’t connect {{name}} to Spotlight",
+    "notConnectedDescription": "If Spotlight opened in your browser, approve the sign-in request. Otherwise, check the steps below.",
+    "title": "Set up this computer",
+    "description": "If {{name}} didn’t open, install the Spotlight CLI, configure SSH and increase the connection timeout.",
+    "extensionHint": "{{name}} also needs the Remote - SSH extension.",
+    "copyStep": "Copy: {{step}}"
+  },
+  "openInEditor": {
+    "open": "Open in {{editor}}",
+    "chooseEditor": "Choose editor"
+  },
+  "openInEditorRow": {
+    "open": "Open in {{editor}}",
+    "chooseEditor": "Choose editor"
+  }
+}

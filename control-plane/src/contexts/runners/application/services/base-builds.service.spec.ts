@@ -158,6 +158,37 @@ describe('BaseBuilds', () => {
     ).resolves.toMatchObject({ name: 'base-v1', state: 'building' });
   });
 
+  it('orders nothing when the timed-out build cannot be ended', async () => {
+    const { service, stored, sandboxes } = building();
+    await service.request(order(), NOW);
+    sandboxes.save.mockRejectedValue(new Error('down'));
+
+    await expect(service.request(order(), later(16 * 60_000))).rejects.toThrow(
+      'down',
+    );
+    expect(stored.size).toBe(1);
+  });
+
+  it('finds no build to report on once its sandbox is removed meanwhile', async () => {
+    const { service, place, stored, sandboxes } = building();
+    const { id } = await service.request(order(), NOW);
+    await place(id);
+    sandboxes.save.mockImplementationOnce(async () => {
+      stored.delete(id);
+      throw new SandboxVersionConflictError(id);
+    });
+
+    await expect(
+      service.report(
+        id,
+        POOL,
+        HOST.value,
+        { outcome: 'built', error: null, timings: {} },
+        later(60_000),
+      ),
+    ).resolves.toBeNull();
+  });
+
   it('still finds a build, and holds its name, once its host lost the drained sandbox', async () => {
     const { service, built, stored, sandboxes } = building();
     const first = await service.request(order(), NOW);

@@ -1,6 +1,7 @@
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
 import {
@@ -44,6 +45,7 @@ import {
   REPLAY_STOP_CAUSES,
   type ReplayStopCause,
 } from '@replays/domain/value-objects/replay-stop-cause';
+import type { GateStop } from '@replays/domain/value-objects/search-gate.vo';
 import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -69,6 +71,7 @@ import type {
   StoredSelfAgreement,
   StoredTightenedClaim,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -77,7 +80,6 @@ import {
   doublePrecision,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -458,6 +460,8 @@ export interface StoredSearchGate {
   readonly seed: StoredSearchReplay | null;
   readonly replays: readonly StoredHeldOutReplay[];
   readonly closed?: boolean;
+  // Absent on gates kept before a finished search's gate could be stopped.
+  readonly stoppedFor?: GateStop | null;
   readonly keep?: readonly string[];
   readonly earlier?: StoredSearchGate | null;
   readonly probe?: {
@@ -880,6 +884,10 @@ export const replaySearch = pgTable(
     repeats: integer('repeats').notNull(),
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
+    keep: jsonb('keep')
+      .$type<readonly SearchableField[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     aim: jsonb('aim').$type<StoredPatternAim>(),
     gate: jsonb('gate').$type<StoredSearchGate>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),
@@ -951,6 +959,7 @@ export const replaySearchIteration = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     attempts: integer('attempts').notNull().default(0),
+    unwritable: text('unwritable'),
     agentSpent: jsonb('agent_spent').$type<StoredModelSpent>(),
     incumbent: text('incumbent'),
     result: replaySearchReflectionResult('result'),
@@ -1024,6 +1033,7 @@ export const replayCheck = pgTable(
     // The pattern the checked pull request fixes, when a maintenance task opened it: its tasks and per-run signal.
     aim: jsonb('aim').$type<StoredPatternAim>(),
     stoppedAt: timestamptz('stopped_at'),
+    supersededAt: timestamptz('superseded_at'),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -1087,6 +1097,8 @@ export const configPullRequest = pgTable(
     basedOn: text('based_on'),
     proposing: text('proposing'),
     checkedAt: timestamptz('checked_at'),
+    // When it last closed, merged or reopened on the code host.
+    stateAt: timestamptz('state_at'),
     closedBecause: configPullRequestCloseReason('closed_because'),
     // For one Spotlight closes as stale: the fields it writes that the live config moved on from.
     movedFields: jsonb('moved_fields').$type<readonly string[]>(),
@@ -1099,6 +1111,8 @@ export const configPullRequest = pgTable(
     errorWanted: jsonb('error_wanted').$type<WantedValue>(),
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
+    // The files that its commit adds to the repository for the station; null when there are none.
+    madeFiles: jsonb('made_files').$type<readonly string[]>(),
     canaryRoute: jsonb('canary_route').$type<CanaryRoute>(),
     dueAt: timestamptz('due_at'),
     blockedSince: timestamptz('blocked_since'),

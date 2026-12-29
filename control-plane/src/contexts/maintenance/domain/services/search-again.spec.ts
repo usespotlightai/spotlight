@@ -141,6 +141,7 @@ describe('searching a pattern again after its search ended with a verdict (DOP-3
         retryAt: after(31),
       },
       after(30),
+      null,
     );
 
     expect(searchAgainOf(refused, after(30.5))).toBeNull();

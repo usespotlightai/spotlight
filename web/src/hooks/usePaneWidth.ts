@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 const KEYBOARD_STEP = 16;
@@ -29,7 +30,7 @@ export const WORKSPACE_SIDEBAR: Pane = {
   min: 192,
   max: 320,
   initial: 224,
-  label: 'Resize sidebar',
+  label: t('common.usePaneWidth.resizeSidebar'),
   property: '--sidebar-width',
 };
 

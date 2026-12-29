@@ -34,6 +34,7 @@ const aSearch = (shape: {
   heldOut: readonly string[];
   pick: SearchPick | null;
   ended?: boolean;
+  gateStoppedFor?: Search['gateStoppedFor'];
 }): Search =>
   partial<Search>({
     endedAt: shape.ended === false ? null : new Date('2026-12-01'),
@@ -45,6 +46,7 @@ const aSearch = (shape: {
     ],
     heldOut: shape.heldOut.map(heldOut),
     pick: shape.pick,
+    gateStoppedFor: shape.gateStoppedFor ?? null,
   });
 
 const stagesOf = (search: Search) =>
@@ -56,6 +58,19 @@ const stagesOf = (search: Search) =>
   );
 
 describe('how far each candidate of an ended search got', () => {
+  it('says nothing of them when its gate was stopped before it could decide', () => {
+    expect(
+      stagesOf(
+        aSearch({
+          proposals: ['cand_a'],
+          heldOut: ['cand_a'],
+          pick: { outcome: 'declined', reason: 'inconclusive' },
+          gateStoppedFor: 'requested',
+        }),
+      ),
+    ).toEqual({});
+  });
+
   it('drops those not held out at the screen, and names the pick among those held out', () => {
     expect(
       stagesOf(

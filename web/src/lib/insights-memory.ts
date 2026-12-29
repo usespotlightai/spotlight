@@ -3,6 +3,7 @@ import type {
   ForgottenMemoryResponseDto,
   InsightsMemoryResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import type { MemoryDetailHeading } from '@/lib/memory';
 import { FIGURE, type NestedHeading } from '@/lib/nested-table';
@@ -18,41 +19,50 @@ export type MemoryTile = {
   readonly detail: string;
 };
 
-const runs = (count: number): string =>
-  `${formatCount(count)} ${count === 1 ? 'run' : 'runs'}`;
-
-export const STANDING_DETAIL = 'In the team’s memory sets';
+export const STANDING_DETAIL = t('insights.insightsMemory.standingDetail');
 
 export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
   {
     id: 'standing',
-    label: 'Standing memories',
+    label: t('insights.insightsMemory.standing'),
     value: formatCount(memory.standingCount),
     detail: STANDING_DETAIL,
   },
   {
     id: 'briefed',
-    label: 'Briefed',
+    label: t('insights.insightsMemory.briefed'),
     value: formatCount(memory.memoriesBriefed),
-    detail: `In the briefs of ${runs(memory.runsBriefed)}`,
+    detail: t('insights.insightsMemory.briefedDetail', {
+      count: memory.runsBriefed,
+      runs: formatCount(memory.runsBriefed),
+    }),
   },
   {
     id: 'read',
-    label: 'Read',
+    label: t('insights.insightsMemory.read'),
     value: formatCount(memory.memoriesRead),
-    detail: `From the memory folder in ${runs(memory.runsRead)}`,
+    detail: t('insights.insightsMemory.readDetail', {
+      count: memory.runsRead,
+      runs: formatCount(memory.runsRead),
+    }),
   },
   {
     id: 'recalled',
-    label: 'Recalled',
+    label: t('insights.insightsMemory.recalled'),
     value: formatCount(memory.memoriesRecalled),
-    detail: `With spotlight recall in ${runs(memory.runsRecalled)}`,
+    detail: t('insights.insightsMemory.recalledDetail', {
+      count: memory.runsRecalled,
+      runs: formatCount(memory.runsRecalled),
+    }),
   },
   {
     id: 'delivered',
-    label: 'Delivered',
+    label: t('insights.insightsMemory.delivered'),
     value: formatCount(memory.memoriesDelivered),
-    detail: `At a path they are about in ${runs(memory.runsDelivered)}`,
+    detail: t('insights.insightsMemory.deliveredDetail', {
+      count: memory.runsDelivered,
+      runs: formatCount(memory.runsDelivered),
+    }),
   },
 ];
 
@@ -64,29 +74,42 @@ export const usedNoMemory = (memory: InsightsMemory): boolean =>
   memory.memoriesDelivered === 0 &&
   memory.forgotten.length === 0;
 
-export const FORGOTTEN_NOTE =
-  'Memories that a merged pull request deleted in this period. Changed memories don’t count.';
+export const FORGOTTEN_NOTE = t('insights.insightsMemory.forgottenDescription');
 
 export const cutNote = (memory: InsightsMemory): string =>
-  `Memories the cap left out of a brief that the run then read, recalled or was given. This happened in ${runs(memory.runsCutThenRead)}. A memory here may need a better rank.`;
+  t('insights.insightsMemory.cutDescription', {
+    count: memory.runsCutThenRead,
+    runs: formatCount(memory.runsCutThenRead),
+  });
 
 export const CUT_DETAILS: readonly MemoryDetailHeading[] = [
-  { label: 'Runs', numeric: true },
+  { label: t('insights.insightsMemory.runs'), numeric: true },
 ];
 
-export const MEMORY_COMPARISON_TITLE = 'Runs that used memories and other runs';
+export const MEMORY_COMPARISON_TITLE = t(
+  'insights.insightsMemory.comparisonTitle',
+);
 
-export const MEMORY_COMPARISON_NOTE =
-  'Runs that got a memory in their brief, read one or were given one, against the other runs in this period. A difference shows a link, not a cause.';
+export const MEMORY_COMPARISON_NOTE = t(
+  'insights.insightsMemory.comparisonDescription',
+);
 
 export const FORGOTTEN_DETAILS: readonly MemoryDetailHeading[] = [
-  { label: 'Reason' },
-  { label: 'Forgotten' },
+  { label: t('insights.insightsMemory.reason') },
+  { label: t('insights.insightsMemory.forgotten') },
 ];
 
 export const MEMORY_COMPARISON_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Measure', indent: 'edge', size: 'minmax(12rem,1fr)' },
-  { label: 'Without', numeric: true, size: FIGURE },
-  { label: 'With', numeric: true, size: FIGURE },
-  { label: 'Change', numeric: true, size: 'minmax(7rem,max-content)' },
+  {
+    label: t('insights.insightsMemory.measure'),
+    indent: 'edge',
+    size: 'minmax(12rem,1fr)',
+  },
+  { label: t('insights.insightsMemory.without'), numeric: true, size: FIGURE },
+  { label: t('insights.insightsMemory.with'), numeric: true, size: FIGURE },
+  {
+    label: t('insights.insightsMemory.change'),
+    numeric: true,
+    size: 'minmax(7rem,max-content)',
+  },
 ];

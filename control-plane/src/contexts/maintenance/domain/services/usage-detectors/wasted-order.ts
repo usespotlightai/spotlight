@@ -12,6 +12,10 @@ import {
   plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
+import {
+  countFrom,
+  countThrough,
+} from '@maintenance/domain/services/usage-detectors/run-window';
 import { agentConfigOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
 import {
@@ -468,9 +472,7 @@ export const wastedOrderFindings = (input: {
     return { kind: 'measured', findings: [] };
   }
 
-  const readRuns = inWindow.filter(
-    (each) => each.beganAt.getTime() >= first.beganAt.getTime(),
-  ).length;
+  const readRuns = countFrom(inWindow, first);
 
   return {
     kind: 'measured',
@@ -579,9 +581,7 @@ export const wastedOrderSettling = (input: {
       station: input.station,
       runs: window,
       shown: { key, runs: shown },
-      read: inWindow.filter(
-        (each) => each.beganAt.getTime() <= last.beganAt.getTime(),
-      ).length,
+      read: countThrough(inWindow, last),
       threshold: WASTED_ORDER_SETTLE_PERCENT,
       afterFix: true,
     }),

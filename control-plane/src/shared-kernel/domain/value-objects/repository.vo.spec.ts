@@ -13,6 +13,13 @@ describe('Repository', () => {
 
   it('drops the suffix a clone URL carries', () => {
     expect(Repository.of('acme/widgets.git').value).toBe('acme/widgets');
+    expect(Repository.of('acme/widgets.git.git').value).toBe('acme/widgets');
+  });
+
+  it('rejects a name of which nothing is left without that suffix', () => {
+    for (const raw of ['acme/.git', 'acme/..git', 'acme/...git', '.git/.git']) {
+      expect(() => Repository.of(raw)).toThrow(InvalidRepositoryError);
+    }
   });
 
   it('rejects what is not one repository', () => {

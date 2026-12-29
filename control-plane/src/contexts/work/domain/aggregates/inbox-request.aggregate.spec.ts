@@ -6,12 +6,17 @@ import {
   InboxRequest,
   type InboxRequestVisibility,
 } from '@work/domain/aggregates/inbox-request.aggregate';
+import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
+import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
+import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
+import { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
 import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -83,19 +88,184 @@ describe('InboxRequest', () => {
     expect(resolved.stillAsks(InboxRequestAsks.of(5))).toBe(resolved);
   });
 
+  it('says so when the number of questions changes, and only then', () => {
+    const asking = created();
+    asking.pullEvents();
+
+    expect(asking.stillAsks(InboxRequestAsks.ONE)).toBe(asking);
+    expect(
+      asking
+        .stillAsks(InboxRequestAsks.of(2))
+        .pullEvents()
+        .map((each) => each.kind),
+    ).toEqual(['inbox-request.asks-changed']);
+  });
+
   it('asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', () => {
     const asking = created().stillAsks(InboxRequestAsks.of(2));
     const settled = asking.resolve(LATER);
     const muted = asking.resolve(LATER, true);
 
-    expect(asking.asksAgain(InboxRequestAsks.of(3), LATER).asks.value).toBe(3);
-    expect(settled.asksAgain(InboxRequestAsks.ONE, LATER).open).toBe(true);
-    expect(muted.asksAgain(InboxRequestAsks.of(2), LATER)).toBe(muted);
+    expect(
+      asking.asksAgain(InboxRequestAsks.of(3), NOW, LATER).asks.value,
+    ).toBe(3);
+    expect(settled.asksAgain(InboxRequestAsks.ONE, NOW, LATER).open).toBe(true);
+    expect(muted.asksAgain(InboxRequestAsks.of(2), NOW, LATER)).toBe(muted);
 
-    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), LATER);
+    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), NOW, LATER);
 
     expect(askedMore.open).toBe(true);
     expect(askedMore.asks.value).toBe(3);
+  });
+
+  it('comes back after a person closed it for a question made since, even where it asks fewer', () => {
+    const closed = created()
+      .stillAsks(InboxRequestAsks.of(3))
+      .readBy(ADA, NOW)
+      .resolve(LATER, true);
+    const since = new Date(LATER.getTime() + 1);
+    const back = closed.asksAgain(InboxRequestAsks.of(2), since, since);
+
+    expect(closed.asksAgain(InboxRequestAsks.of(2), LATER, since)).toBe(closed);
+    expect(back.open).toBe(true);
+    expect(back.asks.value).toBe(2);
+    expect(back.unreadBy(ADA)).toBe(true);
+  });
+
+  it('becomes unread, while open, for whoever read it before the newest question was made', () => {
+    const since = new Date(LATER.getTime() + 1);
+    const read = created().readBy(ADA, NOW).readBy(BEA, since);
+    read.pullEvents();
+    const asked = read.asksAgain(
+      InboxRequestAsks.of(2),
+      since,
+      new Date(since.getTime() + 1),
+    );
+
+    expect(asked.unreadBy(ADA)).toBe(true);
+    expect(asked.unreadBy(BEA)).toBe(false);
+    expect(asked.openedAt).toEqual(since);
+    expect(asked.createdAt).toEqual(NOW);
+    expect(asked.pullEvents()).toEqual([
+      new InboxRequestReopened(
+        asked.id,
+        asked.workspaceId,
+        asked.taskId,
+        since,
+      ),
+      new InboxRequestAsksChanged(asked.id, asked.workspaceId, asked.taskId),
+    ]);
+    expect(InboxRequest.rehydrate(asked).openedAt).toEqual(since);
+  });
+
+  describe('where another server has another clock', () => {
+    const stored = (request: InboxRequest) => InboxRequest.rehydrate(request);
+    const before = (at: Date) => new Date(at.getTime() - 1_000);
+    const AHEAD = new Date(LATER.getTime() + 1_000);
+
+    it('can be read, closed and opened again by a server that is behind, and loads each time', () => {
+      const read = stored(created().readBy(ADA, before(NOW)));
+      const closed = stored(read.resolve(before(NOW), true));
+      const back = stored(closed.reopen(before(NOW)));
+
+      expect(read.unreadBy(ADA)).toBe(false);
+      expect(closed.resolvedAt).toEqual(NOW);
+      expect(closed.pullEvents()).toEqual([]);
+      expect(back.openedAt).toEqual(NOW);
+      expect(back.unreadBy(ADA)).toBe(true);
+    });
+
+    it('opens as it is created, though its newest question was made before', () => {
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: before(NOW),
+        now: NOW,
+      });
+
+      expect(opened.openedAt).toEqual(NOW);
+    });
+
+    it('tells the times it is stored with, not those of the clock', () => {
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: LATER,
+        now: NOW,
+      });
+      const about = [
+        opened.id,
+        opened.workspaceId,
+        opened.taskId,
+        LATER,
+      ] as const;
+      const closed = opened.resolve(NOW);
+
+      expect(opened.pullEvents()).toEqual([new InboxRequestOpened(...about)]);
+      expect(closed.pullEvents()).toEqual([new InboxRequestResolved(...about)]);
+      expect(closed.reopen(NOW).pullEvents()).toEqual([
+        new InboxRequestReopened(...about),
+      ]);
+    });
+
+    it('is unread and announced once for a question stamped ahead, whatever comes after it was read', () => {
+      const asks = (request: InboxRequest, count: number) =>
+        stored(
+          request.asksAgain(InboxRequestAsks.of(count), AHEAD, LATER),
+        ).readBy(ADA, LATER);
+      const opened = InboxRequest.create({
+        ...created(),
+        newestAt: AHEAD,
+        now: LATER,
+      });
+
+      for (const read of [
+        // The question came on an item that was read, on none, and on one that was closed.
+        asks(created().readBy(ADA, NOW), 2),
+        stored(opened).readBy(ADA, LATER),
+        asks(created().resolve(NOW, true), 2),
+      ]) {
+        expect(read.openedAt).toEqual(AHEAD);
+        expect(read.unreadBy(ADA)).toBe(false);
+        // Dismissed, restored, and told twice.
+        for (const count of [1, 2, 2]) {
+          const told = read.asksAgain(InboxRequestAsks.of(count), AHEAD, LATER);
+
+          expect(told.unreadBy(ADA)).toBe(false);
+          expect(told.openedAt).toEqual(AHEAD);
+        }
+        const closed = stored(read.resolve(LATER, true));
+
+        expect(closed.asksAgain(read.asks, AHEAD, LATER)).toBe(closed);
+      }
+    });
+  });
+
+  it('becomes unread for a new question also where another one was decided, so that it asks as many as before', () => {
+    const read = created().readBy(ADA, NOW);
+
+    expect(
+      read.asksAgain(InboxRequestAsks.ONE, LATER, LATER).unreadBy(ADA),
+    ).toBe(true);
+  });
+
+  it('stays read where no question is newer than the read, however many it asks', () => {
+    const read = created().stillAsks(InboxRequestAsks.of(3)).readBy(ADA, LATER);
+
+    for (const asks of [2, 3, 4]) {
+      const asked = read.asksAgain(InboxRequestAsks.of(asks), LATER, LATER);
+
+      expect(asked.unreadBy(ADA)).toBe(false);
+      expect(asked.openedAt).toEqual(NOW);
+    }
+  });
+
+  it('counts as opened when it was where nobody read it, so that it is not announced again', () => {
+    const asked = created().asksAgain(InboxRequestAsks.of(2), LATER, LATER);
+
+    expect(asked.openedAt).toEqual(NOW);
+    expect(asked.pullEvents().map((each) => each.kind)).toEqual([
+      'inbox-request.opened',
+      'inbox-request.asks-changed',
+    ]);
   });
 
   it('rejects asking no question at all', () => {
@@ -259,18 +429,33 @@ describe('InboxRequest', () => {
     const attending = (
       change: Partial<Omit<InboxRequestVisibility, 'team'>>,
       team: TeamStanding = MEMBER,
+      actors: TeamActors = TeamActors.of([ADA, BEA]),
     ) =>
       InboxRequest.visibleTo({
         form: 'memories',
         viewer: BEA,
         assignee: null,
         team,
+        actors,
         ...change,
       });
 
     it('is the task’s assignee, and nobody else, while the task has one', () => {
-      expect(attending({ viewer: ADA, assignee: ADA }, OUTSIDE)).toBe(true);
+      expect(attending({ viewer: ADA, assignee: ADA })).toBe(true);
       expect(attending({ viewer: BEA, assignee: ADA })).toBe(false);
+    });
+
+    it('is anyone who sees the task’s team while its assignee cannot act on the team', () => {
+      const without = TeamActors.of([BEA]);
+
+      expect(attending({ assignee: ADA }, MEMBER, without)).toBe(true);
+      expect(attending({ assignee: ADA }, SEES, without)).toBe(true);
+      expect(attending({ viewer: ADA, assignee: ADA }, SEES, without)).toBe(
+        true,
+      );
+      expect(attending({ viewer: ADA, assignee: ADA }, OUTSIDE, without)).toBe(
+        false,
+      );
     });
 
     it('is anyone who sees the task’s team while nobody is assigned, whether or not they read the team’s insights', () => {
@@ -296,16 +481,31 @@ describe('InboxRequest', () => {
   });
 
   describe('how it reaches a person', () => {
-    const seen = (assignee: UserId | null, team: TeamStanding) =>
+    const seen = (
+      assignee: UserId | null,
+      team: TeamStanding,
+      actors: TeamActors = TeamActors.of([ADA, BEA]),
+    ) =>
       InboxRequest.standingOf({
         form: 'memories',
         viewer: ADA,
         assignee,
         team,
+        actors,
       });
 
     it('reaches its assignee as the assignee', () => {
-      expect(seen(ADA, SEES)).toBe('assignee');
+      expect(seen(ADA, MEMBER)).toBe('assignee');
+      expect(seen(ADA, ADMIN)).toBe('assignee');
+    });
+
+    it('reaches a member of the team while its assignee cannot act on the team', () => {
+      expect(seen(BEA, MEMBER, TeamActors.of([ADA]))).toBe('team');
+      expect(seen(BEA, ADMIN, TeamActors.of([ADA]))).toBeNull();
+    });
+
+    it('does not reach an assignee who can no longer act on the team', () => {
+      expect(seen(ADA, SEES, TeamActors.of([BEA]))).toBeNull();
     });
 
     it('reaches a member of the team while nobody is the assignee', () => {
@@ -327,6 +527,7 @@ describe('InboxRequest', () => {
           viewer: ADA,
           assignee: null,
           team,
+          actors: TeamActors.of([ADA]),
         });
 
       expect(alerted(MEMBER)).toBe('team');

@@ -1,12 +1,7 @@
-import {
-  useMutation,
-  useQueryClient,
-  type UseMutationResult,
-} from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
 
-import { taskKeys } from '@/hooks/api/useTasks';
-import { deleteTask } from '@/lib/api';
-import { refreshAfterWrite } from '@/lib/live-writes';
+import { useTaskWrite } from '@/hooks/api/useTaskWrite';
+import type { WriteResult } from '@/lib/write-queue';
 
 type DeleteTaskInput = {
   teamId: string;
@@ -14,21 +9,12 @@ type DeleteTaskInput = {
 };
 
 export function useDeleteTask(): UseMutationResult<
-  void,
+  WriteResult,
   Error,
   DeleteTaskInput
 > {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ teamId, taskId }: DeleteTaskInput) => {
-      const { response } = await deleteTask({
-        path: { teamId, taskId },
-        throwOnError: true,
-      });
-      await refreshAfterWrite(queryClient, response, [
-        taskKeys.forTeam(teamId),
-      ]);
-    },
-  });
+  return useTaskWrite((input: DeleteTaskInput) => ({
+    kind: 'delete',
+    ...input,
+  }));
 }

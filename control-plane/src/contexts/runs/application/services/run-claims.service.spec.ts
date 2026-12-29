@@ -135,7 +135,11 @@ describe('RunClaims', () => {
     runs.save.mockRejectedValue(new RunVersionConflictError('run_1'));
 
     await expect(claims.next(avoiding([]), NOW)).resolves.toBeNull();
-    expect(holds.unprobedBy).toHaveBeenCalledOnce();
+    expect(holds.unprobedBy).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      avoiding([]).runner,
+      expect.any(Date),
+    );
   });
 
   it('keeps the claim when forgetting the wait fails, and says so', async () => {

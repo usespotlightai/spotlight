@@ -4,7 +4,10 @@ import type {
   TaskSide,
 } from '@replays/application/dto/task-rows.dto';
 import type { EntryComparison } from '@replays/domain/services/replay-results';
-import type { CheckSkip } from '@replays/domain/value-objects/check-skip';
+import {
+  type CheckSkip,
+  RESULT_LOST,
+} from '@replays/domain/value-objects/check-skip';
 import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import type {
   EntryReason,
@@ -15,6 +18,7 @@ import {
   endedBeforeItRan,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -63,6 +67,8 @@ const FAILURES: Readonly<Record<RunFailureCode, string>> = {
   exited: 'the agent stopped with an error',
   'usage-limited': 'the runner hit its model usage limit',
   'credential-rejected': 'the model provider rejected the runner’s credential',
+  'secrets-not-allowed':
+    'the operator stopped letting the platform pool use secrets',
   unprepared: 'the run failed before the agent started',
   unfetched: 'git could not fetch the repository',
   refused: 'the config is not allowed in a replay',
@@ -84,9 +90,12 @@ export const CHECK_SKIPS: Readonly<Record<CheckSkip, string>> = {
   'no-image': 'the check image is missing',
   'provision-failed': 'no runner was available for the check',
   'queue-timeout': 'no runner claimed the check in time',
+  'content-left-out': 'the check ran without some binary files',
+  'secret-redacted': 'the change contains a removed secret value',
   skipped: 'the checks were skipped',
   'not-generated': 'the change was not made',
   'no-check-asked': 'the candidate has no check command',
+  'result-lost': 'Spotlight lost the result of the checks',
 };
 
 const UNJUDGED: Readonly<Record<Unjudged, string>> = {
@@ -155,11 +164,16 @@ const oneLine = (text: string): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
 
   return flat.length > MAX_REASON
-    ? `${flat.slice(0, MAX_REASON - 1).trimEnd()}…`
+    ? `${startOf(flat, MAX_REASON - 1).trimEnd()}…`
     : flat;
 };
 
 const sentenceOf = (reason: EntryReason): string => {
+  // These checks ran, so nothing says they could not.
+  if (reason.code === 'check-skipped' && reason.detail === RESULT_LOST) {
+    return `${CHECK_SKIPS[RESULT_LOST]}.`;
+  }
+
   const detail = detailOf(reason);
   const text = nonEmpty(detail)
     ? `${REASONS[reason.code]}: ${detail}`

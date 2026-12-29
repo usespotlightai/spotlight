@@ -14,6 +14,12 @@ interface Claim {
   readonly role: LineRole;
 }
 
+export const roleTaken = (
+  existing: readonly Line[],
+  role: LineRole | null,
+): boolean =>
+  role !== null && existing.some((each) => each.role?.equals(role) === true);
+
 export const rolesClaimedTwice = (
   existing: readonly Line[],
   plans: readonly LinePlan[],

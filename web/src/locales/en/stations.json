@@ -1,0 +1,786 @@
+{
+  "activityPeriodPicker": {
+    "live": "Live",
+    "liveConfig": "Live config"
+  },
+  "agentEffortMenu": {
+    "effort": "Effort",
+    "default": "Default"
+  },
+  "agentHarnessMenu": {
+    "harness": "Harness",
+    "noAgent": "No agent"
+  },
+  "agentModelMenu": {
+    "model": "Model",
+    "default": "Default"
+  },
+  "agentProperties": {
+    "empty": "No agent configured. Select a harness in Terraform.",
+    "title": "Agent",
+    "harness": "Harness",
+    "model": "Model",
+    "effort": "Effort"
+  },
+  "alertsSection": {
+    "measure": "Measure",
+    "condition": "Condition",
+    "window": "Window",
+    "title": "Alert rules"
+  },
+  "attention": {
+    "title": "What needs attention"
+  },
+  "calibrationPlan": {
+    "resumes_one": "Resumes the paused calibration: {{count}} run left.",
+    "resumes_other": "Resumes the paused calibration: {{count}} runs left.",
+    "resumesWithCost_one": "Resumes the paused calibration: {{count}} run left, about {{needed}}.",
+    "resumesWithCost_other": "Resumes the paused calibration: {{count}} runs left, about {{needed}}.",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "repeatCount_one": "{{count}} repeat",
+    "repeatCount_other": "{{count}} repeats",
+    "replays_one": "{{tasks}}, {{repeats}}: {{count}} run",
+    "replays_other": "{{tasks}}, {{repeats}}: {{count}} runs",
+    "planOverCeiling": "Estimated cost for {{replays}} including judging: {{needed}}. This exceeds the {{ceiling}} limit.",
+    "planPaidInPart": "{{replays}} at about {{perRun}} each. The {{ceiling}} limit covers {{paidRuns}} plus judging.",
+    "planWithoutPrice": "Planned replays: {{replays}}. Spending limit: {{ceiling}}. Costs with no price don’t count toward this limit. Only two runs go at a time until one has a price, so calibration may take longer.",
+    "planWithJudging": "{{replays}} at about {{expected}} plus {{judging}} for judging, within the {{ceiling}} limit.",
+    "planJudgingNotPriced": "{{replays}} at about {{expected}}, within the {{ceiling}} limit before judging. Judging cost is unknown."
+  },
+  "canary": {
+    "percentOfTotal": "{{percent}} of {{total}}",
+    "pointsDown": "−{{points}} pts",
+    "pointsUp": "+{{points}} pts",
+    "pointsUnchanged": "{{points}} pts",
+    "changeHint": "New rate minus live rate, in percentage points. Lower is better. A guard regresses when the increase reliably exceeds {{margin}} points.",
+    "progressDecidableBy": "{{progress}} Expected decision by {{decidableBy}}.",
+    "stateOnShare": "{{state}} on {{share}} of tasks",
+    "endedAfterDays_one": "{{state}} on {{endedAt}}, after {{count}} day on {{share}} of tasks",
+    "endedAfterDays_other": "{{state}} on {{endedAt}}, after {{count}} days on {{share}} of tasks",
+    "extraSpend": "Extra spend on the new config: about {{extraCost}}. The limit is {{ceiling}}.",
+    "extraSpendAtLeast": "Extra spend on the new config: about {{extraCost}}, at least {{atLeast}}. The limit is {{ceiling}}.",
+    "approvedOnGithub": "Approved by {{reviewer}} on GitHub.",
+    "guard": {
+      "sentBackOrHeld": "Sent back, held or failed",
+      "checkFailed": "Failed checks",
+      "pattern": "Showed the pattern"
+    },
+    "patternBySignal": "Pattern detected by signal",
+    "patternByCorrections": "Pattern detected through corrections",
+    "state": {
+      "running": "Running",
+      "passed": "Passed",
+      "failed": "Failed",
+      "inconclusive": "Ended without an answer",
+      "stopped": "Stopped"
+    },
+    "ending": {
+      "noWorse": "The new configuration matched or beat the live configuration on every guard.",
+      "improved": "The pattern occurred less often with the new configuration (high confidence).",
+      "likelyImproved": "The pattern occurred less often with the new configuration (medium confidence).",
+      "patternUnclear": "The test ended without a clear decrease in the pattern.",
+      "worse": "The new configuration performed worse than the live configuration by more than the allowed margin.",
+      "costlier": "The additional cost of the new configuration exceeded the limit.",
+      "windowEnded": "The test ended before the results were conclusive.",
+      "stoppedByPerson": "A person stopped it.",
+      "pullRequestMerged": "Its pull request merged.",
+      "pullRequestClosed": "Its pull request closed.",
+      "liveChanged": "The station’s live config changed.",
+      "canaryOff": "The line’s canary was switched off."
+    },
+    "confidenceHigh": "Confidence is high.",
+    "confidenceMedium": "Confidence is medium.",
+    "aimPattern": "To pass, the new configuration must reduce the frequency of this pattern.",
+    "aimNoWorse": "To pass, every guard must match or beat the live configuration.",
+    "onPassSuggest": "If the test passes, Spotlight recommends merging the pull request.",
+    "onPassMerge": "If the test passes, Spotlight merges the pull request unless the live configuration has changed.",
+    "standing": {
+      "noWorse": "No worse",
+      "worse": "Worse",
+      "open": "Not clear yet"
+    },
+    "notDecided": "Not decided",
+    "soFar": "So far",
+    "result": "Result",
+    "noSettledRuns": "No runs have settled yet.",
+    "someGuardWorse": "At least one guard is performing worse than the live configuration.",
+    "everyGuardNoWorse": "All guards currently match or beat the live configuration.",
+    "noGuardWorse": "No guard currently performs worse than the live configuration.",
+    "startedBySpotlight": "Spotlight started this canary because replays couldn’t test the change.",
+    "approvedInSpotlight": "Approved by a person in Spotlight."
+  },
+  "ceilingRaise": {
+    "propose": "Propose {{amount}}",
+    "searchCeilingNeeded": "Searches require a spending limit of {{amount}}.",
+    "openingPullRequest": "Spotlight is opening the pull request.",
+    "pullRequestOpen": "Its pull request is open.",
+    "pullRequestOpenHint": "Merging its pull request raises it."
+  },
+  "configChangeOutcomes": {
+    "uncompared": {
+      "fewRunsBefore_one": "Only {{count}} run qualified before the change. A comparison requires {{windowRuns}}. {{note}}",
+      "fewRunsBefore_other": "Only {{count}} runs qualified before the change. A comparison requires {{windowRuns}}. {{note}}",
+      "fewRunsAfter_one": "Only {{count}} run qualified after the change. A comparison requires {{windowRuns}}. {{note}}",
+      "fewRunsAfter_other": "Only {{count}} runs qualified after the change. A comparison requires {{windowRuns}}. {{note}}",
+      "mixedCurrencies": "The costs are in different currencies.",
+      "noSuccessfulRun": "Cost per successful run is unavailable because at least one group had no successful runs.",
+      "superseded": "A newer change took effect before enough runs finished."
+    },
+    "runsBeforeAndAfter_one": "{{count}} run before the change and {{runsAfter}} after.",
+    "runsBeforeAndAfter_other": "{{count}} runs before the change and {{runsAfter}} after.",
+    "differenceInterval": "Difference: {{low}} to {{high}}, 95% interval. {{runs}} {{compared}}",
+    "notComparedReason": "Not compared. {{reason}}",
+    "comparedWithRestored_one": "This change restored a previous configuration. Too few runs qualified on the configuration it replaced, so Spotlight used {{count}} earlier run with the restored configuration as the baseline. “No clear difference” means performance is consistent with that baseline. {{note}}",
+    "comparedWithRestored_other": "This change restored a previous configuration. Too few runs qualified on the configuration it replaced, so Spotlight used {{count}} earlier runs with the restored configuration as the baseline. “No clear difference” means performance is consistent with that baseline. {{note}}",
+    "comparedWithRuns_one": "Compared with {{count}} run using the previous configuration. {{note}}",
+    "comparedWithRuns_other": "Compared with {{count}} runs using the previous configuration. {{note}}",
+    "changeNotCompared": "Spotlight couldn’t compare this change. {{reason}}",
+    "collectedOfRuns_one": "{{collected}} of {{count}} run",
+    "collectedOfRuns_other": "{{collected}} of {{count}} runs",
+    "measure": {
+      "followUpsPerRun": "Follow-ups per run",
+      "sentBackOrHeld": "Sent back or held",
+      "costPerSuccessfulRun": "Cost per successful run",
+      "askedPerson": "Asked a person",
+      "runTime": "Run time"
+    },
+    "verdict": {
+      "better": "Better",
+      "worse": "Worse",
+      "noClearDifference": "No clear difference",
+      "notCompared": "Not compared"
+    },
+    "countedRunsHint": "A run counts if it passed work on, someone accepted it, sent it back or put it on hold, or its pull request merged.",
+    "sameSizeHint": "Earlier runs count only if they match the size of runs after the change.",
+    "knownCostHint": "Cost comparisons also require a known price.",
+    "comparedBySize": "Runs are compared by size.",
+    "comparedAcrossSizes": "Runs of all sizes are compared together.",
+    "hint": "Spotlight compares runs before the change with the first runs afterward that passed work on, were accepted, were sent back or were put on hold for a correction. Each metric gets a verdict once enough runs qualify. Run time includes time spent waiting for replies.",
+    "supersededHint": "No verdict available. A newer configuration took effect before enough runs qualified."
+  },
+  "configPlan": {
+    "changed": "changed"
+  },
+  "effortSteps": {
+    "label": "Effort: {{name}}, {{at}} of {{total}}"
+  },
+  "improveStationLink": {
+    "askAgent": "Ask the agent"
+  },
+  "improvementProperties": {
+    "everyPeriod": "Every {{period}}",
+    "off": "Off",
+    "title": "Automatic improvement",
+    "searches": "Searches",
+    "budget": "Budget"
+  },
+  "judge": {
+    "passThreshold": "The answer meets the question requirements and at least {{passThreshold}} of the claims",
+    "hint": "The judge compares each replay with the change accepted for that task.",
+    "claims": "Claims",
+    "passThresholdAllClaims": "The answer meets the question requirements and all claims"
+  },
+  "judgeDraft": {
+    "pending": "Proposing…",
+    "proposeError": "Couldn’t propose the claims.",
+    "propose": "Propose",
+    "pullRequest": {
+      "opening": "Spotlight is opening the pull request.",
+      "opened": "Its pull request is open.",
+      "closed": "Its pull request was closed.",
+      "merged": "Its pull request was merged.",
+      "blocked": "Spotlight cannot open the pull request yet.",
+      "failed": "Spotlight couldn’t open the pull request."
+    },
+    "sentBackJudgePassed": "Sent back, judge passed: <runs/>",
+    "acceptedJudgeFailed": "Accepted, judge failed: <runs/>",
+    "pattern": "Pattern: <pattern/>",
+    "runsAndMore_one": "<runs/> and {{count}} more",
+    "runsAndMore_other": "<runs/> and {{count}} more",
+    "notReplayed": "Not replayed."
+  },
+  "judgeSection": {
+    "title": "Judge",
+    "asks": "Asks",
+    "passCondition": "Passes when",
+    "judgedBy": "Judged by",
+    "claims": "claims"
+  },
+  "lineProperties": {
+    "none": "None",
+    "title": "Line",
+    "name": "Name",
+    "repositories": "Repositories",
+    "skills": "Skills",
+    "tools": "Tools"
+  },
+  "modelEffortSelect": {
+    "label": "Model and effort"
+  },
+  "modelEffortSummary": {
+    "default": "Default"
+  },
+  "outcomeRow": {
+    "checks": "Checks",
+    "humanAction": "Human action",
+    "duration": "Duration",
+    "cost": "Cost",
+    "ended": "Ended"
+  },
+  "outcomesTile": {
+    "tasksMerged_one": "{{count}} task merged",
+    "tasksMerged_other": "{{count}} tasks merged",
+    "totalOfRuns_one": "{{total}} of {{count}} run",
+    "totalOfRuns_other": "{{total}} of {{count}} runs",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "shareAccepted": "{{share}} accepted",
+    "shareMovedOn": "{{share}} moved on",
+    "merged": "Merged"
+  },
+  "promptSection": {
+    "empty": "No prompt.",
+    "title": "Prompt",
+    "editorLabel": "Agent prompt",
+    "expandableName": "prompt"
+  },
+  "proposeCeilingRaise": {
+    "pending": "Proposing…",
+    "proposeError": "Couldn’t propose the raise."
+  },
+  "recentRunsSkeleton": {
+    "allRuns": "All runs",
+    "loading": "Loading station runs"
+  },
+  "replayWords": {
+    "points": "{{points}} pts",
+    "minimumGainPoints": "+{{points}} pts",
+    "taskCount_one": "{{tasks}} task",
+    "taskCount_other": "{{tasks}} tasks",
+    "heldOutRunCount_one": "of {{runs}} held-out run",
+    "heldOutRunCount_other": "of {{runs}} held-out runs",
+    "gainPoints": "{{gain}} pts",
+    "rangePoints": "{{low}} to {{high}} pts",
+    "noiseMeasured_one": "Each run was replayed {{count}} time with the same live configuration. Success rates varied by {{spread}}.",
+    "noiseMeasured_other": "Each run was replayed {{count}} times with the same live configuration. Success rates varied by {{spread}}.",
+    "noiseHidesGain": "{{measured}} One replay per run can’t distinguish a {{minimum}} gain from chance. Increase the repeats per run or raise the line’s minimum real gain.",
+    "noiseAllowsGain": "{{measured}} One replay per run can distinguish a {{minimum}} gain from chance.",
+    "liveSuccessRate": "The live config succeeds on {{rate}}",
+    "roomAlmostNone": "Almost none: the live config succeeds on {{rate}}",
+    "roomAlmostNoneHint": "This set shows no room to improve success. Search for a lower cost at the same success rate or add tasks the live configuration fails. {{measuredWithAnswer}}",
+    "liveSuccessRateHint": "A search could improve the success rate on this set. {{measuredWithAnswer}}",
+    "measuringWithAnswerHint": "Spotlight replays each run using the live configuration and the answer. {{answerDefinition}}",
+    "answerMeasureErrorHint": "At least one replay didn’t finish, either with the answer or with the live configuration alone. {{measuredWithAnswer}}",
+    "tooFewAnswers_one": "Too few runs to tell: {{runs}} run with an answer",
+    "tooFewAnswers_other": "Too few runs to tell: {{runs}} runs with an answer",
+    "tooFewAnswersHint": "Spotlight needs 5 accepted or returned runs to estimate potential improvement. More runs join the set as the station processes tasks. {{answerDefinition}}",
+    "liveAndAnswerRates_one": "Live config: {{live}} on {{runs}} run. With the answer: {{withAnswer}}.",
+    "liveAndAnswerRates_other": "Live config: {{live}} on {{runs}} runs. With the answer: {{withAnswer}}.",
+    "roomLarge": "Up to {{gain}} with the answer",
+    "roomLargeHint": "{{rates}} This is the estimated maximum gain from changing the configuration. {{answerDefinition}}",
+    "roomSmall": "Little: {{gain}} with the answer",
+    "roomSmallHint": "{{rates}} Providing the answer made little difference. Add tasks the live configuration fails or search for a lower cost at the same success rate. {{answerDefinition}}",
+    "judgingAgainHint": "Scoring each change a second time…",
+    "judgeAgreementRate_one": "Same verdict on {{agreement}} of {{changes}} change",
+    "judgeAgreementRate_other": "Same verdict on {{agreement}} of {{changes}} changes",
+    "verdictsUnstableHint": "Verdicts vary across attempts. Make the claims more specific before starting a search.",
+    "verdictsUnstableSoFar": "Verdicts vary so far. Wait for all repeat evaluations to finish before editing the claims.",
+    "verdictsStableHint": "The judge returned consistent verdicts across attempts.",
+    "secondJudgingsPending_one": "{{judgings}} repeat evaluation pending.",
+    "secondJudgingsPending_other": "{{judgings}} repeat evaluations pending.",
+    "checkingAgainHint": "Checking each change a second time…",
+    "someFlipped_one": "{{flaky}} of {{changes}} change flipped",
+    "someFlipped_other": "{{flaky}} of {{changes}} changes flipped",
+    "someFlippedHint": "The check passed once and failed once on these changes. Fix the flaky tests.",
+    "noneFlipped_one": "Consistent results for {{changes}} change",
+    "noneFlipped_other": "Consistent results for all {{changes}} changes",
+    "noneFlippedHint": "The check returned the same result both times.",
+    "secondChecksPending_one": "{{checks}} repeat check pending.",
+    "secondChecksPending_other": "{{checks}} repeat checks pending.",
+    "state": {
+      "queued": "Queued",
+      "running": "Running",
+      "finished": "Finished",
+      "stopped": "Stopped",
+      "ceilingReached": "Ceiling reached",
+      "paused": "Paused"
+    },
+    "stateDescription": {
+      "queued": "Waiting for an available runner to start the replay.",
+      "stopped": "Replay stopped. No more runs will start.",
+      "ceilingReached": "Replay spending limit reached. No more runs will start.",
+      "paused": "Calibration paused at the spending limit. It will resume when budget is available."
+    },
+    "stoppedJudgeChanged": "The team’s judge changed. No more runs will start.",
+    "significance": {
+      "better": "Better",
+      "worse": "Worse",
+      "withinNoise": "within noise"
+    },
+    "minimumRealGain": "Minimum real gain",
+    "significanceDescription": {
+      "spansZero": "The result may be due to chance. The likely range includes both a loss and a gain.",
+      "belowMinimum": "The result may be due to chance. The gain is below the minimum threshold.",
+      "better": "The gain is likely real, not chance.",
+      "worse": "The loss is likely real, not chance."
+    },
+    "significanceTitle": {
+      "better": "Better than live",
+      "worse": "Worse than live",
+      "withinNoise": "Within noise"
+    },
+    "gain": "Gain",
+    "likelyRange": "Likely range",
+    "tasksCompared": "Tasks compared",
+    "notMeasured": "Not measured",
+    "noise": "Noise",
+    "notChecked": "Not checked",
+    "noiseNotMeasuredHint": "The first baseline replays each run 3 times with the live configuration to measure how much the success rate varies by chance.",
+    "repeats": "Repeats",
+    "successPerRepeat": "Success per repeat",
+    "flippedTasks": "Tasks that flipped",
+    "measuredWithAnswerHint": "For accepted or returned runs, Spotlight measures this by providing the answer after replaying the full set.",
+    "answerDefinition": "The answer is the accepted change or the feedback provided when the run was sent back.",
+    "roomNotMeasuredHint": "Spotlight replays the full set with the live configuration to measure the current success rate.",
+    "roomToImprove": "Room to improve",
+    "measuringWithAnswer": "Measuring with the answer",
+    "answerMeasureError": "Couldn’t measure with the answer",
+    "judgeAgreement": "Judge agreeing with itself",
+    "judgeNotCheckedHint": "The first baseline scores each change twice with the live configuration to check whether the judge returns consistent verdicts.",
+    "judgingAgain": "Judging again",
+    "judgeUnread": "Couldn’t read",
+    "judgeUnreadHint": "No change got a second verdict to compare. This can happen when the team’s judge changes before it has judged each change twice. Start a calibration of the station to measure this again.",
+    "flakyChecks": "Flaky checks",
+    "checksNotCheckedHint": "The first baseline runs the station’s check twice per change with the live configuration to test consistency.",
+    "checkingAgain": "Checking again"
+  },
+  "repositoriesSelect": {
+    "repositoryCount_one": "{{count}} repository",
+    "repositoryCount_other": "{{count}} repositories",
+    "none": "No repositories",
+    "label": "Repositories",
+    "empty": "No repositories to choose from"
+  },
+  "runStrip": {
+    "label_one": "Latest {{count}} run: {{outcomes}}",
+    "label_other": "Last {{count}} runs, oldest first: {{outcomes}}",
+    "tooltip": "Oldest first"
+  },
+  "searchPolicy": {
+    "ceilingPerMonth": "{{monthlyCeiling}} a month",
+    "objectiveSuccess": "Higher success rate",
+    "objectiveCost": "Same success rate at lower cost",
+    "spotlightPicks": "Spotlight picks",
+    "ceilingFromPlan": "Sized to each search’s plan",
+    "hint": "Spotlight searches for a better station configuration and opens a pull request. Searches often cost less than the limit. All stations on this line share a monthly limit.",
+    "lineCeiling": "Line ceiling",
+    "ceilingFromLiveSpend": "Sized from the line’s live spend",
+    "afterAlert": "After an alert",
+    "startsSearch": "Starts a search",
+    "startsNoSearch": "Doesn’t start a search",
+    "cooldown": "Cooldown",
+    "agent": "Agent",
+    "iterations": "Iterations",
+    "repeats": "Repeats",
+    "objective": "Objective",
+    "stationHealthPicks": "Station health picks",
+    "keep": "Keeps unchanged",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "ceilingPerSearch": "Up to {{ceiling}} a search"
+  },
+  "startCalibration": {
+    "title": "Calibrate the station?",
+    "calibrate": "Calibrate",
+    "judgedBy": "Judged by {{judge}}.",
+    "loadError": "Couldn’t read the plan.",
+    "loading": "Reading the plan…",
+    "pending": "Starting…",
+    "startError": "Couldn’t start the calibration."
+  },
+  "station": {
+    "activity": "Activity",
+    "config": "Config"
+  },
+  "stationAlert": {
+    "measureSentence": {
+      "sentBackRate_one": "{{value}} of the last run was sent back",
+      "sentBackRate_other": "{{value}} of the last {{count}} runs were sent back",
+      "acceptedRate_one": "{{value}} of the last run was accepted",
+      "acceptedRate_other": "{{value}} of the last {{count}} runs were accepted",
+      "mergedRate_one": "{{value}} of the last run was merged",
+      "mergedRate_other": "{{value}} of the last {{count}} runs were merged",
+      "failedRate_one": "{{value}} of the last run failed",
+      "failedRate_other": "{{value}} of the last {{count}} runs failed",
+      "checksFailedRate_one": "{{value}} of the last run failed its checks",
+      "checksFailedRate_other": "{{value}} of the last {{count}} runs failed their checks",
+      "costPerRun_one": "The last run cost {{value}}",
+      "costPerRun_other": "The last {{count}} runs cost {{value}} each on average"
+    },
+    "aboveLevel": "{{said}}, above the {{level}} alert level.",
+    "belowLevel": "{{said}}, below the {{level}} alert level.",
+    "upFrom": "{{said}}, up from {{before}}.",
+    "downFrom": "{{said}}, down from {{before}}.",
+    "unchangedFrom": "{{said}}, the same as {{before}}.",
+    "withoutBaseline": "{{said}}.",
+    "lastRunTimedOut": "It timed out.",
+    "timedOutCount_one": "{{count}} of them timed out.",
+    "timedOutCount_other": "{{count}} of them timed out.",
+    "runCount_one": "{{count}} run",
+    "runCount_other": "{{count}} runs",
+    "averageCostOverRuns_one": "{{value}} for the last run",
+    "averageCostOverRuns_other": "{{value}} each on average over the last {{count}} runs",
+    "shareOfRuns_one": "{{value}} of the last run",
+    "shareOfRuns_other": "{{value}} of the last {{count}} runs",
+    "backOverLevel": "Back over the {{level}} alert level since {{day}}",
+    "backUnderLevel": "Back under the {{level}} alert level since {{day}}",
+    "backOverAlert": "Back over the alert since {{day}}",
+    "backUnderAlert": "Back under the alert since {{day}}",
+    "firingSince": "Firing since {{fired}}",
+    "valueOverRunsBefore_one": "{{value}} over the {{count}} run before",
+    "valueOverRunsBefore_other": "{{value}} over the {{count}} runs before",
+    "changeOverWindow": "{{change}} {{window}}",
+    "alertLevel": "Alert level",
+    "before": "Before",
+    "state": "State",
+    "timedOut": "Timed out",
+    "alert": "Alert"
+  },
+  "stationAttention": {
+    "askAgent": "Ask the agent"
+  },
+  "stationBody": {
+    "backlogDescription": "Tasks wait in the backlog until someone starts them. This station has no harness or prompt and doesn’t start runs.",
+    "completedDescription": "Completed tasks arrive here. This station doesn’t start runs."
+  },
+  "stationCanary": {
+    "pullRequestNumber": "Pull request #{{number}}",
+    "empty": "This station hasn’t run a canary yet. Approve a configuration pull request to start one.",
+    "settledRuns": "Settled runs: {{variant}} with the new configuration and {{live}} with the live configuration.",
+    "stopError": "Couldn’t stop the canary. {{error}}",
+    "title": "Canary",
+    "description": "Before merging, a canary compares the proposed configuration with the live version on a subset of tasks. Approve the pull request on GitHub or through the API to start it.",
+    "loading": "Loading station canary",
+    "membersOnlyTitle": "Only team members can see this station’s canary",
+    "loadErrorSubject": "Couldn’t load the station’s canary.",
+    "guard": "Guard",
+    "newConfig": "New config",
+    "live": "Live",
+    "change": "Change",
+    "guardsLabel": "Guards",
+    "stop": "Stop",
+    "stopPending": "Stopping…",
+    "stopTitle": "Stop the canary?",
+    "stopDescription": "Tasks return to the live configuration. Approve the pull request again to restart the canary.",
+    "stopConfirm": "Stop canary"
+  },
+  "stationConfig": {
+    "label": "Config",
+    "part": {
+      "prompt": "Prompt",
+      "harness": "Harness",
+      "model": "Model",
+      "effort": "Effort",
+      "profile": "Profile",
+      "image": "Image",
+      "repository": "Repository",
+      "skill": "Skill",
+      "tool": "Tool",
+      "decisions": "Decisions",
+      "memories": "Memories",
+      "memory": "Memory",
+      "judge": "Judge"
+    },
+    "setupChanged": "setup changed",
+    "settingsChanged": "settings changed"
+  },
+  "stationConfigSkeleton": {
+    "asks": "Asks",
+    "liveConfig": "Live config",
+    "since": "Since",
+    "change": "Change",
+    "agent": "Agent",
+    "harness": "Harness",
+    "model": "Model",
+    "effort": "Effort",
+    "line": "Line",
+    "name": "Name",
+    "repositories": "Repositories",
+    "skills": "Skills",
+    "automaticImprovement": "Automatic improvement",
+    "searches": "Searches",
+    "budget": "Budget",
+    "prompt": "Prompt",
+    "judge": "Judge"
+  },
+  "stationFailureReasons": {
+    "title": "Why runs failed"
+  },
+  "stationInsights": {
+    "runsInPeriod": "Runs in the {{label}}",
+    "ending": {
+      "completed": "Completed",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "exhausted": "Exhausted",
+      "cancelled": "Canceled",
+      "superseded": "Superseded"
+    },
+    "failed": "Failed",
+    "stopped": "Stopped",
+    "cancelled": "Canceled",
+    "checksPassed": "Checks passed",
+    "checksResult": {
+      "passed": "Checks passed",
+      "failed": "Checks failed",
+      "skipped": "Checks skipped"
+    },
+    "checksFailed": "Checks failed",
+    "pullRequestState": {
+      "open": "Open",
+      "merged": "All merged",
+      "closed": "Not all merged"
+    },
+    "runs": "Runs",
+    "success": "Success",
+    "cameBack": "Work came back",
+    "accepted": "Accepted",
+    "passedOn": "Passed on",
+    "merged": "Merged",
+    "cost": "Cost",
+    "median": "Median",
+    "latestConfigRuns": "Latest runs on this config",
+    "previousConfig": "Previous config",
+    "liveConfigUnrun": "The live config has no runs yet.",
+    "recentRuns": "Recent runs",
+    "medianRun": "Median run",
+    "outcomes": "Outcomes",
+    "outcomesHint": "The first action attributed to a run determines its outcome. Actions include starting, parking, accepting, sending back or ending a hold with “The line got it wrong”. Accepted includes completed or stopped runs that someone accepted. A later merge also counts for the station’s last completed run on that task if nobody accepted it, sent it back or ended a hold for a correction, and the task didn’t move to another station or start again. Moved on means the run completed and someone started the task or it moved to another station. Sent back includes returns and holds resolved with “The line got it wrong”. Failed excludes runs sent back or held for correction. Other covers remaining outcomes, including replaced runs, parked tasks without a merge and runs awaiting action.",
+    "outcomesMidLineHint": "This station passes tasks to another station. Since acceptance counts where a task finishes, this tile shows the share of runs that moved on. Merged counts tasks whose pull requests later merged.",
+    "runOnTask": "Run on task",
+    "taskPullRequests": "Task’s pull requests",
+    "run": "Run",
+    "runOnTaskTooltip": "Run number for this task at this station, starting at 1.",
+    "checks": "Checks",
+    "humanAction": "Human action",
+    "taskPullRequestsTooltip": "Status of this task’s pull requests, including those from other stations. A dash means the task has no pull requests.",
+    "duration": "Duration",
+    "ended": "Ended",
+    "station": "Station",
+    "runsPerDay": "Runs per day"
+  },
+  "stationMonitoring": {
+    "windowOfRuns_one": "in a single run",
+    "windowOfRuns_other": "over {{count}} runs",
+    "changeOverRuns_one": "from one run to the next",
+    "changeOverRuns_other": "over {{count}} runs",
+    "points_one": "{{count}} point",
+    "points_other": "{{count}} points",
+    "condition": {
+      "rises": "rises {{threshold}} or more",
+      "falls": "falls {{threshold}} or more",
+      "below": "drops below {{threshold}}",
+      "above": "goes above {{threshold}}"
+    },
+    "alertRule": "Alerts when the {{measure}} {{change}} {{window}}",
+    "measure": {
+      "sentBackRate": "Sent-back rate",
+      "acceptedRate": "Accepted rate",
+      "checksFailedRate": "Checks-failed rate",
+      "failedRate": "Failed rate",
+      "mergedRate": "Merged rate",
+      "costPerRun": "Cost per run"
+    }
+  },
+  "stationNoRuns": {
+    "description": "Runs, signals and canaries appear after this station processes its first task.",
+    "title": "No runs yet"
+  },
+  "stationOpenWork": {
+    "loadErrorSubject": "Couldn’t load the station’s patterns and tests.",
+    "testing": "Testing {{testing}}",
+    "fixSearch": "Searching for a fix: {{wanted}}",
+    "fixSearchAndTesting": "Searching for a fix: {{wanted}}, and testing {{testing}}",
+    "spentOfCeiling": "{{spent}} of {{ceiling}} spent",
+    "searchDetail": "Started {{startedAt}}, {{step}}, {{spent}}",
+    "searchProgress": "{{step}}, {{spent}}",
+    "step": {
+      "seeding": "replaying the live config",
+      "searching": "replaying candidates",
+      "holdingOut": "checking the best candidate on held-out tasks",
+      "waiting": "waiting for new failed runs to test the candidate",
+      "finished": "finished",
+      "stopped": "stopped",
+      "calibrating": "calibrating the station"
+    },
+    "cheaperModels": "Trying cheaper models, cheapest first: {{models}}.",
+    "model": {
+      "passed": "{{model}} passed",
+      "failed": "{{model}} didn't pass",
+      "skipped": "{{model}} not needed",
+      "replaying": "{{model}} replaying",
+      "unproposed": "{{model}} not tried yet"
+    },
+    "startedAndSpent": "Started {{startedAt}}, {{spent}}",
+    "judgingPaused": "{{paused}} Judging runs won’t start until it resumes.",
+    "replayPaused": "{{paused}} Replays won’t start until it resumes.",
+    "waitingSince": "Waiting since {{since}}. {{words}}",
+    "calibrationEnding": {
+      "ceiling": "Calibration reached the {{ceiling}} limit without a result",
+      "mispricedWithRates": "Calibration ended without a result. Runs cost {{measured}} instead of {{planned}}.",
+      "read": "Calibrated the station",
+      "mispriced": "Calibration ended without a result because runs cost more than expected",
+      "judgeChanged": "Calibration stopped because the team’s judge changed",
+      "unread": "Calibration ended without a result"
+    },
+    "endedAndSpent": "Ended {{endedAt}}, {{spent}}",
+    "checkOfPullRequest": "Replay check of pull request #{{pullRequest}}",
+    "checkOfCommit": "Replay check of commit {{commit}}",
+    "checkDetail": "Started {{startedAt}}, replaying",
+    "searchPlan_one": "{{tasks}}, {{repeats}}, up to {{candidates}}. Estimated cost for {{count}} run: {{expected}} plus {{judging}} for judging",
+    "searchPlan_other": "{{tasks}}, {{repeats}}, up to {{candidates}}. Estimated cost for {{count}} runs: {{expected}} plus {{judging}} for judging",
+    "searchPlanWithoutJudging_one": "{{tasks}}, {{repeats}}, up to {{candidates}}. Estimated cost for {{count}} run: {{expected}}. Judging cost unknown.",
+    "searchPlanWithoutJudging_other": "{{tasks}}, {{repeats}}, up to {{candidates}}. Estimated cost for {{count}} runs: {{expected}}. Judging cost unknown.",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "patternTasksAndOthers_one": "{{count}} pattern task and {{others}} others",
+    "patternTasksAndOthers_other": "{{count}} pattern tasks and {{others}} others",
+    "repeatCount_one": "{{count}} repeat",
+    "repeatCount_other": "{{count}} repeats",
+    "candidateCount_one": "{{count}} candidate",
+    "candidateCount_other": "{{count}} candidates",
+    "patternShown_one": "The pattern appeared in {{shown}} of {{count}} replay of an affected task with the live configuration.",
+    "patternShown_other": "The pattern appeared in {{shown}} of {{count}} replays of affected tasks with the live configuration.",
+    "patternShownWithOthers_one": "With the live configuration, the pattern appeared in {{shown}} of {{count}} replay of an affected task and {{otherShown}} of {{otherScored}} other replays.",
+    "patternShownWithOthers_other": "With the live configuration, the pattern appeared in {{shown}} of {{count}} replays of affected tasks and {{otherShown}} of {{otherScored}} other replays.",
+    "checkPlan": "Plan: {{tasks}}, {{repeats}}, up to {{ceiling}}",
+    "checkPlanWithBaseline_one": "Plan: {{tasks}}, {{repeats}}, live config {{count}} time, up to {{ceiling}}",
+    "checkPlanWithBaseline_other": "Plan: {{tasks}}, {{repeats}}, live config {{count}} times, up to {{ceiling}}",
+    "label": "Open at this station",
+    "betterConfigSearch": "Searching for a better config",
+    "calibrating": "Calibrating the station",
+    "calibrationPaused": "Calibration paused at the spending limit",
+    "checkOfPlannedChange": "Replay check of a planned change",
+    "patternNeedsCanary": "Replays can’t reproduce this pattern. One change will go to a canary test.",
+    "patternBeingChecked": "Checking whether the live configuration reproduces the pattern on affected tasks."
+  },
+  "stationProperties": {
+    "label": "Properties"
+  },
+  "stationRecentRuns": {
+    "allRuns": "All runs",
+    "liveConfig": "Live config",
+    "membersOnlyTitle": "Only team members can see this station’s runs",
+    "loadErrorSubject": "Couldn’t load the station’s runs.",
+    "emptyTitle": "No runs on this config yet",
+    "emptyDescription": "Select All runs to see runs from previous configurations."
+  },
+  "stationReplaySet": {
+    "empty": "No runs in the replay set yet.",
+    "dropLabel": "Drop {{run}} from the replay set",
+    "dropError": "Couldn’t drop the run. {{error}}",
+    "title": "Replay set",
+    "description": "Accepted runs used in this station’s searches and calibrations.",
+    "refreshError": "Couldn’t refresh the replay set. Spotlight will retry later.",
+    "run": "Run",
+    "ended": "Ended",
+    "loading": "Loading station replay set",
+    "membersOnlyTitle": "Only team members can see this station’s replay set",
+    "loadErrorSubject": "Couldn’t load the station’s replay set.",
+    "drop": "Drop",
+    "dropPending": "Dropping…",
+    "dropTitle": "Drop this run from the replay set?",
+    "dropDescription": "This permanently excludes the run from the set. The next eligible run replaces it.",
+    "dropConfirm": "Drop run"
+  },
+  "stationSearchability": {
+    "retryForAmount": "Retry for {{amount}}",
+    "loadErrorSubject": "Couldn’t load the station’s configuration search status.",
+    "heldDescription": "Searches, calibrations and checks wait until then.",
+    "judgeWaitDescription": "Spotlight looks again once the line changes.",
+    "label": "What keeps config search back",
+    "prompt": {
+      "noJudge": "Add a judge block to this station. Define claims that a successful run should satisfy.",
+      "noReplayCheck": "Add a replay_check block to this station’s line. Set the spending limit high enough to replay the station during calibration.",
+      "replayOffLive": "Replay results differ from live results. Investigate why successful live runs fail in replay and propose a fix.",
+      "replayUncalibrated": "Investigate why too few tasks qualified for calibration at this station. If needed, propose a change to the line’s replay_check block.",
+      "noisy": "Replays of the same task often produce different results at this station. Investigate the cause and propose a fix.",
+      "judgeUnstable": "This station’s judge returns inconsistent verdicts for the same run. Suggest more precise wording for the claims with the most variation.",
+      "flakyChecks": "This station’s check returns inconsistent results for the same change. Identify the cause and propose a fix."
+    },
+    "blockingLabel": "Config search can’t run.",
+    "noteLabel": "Config search note."
+  },
+  "stationSkeleton": {
+    "loading": "Loading station"
+  },
+  "stationSummary": {
+    "empty": "No run on a config yet.",
+    "emptyForPeriod": "No runs for this station during the selected period.",
+    "costTrendLabel": "Cost, run by run",
+    "durationTrendLabel": "Duration, run by run",
+    "loadErrorSubject": "Couldn’t load the station’s runs."
+  },
+  "stationTabSkeleton": {
+    "loadingActivity": "Loading activity tab",
+    "loadingConfig": "Loading config tab"
+  },
+  "stationTabs": {
+    "label": "Station"
+  },
+  "stopRunning": {
+    "title": {
+      "search": "Stop the search?",
+      "calibration": "Stop the calibration?",
+      "check": "Stop the replay check?"
+    },
+    "description": {
+      "search": "Queued replays will be canceled. No change will be proposed.",
+      "calibration": "Queued replays will be canceled.",
+      "check": "Queued replays will be canceled. There won’t be a verdict."
+    },
+    "confirm": {
+      "search": "Stop search",
+      "calibration": "Stop calibration",
+      "check": "Stop check"
+    },
+    "error": {
+      "search": "Couldn’t stop the search.",
+      "calibration": "Couldn’t stop the calibration.",
+      "check": "Couldn’t stop the check."
+    },
+    "pending": "Stopping…",
+    "stop": "Stop"
+  },
+  "summarySkeleton": {
+    "runs": "Runs",
+    "cost": "Cost",
+    "medianRun": "Median run"
+  },
+  "versionProperties": {
+    "loadError": "Couldn’t load station runs.",
+    "pullRequest": "Pull request",
+    "empty": "No run has used a config yet.",
+    "configFingerprint": "Config {{fingerprint}}",
+    "title": "Live config",
+    "since": "Since",
+    "noEndedRun": "No run ended yet",
+    "change": "Change"
+  },
+  "worthImproving": {
+    "healthyDescription": "in the {{worthImprovingSpan}}.",
+    "noIssues": "No issues in the {{worthImprovingSpan}}.",
+    "loading": "Loading station signals",
+    "loadErrorSubject": "Couldn’t load the station’s signals.",
+    "healthyTitle": "No signal got worse",
+    "label": "Signals worth improving"
+  },
+  "agentPicker": {
+    "label": "Agent: {{agent}}"
+  }
+}

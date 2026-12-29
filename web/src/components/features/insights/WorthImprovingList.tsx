@@ -14,11 +14,12 @@ import { NestedGroupRow } from '@/components/shared/nested-table/NestedGroupRow'
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import {
-  formatCount,
   formatStation,
   type LeftOutRuns,
   leftOutNote,
+  runsCounted,
   STATIONS_WORTH_IMPROVING_HEADINGS,
   STATIONS_WORTH_IMPROVING_NOTE,
   type StationNames,
@@ -50,7 +51,7 @@ export function WorthImprovingList({
   return (
     <InsightsCard
       flat
-      title="Stations worth improving"
+      title={t('insights.worthImprovingList.title')}
       description={STATIONS_WORTH_IMPROVING_NOTE}
     >
       {notCounted !== null && (
@@ -59,12 +60,12 @@ export function WorthImprovingList({
         </p>
       )}
       {stations.length === 0 ? (
-        <HealthyLine title="All stations are healthy">
-          No issues in this period.
+        <HealthyLine title={t('insights.worthImprovingList.emptyTitle')}>
+          {t('insights.worthImprovingList.emptyDescription')}
         </HealthyLine>
       ) : (
         <NestedTable
-          label="Stations worth improving"
+          label={t('insights.worthImprovingList.title')}
           headings={STATIONS_WORTH_IMPROVING_HEADINGS}
           trailing
         >
@@ -120,12 +121,16 @@ export function WorthImprovingList({
                       filter={{ stationId: station.stationId }}
                       className="whitespace-nowrap text-muted-foreground hover:text-foreground"
                     >
-                      {formatCount(station.runs)}{' '}
-                      {station.runs === 1 ? 'run' : 'runs'}
+                      {runsCounted(station.runs)}
                     </InsightsLink>
                   </span>
                 </NestedGroupRow>
-                <CollapsibleRows open={open} label={`Signals for ${name}`}>
+                <CollapsibleRows
+                  open={open}
+                  label={t('insights.worthImprovingList.signalsFor', {
+                    name,
+                  })}
+                >
                   {station.signals.map((reading) => (
                     <SignalRow key={reading.signal} reading={reading} />
                   ))}
@@ -149,7 +154,7 @@ export function WorthImprovingList({
                         OUTER_INDENT,
                       )}
                     >
-                      Cost isn’t compared. Prices are in more than one currency.
+                      {t('insights.worthImprovingList.costNotCompared')}
                     </li>
                   )}
                 </CollapsibleRows>

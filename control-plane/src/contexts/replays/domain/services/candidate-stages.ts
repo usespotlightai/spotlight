@@ -57,8 +57,12 @@ export const candidateStagesOf = (
 }[] => {
   const { pick } = search;
 
-  // A search stopped before its pick says nothing of its candidates.
-  if (search.endedAt === null || pick === null) {
+  // A search stopped before its pick says nothing of its candidates, nor does one whose gate was stopped.
+  if (
+    search.endedAt === null ||
+    pick === null ||
+    search.gateStoppedFor !== null
+  ) {
     return [];
   }
 

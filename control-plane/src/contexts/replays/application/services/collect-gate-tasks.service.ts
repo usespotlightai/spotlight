@@ -18,6 +18,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
   GATE_REPEATS,
   type GateTask,
+  type SearchGate,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -36,6 +37,13 @@ const inSetOf = (
 
     return entry ? [{ ...task, runId: entry.runId }] : [];
   });
+
+// What the replay set could still take in for a gate, and of which search and set that was asked.
+interface TasksToCome {
+  readonly searchVersion: number;
+  readonly setVersion: number;
+  readonly tasks: readonly GateTask[];
+}
 
 // New live runs come in over hours, so a look every few minutes is enough.
 const LOOK_EVERY_MS = 5 * 60 * 1000;
@@ -280,10 +288,12 @@ export class CollectGateTasks implements PendingJobsPort {
       return;
     }
 
-    await this.refreshing.refreshBefore(
+    const refreshed = await this.refreshing.refreshBefore(
       search.setId,
       gate.tasks.map((each) => each.taskId),
     );
+
+    const toCome = refreshed ? await this.toComeOf(search, gate) : null;
 
     await this.transaction.inTransaction(async () => {
       const locked = await this.searches.locked(search.id);
@@ -301,18 +311,52 @@ export class CollectGateTasks implements PendingJobsPort {
 
       const inSet = inSetOf(waiting.tasks, set);
 
-      if (inSet.length < waiting.needed) {
+      const now = this.clock.now();
+
+      if (waiting.isEnough(inSet)) {
+        await this.searches.save(
+          locked.gatedOn(inSet, () => ReplayId.of(this.ids.generate()), now),
+        );
         return;
       }
 
-      await this.searches.save(
-        locked.gatedOn(
-          inSet,
-          () => ReplayId.of(this.ids.generate()),
-          this.clock.now(),
-        ),
-      );
+      // The set may hold too few only because it was not refreshed, or had no room for them yet: those could still be replayed. Without an answer for this very set and gate, the next look decides.
+      const next =
+        toCome !== null &&
+        toCome.setVersion === set.version &&
+        toCome.searchVersion === locked.version
+          ? locked.gateTimedOut(now, [...inSet, ...toCome.tasks])
+          : locked;
+
+      if (next !== locked) {
+        await this.searches.save(next);
+      }
     });
+  }
+
+  // The gate's tasks the replay set lacks but would take in with the refreshes to come; null while its wait has not run out, as only then they tell whether it ends.
+  private async toComeOf(
+    search: Search,
+    gate: SearchGate,
+  ): Promise<TasksToCome | null> {
+    const set = await this.sets.find(search.setId);
+
+    if (!set || !gate.timedOut(this.clock.now(), inSetOf(gate.tasks, set))) {
+      return null;
+    }
+
+    const takeable = await this.refreshing.takeableTasks(
+      search.setId,
+      gate.tasks.map((each) => each.taskId),
+    );
+
+    return {
+      searchVersion: search.version,
+      setVersion: set.version,
+      tasks: gate.tasks.filter((task) =>
+        takeable.some((each) => each.equals(task.taskId)),
+      ),
+    };
   }
 
   private changed(

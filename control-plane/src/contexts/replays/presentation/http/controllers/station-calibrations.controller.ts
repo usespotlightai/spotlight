@@ -225,7 +225,7 @@ export class StationCalibrationsController {
           title: 'Line has no source repository',
           status: HttpStatus.CONFLICT,
           detail:
-            'Spotlight opens config pull requests on the line’s source repository. Please set the line’s source.',
+            'Set the line’s source repository so Spotlight can open configuration pull requests there.',
         });
       case 'proposed':
         return new CeilingRaiseProposedResponseDto(
@@ -364,7 +364,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The station has no held judge proposal, or has an open config pull request',
+    'The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -426,7 +426,7 @@ export class StationCalibrationsController {
           title: 'Line has no source repository',
           status: HttpStatus.CONFLICT,
           detail:
-            'Spotlight opens config pull requests on the line’s source repository. Please set the line’s source.',
+            'Set the line’s source repository so Spotlight can open configuration pull requests there.',
         });
       case 'pull-request-open':
         throw ProblemException.of({

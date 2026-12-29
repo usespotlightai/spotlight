@@ -80,4 +80,19 @@ describe('tightening a judge claim (DOP-71)', () => {
       claimsToTightenOf([{ claim: NO_FALSE, flipped: 1 }], claims),
     ).toEqual([]);
   });
+
+  it('keeps the accents of a claim joined, as the live judge has them', () => {
+    for (const claim of [
+      'The note says how José reaches the café in Zürich.',
+      'The change adds each résumé with its naïve title, its café, and its Übergabe.',
+      'The change adds nothing about Ångström.',
+    ]) {
+      const rewrite = tightenedClaimOf(claim) ?? '';
+
+      expect(rewrite).toBe(rewrite.normalize('NFC'));
+    }
+    expect(
+      tightenedClaimOf('The note says how José reaches the café in Zürich.'),
+    ).toContain('The note says how José reaches the café in Zürich');
+  });
 });

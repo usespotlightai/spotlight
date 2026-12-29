@@ -30,6 +30,7 @@ export const stationSearchRow = (
     repeats: override.repeats,
     objective: override.objective,
     requestsPerDay: override.requestsPerDay,
+    keep: override.keep,
   };
 
 export const lineSearchOf = (

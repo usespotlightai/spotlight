@@ -9,7 +9,8 @@ import type { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo
 export const NOTICE_REPOSITORY = Symbol('NOTICE_REPOSITORY');
 
 export interface NoticeRepository {
-  add(notice: Notice): Promise<void>;
+  // False when a notice on its subject is stored already; the caller's transaction can still go on.
+  add(notice: Notice): Promise<boolean>;
 
   save(notice: Notice): Promise<void>;
 
@@ -25,6 +26,8 @@ export interface NoticeRepository {
   }): Promise<Notice | null>;
 
   ofTeam(teamId: TeamId): Promise<Notice[]>;
+
+  openOfTeam(teamId: TeamId, form: NoticeForm): Promise<readonly Notice[]>;
 
   // The notices about the whole workspace, which belong to no team.
   aboutWorkspace(workspaceId: WorkspaceId): Promise<Notice[]>;

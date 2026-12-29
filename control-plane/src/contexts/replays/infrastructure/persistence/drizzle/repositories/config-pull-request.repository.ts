@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   codeOf,
   UNIQUE_VIOLATION,
@@ -12,6 +13,7 @@ import {
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type {
+  ConfigPullRequestPlace,
   ConfigPullRequestRepository,
   HostPullRequestKey,
 } from '@replays/domain/repositories/config-pull-request.repository';
@@ -62,6 +64,18 @@ import {
 const OPEN_AT_STATION = 'config_pull_request_open_station_idx';
 
 type PullRequestRow = typeof configPullRequest.$inferSelect;
+
+const PLACE = {
+  id: configPullRequest.id,
+  workspaceId: configPullRequest.workspaceId,
+};
+
+const toPlace = (
+  row: Pick<PullRequestRow, 'id' | 'workspaceId'>,
+): ConfigPullRequestPlace => ({
+  id: ConfigPullRequestId.of(row.id),
+  workspaceId: WorkspaceId.of(row.workspaceId),
+});
 
 const fingerprintOf = (raw: string | null): StationFingerprint | null =>
   raw === null ? null : StationFingerprint.of(raw);
@@ -127,6 +141,12 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       basedOn,
       proposing,
       checkedAt: row.checkedAt,
+      // Nothing but its close changed one that closed before this was stored. One Spotlight gave up closing never closed on GitHub.
+      stateAt:
+        row.stateAt ??
+        (row.state === 'closed' && closeFailure === null
+          ? row.updatedAt
+          : null),
       closedBecause: row.closedBecause,
       closeFailure,
       movedFields: row.movedFields,
@@ -148,6 +168,7 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
     }),
     retries: row.retries,
     lastCommit,
+    madeFiles: row.madeFiles ?? [],
     canaryRoute: row.canaryRoute,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -178,6 +199,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   basedOn: aggregate.basedOn?.value ?? null,
   proposing: aggregate.proposing?.value ?? null,
   checkedAt: aggregate.checkedAt,
+  stateAt: aggregate.stateAt,
   closedBecause: aggregate.closedBecause,
   movedFields: aggregate.movedFields,
   closeFailureCode: aggregate.closeFailure?.code ?? null,
@@ -189,6 +211,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   errorWanted: aggregate.reason?.wanted ?? null,
   retries: aggregate.retries,
   lastCommit: aggregate.lastCommit,
+  madeFiles: aggregate.madeFiles.length > 0 ? aggregate.madeFiles : null,
   canaryRoute: aggregate.canaryRoute,
   dueAt: aggregate.dueAt,
   blockedSince: aggregate.blockedSince,
@@ -338,20 +361,25 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
   async dueForCheck(
     checkedBefore: Date,
     limit: number,
-  ): Promise<readonly ConfigPullRequest[]> {
-    return (
-      await this.context.db
-        .select()
-        .from(configPullRequest)
-        .where(
-          and(
-            eq(configPullRequest.state, 'opened'),
-            lt(configPullRequest.checkedAt, checkedBefore),
+    except: readonly ConfigPullRequestId[],
+  ): Promise<readonly ConfigPullRequestPlace[]> {
+    const rows = await this.context.db
+      .select(PLACE)
+      .from(configPullRequest)
+      .where(
+        and(
+          eq(configPullRequest.state, 'opened'),
+          lt(configPullRequest.checkedAt, checkedBefore),
+          notInList(
+            configPullRequest.id,
+            except.map((each) => each.value),
           ),
-        )
-        .orderBy(asc(configPullRequest.checkedAt), asc(configPullRequest.id))
-        .limit(limit)
-    ).map(toPullRequest);
+        ),
+      )
+      .orderBy(asc(configPullRequest.checkedAt), asc(configPullRequest.id))
+      .limit(limit);
+
+    return rows.map(toPlace);
   }
 
   openRaisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
@@ -427,6 +455,28 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
   }
 
+  async madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]> {
+    const rows = await this.context.db
+      .select({ madeFiles: configPullRequest.madeFiles })
+      .from(configPullRequest)
+      .where(
+        and(
+          eq(configPullRequest.stationId, stationId.value),
+          eq(configPullRequest.state, 'merged'),
+          eq(
+            sql`lower(${configPullRequest.repository})`,
+            repository.value.toLowerCase(),
+          ),
+          isNotNull(configPullRequest.madeFiles),
+        ),
+      );
+
+    return rows.flatMap((each) => each.madeFiles ?? []);
+  }
+
   mergedOnLine(
     lineId: LineId,
     since: Date,
@@ -439,6 +489,25 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
         gte(configPullRequest.mergedAt, since),
       ),
     );
+  }
+
+  async mergedNotTaken(
+    since: Date,
+  ): Promise<readonly ConfigPullRequestPlace[]> {
+    const rows = await this.context.db
+      .select(PLACE)
+      .from(configPullRequest)
+      .where(
+        and(
+          eq(configPullRequest.state, 'merged'),
+          isNull(configPullRequest.appliedAt),
+          isNull(configPullRequest.revertedAt),
+          gte(configPullRequest.mergedAt, since),
+        ),
+      )
+      .orderBy(asc(configPullRequest.createdAt), asc(configPullRequest.id));
+
+    return rows.map(toPlace);
   }
 
   async add(added: ConfigPullRequest): Promise<void> {

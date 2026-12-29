@@ -55,6 +55,7 @@ const task: TaskSummary = {
 
 const reader = (found: TaskSummary | null): TaskReaderPort => ({
   listForTeam: vi.fn(),
+  onBoard: vi.fn(),
   findInTeam: vi.fn().mockResolvedValue(found),
 });
 
@@ -109,6 +110,7 @@ describe('ListTaskPullRequestsHandler', () => {
 
 const board = (...items: TaskSummary[]): TaskReaderPort => ({
   listForTeam: vi.fn().mockResolvedValue({ items, next: null }),
+  onBoard: vi.fn(),
   findInTeam: vi.fn(),
 });
 

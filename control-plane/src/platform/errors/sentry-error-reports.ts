@@ -15,9 +15,15 @@ export class SentryErrorReports implements ErrorReportsPort {
         team: about.teamId,
         task: about.taskId,
         run: about.runId,
+        reviewWork: about.reviewWorkId,
       }).filter(([, value]) => value !== undefined),
     );
 
-    captureException(error, { tags });
+    try {
+      captureException(error, { tags });
+    } catch {
+      // Sentry cannot read it, such as a revoked proxy, but that it happened still counts.
+      captureException(new Error('An error that cannot be read'), { tags });
+    }
   }
 }

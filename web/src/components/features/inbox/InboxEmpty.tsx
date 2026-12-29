@@ -3,6 +3,7 @@ import { InboxIcon } from 'lucide-react';
 import { CreateTaskLink } from '@/components/features/team/CreateTaskLink';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 
 export function InboxEmpty({ slug }: { slug: string }) {
   const { data: workspace } = useWorkspace(slug);
@@ -10,10 +11,10 @@ export function InboxEmpty({ slug }: { slug: string }) {
   return (
     <EmptyState
       icon={InboxIcon}
-      title="Inbox empty"
+      title={t('inbox.inboxEmpty.title')}
       action={<CreateTaskLink slug={slug} teamId={workspace?.teams[0]?.id} />}
     >
-      Questions from stations show up here. Create a task to put a line to work.
+      {t('inbox.inboxEmpty.description')}
     </EmptyState>
   );
 }

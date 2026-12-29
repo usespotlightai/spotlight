@@ -11,8 +11,9 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
+import { attachmentsOf } from '@/mocks/handlers/work';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
-import { pageOf } from '@/mocks/paging';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
 import {
   type InboxConversation,
@@ -139,9 +140,11 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     stationPosition: item.stationPosition,
     runId: null,
     body: reply.body,
-    attachments: [],
+    attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -176,6 +179,8 @@ const notedBySam = (
     attachments: [],
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -193,7 +198,7 @@ const answeredWithNothingToDecide = (chatId: string): boolean => {
   }
 
   const found = Object.values(teamChats())
-    .flat()
+    .flatMap((chats) => chats ?? [])
     .find((each) => each.chat.id === chatId)?.chat;
 
   return (
@@ -236,6 +241,23 @@ const conversationHandlers = [
         : { items: shown, next: null },
     );
   }),
+
+  api.get('/workspaces/:slug/inbox/changes', ({ params }) =>
+    isOurs(params)
+      ? json(
+          wholeList({
+            items: listed(inboxStore().entries, false).map(
+              (entry, place, { length }) => ({
+                subject: `${entry.kind}:${entry.id}`,
+                at: new Date(length - place).toISOString(),
+                entry,
+              }),
+            ),
+            next: null,
+          }),
+        )
+      : notFound(),
+  ),
 
   api.get('/workspaces/:slug/inbox/:itemId', ({ params }) => {
     const group = groupOfItem(inboxStore().entries, param(params, 'itemId'));
@@ -366,7 +388,7 @@ const conversationHandlers = [
     const chatId = param(params, 'chatId');
     const chat = chatOf(chatId);
     const known = Object.values(teamChats()).some((chats) =>
-      chats.some((each) => each.chat.id === chatId),
+      chats?.some((each) => each.chat.id === chatId),
     );
 
     if (!isOurs(params) || (!chat && !known)) {
@@ -618,10 +640,8 @@ const reviewHandlers = [
       const landsOn = review.landings.find(
         (each) => each.repository === (submitted.repository ?? null),
       )?.pullRequest;
-
-      if (!nonEmpty(landsOn)) {
-        return problem(409, 'Sorry, there is no pull request to review yet.');
-      }
+      // Without a pull request, the review waits until the task opens one.
+      const state = nonEmpty(landsOn) ? 'posted' : 'sending';
       const id = nextId('review');
 
       for (const comment of review.comments) {
@@ -632,8 +652,10 @@ const reviewHandlers = [
             comment.repository === null ||
             comment.repository === submitted.repository)
         ) {
-          comment.state = 'posted';
-          comment.url = `${landsOn}#discussion_${comment.id}`;
+          comment.state = state;
+          comment.url = nonEmpty(landsOn)
+            ? `${landsOn}#discussion_${comment.id}`
+            : null;
         }
       }
       review.reviews.push({
@@ -644,7 +666,7 @@ const reviewHandlers = [
         isAgentAuthored: false,
         verdict: submitted.verdict,
         body: submitted.body ?? '',
-        state: 'posted',
+        state,
         failure: null,
         submittedAt: now(),
       });
@@ -708,7 +730,13 @@ const memoryReviewOf = (
   if (taskOfAnyRun(runId) !== taskId) {
     return undefined;
   }
-  store.memoryReviews[runId] ??= { taskId, runId, memories: [], failures: [] };
+  store.memoryReviews[runId] ??= {
+    taskId,
+    runId,
+    memories: [],
+    failures: [],
+    mayDecide: true,
+  };
 
   return store.memoryReviews[runId];
 };
@@ -774,6 +802,7 @@ const memoryHandlers = [
     memory.state = 'closed';
     memory.closedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
     memory.settledAt = now();
+    memory.ending = 'dismissed';
     memory.pullRequest = memory.pullRequest && {
       ...memory.pullRequest,
       state: 'closed',

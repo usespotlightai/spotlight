@@ -11,5 +11,9 @@ export class SendTaskMessageCommand {
     readonly attachments: readonly string[] = [],
     readonly coAuthors: readonly string[] = [],
     readonly draftGeneration: number | null = null,
+    readonly messageId: string | null = null,
+    readonly after: number | null = null,
+    readonly seenAt: string | null = null,
+    readonly corrects: boolean = false,
   ) {}
 }

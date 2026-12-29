@@ -14,8 +14,12 @@ import { partial } from '@/test/partial';
 import { quietBrowser } from '@/test/signed-in';
 
 vi.mock('@/hooks/api/useWorkspace', () => ({ useWorkspace: vi.fn() }));
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
+}));
 vi.mock('@/hooks/api/useSettingUp', () => ({ useSettingUp: vi.fn() }));
 vi.mock('@/hooks/useLiveStream', () => ({ useLiveStream: vi.fn() }));
+vi.mock('@/hooks/useLoadAhead', () => ({ useLoadAhead: vi.fn() }));
 vi.mock('@/hooks/useInboxNotifier', () => ({ useInboxNotifier: vi.fn() }));
 vi.mock('@/hooks/useDesktopBadge', () => ({ useDesktopBadge: vi.fn() }));
 vi.mock('@/hooks/useDesktopCommands', () => ({ useDesktopCommands: vi.fn() }));
@@ -25,6 +29,9 @@ const fixtures = vi.hoisted(() => ({
   sections: [] as unknown[],
 }));
 
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
+}));
 vi.mock('@/hooks/api/useLines', () => ({
   useLines: () => ({ data: fixtures.lines, isPending: false }),
 }));
@@ -60,6 +67,12 @@ vi.mock('@/hooks/api/useRunners', () => ({
 }));
 vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
   useCustomSettingsPages: () => ({ data: [] }),
+}));
+vi.mock('@/hooks/useSendingWrites', () => ({
+  useSendingWrites: () => {},
+}));
+vi.mock('@/hooks/useKeptWrites', () => ({
+  useKeptWrites: () => 0,
 }));
 vi.mock('@/hooks/api/useNewerBuild', () => ({
   useNewerBuild: () => false,
@@ -409,7 +422,7 @@ describe('Workspace', () => {
     renderAt('acme-inc');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The workspace could not be loaded.',
+      'Couldn’t load the workspace.',
     );
     expect(screen.queryByRole('status', { name: /./ })).not.toBeInTheDocument();
     expect(screen.queryByText('section slot')).not.toBeInTheDocument();
@@ -572,6 +585,7 @@ describe('Workspace', () => {
       ];
       fixtures.sections = [
         {
+          section: 'Lines',
           heading: 'Lines',
           targets: [
             {

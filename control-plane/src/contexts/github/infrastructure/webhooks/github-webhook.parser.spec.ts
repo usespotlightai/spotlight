@@ -79,6 +79,7 @@ describe('GitHubWebhookParser', () => {
         labelledWithOpening: false,
         details: null,
         reviewComment: null,
+        speaker: null,
         ignoredAsBot: false,
         sentByBot: false,
         checkSuite: null,
@@ -123,6 +124,60 @@ describe('GitHubWebhookParser', () => {
         sentByBot: true,
       });
     });
+
+    it.each([
+      ['the repository', { id: 1 }, 'spotlight/task_1'],
+      ['a fork', { id: 2 }, null],
+      ['a fork that is gone', null, null],
+    ])(
+      'reads the branch of a pull request from %s, so a fork is not taken for the task that owns the name',
+      (_from, repo, branch) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({
+              head: { ref: 'spotlight/task_1', repo },
+              base: { ref: 'main', repo: { id: 1, full_name: 'acme/api' } },
+            }),
+          }),
+        ).toMatchObject({
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          branch,
+        });
+      },
+    );
+
+    it.each([
+      ['public', { private: false }, 'NONE', true],
+      ['public', { private: false }, 'MEMBER', false],
+      ['private', { private: true }, 'NONE', true],
+      ['unsaid', {}, 'NONE', true],
+    ])(
+      'says who commented on a %s repository, and whether they are outside it (%o, %s)',
+      (visibility, repository, association, outside) => {
+        expect(
+          activity('issue_comment', {
+            action: 'created',
+            repository: { full_name: 'acme/api', ...repository },
+            issue: {
+              pull_request: { html_url: 'https://github.com/acme/api/pull/7' },
+            },
+            comment: {
+              body: 'Do it differently',
+              user: { login: 'octocat' },
+              author_association: association,
+            },
+          }),
+        ).toMatchObject({
+          activity: 'commented',
+          speaker: {
+            login: 'octocat',
+            outside,
+            repositoryIsPrivate: visibility === 'private',
+          },
+        });
+      },
+    );
 
     it('carries no label on activity other than labelling', () => {
       expect(
@@ -465,6 +520,22 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ activity: 'commented' });
     });
 
+    it.each(['edited', 'dismissed'])(
+      'says nothing of a review requesting changes that is %s',
+      (action) => {
+        expect(
+          activity('pull_request_review', {
+            action,
+            pull_request: pull(),
+            review: {
+              state: 'changes_requested',
+              body: 'Handle the empty list.',
+            },
+          }),
+        ).toBeNull();
+      },
+    );
+
     it('reads a submitted review, its state, who wrote it and when', () => {
       expect(
         eventsOf('pull_request_review', {
@@ -598,6 +669,33 @@ describe('GitHubWebhookParser', () => {
       });
     });
 
+    it('reads no branch of a failing check suite whose pull request comes from a fork', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [
+              {
+                number: 7,
+                head: { repo: { id: 99 } },
+                base: { ref: 'main', repo: { id: 1 } },
+              },
+            ],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({
+        branch: null,
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      });
+    });
+
     it('names no pull request for a check suite that lists none of its repository', () => {
       expect(
         activity('check_suite', {
@@ -641,10 +739,17 @@ describe('GitHubWebhookParser', () => {
             id: 42,
             conclusion: 'failure',
             head_branch: 'spotlight/task_1',
+            updated_at: '2026-11-30T22:59:00Z',
           },
           repository: { full_name: 'acme/api' },
         }),
-      ).toMatchObject({ checkSuite: { id: 42, repository: 'acme/api' } });
+      ).toMatchObject({
+        checkSuite: {
+          id: 42,
+          repository: 'acme/api',
+          completedAt: new Date('2026-11-30T22:59:00Z'),
+        },
+      });
     });
 
     it('reads a failing check suite on a branch a bot pushed as news, not as its own', () => {
@@ -682,6 +787,72 @@ describe('GitHubWebhookParser', () => {
           comment: { body: 'Opened by the agent.', user: { type: 'Bot' } },
         }),
       ).toMatchObject({ ignoredAsBot: true });
+    });
+
+    it.each(['failure', 'timed_out', 'startup_failure'])(
+      'reads a check suite that ended in %s as failed, and says how it ended',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            repository: { full_name: 'acme/api' },
+            check_suite: {
+              id: 42,
+              conclusion,
+              head_branch: 'spotlight/task_1',
+            },
+          }),
+        ).toMatchObject({
+          activity: 'checks-failed',
+          checkSuite: { id: 42, conclusion },
+        });
+      },
+    );
+
+    it.each(['action_required', 'cancelled', 'stale', 'neutral', 'skipped'])(
+      'says nothing of a check suite that ended in %s, which no change to the code helps',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            check_suite: { conclusion, head_branch: 'spotlight/task_1' },
+          }),
+        ).toBeNull();
+      },
+    );
+
+    it.each([
+      ['merged', true],
+      ['closed-unmerged', false],
+    ])(
+      'hears a pull request that a bot %s, since a close happens once and answers nobody',
+      (kind, merged) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({ merged }),
+            sender: { type: 'Bot' },
+          }),
+        ).toMatchObject({
+          activity: kind,
+          ignoredAsBot: false,
+          sentByBot: true,
+        });
+      },
+    );
+
+    it('still ignores a review in which a bot requests changes', () => {
+      expect(
+        activity('pull_request_review', {
+          action: 'submitted',
+          pull_request: pull(),
+          review: {
+            state: 'changes_requested',
+            body: 'Handle the empty list.',
+            user: { type: 'Bot' },
+          },
+        }),
+      ).toMatchObject({ activity: 'changes-requested', ignoredAsBot: true });
     });
 
     it('says nothing of an event it was not told to read', () => {
@@ -839,6 +1010,7 @@ describe('GitHubWebhookParser', () => {
           repository: 'acme/api',
           gitHubId: 707,
           reopenedAt: new Date('2026-09-22T09:30:00Z'),
+          snapshot: null,
         },
       ]);
     });
@@ -1272,6 +1444,7 @@ describe('GitHubWebhookParser', () => {
       user: { login: 'octocat' },
       author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
+      updated_at: '2026-09-16T09:30:00Z',
       commit_id: 'abc1234def',
     };
 
@@ -1295,6 +1468,7 @@ describe('GitHubWebhookParser', () => {
             outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
+            updatedAt: new Date('2026-09-16T09:30:00Z'),
             commitId: 'abc1234def',
           },
           snapshot: null,
@@ -1471,5 +1645,76 @@ describe('GitHubWebhookParser', () => {
     it('reads nothing of one that is still there', () => {
       expect(eventsOf('installation', { action: 'created' })).toEqual([]);
     });
+  });
+});
+
+describe('GitHubWebhookParser, reading who said what', () => {
+  const said = (event: string, body: Record<string, unknown>) =>
+    new GitHubWebhookParser().commentIn({
+      headers: { 'x-github-event': event },
+      body: { repository: { full_name: 'acme/api' }, ...body },
+      raw: null,
+    });
+
+  const issue = {
+    html_url: 'https://github.com/acme/api/issues/3',
+    title: 'Retries fail ',
+    body: 'Since noon.',
+    user: { id: 42, login: 'ada', type: 'User' },
+  };
+  const comment = { body: 'Why?', user: { id: 7, login: 'bea', type: 'User' } };
+
+  it('reads a comment on an issue, with the issue', () => {
+    expect(
+      said('issue_comment', { action: 'created', issue, comment }),
+    ).toEqual({
+      on: 'issue',
+      url: 'https://github.com/acme/api/issues/3',
+      repository: 'acme/api',
+      title: 'Retries fail',
+      description: 'Since noon.',
+      body: 'Why?',
+      path: null,
+      from: null,
+      to: null,
+      accountId: '7',
+      byBot: false,
+    });
+  });
+
+  it('reads the text of a new issue as what its author says', () => {
+    expect(said('issues', { action: 'opened', issue })).toMatchObject({
+      on: 'issue',
+      body: 'Since noon.',
+      description: null,
+      accountId: '42',
+    });
+  });
+
+  it('reads a comment on lines of a pull request', () => {
+    expect(
+      said('pull_request_review_comment', {
+        action: 'created',
+        pull_request: {
+          html_url: 'https://github.com/acme/api/pull/7',
+          title: 'Retry uploads',
+        },
+        comment: { ...comment, path: 'src/a.ts', line: 4 },
+      }),
+    ).toMatchObject({
+      on: 'pull-request',
+      url: 'https://github.com/acme/api/pull/7',
+      path: 'src/a.ts',
+      from: 4,
+      to: null,
+    });
+  });
+
+  it('leaves an edit, and an event without words', () => {
+    expect(
+      said('issue_comment', { action: 'edited', issue, comment }),
+    ).toBeNull();
+    expect(said('issues', { action: 'closed', issue })).toBeNull();
+    expect(said('push', { ref: 'refs/heads/main' })).toBeNull();
   });
 });

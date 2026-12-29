@@ -10,6 +10,7 @@ import { HookCallbackTokens } from '@integrations/application/services/hook-call
 import { HookCallbackToken } from '@integrations/domain/aggregates/hook-callback-token.aggregate';
 import type { HookCallbackTokenRepository } from '@integrations/domain/repositories/hook-callback-token.repository';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
+import { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -45,6 +46,7 @@ const setUp = (
   callbackToken: HookCallbackToken | null,
   task = TASK,
   now: Date = NOW,
+  on = 'task.moved',
 ) => {
   const repository = {
     add: vi.fn(async () => {}),
@@ -78,6 +80,7 @@ const setUp = (
   const history = {
     recentRepeats: vi.fn(),
     chainOf: vi.fn(async () => FIRED),
+    firedAs: vi.fn(async () => ({ on: HookEvent.of(on), chain: FIRED })),
   } satisfies HookFiringHistoryPort;
 
   return {
@@ -144,6 +147,54 @@ describe('hook callbacks', () => {
       'Looks safe.',
       'dba-review',
       null,
+      true,
+    );
+  });
+
+  it.each([
+    ['pull-request.merged', true],
+    ['task.opened', true],
+    ['tool.used', false],
+    ['run.ended', false],
+  ])(
+    'says whether %s happened outside a run (R11-I-20)',
+    async (on, outside) => {
+      const { noting, notes } = setUp(HOLDER, TASK, NOW, on);
+
+      await noting.execute(new NoteByCallbackCommand('token', 'Live.', null));
+
+      expect(notes.noted).toHaveBeenCalledWith(
+        'task_1',
+        'Live.',
+        'dba-review',
+        null,
+        outside,
+      );
+    },
+  );
+
+  it('takes a note of a before-hook, which has no firing, as from inside the run', async () => {
+    const { noting, notes } = setUp(
+      HookCallbackToken.issueFor(
+        {
+          tokenHash: HASH,
+          workspaceId: WorkspaceId.of('workspace_1'),
+          taskId: TaskId.of('task_1'),
+          hook: HookKey.of('dba-review'),
+          firing: null,
+        },
+        NOW,
+      ),
+    );
+
+    await noting.execute(new NoteByCallbackCommand('token', 'Safe.', null));
+
+    expect(notes.noted).toHaveBeenCalledWith(
+      'task_1',
+      'Safe.',
+      'dba-review',
+      null,
+      false,
     );
   });
 
@@ -157,6 +208,7 @@ describe('hook callbacks', () => {
       'Safe.',
       'dba-review',
       'callback:task_1:firing_1:note-7',
+      true,
     );
   });
 

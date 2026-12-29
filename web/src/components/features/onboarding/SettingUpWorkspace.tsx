@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
 import { AuthTitle } from '@/components/shell/auth/AuthTitle';
+import { t } from '@/lib/i18n';
 
 export function SettingUpWorkspace() {
   return (
@@ -11,9 +12,8 @@ export function SettingUpWorkspace() {
         className="size-5 animate-spin text-muted-foreground"
       />
       <div role="status">
-        <AuthTitle title="Setting up your workspace…" large>
-          Spotlight creates the lines of your team and adds a setup task to your
-          inbox.
+        <AuthTitle title={t('onboarding.settingUpWorkspace.title')} large>
+          {t('onboarding.settingUpWorkspace.description')}
         </AuthTitle>
       </div>
     </AuthScreen>

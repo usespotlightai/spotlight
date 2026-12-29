@@ -31,11 +31,32 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
     ],
   },
+  artifact_version: {
+    why: 'the versions of an artifact, persisted with the Artifact',
+    childOf: 'artifact',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/repositories/artifact.repository.ts',
+    ],
+  },
   attachment_claim: {
-    why: 'Work ledger that holds each stored file to one task or chat, written by the repositories of tasks, chats and task proposals',
-    childOf: 'chat, task',
+    why: 'Work ledger that holds each stored file to one task, chat or artifact, written by the repositories of tasks, chats, task proposals and artifacts',
+    childOf: 'artifact, chat, task',
     writers: [
       'contexts/work/infrastructure/persistence/drizzle/attachment-claims.ts',
+    ],
+  },
+  chat_reading: {
+    why: 'Work ledger of when each person last read a chat that a team shares, written when they read it',
+    childOf: 'chat',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger.ts',
+    ],
+  },
+  chat_reply: {
+    why: 'Work ledger of the last words of each run in a chat with a named agent, written when the run ends',
+    childOf: 'chat',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger.ts',
     ],
   },
   chat_record: {
@@ -128,6 +149,10 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     why: 'platform log of numbered live changes, replayed on reconnect and trimmed after a day',
     writers: ['platform/live/drizzle-live-notice-log.ts'],
   },
+  live_pending_notice: {
+    why: 'platform list of live changes that are not numbered yet, written with the change itself so a crash cannot lose them',
+    writers: ['platform/live/drizzle-live-notice-log.ts'],
+  },
   memory_revision: {
     why: 'Memory ledger of every revision of the memory files of a memory set, kept past the set so a run reads what stood as of its time; written beside the set',
     writers: [
@@ -185,6 +210,19 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/change-review/infrastructure/persistence/drizzle/repositories/review-deliveries.repository.ts',
     ],
   },
+  pull_request_being_opened: {
+    why: 'Work ledger of the branches whose pull request is being opened, so no push adds a file its hooks are not told about; a mark ends with its opening, and counts for five minutes at most',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger.ts',
+    ],
+  },
+  push_answer: {
+    why: 'Work ledger of what the hooks said to a push onto an open pull request, kept for ten minutes, so the same push asks them once',
+    childOf: 'task',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/push-answers.ledger.ts',
+    ],
+  },
   pull_request_opening_hold: {
     why: 'Work ledger of pull requests GitHub’s API limit kept runs from opening, until Spotlight opens them once it resets',
     childOf: 'task',
@@ -224,6 +262,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
   },
   run_usage: {
     why: 'Runs ledger of model usage per run, appended when a run ends; a rebuild counts its spend from the journal where it was not kept',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
+    ],
+  },
+  run_session_total: {
+    why: 'Runs ledger of what each harness session had cost when a run ended, written with the usage of the run',
+    childOf: 'run',
     writers: [
       'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
     ],

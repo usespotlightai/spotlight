@@ -1,5 +1,6 @@
 import { ExpandableStep } from '@/components/features/inbox/conversation/ExpandableStep';
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
+import { t } from '@/lib/i18n';
 import type { JournalStep } from '@/lib/inbox';
 import { useStepAnchors } from '@/lib/step-anchors';
 import { cn } from '@/lib/utils';
@@ -31,8 +32,8 @@ export function InboxStep({ step, live = false, className }: InboxStepProps) {
         <MarkdownEditor
           readOnly
           initialValue={step.text}
-          placeholder=""
-          ariaLabel="Agent message"
+          placeholder={''}
+          ariaLabel={t('inbox.inboxStep.agentMessage')}
           className="border-none bg-transparent p-0"
         />
       </li>

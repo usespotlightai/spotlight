@@ -107,6 +107,7 @@ const stored = (pullRequest: PullRequest) =>
     draftPeriods: pullRequest.draftPeriods,
     stage: pullRequest.stage,
     updatedAt: pullRequest.updatedAt,
+    stateAt: pullRequest.stateAt,
     reverts: pullRequest.reverts,
     revertReason: pullRequest.revertReason,
     reviews: pullRequest.reviews,
@@ -163,6 +164,10 @@ describe('PullRequest', () => {
       isRevert: false,
       version: 0,
     });
+  });
+
+  it("forgets a branch once GitHub says it is a fork's", () => {
+    expect(opened().updateFrom(snapshotOf({ branch: null })).branch).toBeNull();
   });
 
   it('records each change once, at the version it will be stored as', () => {
@@ -870,6 +875,7 @@ describe('PullRequest', () => {
       body: 'Why not a constant?',
       outside: false,
       writtenAt: at(1),
+      updatedAt: at(1),
       commitId: 'abc1234',
     };
 
@@ -896,6 +902,7 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           707,
           { commit: 'c'.repeat(40) },
+          at(10),
           at(10),
         ),
       );
@@ -967,6 +974,7 @@ describe('PullRequest', () => {
           707,
           { commit: 'c'.repeat(40) },
           at(10),
+          at(10),
           true,
         ),
       ]);
@@ -989,6 +997,7 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           null,
           null,
+          at(10),
           at(10),
           true,
         ),
@@ -1088,7 +1097,27 @@ describe('PullRequest', () => {
           707,
           { commit: 'c'.repeat(40) },
           at(10),
+          at(10),
         ),
+      ]);
+    });
+
+    it('announces the reopening of a pull request that it first hears of by its reopening', () => {
+      const arrived = PullRequest.fromReopenWebhook(
+        WORKSPACE,
+        snapshotOf({ updatedAt: at(10) }),
+        {
+          repository: Repository.of('acme/api'),
+          gitHubId: 707,
+          reopenedAt: at(10),
+        },
+        NOW,
+      );
+
+      expect(arrived?.state).toBe('open');
+      expect(arrived && kinds(arrived)).toEqual([
+        'pull-request.updated',
+        'pull-request.reopened',
       ]);
     });
 
@@ -1116,6 +1145,7 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           707,
           { commit: 'c'.repeat(40) },
+          at(2),
           at(2),
           true,
         ),
@@ -1335,6 +1365,18 @@ describe('PullRequest', () => {
       ).toEqual([true]);
     });
 
+    it('names no branch in a conflict of a pull request from a fork, whatever was stored', () => {
+      const conflict = opened()
+        .readMergeability(
+          MergeabilityRead.of({ ...CONFLICTS, branch: null }),
+          LATER,
+        )
+        .pullEvents()
+        .find((each) => each instanceof PullRequestConflicted);
+
+      expect(conflict).toMatchObject({ branch: null });
+    });
+
     it('keeps the base GitHub names, so a push to that branch reads it again', () => {
       const read = stored(
         opened().readMergeability(
@@ -1461,20 +1503,20 @@ describe('PullRequest', () => {
           repository: Repository.of('acme/api'),
           gitHubId: null,
           merge: null,
-          closedAt: at(4),
+          closedAt: at(9),
         }),
       );
       const reopened = stored(
         closed.reopenedBy({
           repository: Repository.of('acme/api'),
           gitHubId: null,
-          reopenedAt: at(5),
+          reopenedAt: at(10),
         }),
       );
 
       expect(closed.mergeabilityDue).toBeNull();
       expect(reopened.mergeable).toBeNull();
-      expect(reopened.mergeabilityDue?.at).toEqual(at(5));
+      expect(reopened.mergeabilityDue?.at).toEqual(at(10));
     });
 
     it('reads nothing from GitHub saying the pull request is no longer open', () => {
@@ -1521,15 +1563,15 @@ describe('PullRequest', () => {
         head: 'c'.repeat(40),
         state: 'none',
       });
-      expect(pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) })).toBe(
-        pushed,
-      );
+      expect(
+        pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) }).headChecks,
+      ).toMatchObject({ head: 'c'.repeat(40), state: 'none' });
     });
 
-    it('keeps nothing for a pull request that is no longer open', () => {
-      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+    it('keeps nothing for a pull request that merged, as it cannot open again', () => {
+      const merged = stored(opened({ state: 'merged', closedAt: MERGED }));
 
-      expect(closed.reportCheckSuite(SUITE)).toBe(closed);
+      expect(merged.reportCheckSuite(SUITE)).toBe(merged);
     });
   });
 

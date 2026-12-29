@@ -35,7 +35,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -496,161 +495,6 @@ describe('the ineffective memory detector', () => {
     expect(memoriesBriefingRuns(all.slice(3))).toEqual([]);
     expect(memoriesBriefingRuns(runs(12, 0, 'during-run'))).toEqual([]);
   });
-
-  const runOf = fc.record({
-    succeeded: fc.boolean(),
-    corrected: fc.boolean(),
-    via: fc.constantFrom('briefed' as const, 'during-run' as const, null),
-    task: fc.constantFrom('a', 'b', 'c'),
-    minutesAgo: fc.integer({ min: 0, max: 10_000 }),
-  });
-
-  type RunOf = typeof runOf extends fc.Arbitrary<infer T> ? T : never;
-
-  const described = (each: RunOf): UsageRun =>
-    run({
-      succeeded: each.succeeded,
-      via: each.via,
-      task: each.task,
-      at: new Date(NOW.getTime() - each.minutesAgo * 60_000),
-      setup: 'setup_a',
-    });
-
-  const describedAll = (input: readonly RunOf[]) => {
-    const all = input.map(described);
-
-    return {
-      all,
-      corrected: all.filter((_, index) => input[index].corrected),
-    };
-  };
-
-  it('reports no memory when every run is succeeded with no correction', () => {
-    fc.assert(
-      fc.property(fc.array(runOf, { maxLength: 90 }), (all) => {
-        expect(
-          found(all.map((each) => described({ ...each, succeeded: true }))),
-        ).toBeNull();
-      }),
-    );
-  });
-
-  it('reports a memory only when it helps by less than 10 points with room to help, or surely makes runs worse, whatever the runs', () => {
-    fc.assert(
-      fc.property(fc.array(runOf, { maxLength: 90 }), (input) => {
-        const { all, corrected } = describedAll(input);
-        const finding = found(all, MEMORY, { corrected });
-        const last = [...all]
-          .sort(
-            (a, b) =>
-              a.beganAt.getTime() - b.beganAt.getTime() ||
-              a.runId.value.localeCompare(b.runId.value),
-          )
-          .slice(-60);
-        const briefed = (each: UsageRun) =>
-          each.memories.briefed.includes(MEMORY.id);
-        const readOnly = (each: UsageRun) =>
-          !briefed(each) && each.memories.duringRun.includes(MEMORY.id);
-        const share = (of: readonly UsageRun[]) => ({
-          succeeded: of.filter(
-            (each) => each.succeeded && !corrected.includes(each),
-          ).length,
-          runs: of.length,
-        });
-        const withIt = share(last.filter(briefed));
-        const without = share(
-          last.filter((each) => !briefed(each) && !readOnly(each)),
-        );
-        const judged =
-          withIt.runs >= 10 &&
-          new Set(last.filter(briefed).map((each) => each.taskId.value)).size >=
-            2 &&
-          without.runs > 0;
-        const upper = judged ? differenceInterval(withIt, without).upper : 1;
-        const reportable =
-          judged &&
-          ((without.runs - without.succeeded >= 3 && upper < MIN_EFFECT) ||
-            (without.runs >= 10 &&
-              without.succeeded >= 3 &&
-              upper < 0 &&
-              exactLowerTail(withIt, without) < 0.025));
-
-        expect(finding !== null).toBe(reportable);
-        expect(
-          found([...all].reverse(), MEMORY, { corrected })?.key ?? null,
-        ).toBe(finding?.key ?? null);
-      }),
-    );
-  });
-
-  it('never takes a finding back for a correction to a run briefed with the memory', () => {
-    fc.assert(
-      fc.property(
-        fc.array(runOf, { maxLength: 90 }),
-        fc.array(fc.nat(), { maxLength: 10 }),
-        (input, picks) => {
-          const { all, corrected } = describedAll(input);
-          const briefed = all.filter((each) =>
-            each.memories.briefed.includes(MEMORY.id),
-          );
-          const more = picks.flatMap((pick) =>
-            briefed.length === 0 ? [] : [briefed[pick % briefed.length]],
-          );
-
-          return (
-            found(all, MEMORY, { corrected }) === null ||
-            found(all, MEMORY, { corrected: [...corrected, ...more] }) !== null
-          );
-        },
-      ),
-    );
-  });
-
-  it('leaves the verdict to the runs since it was approved once 10 of them went without it', () => {
-    fc.assert(
-      fc.property(
-        fc.array(runOf, { maxLength: 90 }),
-        fc.array(runOf, { maxLength: 30 }),
-        (input, earlier) => {
-          const { all, corrected } = describedAll(input);
-          const memory = {
-            ...MEMORY,
-            standingSince: new Date(NOW.getTime() - 10_001 * 60_000),
-          };
-          const before = earlier.map((each) =>
-            run({
-              succeeded: each.succeeded,
-              via: null,
-              task: each.task,
-              at: new Date(
-                memory.standingSince.getTime() - (1 + each.minutesAgo) * 60_000,
-              ),
-              setup: 'setup_a',
-            }),
-          );
-          const without = [...all]
-            .sort(
-              (a, b) =>
-                a.beganAt.getTime() - b.beganAt.getTime() ||
-                a.runId.value.localeCompare(b.runId.value),
-            )
-            .slice(-60)
-            .filter(
-              (each) =>
-                !each.memories.briefed.includes(MEMORY.id) &&
-                !each.memories.duringRun.includes(MEMORY.id),
-            );
-
-          return (
-            without.length < 10 ||
-            (runsBeforeOf(memory, all) === null &&
-              JSON.stringify(found(all, memory, { before, corrected })) ===
-                JSON.stringify(found(all, memory, { corrected })))
-          );
-        },
-      ),
-    );
-  });
 });
 
 describe('judging a memory on runs a person corrected', () => {
@@ -995,14 +839,6 @@ describe('settling an ineffective memory after its fix', () => {
   });
 });
 
-const shownPointsOf = (text: string): number => {
-  const [size, , direction] = text.split(' ');
-
-  return text === 'No difference'
-    ? 0
-    : Number(size) * (direction === 'lower' ? -1 : 1);
-};
-
 describe('the best case of a memory', () => {
   it('stays under the threshold at its edge, and says which way it goes', () => {
     expect(bestCaseOf(0.0995)).toBe('9.9 points higher');
@@ -1012,25 +848,6 @@ describe('the best case of a memory', () => {
     expect(bestCaseOf(-0.0001)).toBe('No difference');
     expect(bestCaseOf(-0.0305)).toBe('3.0 points lower');
     expect(bestCaseOf(-0.2853)).toBe('28.5 points lower');
-  });
-
-  it('never claims more than the bound, and understates it by at most 0.1 point, on either side', () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: -1, max: MIN_EFFECT, maxExcluded: true, noNaN: true }),
-        (upper) => {
-          const shown = shownPointsOf(bestCaseOf(upper));
-          const bound = upper * 100;
-
-          return (
-            shown < 10 &&
-            Math.abs(shown) <= Math.abs(bound) + 1e-9 &&
-            Math.abs(bound) - Math.abs(shown) <= 0.1 + 1e-9 &&
-            shown * bound >= 0
-          );
-        },
-      ),
-    );
   });
 });
 

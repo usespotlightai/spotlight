@@ -1,6 +1,7 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import {
   fitsMonth,
+  heldUntilEnded,
   monthCeilingsOf,
   type MonthSpending,
   monthSpendingOf,
@@ -9,6 +10,7 @@ import {
   poolOf,
   sizedSearchCeiling,
   type SpendingSearch,
+  withoutSecondJudgings,
 } from '@replays/domain/services/search-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -59,7 +61,8 @@ const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
   judged: new Map(),
   canaryExtra: usd(0),
   judgeProposals: usd(0),
-  calibrationJudging: usd(0),
+  replayJudging: usd(0),
+  secondJudgings: usd(0),
   ...over,
 });
 
@@ -125,6 +128,41 @@ describe('the month ceilings of a line', () => {
   });
 });
 
+describe('what the month gets back when a search ends', () => {
+  const heldBy = (
+    over: Partial<Omit<SpendingSearch, 'id'>>,
+    judged: Money | null = null,
+    currency = 'USD',
+  ) =>
+    heldUntilEnded(
+      spending({
+        searches: [
+          search('other', { holdsStation: true, budget: { ceiling: usd(70) } }),
+          search('a', { holdsStation: true, ...over }),
+        ],
+        judged: new Map(judged ? [['a', judged]] : []),
+      }),
+      SearchId.of('a'),
+      currency,
+    );
+
+  it('is what it holds beyond what it spent and what judging it cost', () => {
+    const budget = { ceiling: usd(30), judgingPart: usd(12) };
+
+    expect(heldBy({ spent: usd(1) })).toEqual(usd(9));
+    expect(heldBy({ spent: usd(4), budget }, usd(5))).toEqual(usd(21));
+    // Judging past what the ceiling kept for it adds to what the month holds, and is spent.
+    expect(heldBy({ spent: usd(4), budget }, usd(14))).toEqual(usd(14));
+    expect(heldBy({ spent: usd(31), budget }, usd(1))).toEqual(usd(0));
+  });
+
+  it('is nothing of a search that ended, that started in an earlier month, or whose ceiling is in another currency', () => {
+    expect(heldBy({ holdsStation: false })).toEqual(usd(0));
+    expect(heldUntilEnded(spending(), SearchId.of('a'), 'USD')).toEqual(usd(0));
+    expect(heldBy({ spent: usd(1) }, null, 'EUR')).toEqual(Money.none('EUR'));
+  });
+});
+
 describe('the month tally', () => {
   it('counts an active search at its ceiling until it spends past it, with its judging on top', () => {
     const tally = monthTallyOf(
@@ -167,8 +205,30 @@ describe('the month tally', () => {
     expect(kept('within', 4, 5)).toEqual(usd(30));
     // Judging past the 12 USD it kept for it adds on.
     expect(kept('judged-past', 4, 14)).toEqual(usd(32));
-    // Runs past their 18 USD count what was spent.
+    // Once it spent past its whole ceiling, it counts what was spent.
     expect(kept('ran-past', 19, 13)).toEqual(usd(32));
+    expect(kept('ran-past-the-whole', 31, 1)).toEqual(usd(32));
+  });
+
+  it('holds the whole ceiling of a search whose runs spent past their part of it, as judging them is still to come', () => {
+    const committed = (spent: number, judged: number) =>
+      monthTallyOf(
+        spending({
+          searches: [
+            search('a', {
+              holdsStation: true,
+              spent: usd(spent),
+              budget: { ceiling: usd(30), judgingPart: usd(12) },
+            }),
+          ],
+          judged: new Map([['a', usd(judged)]]),
+        }),
+        'USD',
+      ).search;
+
+    expect(committed(18, 0)).toEqual(usd(30));
+    expect(committed(19, 0)).toEqual(usd(30));
+    expect(committed(19, 11)).toEqual(usd(30));
   });
 
   it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
@@ -192,7 +252,8 @@ describe('the month tally', () => {
         judged: new Map([['canary', usd(1)]]),
         canaryExtra: usd(2.5),
         judgeProposals: usd(0),
-        calibrationJudging: usd(0),
+        replayJudging: usd(0),
+        secondJudgings: usd(0),
       }),
       'USD',
     );
@@ -267,6 +328,49 @@ describe('the month tally', () => {
     expect(spent.canaryExtra).toEqual(usd(3 + 10 + 12));
   });
 
+  it('holds the ceiling of a running canary that nobody has read yet', () => {
+    const spent = monthSpendingOf({
+      searches: [],
+      judgeSpends: [],
+      canaries: [
+        partial<Canary>({
+          isRunning: true,
+          plan: partial<Canary['plan']>({ currency: 'USD', ceiling: 10 }),
+          reading: null,
+        }),
+      ],
+      currency: 'USD',
+    });
+
+    expect(spent.canaryExtra).toEqual(usd(10));
+  });
+
+  it('holds the estimate of a judge proposal that is proving until it spends past it, and then what it spent', () => {
+    const proposal = (proving: boolean, estimate: number, cost: number) => ({
+      proving,
+      estimate: usd(estimate),
+      spent: usd(cost),
+    });
+    const held = (proposals: Parameters<typeof proposal>[]) =>
+      monthSpendingOf({
+        searches: [],
+        judgeSpends: [],
+        canaries: [],
+        proposals: proposals.map((each) => proposal(...each)),
+        currency: 'USD',
+      }).judgeProposals;
+
+    expect(held([[true, 5, 2]])).toEqual(usd(5));
+    expect(held([[true, 5, 7]])).toEqual(usd(7));
+    expect(held([[false, 5, 2]])).toEqual(usd(2));
+    expect(
+      held([
+        [true, 5, 2],
+        [false, 5, 1],
+      ]),
+    ).toEqual(usd(6));
+  });
+
   it('counts judging the line’s calibrations outside a search in the search pool, in the line’s currency (DOP-77)', () => {
     const judging = (key: string, amount: number, currency = 'USD') => ({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -290,10 +394,43 @@ describe('the month tally', () => {
       currency: 'USD',
     });
 
-    expect(spent.calibrationJudging).toEqual(usd(0.75));
+    expect(spent.replayJudging).toEqual(usd(0.75));
     expect(monthTallyOf(spent, 'USD')).toEqual({
       search: usd(5.75),
       canary: usd(0),
     });
+  });
+
+  it('holds what second judgings are expected to cost while their verdicts are out, on top of what is spent, in the search pool', () => {
+    const spent = monthSpendingOf({
+      searches: [search('a')],
+      judgeSpends: [],
+      canaries: [],
+      secondJudgingsOut: Array.from({ length: 40 }, () => ({ search: null })),
+      currency: 'USD',
+    });
+
+    expect(monthTallyOf(spent, 'USD')).toEqual({
+      search: usd(5 + 6),
+      canary: usd(0),
+    });
+    expect(monthTallyOf(withoutSecondJudgings(spent), 'USD').search).toEqual(
+      usd(5),
+    );
+  });
+
+  it('holds nothing for the second judgings of a search that holds its station, which its own ceiling pays for', () => {
+    const { secondJudgings } = monthSpendingOf({
+      searches: [],
+      judgeSpends: [],
+      canaries: [],
+      secondJudgingsOut: [
+        { search: { holdsStation: true } },
+        { search: { holdsStation: false } },
+      ],
+      currency: 'USD',
+    });
+
+    expect(secondJudgings).toEqual(usd(0.15));
   });
 });

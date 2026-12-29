@@ -1,3 +1,4 @@
+import { PAUSED_FOR_VERDICTS } from '@replays/application/rendering/room-returns.text';
 import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
@@ -10,6 +11,10 @@ const money = (of: Money): string =>
 export const calibrationPauseText = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
+      if (pause.awaitsVerdicts) {
+        return PAUSED_FOR_VERDICTS;
+      }
+
       // A month Spotlight sizes has no monthly_ceiling to raise yet: the line sets one.
       return `Paused: ${pause.raise && !pause.raise.from ? 'set' : 'raise'} the line’s monthly_ceiling to ${money(pause.raiseTo)}${pause.renews ? `, or wait until the month renews on ${pause.renews.toISOString().slice(0, 10)}` : ''}.`;
     case 'ceiling':
@@ -19,8 +24,7 @@ export const calibrationPauseText = (pause: CalibrationPause): string => {
   }
 };
 
-// One sentence on when it resumes.
-export const calibrationPauseTodo = (pause: CalibrationPause): string => {
+const resumesOnce = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
       return 'It resumes once the line’s search month has room.';
@@ -30,3 +34,12 @@ export const calibrationPauseTodo = (pause: CalibrationPause): string => {
       return 'It resumes once a run of the live config is priced.';
   }
 };
+
+// When it resumes, after what it holds up: searches of the station, while they wait for it.
+export const calibrationPauseTodo = (
+  pause: CalibrationPause,
+  holdsSearches = false,
+): string =>
+  holdsSearches
+    ? `Searches at this station wait until this calibration finishes or someone stops it. ${resumesOnce(pause)}`
+    : resumesOnce(pause);

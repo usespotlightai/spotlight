@@ -11,6 +11,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { SourceDrifts } from '@replays/application/services/source-drifts.service';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -47,10 +48,15 @@ const configs = (): ConfigRepositoryPort => ({
       { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
     ];
   },
-  committed: async () => 'c2',
+  pathsAt: async (_workspace, _repository, commit) => [
+    { path: `teams/core/delivery.tf@${commit}`, isLink: false },
+  ],
+  committed: async () => {},
   opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
-  statusOf: async () => ({ state: 'open', closedAt: null }),
-  closed: async () => {},
+  newestFrom: async () => null,
+  ownHead: async () => null,
+  statusOf: async () => ({ state: 'open', closedAt: null, head: null }),
+  closed: async () => null,
   merged: async () => {},
   commented: async () => {},
 });
@@ -64,7 +70,7 @@ const logger: LoggerPort = {
   error: () => {},
 };
 
-const drifts = () =>
+const drifts = (candidate?: StationBlock) =>
   new SourceDrifts(
     suppliers.lines,
     suppliers.configs,
@@ -79,8 +85,9 @@ const drifts = () =>
         return answer;
       },
     },
+    { madeFilesAt: async () => ['teams/core/prompts/build-2.md'] },
     logger,
-  ).of(STATION_VIEW.lineId, STATION_VIEW.stationId);
+  ).of(STATION_VIEW.lineId, STATION_VIEW.stationId, candidate);
 
 beforeEach(() => {
   suppliers = new FakeSuppliers();
@@ -88,7 +95,15 @@ beforeEach(() => {
   failing = null;
   folderLimits = [];
   folderTooLarge = false;
-  answer = { ok: true, files: [], unchecked: [], drifted: [] };
+  answer = {
+    ok: true,
+    files: [],
+    unchecked: [],
+    drifted: [],
+    cautions: [],
+    leftFiles: [],
+    movedComments: [],
+  };
   edits = [];
   warned = [];
 });
@@ -105,10 +120,21 @@ describe('SourceDrifts', () => {
         configFiles: [
           { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
         ],
+        repositoryPaths: [{ path: 'teams/core/delivery.tf@c1', isLink: false }],
+        madeFiles: ['teams/core/prompts/build-2.md'],
       }),
     ]);
     expect(edits[0]?.candidate).toBe(edits[0]?.seed);
     expect(folderLimits).toEqual([200]);
+  });
+
+  it('runs the edit of a change that is known already', async () => {
+    const candidate = StationBlock.of({ key: 'build', prompt: 'Ship it.\n' });
+
+    await drifts(candidate);
+
+    expect(edits[0]?.candidate).toBe(candidate);
+    expect(edits[0]?.seed).not.toBe(candidate);
   });
 
   it('leaves the source unchecked, reading none of it, and warns that it did not check, when its folder holds more than config', async () => {
@@ -126,6 +152,9 @@ describe('SourceDrifts', () => {
       ok: true,
       files: [],
       unchecked: [],
+      cautions: [],
+      leftFiles: [],
+      movedComments: [],
       drifted: [
         {
           field: 'prompt',

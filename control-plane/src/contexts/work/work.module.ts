@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
@@ -6,6 +7,7 @@ import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletio
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { WORKING_COPY_ACCESS } from '@runners/application/ports/working-copy-access.port';
 import { RunnersModule } from '@runners/runners.module';
 import { RunsModule } from '@runs/runs.module';
 import { SecretsModule } from '@secrets/secrets.module';
@@ -13,6 +15,7 @@ import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import { HAPPENING_ORIGINS } from '@work/application/ports/happening-origins.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import { INBOX_REQUESTS } from '@work/application/ports/inbox-requests.port';
 import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
@@ -20,6 +23,7 @@ import { NOTE_FILES } from '@work/application/ports/note-files.port';
 import { NOTICES } from '@work/application/ports/notices.port';
 import { RUN_EVIDENCE } from '@work/application/ports/run-evidence.port';
 import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
+import { SENT_BACK_RUNS } from '@work/application/ports/sent-back-runs.port';
 import { STATION_ASKS } from '@work/application/ports/station-asks.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
@@ -45,6 +49,7 @@ import { WORK_CONTROLLERS, WORK_PROVIDERS } from '@work/work.wiring';
 const BINDINGS = contextBindings([
   STATION_DELETION_GUARD,
   KEPT_WORKING_COPY_STORES,
+  WORKING_COPY_ACCESS,
 ]);
 
 @Module({
@@ -52,6 +57,7 @@ const BINDINGS = contextBindings([
     IdentityModule,
     CatalogModule,
     GitHubModule,
+    AgentsModule,
     RunnersModule,
     SecretsModule,
     LinesModule,
@@ -62,6 +68,7 @@ const BINDINGS = contextBindings([
   exports: [
     WORK_RUN_LOOKUP,
     WORK_TASK_LOOKUP,
+    HAPPENING_ORIGINS,
     HAPPENING_REACTIONS,
     TASK_VIEWS,
     TASK_NOTES_FROM_HOOKS,
@@ -69,6 +76,7 @@ const BINDINGS = contextBindings([
     MEMBER_INBOXES,
     NOTICES,
     STATION_RUNS,
+    SENT_BACK_RUNS,
     VARIANT_RUNS,
     RUN_TOOL_USES,
     CHAT_RUNS,

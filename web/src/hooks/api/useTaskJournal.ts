@@ -16,7 +16,7 @@ type PrefetchTaskJournal = (
   eager: readonly (string | null | undefined)[],
 ) => void;
 
-const taskJournalSource = (
+export const taskJournalSource = (
   slug: string | undefined,
   taskId: string | undefined,
 ): JournalSource => ({

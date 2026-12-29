@@ -16,8 +16,7 @@ export class FilePatternHandler implements CommandHandlerPort<
 
   async execute(command: FilePatternCommand): Promise<void> {
     try {
-      const { viewer, pattern } = await this.patterns.seen(command);
-
+      const { viewer, pattern } = await this.patterns.toChange(command, 'file');
       const { task } = command;
 
       await this.filing.file(pattern.id, viewer.by, {

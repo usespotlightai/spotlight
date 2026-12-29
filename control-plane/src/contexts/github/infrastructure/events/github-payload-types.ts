@@ -16,10 +16,10 @@ import { AuthorAssociation } from '@github/domain/value-objects/author-associati
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
-import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
 import { InstallationPermissions } from '@github/domain/value-objects/installation-permissions.vo';
 import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
+import { PullRequestChecks } from '@github/domain/value-objects/pull-request-checks.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 
@@ -28,7 +28,7 @@ export const GITHUB_PAYLOAD_TYPES = [
   AuthorAssociation,
   BotComment,
   DraftPeriod,
-  HeadCheckSuites,
+  PullRequestChecks,
   GitHubInstallation,
   InstallationPermissions,
   MergeabilityDue,

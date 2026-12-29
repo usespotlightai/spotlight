@@ -17,6 +17,7 @@ export class ChangeOutcomes implements ChangeOutcomesPort {
 
     switch (verdict.state) {
       case 'unknown':
+        return { kind: 'unseen' };
       case 'measuring':
         return { kind: 'measuring' };
       case 'superseded':

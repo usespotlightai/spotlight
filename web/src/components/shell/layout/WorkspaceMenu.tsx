@@ -24,6 +24,7 @@ import { useSession } from '@/hooks/api/useSession';
 import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { useActiveCommand } from '@/hooks/useActiveCommand';
 import { useTheme } from '@/hooks/useTheme';
+import { t } from '@/lib/i18n';
 import { membersPath } from '@/lib/members';
 import { settingsPath } from '@/lib/settings';
 import { cn } from '@/lib/utils';
@@ -79,7 +80,7 @@ export function WorkspaceMenu({
           closeOnClick
           render={<Link to={settingsPath(slug)} />}
         >
-          Settings
+          {t('shell.workspaceMenu.settings')}
           {settingsKey && (
             <ShortcutKeys id="go.settings" plain className="ml-auto pl-4" />
           )}
@@ -89,7 +90,9 @@ export function WorkspaceMenu({
           <DropdownMenuItem
             closeOnClick
             render={
-              <Link to={membersPath(slug)}>Invite and manage members</Link>
+              <Link to={membersPath(slug)}>
+                {t('shell.workspaceMenu.manageMembers')}
+              </Link>
             }
           />
         )}
@@ -101,7 +104,9 @@ export function WorkspaceMenu({
         <DropdownMenuSeparator />
 
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>Switch workspace</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger>
+            {t('shell.workspaceMenu.switchWorkspace')}
+          </DropdownMenuSubTrigger>
 
           <DropdownMenuSubContent className="min-w-60">
             <DropdownMenuGroup>
@@ -135,14 +140,14 @@ export function WorkspaceMenu({
 
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-muted-foreground">
-                Account
+                {t('shell.workspaceMenu.account')}
               </DropdownMenuLabel>
 
               <DropdownMenuItem
                 closeOnClick
                 render={
                   <a href="/workspaces/new" target="_blank" rel="noopener">
-                    Create or join a workspace…
+                    {t('shell.workspaceMenu.addWorkspace')}
                   </a>
                 }
               />

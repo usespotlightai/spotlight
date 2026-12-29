@@ -31,7 +31,7 @@ export function AddTaskDialog({
       }
       onCreate={async (task) =>
         nonEmpty(stationId) &&
-        addTask.mutateAsync({ teamId, lineId: line.id, stationId, task })
+        addTask.mutateAsync({ teamId, line, stationId, task })
       }
     />
   );

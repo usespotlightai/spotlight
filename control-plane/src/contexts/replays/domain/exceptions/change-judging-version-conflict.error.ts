@@ -5,7 +5,7 @@ export class ChangeJudgingVersionConflictError extends DomainError {
 
   constructor(runId: string) {
     super(
-      `Judging of the change of run ${runId} changed since you loaded it. Please reload and try again.`,
+      `Judging of the change of run ${runId} has changed. Reload and try again.`,
     );
     this.name = 'ChangeJudgingVersionConflictError';
   }

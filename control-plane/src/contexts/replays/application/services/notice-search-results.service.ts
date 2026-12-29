@@ -1,7 +1,10 @@
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import { flagsOf } from '@replays/application/rendering/candidate-checks.text';
-import { ceilingRaiseFailedNotice } from '@replays/application/rendering/ceiling-raise-failed.text';
+import {
+  ceilingRaiseFailedNotice,
+  ceilingRaiseWaitsNotice,
+} from '@replays/application/rendering/ceiling-raise-failed.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import {
   type FlaggedCandidate,
@@ -24,6 +27,7 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
+import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
@@ -43,6 +47,7 @@ import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import {
   type SearchScores,
   changesAmong,
+  costsPerRunOf,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -54,6 +59,10 @@ import { isCutShort } from '@replays/domain/value-objects/search-stop-reason';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const RESULT = 'result';
+
+// Apart from how it ended: this advice ends with the wait.
+const waitsAbout = (id: ConfigPullRequestId): string =>
+  `waits for its file ${id.value}`;
 
 const replayIn = (replays: readonly Replay[], id: ReplayId): Replay | null =>
   replays.find((each) => each.id.equals(id)) ?? null;
@@ -118,7 +127,7 @@ export class NoticeSearchResults {
     private readonly healths: SetHealths,
     private readonly findings: SearchFindings,
     private readonly lines: LinesPort,
-    private readonly notices: Pick<SearchNoticesPort, 'notify' | 'advise'>,
+    private readonly notices: SearchNoticesPort,
     private readonly calibrations: Pick<ReplayCalibrations, 'caveatAt'>,
   ) {}
 
@@ -161,18 +170,70 @@ export class NoticeSearchResults {
       lineId,
       stationId,
       about: `ceiling raise failed ${pullRequest.id.value}`,
-      ...ceilingRaiseFailedNotice(raise.ceiling),
+      ...ceilingRaiseFailedNotice(raise.ceiling, event.reason),
     });
   }
 
-  pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
-    return this.ofPullRequest(event.pullRequestId, (search, picked) =>
-      this.notified(
-        search,
+  async pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+
+    // Heard of late, the wait may be over: nothing would end the advice then.
+    if (pullRequest?.current !== 'blocked') {
+      return;
+    }
+
+    const raise = pullRequest.ceilingRaise;
+
+    if (raise) {
+      await this.waitAdvised(
+        pullRequest,
+        ceilingRaiseWaitsNotice(raise.ceiling, event.reason),
+        event.at,
+      );
+      return;
+    }
+
+    await this.ofPullRequest(pullRequest.id, (_search, picked) =>
+      this.waitAdvised(
+        pullRequest,
         SearchResultWording.blocked(picked, event.reason.message),
-        null,
-        null,
+        event.at,
       ),
+    );
+  }
+
+  async pullRequestUnblocked(event: ConfigPullRequestUnblocked): Promise<void> {
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+
+    if (pullRequest) {
+      await this.notices.endAdvice(
+        {
+          teamId: pullRequest.teamId,
+          stationId: pullRequest.station.stationId,
+          about: waitsAbout(pullRequest.id),
+        },
+        event.at,
+      );
+    }
+  }
+
+  private waitAdvised(
+    pullRequest: ConfigPullRequest,
+    words: NoticeWords,
+    since: Date,
+  ): Promise<void> {
+    const { lineId, stationId } = pullRequest.station;
+
+    return this.notices.adviseUntilEnded(
+      {
+        workspaceId: pullRequest.workspaceId,
+        teamId: pullRequest.teamId,
+        lineId,
+        stationId,
+        about: waitsAbout(pullRequest.id),
+        ...words,
+      },
+      since,
     );
   }
 
@@ -182,11 +243,21 @@ export class NoticeSearchResults {
       return;
     }
 
+    const stoppedFor =
+      (await this.searches.find(event.searchId))?.gateStoppedFor ?? null;
+
     await this.toRequesters(
       event.searchId,
       null,
       (stationName, lines, summary) =>
-        SearchResultWording.declined(stationName, event.reason, lines, summary),
+        stoppedFor
+          ? SearchResultWording.stopped(stationName, stoppedFor, lines, summary)
+          : SearchResultWording.declined(
+              stationName,
+              event.reason,
+              lines,
+              summary,
+            ),
     );
   }
 
@@ -234,7 +305,11 @@ export class NoticeSearchResults {
       event.reason === 'superseded'
         ? null
         : await this.searches.find(event.searchId);
-    const fixes = search ? await this.findings.stallFixesOf(search) : [];
+    // Nor does one whose gate was stopped advise, as no other stopped search does.
+    const fixes =
+      search?.gateStoppedFor === null
+        ? await this.findings.stallFixesOf(search)
+        : [];
 
     if (!search || fixes.length === 0) {
       return;
@@ -354,6 +429,7 @@ export class NoticeSearchResults {
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidateId),
     );
+    const costs = costsPerRunOf(scores, candidateId);
     const caveat = await this.calibrations.caveatAt(search.setId, search.aim);
 
     return {
@@ -371,8 +447,8 @@ export class NoticeSearchResults {
         ),
       ],
       heldOutGain: picked?.heldOutGain?.gain ?? null,
-      costPerRun: picked?.costPerRun ?? null,
-      liveCostPerRun: scores.seed.costPerRun,
+      costPerRun: costs.candidate,
+      liveCostPerRun: costs.live,
       currency: search.budget.ceiling.currency,
       proof: proofFor(search.pick?.proofs, candidateId),
       forCanary: pullRequest.canaryRoute,
@@ -507,6 +583,7 @@ export class NoticeSearchResults {
       const replay = proposal
         ? replayIn(replays, proposal.replay.replayId)
         : null;
+      const costs = costsPerRunOf(scores, each.candidateId);
 
       return {
         requestedBy: each.requestedBy,
@@ -518,8 +595,8 @@ export class NoticeSearchResults {
           searchedGain: scored?.searchedGain?.gain ?? null,
           searched: searchedScoreOf(search, replay),
           spent: spentShareOf(replay),
-          costPerRun: scored?.costPerRun ?? null,
-          liveCostPerRun: scores.seed.costPerRun,
+          costPerRun: costs.candidate,
+          liveCostPerRun: costs.live,
           currency: search.budget.ceiling.currency,
           compared: scored ? comparedOn(scored) : 0,
         },

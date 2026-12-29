@@ -193,6 +193,8 @@ type ChildMessage struct {
 type Cost struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`
+	// Guessed says the harness does not know the price of a model that the cost covers.
+	Guessed bool `json:"guessed,omitempty"`
 }
 
 type ContextChanged struct {
@@ -200,6 +202,8 @@ type ContextChanged struct {
 	Used    int    `json:"used"`
 	Size    int    `json:"size"`
 	Cost    *Cost  `json:"cost,omitempty"`
+	// Models are the models the session used so far, where the harness names them.
+	Models []string `json:"models,omitempty"`
 }
 
 type HarnessFrame struct {

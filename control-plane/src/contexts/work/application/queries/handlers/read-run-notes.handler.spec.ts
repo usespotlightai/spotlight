@@ -78,6 +78,7 @@ const reading = (
     {
       listForTask: vi.fn(),
       listForTeam: vi.fn(),
+      listForTeamTasks: vi.fn(),
       findForTeam: vi.fn(),
       notesFor: vi.fn().mockResolvedValue(found && inWorkspace(found)),
       taskNotesBetween: vi.fn(),

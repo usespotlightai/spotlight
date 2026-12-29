@@ -3,6 +3,8 @@ import { Composer } from '@/components/shared/form/Composer';
 import { Button } from '@/components/ui/button';
 import { useAnswerStackQuestion } from '@/hooks/api/useAnswerStackQuestion';
 import type { ChangeStack, LayerQuestion } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
+import { answerText } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import { useStackTeam } from '@/lib/review-context';
 
@@ -27,6 +29,7 @@ export function QuestionAnswerForm({
         teamId,
         stackId: stack.id,
         questionId: question.id,
+        asked: question.question,
         reply,
       });
     }
@@ -36,10 +39,13 @@ export function QuestionAnswerForm({
     <>
       <Composer
         key={answered ? 'again' : 'first'}
-        label={`Answer “${question.question}”`}
-        placeholder="Your answer…"
+        label={t('changes.questionAnswerForm.label', {
+          question: question.question,
+        })}
+        placeholder={t('changes.questionAnswerForm.placeholder')}
         initial={answered?.reply ?? ''}
-        submitLabel="Check"
+        keepAs={answerText(stack.repository, question.question)}
+        submitLabel={t('changes.questionAnswerForm.check')}
         max={MAX_REPLY}
         avatar={<ReviewerAvatar />}
         autoFocus={false}
@@ -52,14 +58,14 @@ export function QuestionAnswerForm({
             disabled={answering.isPending}
             onClick={() => answer(null)}
           >
-            I don’t know
+            {t('changes.questionAnswerForm.dontKnow')}
           </Button>
         }
       />
 
       {answering.isError && (
         <p role="alert" className="text-destructive text-xs leading-5">
-          Sorry, the answer couldn’t be saved. Please try again.
+          {t('changes.questionAnswerForm.saveError')}
         </p>
       )}
     </>

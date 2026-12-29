@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { RunChangeFile } from '@/components/features/runs/RunChangeFile';
 import { DiffStat } from '@/components/shared/DiffStat';
 import { changesOf, tallyOf } from '@/lib/changes';
+import { t } from '@/lib/i18n';
 import type { RunJournal } from '@/lib/inbox';
 
 const SHOWN = 6;
@@ -24,7 +25,7 @@ export function RunChanges({ journals }: { journals: readonly RunJournal[] }) {
     <div className="mt-2 overflow-hidden rounded-xl border-[0.5px] border-border bg-card">
       <div className="flex items-center gap-2 border-border border-b-[0.5px] px-3 py-2 text-xs">
         <span className="font-medium text-foreground">
-          {files.length} {files.length === 1 ? 'file' : 'files'} changed
+          {t('runs.runChanges.filesChanged', { count: files.length })}
         </span>
         <DiffStat
           added={tally.added}
@@ -46,7 +47,7 @@ export function RunChanges({ journals }: { journals: readonly RunJournal[] }) {
               onClick={() => setAll(true)}
               className="w-full rounded-md px-2 py-1 text-left text-muted-foreground text-xs leading-6 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             >
-              Show {rest} more
+              {t('runs.runChanges.showMore', { rest })}
             </button>
           </li>
         )}

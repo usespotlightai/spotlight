@@ -13,6 +13,7 @@ import { useNavigationRequests } from '@/hooks/useNavigationRequests';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import type { CustomSettingsPageDto } from '@/lib/api';
 import { CONTRACT_VERSION } from '@/lib/custom-settings-page-element';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 import type { Role } from '@/lib/role';
@@ -22,7 +23,7 @@ function PageLoading() {
   return (
     <SettingsSection>
       <LoadingStatus
-        label="Loading the page"
+        label={t('pages.customSettingsPage.loading')}
         className="flex flex-col gap-3 px-4 py-4"
       >
         <SkeletonLine className="w-48 text-sm" />
@@ -50,7 +51,9 @@ function PageElement({ page, slug, role }: PageElementProps) {
     return (
       <SettingsSection>
         <CouldNotLoad
-          what={`The ${page.label} page`}
+          what={t('pages.customSettingsPage.loadErrorSubject', {
+            label: page.label,
+          })}
           retrying={false}
           onRetry={retry}
           className="items-start px-4 py-3"
@@ -93,10 +96,10 @@ export function CustomSettingsPage() {
     };
 
     return (
-      <SettingsPage title="Settings">
+      <SettingsPage title={t('pages.customSettingsPage.title')}>
         <SettingsSection>
           <CouldNotLoad
-            what="This page"
+            what={t('pages.customSettingsPage.loadErrorSubjectUnknown')}
             retrying={retrying}
             onRetry={retry}
             className="items-start px-4 py-3"

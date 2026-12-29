@@ -1,11 +1,16 @@
 import { useSearchParams } from 'react-router';
 
 import { RangePicker } from '@/components/shared/RangePicker';
+import { t } from '@/lib/i18n';
 import { asPeriod, PERIOD_RANGES } from '@/lib/insights';
 import { activityPeriodOf, LIVE_CONFIG } from '@/lib/station';
 
 const ACTIVITY_RANGES = [
-  { id: LIVE_CONFIG, short: 'Live', label: 'Live config' },
+  {
+    id: LIVE_CONFIG,
+    short: t('stations.activityPeriodPicker.live'),
+    label: t('stations.activityPeriodPicker.liveConfig'),
+  },
   ...PERIOD_RANGES,
 ];
 

@@ -1,0 +1,1 @@
+ALTER TABLE "sandbox" ADD COLUMN "host_missed_since" timestamp (3) with time zone;

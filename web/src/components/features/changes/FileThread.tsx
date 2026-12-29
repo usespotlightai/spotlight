@@ -3,6 +3,8 @@ import { ReviewCommentItem } from '@/components/features/review/ReviewCommentIte
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
+import { t } from '@/lib/i18n';
+import { commentText } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import { fileCommentsOf } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
@@ -31,7 +33,7 @@ export function FileThread({
   return (
     <div className="border-border border-b-[0.5px] px-3 py-2">
       <section
-        aria-label={`Comments on ${path}`}
+        aria-label={t('changes.fileThread.commentsLabel', { path })}
         className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
       >
         {(nonEmpty(note) || comments.length > 0) && (
@@ -57,8 +59,11 @@ export function FileThread({
         {reviewing && (
           <ReplyBox
             label={
-              nonEmpty(note) ? 'Reply to the summary' : `Comment on ${path}`
+              nonEmpty(note)
+                ? t('changes.fileThread.replyToSummary')
+                : t('changes.fileThread.commentLabel', { path })
             }
+            keepAs={commentText(reviewing.repository, { path })}
             open={replying}
             onOpenChange={onReplying}
             pending={draft.isPending}

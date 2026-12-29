@@ -18,6 +18,9 @@ export interface TaskViewDto {
 export const TASK_VIEWS = Symbol('TASK_VIEWS');
 
 export interface TaskViewsPort {
+  /** The team its view would name, without the rest of the view. */
+  teamOf(task: Task, runId: string | null): Promise<string | null>;
+
   of(taskId: string, runId: string | null): Promise<TaskViewDto | null>;
 
   ofNew(task: Task): Promise<TaskViewDto | null>;

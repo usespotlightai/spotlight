@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   followedOnAfter,
+  lastSeenIn,
   lastNoteOf,
   type RunNotes,
   withMessagesInFlight,
@@ -21,6 +22,15 @@ describe('lastNoteOf', () => {
 
     expect(lastNoteOf(notes, 'run_2')).toBe(3);
     expect(lastNoteOf(notes, 'run_9')).toBeNull();
+  });
+});
+
+describe('lastSeenIn', () => {
+  it('counts the notes that the page folds', () => {
+    expect(lastSeenIn({ notes: [], folded: [] })).toBe(-1);
+    expect(lastSeenIn({ notes: [{ position: 2 }], folded: [{ to: 6 }] })).toBe(
+      6,
+    );
   });
 });
 
@@ -125,6 +135,50 @@ describe('withMessagesInFlight', () => {
         sam,
       ).notes.map((each) => each.body),
     ).toEqual(['The tests failed.', 'ok', 'ok']);
+  });
+
+  it('still shows a message with the words of one that the person already saw', () => {
+    const once = partial<RunNotes>({
+      ...thread,
+      notes: [
+        partial<Note>({
+          position: 5,
+          voice: 'person',
+          body: 'ok',
+          author: sam,
+          attachments: [],
+          at: '2026-10-20T10:00:01.000Z',
+        }),
+      ],
+    });
+    const again = outgoing({ body: 'ok', after: 5 });
+
+    expect(withMessagesInFlight(once, [again], sam).notes).toHaveLength(2);
+  });
+
+  it('drops a message without words once the server has its files', () => {
+    const file = {
+      id: 'att_1',
+      name: 'log.txt',
+      contentType: 'text/plain',
+      size: 12,
+    };
+    const arrived = partial<RunNotes>({
+      ...thread,
+      notes: [
+        partial<Note>({
+          position: 5,
+          voice: 'person',
+          body: 'Attached log.txt.',
+          author: sam,
+          attachments: [file],
+          at: '2026-10-20T10:00:01.000Z',
+        }),
+      ],
+    });
+    const files = outgoing({ body: '', attachments: ['att_1'], after: 4 });
+
+    expect(withMessagesInFlight(arrived, [files], sam)).toBe(arrived);
   });
 
   it('drops a message of files only once the server has it with the same files', () => {

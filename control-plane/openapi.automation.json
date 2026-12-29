@@ -1026,7 +1026,7 @@
             "name": "asked",
             "required": false,
             "in": "query",
-            "description": "true for only runs of tasks that asked someone in the inbox during the period",
+            "description": "true for only runs of tasks with a question that people got in the inbox during the period. One that an agent has first counts once it reaches people",
             "schema": {
               "type": "boolean"
             }
@@ -1100,7 +1100,7 @@
             "name": "failedAfter",
             "required": false,
             "in": "query",
-            "description": "Only runs that failed where the run’s last call to this MCP server failed",
+            "description": "Only runs that ended failed where the run’s last call to this MCP server failed",
             "schema": {
               "type": "string"
             }
@@ -1226,7 +1226,7 @@
             "name": "outcome",
             "required": false,
             "in": "query",
-            "description": "Only runs that ended this way",
+            "description": "Only runs that ended this way; failed also lists those that timed out and then ended exhausted or cancelled. Runs left out of their station’s numbers, such as refused ones, are listed too",
             "schema": {
               "enum": [
                 "completed",
@@ -1406,9 +1406,19 @@
             }
           },
           {
+            "name": "Spotlight-Known-Problems",
+            "in": "header",
+            "description": "The newer problem types the client knows, separated by commas. Without not-newest-push here, that problem comes as no-runs-to-replay with the same detail",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "not-newest-push"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more",
+            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest push again: it then starts one new check",
             "required": true,
             "schema": {
               "type": "string",
@@ -1499,7 +1509,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead",
+            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), the commit is not the newest push of its pull request and has no check that runs, passed or failed, so none starts (not-newest-push, which GitHub’s delay after a force push can cause: ask once more after about 30 seconds), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2217,7 +2227,7 @@
         ],
         "responses": {
           "204": {
-            "description": "The search stopped; it reads as stopped, with stop reason requested"
+            "description": "The search stopped, with stop reason requested. One that had finished and waits for new tasks, or replays them, stays finished and proposes nothing."
           },
           "400": {
             "description": "Malformed, or requests an API version this server does not serve",
@@ -3158,7 +3168,7 @@
             }
           },
           "409": {
-            "description": "The station has no held judge proposal, or has an open config pull request",
+            "description": "The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3828,7 +3838,7 @@
   },
   "info": {
     "title": "Spotlight Control Plane",
-    "description": "HTTP API for the Spotlight Control Plane.\n\n## Resource conventions\n\nOperations marked `x-spotlight-resource` manage configuration resources, the ones the Terraform provider writes. They live under `/v1/resources` and address everything by id. Every resource follows these rules, and a conformance suite checks each one against them.\n\n- **Stable ids.** Spotlight issues a resource's `id` when it is created. It never changes for the resource's life, whatever else does.\n- **Reads return every field.** A read returns the whole resource, defaults filled in, so a client comparing it with what it wrote sees any drift. A write returns exactly what a read returns.\n- **Versions.** Every resource carries a `version` that rises with each change, and each response carries it as a strong `ETag` (`\"3\"`). An update or delete must send it back as `If-Match`: without one it fails with 428, and against a version that is no longer current with 409, whose body gives the `currentVersion` and whose `ETag` names it. A write that would remove something another resource still uses fails with 409 `in-use`.\n- **Idempotent creates.** A create must carry an `Idempotency-Key`. Retrying with the same key and body within 24 hours returns the resource that the first attempt created, marked `Idempotent-Replayed: true`, and creates nothing more; the same key with a different body fails with 422.\n- **Problems name fields.** Errors are `application/problem+json` (RFC 9457). `type` is stable and safe to branch on. An invalid request lists `errors`, each with the `path` of the attribute it is about, as in `stations[2].check`; a key that is not a plain name is quoted, as Terraform addresses it: `on[\"task.opened\"][0].to.thread`.\n- **API versions.** The path names the major version, as in `/v1`; a change that is not additive gets a new path. Within it, a client may send `Spotlight-Api-Version`; every response names the version that it uses, currently `2026-09-23`. Changes within a version are additive only: fields and operations are added, never removed, renamed or given a new meaning.\n- **Forbidden changes.** A change by someone who may read the resource but not change it, person or token, fails with 403 `forbidden`, whose `permission` names what the caller lacks, one of `configure`, `secrets`, `runners`, `trusts`, `administer`, `create-workspaces`, `plan`. Anything they may not see at all returns 404.\n- **Who changed what.** A client names itself in `Spotlight-Client` (`terraform-provider/<version>` or `web`), and every configuration change is recorded with who made it, person or token, and through which client.\n- **Import by address.** Each resource has an `address` that names it within its workspace, such as `core/linear`, and an import operation that returns the resource at that address, as `terraform import` needs. A workspace's address is its slug; a team's is its key; anything a team owns is the team's key and its own, as in `core/delivery`.\n- **CI without a stored token.** A workspace admin, or a token granted `trusts`, creates an OIDC trust naming an OIDC issuer, audience, subject and claims, and the scopes and lifetime (at most an hour) of the tokens it issues. A CI job exchanges the OIDC token its platform issues it at `POST /v1/workspace-tokens/exchange` with `{ \"trust\": <trust id>, \"token\": <OIDC token> }`, and calls with the short-lived token it gets back. Deleting the trust stops every token that it issued at once, and the audit names the trust and the workload's subject beside each exchange and each change made with an issued token.\n- **Credentials.** A client calls with a person's session or with a workspace token. A script or Terraform sends a workspace token, or the login that `spotlight login` stores, as `Authorization: Bearer <token>`. A login acts as its person, with that person's role. A token acts only within its own workspace and only as its scopes allow. `read`, `plan` and `configure` are a ladder: `read` reads, `plan` also checks expressions, and `configure` also creates, updates and deletes configuration as a workspace admin may, except secrets, runners and OIDC trusts. `secrets` is granted beside one of them and lets the token create, rebind, rotate and delete secrets; Terraform that manages secrets uses `[\"configure\", \"secrets\"]`. `runners` is granted the same way and lets the token create, rekey and delete runners and runner trusts and create, update and delete the workspace's runners, since a runner claims runs, checks out repositories and keeps git credentials; Terraform that manages runners uses `[\"configure\", \"runners\"]`. `trusts` is granted the same way and lets the token create, update and delete OIDC trusts, since a trust hands out tokens; a token can only create a trust that grants scopes it has itself, so bootstrap the trusts once with a token that has `trusts` and every scope they grant, as in `[\"configure\", \"secrets\", \"trusts\"]`, and revoke it. No token manages members or tokens, or reads the audit.\n- **Expression checks.** `POST /v1/expressions/check` type-checks one CEL expression at the attribute that contains it, named within the resource's whole definition (`integration.webhook.events[0].when`), as `terraform plan` needs. What the expression may read is worked out from that definition exactly as applying it would, so a plan fails where an apply would; a definition that has an error fails with 422, each error under `definition`. It returns the type and any errors, each with the span it is about and a suggestion where a declared name is near, and warnings about the definition, such as a capture shadowing a built-in name. `GET /v1/expressions/positions` lists every position, with `[*]` for any index or key, and the variables an expression there can read. They follow these headers and problems, but are not resources.\n- **Secret changes.** A secret's change is recorded like any configuration change, and also records the value version it moved to and the hosts it is bound to, never its value.",
+    "description": "HTTP API for the Spotlight Control Plane.\n\n## Resource conventions\n\nOperations marked `x-spotlight-resource` manage the configuration resources used by the Terraform provider. Use the resource ID to address a resource under `/v1/resources`.\n\n- **Stable IDs.** Spotlight assigns an `id` when it creates a resource. The ID never changes.\n- **Reads and writes.** Both return the full resource, including default values. Compare this response with your intended configuration to detect drift.\n- **Concurrent changes.** Each change increments `version`. Send the strong `ETag` from the last response, including its quotes (for example, `\"3\"`), in `If-Match` when updating or deleting a resource. A missing header returns 428. A stale version returns 409 with `currentVersion` in the body and the current `ETag` in the headers. Removing a resource that another resource still uses returns 409 `in-use`.\n- **Idempotent creates.** Include `Idempotency-Key` in every create request. Retry with the same key and body within 24 hours to get the original resource with `Idempotent-Replayed: true`. Reusing the key with a different body returns 422.\n- **Errors.** Responses use `application/problem+json` (RFC 9457). Use the stable `type` field to handle errors programmatically. For validation errors, each entry in `errors` includes the field’s `path`, such as `stations[2].check`. Quote complex keys as in Terraform, for example `on[\"task.opened\"][0].to.thread`.\n- **API versions.** The path specifies the major version, such as `/v1`. Clients can send `Spotlight-Api-Version`. Each response identifies the version in use, currently `2026-09-23`. Within a version, Spotlight may add fields and operations. Removing, renaming or changing their meaning requires a new major version.\n- **Permissions.** If you can read a resource but can’t change it, a write returns 403 `forbidden`. The `permission` field identifies the missing permission, one of `configure`, `secrets`, `runners`, `trusts`, `administer`, `create-workspaces`, `plan`. Resources you can’t read return 404.\n- **Audit history.** Identify your client in `Spotlight-Client` (for example, `terraform-provider/<version>` or `web`). Spotlight records the client and the person or token responsible for each configuration change.\n- **Import by address.** Use the import operation to look up a resource by its `address` for `terraform import`. Use the workspace slug for a workspace, the team key for a team, and the team key followed by the resource key for a team resource, such as `core/delivery`.\n- **CI without a stored token.** A workspace admin, or a token granted `trusts`, creates an OIDC trust naming an OIDC issuer, audience, subject and claims, and the scopes and lifetime (at most an hour) of the tokens it issues. A CI job exchanges the OIDC token its platform issues it at `POST /v1/workspace-tokens/exchange` with `{ \"trust\": <trust id>, \"token\": <OIDC token> }`, and calls with the short-lived token it gets back. Deleting the trust stops every token that it issued at once, and the audit names the trust and the workload's subject beside each exchange and each change made with an issued token.\n- **Credentials.** A client calls with a person's session or with a workspace token. A script or Terraform sends a workspace token, or the login that `spotlight login` stores, as `Authorization: Bearer <token>`. A login acts as its person, with that person's role. A token acts only within its own workspace and only as its scopes allow. `read`, `plan` and `configure` are a ladder: `read` reads, `plan` also checks expressions, and `configure` also creates, updates and deletes configuration as a workspace admin may, except secrets, runners and OIDC trusts. `secrets` is granted beside one of them and lets the token create, rebind, rotate and delete secrets; Terraform that manages secrets uses `[\"configure\", \"secrets\"]`. `runners` is granted the same way and lets the token create, rekey and delete runners and runner trusts and create, update and delete the workspace's runners, since a runner claims runs, checks out repositories and keeps git credentials; Terraform that manages runners uses `[\"configure\", \"runners\"]`. `trusts` is granted the same way and lets the token create, update and delete OIDC trusts, since a trust hands out tokens; a token can only create a trust that grants scopes it has itself, so bootstrap the trusts once with a token that has `trusts` and every scope they grant, as in `[\"configure\", \"secrets\", \"trusts\"]`, and revoke it. No token manages members or tokens, or reads the audit.\n- **Expression checks.** `POST /v1/expressions/check` type-checks one CEL expression at the attribute that contains it, named within the resource's whole definition (`integration.webhook.events[0].when`), as `terraform plan` needs. What the expression may read is worked out from that definition exactly as applying it would, so a plan fails where an apply would; a definition that has an error fails with 422, each error under `definition`. It returns the type and any errors, each with the span it is about and a suggestion where a declared name is near, and warnings about the definition, such as a capture shadowing a built-in name. `GET /v1/expressions/positions` lists every position, with `[*]` for any index or key, and the variables an expression there can read. They follow these headers and problems, but are not resources.\n- **Secret changes.** A secret's change is recorded like any configuration change, and also records the value version it moved to and the hosts it is bound to, never its value.",
     "version": "2026-09-23",
     "contact": {}
   },
@@ -3880,11 +3890,12 @@
           "type": {
             "type": "string",
             "example": "urn:spotlight:problem:version-conflict",
-            "description": "What kind of problem it is; stable, safe to branch on"
+            "description": "Stable problem identifier. Use this field for programmatic error handling."
           },
           "title": {
             "type": "string",
-            "example": "The integration changed since it was read"
+            "example": "The integration changed since it was read",
+            "description": "Human-readable summary. The wording can change."
           },
           "status": {
             "type": "number",
@@ -3892,7 +3903,7 @@
           },
           "detail": {
             "type": "string",
-            "example": "The integration changed since you read it. Please send the current version as If-Match. Current version: 4"
+            "example": "This integration has changed. Reload it and set If-Match to the new ETag. Current version: 4"
           },
           "errors": {
             "description": "Each field that is wrong, when the request was invalid",
@@ -4885,7 +4896,7 @@
               "task-failures",
               "cost"
             ],
-            "description": "sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run"
+            "description": "sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run with a price, told once three of them have one"
           },
           "now": {
             "type": "number",
@@ -5168,7 +5179,7 @@
             ]
           },
           "inbox": {
-            "description": "From the station asking a person in the inbox to a person answering",
+            "description": "From when people got a question of the station in the inbox to its answer by a person or an agent. Leaves out what a person took while an agent had it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/SpreadResponseDto"
@@ -5178,12 +5189,12 @@
           "asks": {
             "type": "number",
             "example": 4,
-            "description": "Times it asked a person"
+            "description": "Questions of the station that people got. One that an agent has first counts once it reaches people"
           },
           "unanswered": {
             "type": "number",
             "example": 1,
-            "description": "Asks nobody has answered yet"
+            "description": "Asks nobody has answered yet, no person and no agent"
           }
         },
         "required": [
@@ -5750,7 +5761,7 @@
           "asks": {
             "type": "number",
             "example": 9,
-            "description": "Times a station put a task to a person in the inbox"
+            "description": "Times a station put a task to a person in the inbox. A question that an agent has first counts once it reaches people"
           },
           "tasks": {
             "type": "number",
@@ -5763,7 +5774,7 @@
             "example": 0.43
           },
           "toAnswer": {
-            "description": "From an ask to the person’s answer",
+            "description": "From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person took while an agent had it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/SpreadResponseDto"
@@ -5772,7 +5783,8 @@
           },
           "unanswered": {
             "type": "number",
-            "example": 1
+            "example": 1,
+            "description": "Asks nobody has answered yet, no person and no agent"
           },
           "sentBack": {
             "type": "number",
@@ -5864,6 +5876,31 @@
           "toAnswer",
           "sentBackRate",
           "dismissed"
+        ]
+      },
+      "AgentAnswersResponseDto": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "number",
+            "example": 12,
+            "description": "Questions an agent answered before people got them"
+          },
+          "passedOn": {
+            "type": "number",
+            "example": 3,
+            "description": "Questions an agent had first and that then went to people, because it passed them on or did not answer in time"
+          },
+          "corrected": {
+            "type": "number",
+            "example": 1,
+            "description": "Answers of agents that a person corrected, also answers to questions that people already had"
+          }
+        },
+        "required": [
+          "answered",
+          "passedOn",
+          "corrected"
         ]
       },
       "PersonUseResponseDto": {
@@ -5996,6 +6033,16 @@
               }
             ]
           },
+          "agentAnswers": {
+            "nullable": true,
+            "description": "What agents did with the questions of tasks this period. An older server does not send it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentAnswersResponseDto"
+              }
+            ]
+          },
           "adoption": {
             "$ref": "#/components/schemas/AdoptionResponseDto"
           }
@@ -6004,6 +6051,7 @@
           "period",
           "load",
           "loadChanges",
+          "agentAnswers",
           "adoption"
         ]
       },
@@ -9584,11 +9632,12 @@
           "type": {
             "type": "string",
             "example": "urn:spotlight:problem:version-conflict",
-            "description": "What kind of problem it is; stable, safe to branch on"
+            "description": "Stable problem identifier. Use this field for programmatic error handling."
           },
           "title": {
             "type": "string",
-            "example": "The integration changed since it was read"
+            "example": "The integration changed since it was read",
+            "description": "Human-readable summary. The wording can change."
           },
           "status": {
             "type": "number",
@@ -9596,7 +9645,7 @@
           },
           "detail": {
             "type": "string",
-            "example": "The integration changed since you read it. Please send the current version as If-Match. Current version: 4"
+            "example": "This integration has changed. Reload it and set If-Match to the new ETag. Current version: 4"
           },
           "errors": {
             "description": "Each field that is wrong, when the request was invalid",
@@ -10207,7 +10256,7 @@
               null
             ],
             "nullable": true,
-            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
+            "description": "Why this side’s replay stopped, or never started: superseded by a later check of the same pull request, which may also come before the replay started, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
           },
           "usage": {
             "nullable": true,
@@ -10724,6 +10773,15 @@
           "unstable": {
             "type": "boolean",
             "description": "It agreed with itself less than 0.8 of the time, so its verdicts are partly chance"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
+          },
+          "unstableBelow": {
+            "type": "number",
+            "example": 0.8,
+            "description": "The least agreement that is not unstable"
           }
         },
         "required": [
@@ -10732,7 +10790,9 @@
           "agreed",
           "pending",
           "agreement",
-          "unstable"
+          "unstable",
+          "unread",
+          "unstableBelow"
         ]
       },
       "FlakyCheckResponseDto": {
@@ -11181,7 +11241,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -11226,6 +11286,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -11557,7 +11618,7 @@
           },
           "message": {
             "type": "string",
-            "example": "Terraform computes `prompt` from `local.build_prompt`. Please change it by hand."
+            "example": "Terraform computes `prompt` from `local.build_prompt`. Edit it manually in the Terraform source."
           },
           "attribute": {
             "type": "string",
@@ -12002,7 +12063,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,
@@ -12336,8 +12397,10 @@
               "seeding",
               "searching",
               "holding-out",
-              "waiting"
-            ]
+              "waiting",
+              "finished"
+            ],
+            "description": "finished: it could not decide on its own tasks, and waits for new ones to prove its candidates on, or replays them"
           },
           "trigger": {
             "type": "string",
@@ -12655,7 +12718,7 @@
           "judgedBy": {
             "type": "string",
             "nullable": true,
-            "example": "Judged by claude-opus-5-5 (high) on profile careful.",
+            "example": "claude-opus-5-5 (high) on profile careful",
             "description": "Who judges the team's readings; null while judging is held"
           },
           "heldBecause": {
@@ -12991,7 +13054,7 @@
           "todo": {
             "type": "string",
             "description": "What to do about it, with any figures, to show under the reason",
-            "example": "A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line."
+            "example": "Add a replay_check block to the line to set the budget for calibration."
           },
           "blocking": {
             "type": "boolean",
@@ -13024,6 +13087,11 @@
                 "$ref": "#/components/schemas/JudgeDraftResponseDto"
               }
             ]
+          },
+          "pendingJudgings": {
+            "type": "number",
+            "description": "On judge-unstable, how many second verdicts of the judge are still to come: until they are in, its claims need no change. Zero on every other reason",
+            "example": 0
           }
         },
         "required": [
@@ -13033,7 +13101,8 @@
           "blocking",
           "severity",
           "retryCeiling",
-          "draft"
+          "draft",
+          "pendingJudgings"
         ]
       },
       "SentBackLackResponseDto": {
@@ -13178,7 +13247,7 @@
           },
           "todo": {
             "type": "string",
-            "description": "When it resumes, as one sentence",
+            "description": "When it resumes, after a sentence on the searches that wait for it, if any do",
             "example": "It resumes once the line’s search month has room."
           },
           "raise": {
@@ -13750,6 +13819,98 @@
           "ladder"
         ]
       },
+      "CalibrationQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "example": [
+              "dev-host"
+            ],
+            "description": "The hosts that could take the run, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "CalibrationWaitingResponseDto": {
+        "type": "object",
+        "properties": {
+          "work": {
+            "type": "string",
+            "enum": [
+              "judging",
+              "replay"
+            ],
+            "description": "What the runs that wait do: judge a run (judging), or replay a task (replay)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "harness-unavailable",
+              "platform-pool-not-allowed",
+              "platform-pool-disabled",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential"
+            ],
+            "example": "no-pool-matches",
+            "description": "Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said"
+          },
+          "since": {
+            "type": "string",
+            "description": "Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts they wait for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "description": "When they may start again; set for usage-limit and rejected-credential"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The held harness, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable"
+          }
+        },
+        "required": [
+          "work",
+          "reason",
+          "since",
+          "quiet",
+          "image",
+          "until",
+          "harness"
+        ]
+      },
       "RunningCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -13779,6 +13940,16 @@
             "type": "string",
             "nullable": true,
             "description": "Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays"
+          },
+          "waiting": {
+            "nullable": true,
+            "description": "What keeps its queued runs from starting; null while its work goes on or waits its turn, and while it is paused at its ceiling. Judging is left out while the team has no judge that can judge. Judging still open after the calibration finished is not said here",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationWaitingResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13786,7 +13957,8 @@
           "startedAt",
           "spent",
           "ceiling",
-          "pausedAt"
+          "pausedAt",
+          "waiting"
         ]
       },
       "CalibrationRatesResponseDto": {

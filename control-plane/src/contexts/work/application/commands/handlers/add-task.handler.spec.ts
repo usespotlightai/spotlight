@@ -119,6 +119,7 @@ const tasks = () =>
     }),
     save: vi.fn(),
     find: vi.fn(async () => null),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => []),
@@ -130,6 +131,7 @@ const tasks = () =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -155,6 +157,7 @@ const lines = (found: LineMap | null = line()) =>
 
 const store = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async (_at, ids: readonly AttachmentId[]) =>
     ids.map((id) =>
       Attachment.of({
@@ -204,6 +207,7 @@ const addTask = (
   };
 
   return new AddTaskHandler(
+    stored,
     stored,
     new LineLoader(seen, board),
     ids,
@@ -437,6 +441,24 @@ describe('AddTaskHandler', () => {
     expect(added?.blockedBy).toEqual([blocker.id]);
     expect(added?.stationId.value).toBe('station_0');
     expect(added?.currentRunId).toBeNull();
+  });
+
+  it('gives the task the id its creator chose', async () => {
+    const command = new AddTaskCommand(
+      'team_1',
+      'line_1',
+      'station_1',
+      'Fix the queue',
+      null,
+      'user_1',
+      [],
+      null,
+      [],
+      'task_chosen',
+    );
+
+    expect(await addTask(command)).toBe('task_chosen');
+    expect(added?.id.value).toBe('task_chosen');
   });
 
   it('rejects a task with no title', async () => {

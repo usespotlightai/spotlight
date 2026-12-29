@@ -20,6 +20,7 @@ import {
 } from '@work/domain/services/proposal-list';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import type { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
@@ -124,9 +125,23 @@ export class TaskProposalSet extends EventRecorder {
   }
 
   openOf(runId: RunId): number {
+    return this.openEntriesOf(runId).length;
+  }
+
+  /** When the run made the newest of its proposals that are still open; null where none is. */
+  newestOpenOf(runId: RunId): Date | null {
+    // The servers that take proposals have their own clocks, so the last one is not always the newest.
+    return this.openEntriesOf(runId).reduce<Date | null>(
+      (newest, { proposedAt }) =>
+        newest === null || proposedAt > newest ? proposedAt : newest,
+      null,
+    );
+  }
+
+  private openEntriesOf(runId: RunId): readonly TaskProposalEntry[] {
     return this.entries.filter(
       (each) => each.runId.equals(runId) && each.proposal.isOpen,
-    ).length;
+    );
   }
 
   propose(input: {
@@ -260,9 +275,13 @@ export class TaskProposalSet extends EventRecorder {
     return reopened;
   }
 
-  dismiss(number: number, at: Date): TaskProposalSet {
+  dismiss(
+    number: number,
+    at: Date,
+    because: DismissalReason | null = null,
+  ): TaskProposalSet {
     const entry = this.entryOf(number);
-    const dismissed = this.changed(entry.proposal.dismiss(at));
+    const dismissed = this.changed(entry.proposal.dismiss(at, because));
 
     dismissed.record(
       new TaskProposalDismissed(

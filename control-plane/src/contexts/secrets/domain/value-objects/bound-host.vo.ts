@@ -22,7 +22,16 @@ export class BoundHost {
     return new BoundHost(host);
   }
 
+  // Egress sends a secret only to port 443, so Spotlight does too. A URL has no port where it is the usual one of its scheme, also when it is written out.
   serves(url: URL): boolean {
+    return this.isAt(url) && url.port === '';
+  }
+
+  isMissedByPort(url: URL): boolean {
+    return this.isAt(url) && url.port !== '';
+  }
+
+  private isAt(url: URL): boolean {
     return url.protocol === 'https:' && url.hostname === this.value;
   }
 

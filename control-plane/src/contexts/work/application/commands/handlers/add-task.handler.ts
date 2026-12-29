@@ -6,6 +6,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AddTaskCommand } from '@work/application/commands/add-task.command';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
@@ -15,6 +16,9 @@ import type { LineLoader } from '@work/application/services/line-loader.service'
 import { requestedBase } from '@work/application/services/requested-base';
 import type { SeenBlockers } from '@work/application/services/seen-blockers';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
+import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { AgentEffects } from '@work/domain/services/agent-effects';
 import { Blocking } from '@work/domain/services/blocking';
 import { Placement } from '@work/domain/services/placement';
 import { Branch } from '@work/domain/value-objects/branch.vo';
@@ -26,6 +30,7 @@ export class AddTaskHandler implements CommandHandlerPort<
   string
 > {
   constructor(
+    private readonly tasks: Pick<TaskRepository, 'find'>,
     private readonly placements: TaskPlacementsPort,
     private readonly lines: LineLoader,
     private readonly ids: IdGeneratorPort,
@@ -57,6 +62,16 @@ export class AddTaskHandler implements CommandHandlerPort<
       command.lineId,
       createdBy.value,
     );
+    const id = command.taskId === null ? undefined : TaskId.of(command.taskId);
+
+    if (id && (await this.tasks.find(id))) {
+      throw new TaskAlreadyAddedError(id);
+    }
+
+    if (command.onlyWithoutAgent) {
+      AgentEffects.assertNoneOnAdding(line.stationAt(stationId));
+    }
+
     const attachments = await this.files.handedOver(
       line.workspaceId,
       command.attachments,
@@ -92,6 +107,7 @@ export class AddTaskHandler implements CommandHandlerPort<
         createdBy,
         base,
         blockedBy,
+        id,
         now: this.clock.now(),
         newId: () => this.ids.generate(),
       });

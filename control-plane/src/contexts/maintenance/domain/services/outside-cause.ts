@@ -1,3 +1,5 @@
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+
 export const OUTSIDE_CAUSES = [
   'base-moved',
   'infrastructure-stop',
@@ -14,6 +16,33 @@ export interface PushOnBase {
   readonly baseMoved: boolean;
 }
 
+// What GitHub answered of the heads in one repository: what commit order says of them; unknown when its activity does not reach their pushes; refused when it refuses Spotlight the repository; gone when it no longer has the pull request or commit.
+export type RepositoryPushes =
+  | {
+      readonly kind: 'read';
+      readonly repository: Repository;
+      readonly pushes: readonly PushOnBase[];
+    }
+  | {
+      readonly kind: 'unknown' | 'refused' | 'gone';
+      readonly repository: Repository;
+    };
+
+// The repositories GitHub let Spotlight read, also where its activity did not reach the pushes, and those it refused.
+export interface RepositoriesAnswered {
+  readonly read: readonly Repository[];
+  readonly refused: readonly Repository[];
+}
+
+export const NONE_ANSWERED: RepositoriesAnswered = { read: [], refused: [] };
+
+// What commit order said of a send-back: its cause, or none, once read; unknown when GitHub's activity does not reach the run's pushes; unpermitted when GitHub refuses Spotlight a repository of it.
+export type CauseRead = (
+  | { readonly kind: 'read'; readonly cause: OutsideCause | null }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unpermitted' }
+) & { readonly repositories: RepositoriesAnswered };
+
 // A send-back of a head the reviewed run pushed, once the base took work under that head after its push: a conflict it names came from those merges, which a replay from the run's own base never meets (R11-P3-18). GitHub answers whether the base moved under the head.
 export const outsideCauseOf = (
   pushed: readonly string[],
@@ -22,6 +51,42 @@ export const outsideCauseOf = (
   pushes.some((each) => pushed.includes(each.head) && each.baseMoved)
     ? 'base-moved'
     : null;
+
+const repositoriesOf = (
+  answers: readonly RepositoryPushes[],
+  kinds: readonly RepositoryPushes['kind'][],
+): readonly Repository[] =>
+  answers.flatMap((each) =>
+    kinds.includes(each.kind) ? [each.repository] : [],
+  );
+
+// What the answers of every repository say together of a send-back of these heads. One GitHub refuses, or whose activity does not reach the pushes, may answer later, so the cause waits for it. One that no longer has the pull request or commit never will: the others decide without it, and the send-back stays the run's when none of them says that the base moved.
+export const causeReadOf = (
+  heads: readonly string[],
+  answers: readonly RepositoryPushes[],
+): CauseRead => {
+  const repositories: RepositoriesAnswered = {
+    read: repositoriesOf(answers, ['read', 'unknown']),
+    refused: repositoriesOf(answers, ['refused']),
+  };
+
+  if (repositories.refused.length > 0) {
+    return { kind: 'unpermitted', repositories };
+  }
+
+  if (answers.some((each) => each.kind === 'unknown')) {
+    return { kind: 'unknown', repositories };
+  }
+
+  return {
+    kind: 'read',
+    cause: outsideCauseOf(
+      heads,
+      answers.flatMap((each) => (each.kind === 'read' ? each.pushes : [])),
+    ),
+    repositories,
+  };
+};
 
 // Why a run stopped, as Runs says: in its own work, or for a reason outside it.
 export type AnsweredStop =

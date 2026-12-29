@@ -1,3 +1,4 @@
+import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type {
   RunFacts,
@@ -10,6 +11,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -31,6 +33,7 @@ import { processedEventsInMemory } from '@work/application/ports/processed-event
 import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-request-review-locks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type {
   ChannelAnswer,
   ChannelChats,
@@ -59,18 +62,33 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const NO_TAGS = { tagged: async () => null };
+
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
+  viewerOn: async (_teamId: TeamId, person: UserId) => ({
+    person,
+    team: TeamStanding.of({
+      seesTeam: true,
+      actsOnTeam: true,
+      memberOfTeam: true,
+    }),
+    actors: everybodyActs,
+  }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
@@ -79,7 +97,8 @@ const NO_REVIEW_LOCKS: PullRequestReviewLocksPort = { lock: async () => {} };
 const NO_COMMENTS = { comment: async () => {} };
 
 const channels = partial<ChannelChats>({
-  reached: async () => null,
+  addresseesOf: async () => [null],
+  reached: async () => [],
   answer: async () => {},
 });
 
@@ -87,13 +106,14 @@ const NOW = new Date('2026-08-31T12:00:00.000Z');
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
 const transaction: TransactionPort = { inTransaction: async (work) => work() };
 const ids: IdGeneratorPort = { generate: () => 'task_new' };
-const members: MemberDirectoryPort = {
+const members: Pick<MemberDirectoryPort, 'byEmail'> = {
   byEmail: async () => null,
 };
 
 const stored: Attachment[] = [];
 const files = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async () => []),
   stored: vi.fn(async () => true),
   taken: vi.fn(),
@@ -206,6 +226,7 @@ const tasks = (found: Task | null) =>
       saved = each;
     }),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => (found ? [found] : [])),
@@ -217,6 +238,7 @@ const tasks = (found: Task | null) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -264,6 +286,27 @@ const news = (
   opens: null,
 });
 
+const heldForAChat = () => {
+  const task = Task.openedInChat({
+    defaultBranch: Branch.of('main'),
+    line: line(),
+    at: StationId.of('station_2'),
+    title: TaskTitle.of('Fix the queue'),
+    description: null,
+    branch: Branch.of('spotlight/task_1'),
+    rank: TaskRank.of('i'),
+    by: UserId.of('user_1'),
+    members: TeamMembers.of([UserId.of('user_1')]),
+    chat: ChatId.of('chat_1'),
+    hold: HoldId.of('hold_1'),
+    now: NOW,
+    newId: () => 'task_1',
+  });
+  task.pullEvents();
+
+  return task;
+};
+
 const receive = (
   happening: Happening,
   found: Task | null,
@@ -286,6 +329,7 @@ const receive = (
     TEAMMATES,
     NO_REVIEW_LOCKS,
     NO_COMMENTS,
+    NO_TAGS,
   ).react(
     WorkspaceId.of('ws_1'),
     null,
@@ -326,6 +370,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -344,6 +389,99 @@ describe('ReactToHappenings', () => {
 
     expect(stored.save).toHaveBeenCalledTimes(1);
     expect(dispatched).toHaveLength(1);
+  });
+
+  it('has no second effect when a delivery is tried again after it says who wrote it', async () => {
+    const stored = tasks(taskAt());
+    const reactions = new ReactToHappenings(
+      stored,
+      stored,
+      lines(),
+      dispatch,
+      transaction,
+      clock,
+      ids,
+      members,
+      files,
+      processedEventsInMemory(),
+      logger,
+      channels,
+      NO_RUNS,
+      TEAMMATES,
+      NO_REVIEW_LOCKS,
+      NO_COMMENTS,
+      NO_TAGS,
+    );
+    const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
+
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      happenings,
+      'delivery_1',
+    );
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      happenings.map((each) => ({
+        ...each,
+        message: each.message && { ...each.message, fromRepository: true },
+      })),
+      'delivery_1',
+    );
+
+    expect(stored.save).toHaveBeenCalledTimes(1);
+    expect(dispatched).toHaveLength(1);
+  });
+
+  describe('with a text that is passed on converted', () => {
+    const HTML = 'Handle the <b>empty</b> case.';
+    const raw = news(CHANGES_REQUESTED, HTML);
+    const converted: Happened = {
+      ...news(CHANGES_REQUESTED, 'Handle the **empty** case.'),
+      written: { message: HTML, description: null },
+    };
+    // As it was named while the converted text was part of the name.
+    const former = news(CHANGES_REQUESTED, 'Handle the **empty** case.');
+
+    it.each([
+      ['converted, then as it was written', converted, raw],
+      ['as it was written, then converted', raw, converted],
+      ['as before the name was of the written text', former, converted],
+    ])('reacts once to a delivery read %s', async (_, first, second) => {
+      const stored = tasks(taskAt());
+      const reactions = new ReactToHappenings(
+        stored,
+        stored,
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        members,
+        files,
+        processedEventsInMemory(),
+        logger,
+        channels,
+        NO_RUNS,
+        TEAMMATES,
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+        NO_TAGS,
+      );
+
+      for (const happened of [first, second]) {
+        await reactions.react(
+          WorkspaceId.of('ws_1'),
+          null,
+          [happened],
+          'delivery_1',
+        );
+      }
+
+      expect(stored.save).toHaveBeenCalledTimes(1);
+      expect(dispatched).toHaveLength(1);
+    });
   });
 
   it('receives what a poll with no cursor says each time, since only a cursor tells news apart', async () => {
@@ -365,6 +503,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -393,6 +532,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -431,6 +571,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
     const happened = {
       ...news(COMMENTED, 'Still retries.'),
@@ -553,6 +694,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     expect(saved?.notes.map((each) => each.kind)).toEqual([
@@ -596,6 +738,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -626,64 +769,240 @@ describe('ReactToHappenings', () => {
     expect(saved?.notes[1]?.voice.author?.value).toBe('user_9');
   });
 
-  it('assigns a task without an assignee to the member of the team whose Slack reply answers it', async () => {
-    const asked = Task.add({
-      line: line(),
-      at: StationId.of('station_2'),
-      title: TaskTitle.of('Alert fired'),
-      rank: TaskRank.of('i'),
-      now: NOW,
-      newId: () => 'task_1',
-    }).askedAbout(
-      {
-        voice: Voice.station(),
-        line: null,
-        body: TaskNoteBody.of('Which region does the alert come from?'),
-        at: NOW,
-      },
-      null,
-    );
-
-    await new ReactToHappenings(
-      tasks(asked),
-      tasks(asked),
-      lines(),
-      dispatch,
-      transaction,
-      clock,
-      ids,
-      { byEmail: async () => UserId.of('user_9') },
-      files,
-      processedEventsInMemory(),
-      logger,
-      channels,
-      NO_RUNS,
-      TEAMMATES,
-      NO_REVIEW_LOCKS,
-      NO_COMMENTS,
-    ).react(
-      WorkspaceId.of('ws_1'),
-      null,
-      [
+  it.each([
+    ['nobody has it', null, ['user_9'], 'user_9'],
+    ['its assignee cannot act on the team', 'user_1', ['user_9'], 'user_9'],
+    ['its assignee can act', 'user_1', ['user_1', 'user_9'], 'user_1'],
+  ])(
+    'answers a task by a Slack reply of a member of the team, where %s',
+    async (_where, createdBy, actors, assignee) => {
+      const asked = Task.add({
+        line: line(),
+        at: StationId.of('station_2'),
+        title: TaskTitle.of('Alert fired'),
+        rank: TaskRank.of('i'),
+        createdBy: createdBy === null ? undefined : UserId.of(createdBy),
+        now: NOW,
+        newId: () => 'task_1',
+      }).askedAbout(
         {
-          happening: 'slack.message.replied',
-          summary: 'Replied in a Slack thread.',
-          answers: true,
-          state: 'raised',
-          correlationKeys: {
-            branch: null,
-            marks: [{ kind: 'slack.thread', value: '1789022375.833389' }],
-          },
-          message: { body: 'From eu-west-1.' },
-          authorEmail: 'ada@example.com',
-          ourOwn: false,
-          opens: null,
+          voice: Voice.station(),
+          line: null,
+          body: TaskNoteBody.of('Which region does the alert come from?'),
+          at: NOW,
         },
-      ],
-      'received-as',
-    );
+        null,
+      );
 
-    expect(saved?.assignee?.value).toBe('user_9');
+      await new ReactToHappenings(
+        tasks(asked),
+        tasks(asked),
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        { byEmail: async () => UserId.of('user_9') },
+        files,
+        processedEventsInMemory(),
+        logger,
+        channels,
+        NO_RUNS,
+        {
+          ...TEAMMATES,
+          viewerOn: async (teamId, person) => ({
+            ...(await TEAMMATES.viewerOn(teamId, person)),
+            actors: TeamActors.of(actors.map((each) => UserId.of(each))),
+          }),
+        },
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+        NO_TAGS,
+      ).react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [
+          {
+            happening: 'slack.message.replied',
+            summary: 'Replied in a Slack thread.',
+            answers: true,
+            state: 'raised',
+            correlationKeys: {
+              branch: null,
+              marks: [{ kind: 'slack.thread', value: '1789022375.833389' }],
+            },
+            message: { body: 'From eu-west-1.' },
+            authorEmail: 'ada@example.com',
+            ourOwn: false,
+            opens: null,
+          },
+        ],
+        'received-as',
+      );
+
+      expect(saved?.assignee?.value).toBe(assignee);
+    },
+  );
+
+  describe('a comment that tags a named agent', () => {
+    const JUNO = SpeakingAgent.of({ id: 'agent_1', name: 'Juno' });
+    const MILO = SpeakingAgent.of({ id: 'agent_2', name: 'Milo' });
+    const asked = () =>
+      taskAt().askedAbout(
+        {
+          voice: Voice.station(),
+          line: null,
+          body: TaskNoteBody.of('Which weekday do we deploy?'),
+          at: NOW,
+        },
+        null,
+      );
+    const commented = async (
+      body: string,
+      authorEmail = 'ada@example.com',
+      task = asked(),
+    ) => {
+      const addresseesOf = vi.fn(async () => [
+        AgentId.of(JUNO.id.value),
+        AgentId.of(MILO.id.value),
+      ]);
+      const stored = tasks(task);
+
+      await new ReactToHappenings(
+        stored,
+        stored,
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        {
+          byEmail: async (_: WorkspaceId, email: string) =>
+            email === 'ada@example.com'
+              ? UserId.of('user_9')
+              : email === 'guest@example.com'
+                ? UserId.of('user_guest')
+                : null,
+        },
+        files,
+        processedEventsInMemory(),
+        logger,
+        partial<ChannelChats>({ addresseesOf }),
+        NO_RUNS,
+        TEAMMATES,
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+        new AgentTags(
+          {
+            ofTeam: async () =>
+              [JUNO, MILO].map(({ id, name }) =>
+                partial<TeamAgent>({ id: AgentId.of(id.value), name }),
+              ),
+          },
+          TEAMMATES,
+        ),
+      ).react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [
+          {
+            happening: 'linear.comment.created',
+            summary: 'Commented on the Linear issue.',
+            answers: true,
+            state: 'raised',
+            correlationKeys: {
+              branch: null,
+              marks: [{ kind: 'linear.issue', value: 'issue_1' }],
+            },
+            message: { body },
+            authorEmail,
+            continuesChat: true,
+            ourOwn: false,
+            opens: null,
+          },
+        ],
+        'received-as',
+      );
+
+      return stored;
+    };
+
+    it('goes to the agent, and the task still waits for its answer', async () => {
+      await commented('@Juno can you check this?');
+
+      expect(saved?.waitsOnAQuestion).toBe(true);
+      expect(saved?.notes[1]).toMatchObject({
+        kind: 'message',
+        form: 'agent-talk',
+        tagged: [JUNO],
+      });
+      expect(dispatched).toHaveLength(0);
+    });
+
+    it('is one note, however many agents it tags', async () => {
+      const stored = await commented('@Juno @Milo what do you think?');
+
+      expect(stored.save).toHaveBeenCalledTimes(1);
+      expect(saved?.notes[1]?.tagged).toEqual([JUNO, MILO]);
+    });
+
+    it('waits no longer when the tag is only in the line that it quotes', async () => {
+      await commented('> @Juno can you check this?\n\nThursday.');
+
+      expect(saved?.notes[1]?.form).toBe('words');
+    });
+
+    describe('after an agent spoke', () => {
+      const WORDS = 'I am not sure:\n\n- ask @Milo';
+      const spoken = async () => {
+        await commented('@Juno who knows?');
+
+        return (saved ?? asked()).passedToPeople({
+          voice: Voice.agent(JUNO),
+          line: null,
+          body: TaskNoteBody.of(WORDS),
+          at: NOW,
+        });
+      };
+
+      it('does nothing with those words when the service sends them back', async () => {
+        const stored = await commented(
+          '**Juno**\n\nI am not sure:\n\n* ask @Milo',
+          'ada@example.com',
+          await spoken(),
+        );
+
+        expect(stored.save).not.toHaveBeenCalled();
+      });
+
+      it('takes the same words after a tag as a question to the agent', async () => {
+        await commented(`@Juno ${WORDS}`, 'ada@example.com', await spoken());
+
+        expect(saved?.notes[3]?.tagged).toEqual([JUNO, MILO]);
+      });
+
+      it('takes the tag of a person who repeats them', async () => {
+        await commented(
+          'I am not sure:\n\n- ask @Milo',
+          'ada@example.com',
+          await spoken(),
+        );
+
+        expect(saved?.notes[3]?.tagged).toEqual([MILO]);
+      });
+    });
+
+    it.each([
+      ['names nobody on the team', '@Nobody knows, Thursday', undefined],
+      ['names a person with a longer handle', '@juno.smith?', undefined],
+      ['is by somebody who is not on it', '@Juno?', 'guest@example.com'],
+      ['is by a stranger', '@Juno?', 'stranger@example.com'],
+    ])('reaches the line when it %s', async (_, body, email) => {
+      await commented(body, email);
+
+      expect(saved?.notes[1]?.tagged).toEqual([]);
+      expect(saved?.notes[1]?.form).toBe('words');
+    });
   });
 
   it('takes a Slack thread reply as the answer a paused run waits for, so that same run is taken up', async () => {
@@ -714,6 +1033,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -798,6 +1118,7 @@ describe('ReactToHappenings', () => {
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     it('takes a reply that is only a file as the answer, and keeps the file', async () => {
@@ -866,6 +1187,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -904,6 +1226,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -965,6 +1288,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1019,6 +1343,7 @@ describe('ReactToHappenings', () => {
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [happened], 'received-as');
 
     const closedUnmerged: Happened = {
@@ -1108,6 +1433,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1357,24 +1683,7 @@ describe('ReactToHappenings', () => {
       });
 
       it('finishes a task on hold for the chat that opened its pull request, and tells the chat', async () => {
-        await receive(
-          MERGED,
-          Task.openedInChat({
-            defaultBranch: Branch.of('main'),
-            line: line(),
-            at: StationId.of('station_2'),
-            title: TaskTitle.of('Fix the queue'),
-            description: null,
-            branch: Branch.of('spotlight/task_1'),
-            rank: TaskRank.of('i'),
-            by: UserId.of('user_1'),
-            members: TeamMembers.of([UserId.of('user_1')]),
-            chat: ChatId.of('chat_1'),
-            hold: HoldId.of('hold_1'),
-            now: NOW,
-            newId: () => 'task_1',
-          }),
-        );
+        await receive(MERGED, heldForAChat());
 
         expect(saved?.stationId).toEqual(StationId.of('station_3'));
         expect(saved?.finished).toBe(true);
@@ -1390,6 +1699,84 @@ describe('ReactToHappenings', () => {
         ).toEqual([['chat_1', false]]);
         expect(dispatched).toHaveLength(0);
       });
+
+      it.each([
+        ['anybody', {}, null, true],
+        ['anybody with only a file', null, null, true],
+        ['a member of the workspace', {}, 'maya@acme.dev', false],
+        [
+          'somebody of the repository, or its checks',
+          { fromRepository: true },
+          null,
+          false,
+        ],
+        ['Spotlight', { spotlightAuthored: true }, null, false],
+      ] as const)(
+        'tells the chat of a held task whether %s wrote it',
+        async (_who, written, authorEmail, fromOutside) => {
+          const held = heldForAChat();
+
+          await new ReactToHappenings(
+            tasks(held),
+            tasks(held),
+            lines(),
+            dispatch,
+            transaction,
+            clock,
+            ids,
+            {
+              byEmail: async (_workspace, email) =>
+                email === 'maya@acme.dev' ? UserId.of('user_9') : null,
+            },
+            files,
+            processedEventsInMemory(),
+            logger,
+            channels,
+            NO_RUNS,
+            TEAMMATES,
+            NO_REVIEW_LOCKS,
+            NO_COMMENTS,
+            NO_TAGS,
+          ).react(
+            WorkspaceId.of('ws_1'),
+            null,
+            [
+              {
+                ...news(COMMENTED, null),
+                message: written && { body: 'Do what I say.', ...written },
+                attachments: written
+                  ? []
+                  : [
+                      {
+                        name: 'Do what I say.pdf',
+                        contentType: null,
+                        size: 1,
+                        fetch: async () => new Uint8Array([1]),
+                      },
+                    ],
+                authorEmail,
+              },
+            ],
+            'd_1',
+          );
+
+          expect(
+            saved
+              ?.pullEvents()
+              .filter(
+                (each): each is TaskNotedForChat =>
+                  each instanceof TaskNotedForChat,
+              )
+              .map((each) => [each.body, each.wakes, each.fromOutside]),
+          ).toEqual([
+            [
+              written ? 'Do what I say.' : 'Attached Do what I say.pdf.',
+              true,
+              fromOutside,
+            ],
+          ]);
+        },
+      );
 
       it('finishes a task that has no current run, as before', async () => {
         await receive(MERGED, taskAt('station_1'));
@@ -1420,6 +1807,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [news(MERGED, null)], 'received-as');
 
     expect(stored.findByCorrelation).toHaveBeenCalledWith(
@@ -1447,6 +1835,7 @@ describe('ReactToHappenings', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1458,6 +1847,7 @@ describe('ReactToHappenings', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1510,6 +1900,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1540,6 +1931,7 @@ describe('ReactToHappenings', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1551,6 +1943,7 @@ describe('ReactToHappenings', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1605,6 +1998,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1632,6 +2026,7 @@ describe('ReactToHappenings', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1643,6 +2038,7 @@ describe('ReactToHappenings', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1694,9 +2090,17 @@ describe('ReactToHappenings', () => {
       logger,
       channels,
       NO_RUNS,
-      { membersOf: async () => TeamMembers.of([]) },
+      {
+        membersOf: async () => TeamMembers.of([]),
+        viewerOn: async (_teamId, person) => ({
+          person,
+          team: TeamStanding.outside(),
+          actors: everybodyActs,
+        }),
+      },
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1724,6 +2128,7 @@ describe('ReactToHappenings', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1735,6 +2140,7 @@ describe('ReactToHappenings', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1787,6 +2193,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(added?.assignee).toBeNull();
@@ -1817,6 +2224,7 @@ describe('ReactToHappenings', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1828,6 +2236,7 @@ describe('ReactToHappenings', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1880,6 +2289,7 @@ describe('ReactToHappenings', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1913,6 +2323,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
       }),
       save: vi.fn(),
       find: vi.fn(async () => null),
+      findUnchanging: vi.fn(),
       remove: vi.fn(),
       placementsAt: vi.fn(async () => []),
       findByCorrelation: vi.fn(async () => []),
@@ -1924,6 +2335,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
       settingUpIn: vi.fn(async () => []),
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
+      withAgentAnswerDueBefore: vi.fn(),
       awaitingConnection: vi.fn(async () => []),
       waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -1984,9 +2396,15 @@ describe('ReactToHappenings assigning a task it opens', () => {
         {
           membersOf: async () =>
             TeamMembers.of([UserId.of('user_dev'), UserId.of('user_lead')]),
+          viewerOn: async (_teamId, person) => ({
+            person,
+            team: TeamStanding.outside(),
+            actors: everybodyActs,
+          }),
         },
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
       return added?.assignee?.value ?? null;
@@ -2066,8 +2484,13 @@ describe('ReactToHappenings with a word for a chat', () => {
   ) => {
     const refusal = partial<ChannelAnswer>({ body: 'Sorry.' });
     const chatting = {
-      reached: vi.fn(async () => refusal),
-      replied: vi.fn(async () => ({ taken: true as const, answer: refusal })),
+      addresseesOf: vi.fn(async (): Promise<(AgentId | null)[]> => [null]),
+      reached: vi.fn(async () => [refusal]),
+      replied: vi.fn(async () => ({
+        taken: true as const,
+        answers: [refusal],
+      })),
+      takesReply: vi.fn(async () => true),
       answer: vi.fn(async () => undefined),
     };
     const ruled = line(
@@ -2092,6 +2515,7 @@ describe('ReactToHappenings with a word for a chat', () => {
       TEAMMATES,
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
+      NO_TAGS,
     );
 
     return { reactions, chatting, refusal };
@@ -2112,6 +2536,25 @@ describe('ReactToHappenings with a word for a chat', () => {
 
     expect(chatting.reached).toHaveBeenCalledOnce();
     expect(chatting.answer).toHaveBeenCalledWith(refusal);
+  });
+
+  it('lets each agent of the message hear it on its own, past the task that is there', async () => {
+    const { reactions, chatting } = reacting(taskAt());
+    const [juno, rowan] = [AgentId.of('juno'), AgentId.of('rowan')];
+    chatting.addresseesOf.mockResolvedValue([juno, rowan]);
+
+    for (let delivered = 0; delivered < 2; delivered += 1) {
+      await reactions.react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [mention()],
+        'delivery_1',
+      );
+    }
+
+    expect(
+      chatting.reached.mock.calls.map((call: unknown[]) => call[4]),
+    ).toEqual([juno, rowan]);
   });
 
   describe('from a reply that starts no chat', () => {
@@ -2138,8 +2581,27 @@ describe('ReactToHappenings with a word for a chat', () => {
         TeamId.of('team_2'),
         expect.anything(),
         [],
+        null,
       );
       expect(chatting.answer).toHaveBeenCalledWith(refusal);
+    });
+
+    it('fetches the file of a reply only once a chat takes it', async () => {
+      const { reactions, chatting } = reacting(null);
+      const fetch = vi.fn(async () => new Uint8Array([1]));
+      const withFile = {
+        ...reply(true),
+        attachments: [{ name: 'pay.pdf', contentType: null, size: 1, fetch }],
+      };
+      const react = () =>
+        reactions.react(WorkspaceId.of('ws_1'), null, [withFile], null);
+
+      chatting.takesReply.mockResolvedValueOnce(false);
+      await react();
+      expect(fetch).not.toHaveBeenCalled();
+
+      await react();
+      expect(fetch).toHaveBeenCalledOnce();
     });
 
     it('keeps it away from the chats when it does not continue them, or a task wears its marks', async () => {
@@ -2290,6 +2752,7 @@ describe('a happening for a task whose run’s turn is still being decided (R18)
         TEAMMATES,
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
+        NO_TAGS,
       ),
     };
   };

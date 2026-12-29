@@ -1,7 +1,10 @@
-import type { RunsPort } from '@runs/application/ports/runs.port';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type {
+  RunCancellation,
+  RunsPort,
+} from '@runs/application/ports/runs.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
+import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -14,7 +17,7 @@ export class EnqueueOrderedRun {
     private readonly tasks: TaskRepository,
     private readonly chats: ChatRepository,
     private readonly runs: RunsPort,
-    private readonly clock: ClockPort,
+    private readonly wakeUps: Pick<AgentWakeUps, 'starting'>,
   ) {}
 
   async on(event: DispatchOrdered): Promise<void> {
@@ -30,11 +33,9 @@ export class EnqueueOrderedRun {
     }
 
     if (!(await this.stillHeld(dispatch))) {
-      await this.runs.cancel(
-        dispatch.id,
-        'Task moved on before a runner claimed the run.',
-      );
-      await this.dispatches.save(dispatch.refusedFor('withdrawn'));
+      const { was } = await this.cancelled(dispatch.id);
+
+      await this.dispatches.save(dispatch.noLongerHeld(was !== 'unknown'));
       return;
     }
 
@@ -42,6 +43,15 @@ export class EnqueueOrderedRun {
 
     if (!order) {
       return;
+    }
+
+    if (dispatch.subject.kind === 'chat') {
+      const chat = await this.chats.find(dispatch.subject.chatId);
+
+      if (chat && !(await this.wakeUps.starting(chat, dispatch.id))) {
+        await this.dispatches.save(dispatch.refusedFor('withdrawn'));
+        return;
+      }
     }
 
     const enqueueing = await this.runs.enqueue(
@@ -59,21 +69,27 @@ export class EnqueueOrderedRun {
   private async markEnqueued(runId: RunId): Promise<void> {
     const dispatch = await this.dispatches.find(runId);
 
+    // Another server took this delivery over and refused the order while this one made its run.
+    if (dispatch?.refusedBecause) {
+      await this.cancelled(runId);
+      return;
+    }
+
     if (!dispatch || dispatch.settled) {
       return;
     }
 
-    if (await this.stillHeld(dispatch)) {
-      await this.dispatches.save(dispatch.enqueuedAsRun());
-      return;
+    if (!(await this.stillHeld(dispatch))) {
+      await this.cancelled(runId);
     }
 
-    await this.runs.cancel(
+    await this.dispatches.save(dispatch.enqueuedAsRun());
+  }
+
+  private cancelled(runId: RunId): Promise<RunCancellation> {
+    return this.runs.cancel(
       runId,
       'Task moved on before a runner claimed the run.',
-    );
-    await this.dispatches.save(
-      dispatch.enqueuedAsRun().detached(this.clock.now()),
     );
   }
 

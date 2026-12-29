@@ -33,6 +33,8 @@ const gain = (
   tasks,
 });
 
+const costing = (candidate: number) => ({ candidate, baseline: 1, tasks: 6 });
+
 const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   candidateId: CandidateId.of(name),
   searchedGain: gain('better'),
@@ -55,6 +57,8 @@ const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   heldOutScore: 0.8,
   heldOutInterval: null,
   costPerRun: 1,
+  costAgainstSeed: costing(1),
+  comparableCost: 0,
   spent: Money.none('USD'),
   ...over,
 });
@@ -69,6 +73,7 @@ const SEED = scored('seed', {
   searchScore: 0.5,
   heldOutScore: 0.5,
   costPerRun: 1,
+  costAgainstSeed: null,
 });
 
 const THRESHOLD = ReplayThreshold.of({
@@ -386,7 +391,7 @@ describe('autoPickOf', () => {
       heldOutSignificance: 'within-noise',
       searchedGain: gain('within-noise'),
       heldOutGain: gain('within-noise'),
-      costPerRun: 0.5,
+      costAgainstSeed: costing(0.5),
     });
 
     expect(
@@ -401,10 +406,16 @@ describe('autoPickOf', () => {
     for (const candidate of [
       scored('same price', {
         heldOutSignificance: 'within-noise',
-        costPerRun: 1,
+        costAgainstSeed: costing(1),
       }),
-      scored('worse', { heldOutSignificance: 'worse', costPerRun: 0.5 }),
-      scored('unpriced', { costPerRun: null }),
+      scored('worse', {
+        heldOutSignificance: 'worse',
+        costAgainstSeed: costing(0.5),
+      }),
+      scored('worse and unpriced', {
+        heldOutSignificance: 'worse',
+        costAgainstSeed: null,
+      }),
     ]) {
       expect(
         autoPickOf(scoresOf(candidate), 'cost', THRESHOLD, NO_CONSTRAINTS),
@@ -413,6 +424,40 @@ describe('autoPickOf', () => {
         reason: 'not-cheaper',
       });
     }
+  });
+
+  it('for less cost, says the cost is not known, not that no candidate did better, when a missing price kept it from being compared', () => {
+    const unpriced = { costPerRun: null, costAgainstSeed: null };
+    const notHeldOut = {
+      heldOutSignificance: null,
+      heldOutGain: null,
+      heldOutReplayId: null,
+      heldOutScore: null,
+      searchedSignificance: 'within-noise' as const,
+    };
+    const pickOf = (...candidates: Scored[]) =>
+      autoPickOf(scoresOf(...candidates), 'cost', THRESHOLD, NO_CONSTRAINTS);
+
+    expect(pickOf(scored('unpriced', unpriced))).toEqual({
+      outcome: 'declined',
+      reason: 'cost-unmeasured',
+    });
+    expect(
+      pickOf(
+        scored('dearer', { ...notHeldOut, costAgainstSeed: costing(2) }),
+        scored('unpriced', { ...notHeldOut, ...unpriced }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'cost-unmeasured' });
+    expect(
+      pickOf(
+        scored('dearer', { ...notHeldOut, costAgainstSeed: costing(2) }),
+        scored('worse', {
+          ...notHeldOut,
+          ...unpriced,
+          searchedSignificance: 'worse',
+        }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'no-candidate' });
   });
 
   it('leaves to a person a candidate the observability guard or a hiding check flagged, and picks the next one that passes', () => {

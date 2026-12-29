@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -40,11 +41,16 @@ vi.mock('@/components/features/insights/TeamInsights', () => ({
 describe('Insights', () => {
   const showing = (path: string) =>
     render(
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/w/:slug/team/:teamId/insights" element={<Insights />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route
+              path="/w/:slug/team/:teamId/insights"
+              element={<Insights />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
   it('names only the tab in the breadcrumb, leading back to Insights', () => {
@@ -65,11 +71,18 @@ describe('Insights', () => {
 
   it('opens the team’s insights under an Insights breadcrumb, with a period to pick', () => {
     render(
-      <MemoryRouter initialEntries={['/w/acme/team/team_1/insights?period=7d']}>
-        <Routes>
-          <Route path="/w/:slug/team/:teamId/insights" element={<Insights />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter
+          initialEntries={['/w/acme/team/team_1/insights?period=7d']}
+        >
+          <Routes>
+            <Route
+              path="/w/:slug/team/:teamId/insights"
+              element={<Insights />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(

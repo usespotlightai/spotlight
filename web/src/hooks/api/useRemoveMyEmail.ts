@@ -7,6 +7,7 @@ import {
 import { myEmailKeys } from '@/hooks/api/useMyEmails';
 import { removeMyEmail } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 export function useRemoveMyEmail(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
@@ -16,9 +17,7 @@ export function useRemoveMyEmail(): UseMutationResult<void, Error, string> {
       const { error } = await removeMyEmail({ path: { userEmailId } });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(error, 'Sorry, the email couldn’t be removed.'),
-        );
+        throw new Error(messageOf(error, t('common.useRemoveMyEmail.error')));
       }
     },
     onSettled: () =>

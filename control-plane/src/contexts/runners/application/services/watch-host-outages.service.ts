@@ -1,3 +1,4 @@
+import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
 import type {
   QueuedWorkPort,
   WaitingWork,
@@ -18,6 +19,7 @@ import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -35,6 +37,7 @@ export class WatchHostOutages {
     private readonly pools: RunnerPoolRepository,
     private readonly trusts: RunnerTrustRepository,
     private readonly queued: QueuedWorkPort,
+    private readonly locks: HostOutageLocksPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -126,15 +129,32 @@ export class WatchHostOutages {
     now: Date,
   ): Promise<void> {
     try {
-      await this.outages.add(
-        HostOutage.raise({
-          id: HostOutageId.of(this.ids.generate()),
-          workspaceId,
-          outage,
-          sourceKey: source.key,
-          at: now,
-        }),
-      );
+      await this.locks.holding(outage.source, async () => {
+        // Its last host can have left since the sweep read the hosts.
+        const standing = firstOf(
+          HostOutages.ofSources(
+            await this.hosts.servingThrough(outage.source),
+            now,
+          ),
+        );
+
+        if (
+          !standing ||
+          !HostOutages.tellsAPerson(standing, { workWaits: true, now })
+        ) {
+          return;
+        }
+
+        await this.outages.add(
+          HostOutage.raise({
+            id: HostOutageId.of(this.ids.generate()),
+            workspaceId,
+            outage: standing,
+            sourceKey: source.key,
+            at: now,
+          }),
+        );
+      });
     } catch (error) {
       // Another sweep raised it first.
       if (!(error instanceof HostOutageVersionConflictError)) {

@@ -56,4 +56,7 @@ COPY control-plane/package.json ./
 COPY data-plane/install.sh /opt/spotlight/installer/install.sh
 USER node
 EXPOSE 3000
-CMD ["node", "dist/main"]
+# On Node 24, V8 can end the whole process when a thread that ran WebAssembly ends, so it keeps that code instead
+# (https://github.com/nodejs/node/issues/66366). Remove the flag here, in package.json and in vitest.config.ts once
+# NODE_VERSION has the fix: Node 26, or a Node 24 release that names the issue.
+CMD ["node", "--no-wasm-code-gc", "dist/main"]

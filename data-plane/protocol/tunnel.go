@@ -44,7 +44,10 @@ type ServerForward struct {
 }
 
 const (
-	EditorStartTimedOut  = 4408
-	EditorSandboxStopped = 4410
-	EditorHostOffline    = 4502
+	EditorSignedOut       = 4401
+	EditorAccessRefused   = 4403
+	EditorStartTimedOut   = 4408
+	EditorSandboxStopped  = 4410
+	EditorHostOffline     = 4502
+	EditorAccessUnchecked = 4503
 )

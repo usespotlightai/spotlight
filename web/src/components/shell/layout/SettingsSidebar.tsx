@@ -1,14 +1,4 @@
-import {
-  Bell,
-  Blocks,
-  ChevronLeft,
-  KeyRound,
-  LockKeyhole,
-  Mail,
-  Server,
-  Settings2,
-  Users,
-} from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { SettingsNavGroup } from '@/components/shell/layout/SettingsNavGroup';
@@ -19,6 +9,7 @@ import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useRunners } from '@/hooks/api/useRunners';
 import type { CustomSettingsPageDto } from '@/lib/api';
 import { emailsPath } from '@/lib/emails';
+import { t } from '@/lib/i18n';
 import { membersPath } from '@/lib/members';
 import { notificationsPath } from '@/lib/notifications';
 import { isAdmin, type Role } from '@/lib/role';
@@ -55,7 +46,7 @@ export function SettingsSidebar({
   const customIn = (group: CustomSettingsPageDto['group']) =>
     customSettingsPagesIn(custom, group, workspace.role).map((page) => (
       <li key={page.id}>
-        <SidebarLink to={customSettingsPath(slug, page.id)} icon={Blocks}>
+        <SidebarLink to={customSettingsPath(slug, page.id)}>
           {page.label}
         </SidebarLink>
       </li>
@@ -75,62 +66,61 @@ export function SettingsSidebar({
             className="size-3.5 shrink-0 text-muted-foreground"
             aria-hidden
           />
-          Back to app
+          {t('shell.settingsSidebar.backToApp')}
         </Link>
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
         <nav
-          aria-label="Settings"
+          aria-label={t('shell.settingsSidebar.label')}
           className="min-h-full flex flex-col gap-4 pt-2"
         >
-          <SettingsNavGroup heading="Account">
+          <SettingsNavGroup heading={t('shell.settingsSidebar.account')}>
             <li>
-              <SidebarLink to={emailsPath(slug)} icon={Mail}>
-                Emails
+              <SidebarLink to={emailsPath(slug)}>
+                {t('shell.settingsSidebar.emails')}
               </SidebarLink>
             </li>
             <li>
-              <SidebarLink to={notificationsPath(slug)} icon={Bell}>
-                Notifications
+              <SidebarLink to={notificationsPath(slug)}>
+                {t('shell.settingsSidebar.notifications')}
               </SidebarLink>
             </li>
             {customIn('account')}
           </SettingsNavGroup>
 
-          <SettingsNavGroup heading="Workspace">
+          <SettingsNavGroup heading={t('shell.settingsSidebar.workspace')}>
             <li>
-              <SidebarLink to={workspaceGeneralPath(slug)} icon={Settings2}>
-                General
+              <SidebarLink to={workspaceGeneralPath(slug)}>
+                {t('shell.settingsSidebar.general')}
               </SidebarLink>
             </li>
             {isAdmin(workspace.role) && (
               <li>
-                <SidebarLink to={membersPath(slug)} icon={Users}>
-                  Members
+                <SidebarLink to={membersPath(slug)}>
+                  {t('shell.settingsSidebar.members')}
                 </SidebarLink>
               </li>
             )}
             <li>
               <SidebarLink
                 to={runnersPath(slug)}
-                icon={Server}
                 trailing={
                   <p className="text-xs">{fleet && onlineCount(fleet)}</p>
                 }
               >
-                Runners
+                {t('shell.settingsSidebar.runners')}
               </SidebarLink>
             </li>
             <li>
-              <SidebarLink to={secretsPath(slug)} icon={LockKeyhole}>
-                Secrets
+              <SidebarLink to={secretsPath(slug)}>
+                {t('shell.settingsSidebar.secrets')}
               </SidebarLink>
             </li>
             {isAdmin(workspace.role) && (
               <li>
-                <SidebarLink to={apiAccessPath(slug)} icon={KeyRound}>
-                  API access
+                <SidebarLink to={apiAccessPath(slug)}>
+                  {t('shell.settingsSidebar.apiAccess')}
                 </SidebarLink>
               </li>
             )}
@@ -141,10 +131,7 @@ export function SettingsSidebar({
             <SettingsNavGroup key={team.id} heading={team.name}>
               {TEAM_SETTINGS_PAGES.map((page) => (
                 <li key={page.id}>
-                  <SidebarLink
-                    to={teamSettingsPath(slug, team.id, page.id)}
-                    icon={page.icon}
-                  >
+                  <SidebarLink to={teamSettingsPath(slug, team.id, page.id)}>
                     {page.label}
                   </SidebarLink>
                 </li>

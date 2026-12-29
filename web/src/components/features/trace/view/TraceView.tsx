@@ -11,6 +11,7 @@ import { PaneHandle } from '@/components/shell/layout/PaneHandle';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { useDocumentListener } from '@/hooks/useDocumentListener';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
+import { t } from '@/lib/i18n';
 import { formatShortDuration } from '@/lib/inbox';
 import { NAMES_PANE, rowsOf, type Trace } from '@/lib/trace';
 import { cn } from '@/lib/utils';
@@ -114,7 +115,7 @@ export function TraceView({ trace, teamId }: TraceViewProps) {
 
             {rows.length === 0 ? (
               <p className="p-8 text-center text-muted-foreground text-sm">
-                No matches.
+                {t('trace.traceView.noMatches')}
               </p>
             ) : (
               <div className="relative flex-1 px-1.5">

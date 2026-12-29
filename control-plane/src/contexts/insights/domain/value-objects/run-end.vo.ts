@@ -1,13 +1,14 @@
 import { InvalidOutcomeError } from '@insights/domain/exceptions/invalid-outcome.error';
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
 import type { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
-import type { RunEnding } from '@insights/domain/value-objects/run-ending';
+import {
+  type RunEnding,
+  TIMED_OUT,
+} from '@insights/domain/value-objects/run-ending';
 import type { RunLocation } from '@insights/domain/value-objects/run-location.vo';
 
 const before = (earlier: Date | null, later: Date | null): boolean =>
   earlier === null || later === null || earlier.getTime() <= later.getTime();
-
-const TIMED_OUT = 'timed-out';
 
 const isDuration = (ms: number): boolean => Number.isInteger(ms) && ms >= 0;
 

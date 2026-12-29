@@ -42,7 +42,10 @@ const watching = (initially: readonly AlertRule[] | null) => {
   let next = 0;
   const lines: LineSettingsPort = {
     teamRepositories: async () => [],
-    alertsAt: async () => alerts,
+    alertsAt: async () => {
+      deletions.locks.push('the rules are read');
+      return alerts;
+    },
   };
   const service = new WatchStations(
     lines,
@@ -51,6 +54,9 @@ const watching = (initially: readonly AlertRule[] | null) => {
         pullRequests: pullRequestRecords,
       }),
       alertStates,
+      locks: {
+        hold: async ({ value }) => void deletions.locks.push(value),
+      },
     },
     new FactRecorder(deletions),
     inTransaction,
@@ -241,7 +247,7 @@ describe('WatchStations', () => {
     ]);
   });
 
-  it('takes the team and the alert’s task in hand before it reads whether they were deleted', async () => {
+  it('takes the team, the station and the alert’s task in hand in that order, and reads the rules once it holds the station', async () => {
     const station = watching([
       AlertRule.of({ measure: 'sent_back_rate', above: 0.4, over: 1 }),
     ]);
@@ -250,6 +256,8 @@ describe('WatchStations', () => {
 
     expect(station.deletions.locks).toEqual([
       `${WORKSPACE.value} team_1`,
+      'station_1',
+      'the rules are read',
       `${WORKSPACE.value} team_1 task_1`,
     ]);
   });

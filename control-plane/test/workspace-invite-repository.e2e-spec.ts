@@ -51,11 +51,11 @@ describe('DrizzleWorkspaceInviteRepository (e2e)', () => {
   };
 
   const accepted = (invite: WorkspaceInvite, by = 'user_ada') =>
-    invite.acceptBySomeone(
-      UserId.of(by),
-      EmailAddress.of('ada@example.com'),
-      NOW,
-    );
+    invite.acceptBySomeone({
+      who: UserId.of(by),
+      signedInAs: EmailAddress.of('ada@example.com'),
+      now: NOW,
+    });
 
   const readBack = async (invite: WorkspaceInvite) =>
     present(await invites.find(invite.id));
@@ -231,13 +231,7 @@ describe('DrizzleWorkspaceInviteRepository (e2e)', () => {
     const acceptor = await readBack(invite);
     const revoker = await readBack(invite);
 
-    await invites.save(
-      acceptor.acceptBySomeone(
-        UserId.of('user_ada'),
-        EmailAddress.of('ada@example.com'),
-        NOW,
-      ),
-    );
+    await invites.save(accepted(acceptor));
 
     await expect(
       invites.save(revoker.revoke(UserId.of('user_leon'), NOW)),

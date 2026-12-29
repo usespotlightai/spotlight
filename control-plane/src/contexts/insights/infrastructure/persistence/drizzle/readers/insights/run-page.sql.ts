@@ -10,13 +10,20 @@ import type {
 } from '@insights/domain/services/run-filter';
 import type { Window } from '@insights/domain/value-objects/insights-period.vo';
 import type { RunHumanAction } from '@insights/domain/value-objects/person-action.vo';
+import type { RunEnding } from '@insights/domain/value-objects/run-ending';
 import { usageOf } from '@insights/infrastructure/persistence/drizzle/mappers/run-parts.mapper';
-import { withResolution } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
+import { questionReachedPeopleAt } from '@insights/infrastructure/persistence/drizzle/readers/insights/inbox.sql';
+import {
+  atWithin,
+  failed,
+  withResolution,
+} from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import {
   runFact,
   taskAction,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { storableJson } from '@platform/persistence/storable';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { repositoryNameKey } from '@shared-kernel/domain/services/repository-names';
@@ -69,7 +76,7 @@ const repositoryWhere = (repository: Narrowing): SQL | undefined => {
 };
 
 const containing = (column: SQLWrapper, value: unknown): SQL =>
-  sql`${column} @> ${JSON.stringify(value)}::jsonb`;
+  sql`${column} @> ${storableJson(value)}::jsonb`;
 
 const dismissedServerOf = (server: Narrowing): { server?: string | null } => {
   if (server.kind === 'any') {
@@ -125,6 +132,15 @@ const toolsWhere = (filter: RunFilter): (SQL | undefined)[] => {
   ];
 };
 
+// Failed also lists a run that timed out and then ended exhausted or cancelled, so that one is listed under both. Unlike a station's numbers, no outcome leaves out the runs that ended outside their station's work.
+const outcomeWhere = (outcome: RunEnding | null): SQL | undefined => {
+  if (outcome === null) {
+    return undefined;
+  }
+
+  return outcome === 'failed' ? failed : eq(runFact.ending, outcome);
+};
+
 const humanActionWhere = (action: RunHumanAction | null): SQL | undefined => {
   if (action === null) {
     return undefined;
@@ -140,7 +156,7 @@ const askedWithin = (window: TeamWindow, asked: Window | null) =>
     ? undefined
     : inArray(
         runFact.taskId,
-        sql`(select ${taskAction.taskId} from ${taskAction} where ${taskAction.workspaceId} = ${window.workspaceId.value} and exists (select 1 from jsonb_array_elements(${taskAction.asks}) as ask where (ask->>'at')::timestamptz >= ${asked.from.toISOString()}::timestamptz and (ask->>'at')::timestamptz < ${asked.to.toISOString()}::timestamptz))`,
+        sql`(select ${taskAction.taskId} from ${taskAction} where ${taskAction.workspaceId} = ${window.workspaceId.value} and exists (select 1 from jsonb_array_elements(${taskAction.asks}) as ask(value) where ${atWithin(questionReachedPeopleAt(sql`ask.value`), asked)}))`,
       );
 
 const filtered = (window: TeamWindow, filter: RunFilter): SQL | undefined =>
@@ -150,7 +166,7 @@ const filtered = (window: TeamWindow, filter: RunFilter): SQL | undefined =>
     filter.stationId === null
       ? undefined
       : eq(runFact.stationId, filter.stationId),
-    filter.outcome === null ? undefined : eq(runFact.ending, filter.outcome),
+    outcomeWhere(filter.outcome),
     filter.harness === null ? undefined : eq(runFact.harness, filter.harness),
     modelWhere(filter.model),
     repositoryWhere(filter.repository),

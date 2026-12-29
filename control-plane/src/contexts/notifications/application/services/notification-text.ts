@@ -1,3 +1,5 @@
+import { startOf } from '@shared-kernel/domain/cut';
+
 const TITLE_LENGTH = 120;
 const BODY_LENGTH = 240;
 
@@ -5,7 +7,7 @@ const shortened = (text: string, length: number): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
 
   return flat.length > length
-    ? `${flat.slice(0, length - 1).trimEnd()}…`
+    ? `${startOf(flat, length - 1).trimEnd()}…`
     : flat;
 };
 

@@ -6,6 +6,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { Runs } from '@replays/infrastructure/acl/runs.adapter';
 import { WorkTrialRun } from '@replays/infrastructure/acl/work-trial-run';
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
+import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -27,6 +28,7 @@ const runsWith = (enqueued: RunOrderContract[], command = true) =>
       },
     }),
     partial<RunFactsPort>({}),
+    partial<QueuedWaitsPort>({}),
     partial<RunLeasesPort>({}),
     {
       problemOf: () => null,
@@ -64,6 +66,27 @@ const TRIAL = new WorkTrialRun(
 );
 
 describe('Runs (Replays ACL)', () => {
+  it('asks runs why the queued runs wait', async () => {
+    const waiting = {
+      itsTurn: false,
+      reason: 'hosts-offline',
+      since: new Date(0),
+      quiet: { hosts: ['dev-host'], since: null },
+      image: null,
+      until: null,
+      harness: null,
+    } as const;
+    const runs = new Runs(
+      partial<RunQueuePort>({}),
+      partial<RunFactsPort>({}),
+      { waitsOf: async () => [waiting] },
+      partial<RunLeasesPort>({}),
+      { problemOf: () => null, commandFor: () => null },
+    );
+
+    expect(await runs.waitsOf([RUN, RunId.of('run_other')])).toEqual([waiting]);
+  });
+
   it('enqueues a trial as an isolated replay run of the trial’s team', async () => {
     const enqueued: RunOrderContract[] = [];
 
@@ -128,7 +151,7 @@ describe('Runs (Replays ACL)', () => {
     expect(enqueued[0]?.workingCopy?.key).toBe('replays/search-run_search');
     expect(enqueued[0]?.placement.labelGroups).toEqual([['gpu']]);
     expect(await runsWith([], false).enqueueSearch(order)).toEqual({
-      outcome: 'harness-unavailable',
+      outcome: 'harness-unknown',
     });
   });
 });

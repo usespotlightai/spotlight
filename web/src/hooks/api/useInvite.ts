@@ -2,13 +2,15 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { inviteKeys } from '@/hooks/api/useWorkspaceInvites';
 import { readInvite, type InvitePreviewResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useInvite(
   token: string | undefined,
+  viewerId: string | undefined,
 ): UseQueryResult<InvitePreviewResponseDto | null> {
   return useQuery({
-    queryKey: inviteKeys.byToken(token),
+    queryKey: inviteKeys.preview(token, viewerId),
     enabled: Boolean(token),
     retry: false,
     queryFn: async () => {
@@ -20,7 +22,7 @@ export function useInvite(
         return null;
       }
       if (!data) {
-        throw new Error('Sorry, the invitation couldn’t be loaded.');
+        throw new Error(t('common.useInvite.loadError'));
       }
       return data;
     },

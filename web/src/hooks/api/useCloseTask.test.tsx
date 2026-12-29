@@ -3,8 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { useCloseTask } from '@/hooks/api/useCloseTask';
-import { taskKeys } from '@/hooks/api/useTasks';
 
 const moveTask = vi.fn<(...args: unknown[]) => unknown>();
 
@@ -16,14 +16,13 @@ const closing = () => {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
-  const invalidated = vi.spyOn(client, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
 
   return {
     result: renderHook(() => useCloseTask(), { wrapper }).result,
-    invalidated,
+    client,
   };
 };
 
@@ -45,13 +44,15 @@ describe('useCloseTask', () => {
     moveTask.mockRejectedValue(
       new Error('Sorry, someone moved this task first. Please try again.'),
     );
-    const { result, invalidated } = closing();
+    const { result, client } = closing();
+    const task = taskKeys.one('team_1', 'task_1');
+    client.setQueryData(task, { id: 'task_1', revision: 3 });
 
     act(() => result.current.mutate(CLOSE));
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(invalidated).toHaveBeenCalledWith({
-      queryKey: taskKeys.forTeam('team_1'),
-    });
+    await waitFor(() =>
+      expect(client.getQueryState(task)?.isInvalidated).toBe(true),
+    );
   });
 });

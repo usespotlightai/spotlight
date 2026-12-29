@@ -18,6 +18,7 @@ import { ListRunningSearchesHandler } from '@replays/application/queries/handler
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
 import { DispatchSearchIteration } from '@replays/application/services/dispatch-search-iteration.service';
@@ -43,13 +44,16 @@ import {
   TRANSACTION,
   calibrationsFor,
   signalsShowing,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -81,6 +85,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
+import { agentsLeftSince } from '@replays/domain/services/search-reconciliation';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -96,6 +101,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -105,8 +111,11 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -158,6 +167,7 @@ const starting = (reading?: () => JudgeReading) =>
     CLOCK,
     TRANSACTION,
     judgesReading(reading),
+    usageFor(memory),
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -169,6 +179,7 @@ const start = async (
     calibrates?: boolean;
     aim?: PatternAim;
     asked?: SearchAsk;
+    keep?: readonly SearchableField[];
     reading?: () => JudgeReading;
   } = {},
 ) => {
@@ -219,6 +230,7 @@ const start = async (
       repeats: null,
       objective: null,
       requestsPerDay: 3,
+      ...(over.keep ? { keep: over.keep } : {}),
     }),
   });
 
@@ -280,8 +292,10 @@ const holdingOut = () =>
 
 const cancelling = () =>
   new CancelSearch(
-    memory.replayRepository,
+    memory.searchRepository,
+    memory.whileRunsStart(),
     suppliers.dispatch,
+    new CancelReplayRuns(suppliers.dispatch),
     CLOCK,
     TRANSACTION,
   );
@@ -336,6 +350,10 @@ const noticing = () =>
       advise: async (notice) => {
         advised.push(notice);
       },
+      adviseUntilEnded: async (notice) => {
+        advised.push(notice);
+      },
+      endAdvice: async () => undefined,
     },
     { caveatAt: async () => null },
   );
@@ -373,11 +391,16 @@ const cause = (
     ),
   );
 
+const MATCHES: StationSourceDrifts['of'] = async () => ({ kind: 'matches' });
+
+let drift = MATCHES;
+
 const proposing = () =>
   new ProposeSearchCandidateHandler(
     peopleWho(true),
     suppliers.lines,
     suppliers.configs,
+    { of: (...asked) => drift(...asked) },
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
@@ -463,7 +486,19 @@ const runEnds = async (
   }
 };
 
-const advancing = () =>
+const startingWhen = (reading?: () => JudgeReading) =>
+  new StartSearchReplays(
+    memory.searchRepository,
+    memory.replayRepository,
+    memory.candidateRepository,
+    memory.setRepository,
+    memory.sides,
+    CLOCK,
+    TRANSACTION,
+    judgesReading(reading),
+  );
+
+const advancing = (reading?: () => JudgeReading) =>
   new AdvanceSearches(
     memory.searchRepository,
     memory.replayRepository,
@@ -471,6 +506,7 @@ const advancing = () =>
     iterating(),
     holdingOut(),
     progress(),
+    startingWhen(reading),
     cancelling(),
     CLOCK,
     QUIET,
@@ -508,6 +544,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  drift = MATCHES;
   standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
@@ -841,8 +878,8 @@ describe('a stalled search looking into why', () => {
     expect(noticed).toEqual([]);
     expect(await findings().findingsOf(theSearch())).toEqual([
       'No config change can fix the 2 tasks still failing. The rest of the budget stays unspent.',
-      '“Drain the queue”: the cause is the judge. Loosen the claims. Please fix the claims of the judge.',
-      `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Please fix the setup that the run needs.`,
+      '“Drain the queue”: the cause is the judge. Loosen the claims. Update the judge’s claims.',
+      `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Fix the run’s environment.`,
     ]);
 
     await noticing().pickDeclined(
@@ -869,10 +906,10 @@ describe('a stalled search looking into why', () => {
       stationId: STATION.stationId,
       about: `stalled ${theSearch().id.value}`,
       headline:
-        'The search of the Build station stalled on causes outside the config',
+        'Issues outside the configuration blocked the search for the Build station',
       points: [
-        '“Drain the queue”: the cause is the judge. Loosen the claims. Please fix the claims of the judge.',
-        `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Please fix the setup that the run needs.`,
+        '“Drain the queue”: the cause is the judge. Loosen the claims. Update the judge’s claims.',
+        `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Fix the run’s environment.`,
       ],
     });
     expect(advised[1]?.about).toBe(advised[0]?.about);
@@ -1052,6 +1089,34 @@ describe('ProposeSearchCandidateHandler', () => {
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
   });
 
+  it('rejects a change to a field the search kept as it started, and briefs its agent with it', async () => {
+    const started = await start({ keep: ['model'] });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+
+    const run = activeRun();
+    const rejected = await propose(run, 'other-model', {
+      ...SEED_BLOCK,
+      model: 'sonnet',
+    });
+
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => [each.field.rendered, each.reason]),
+    ).toEqual([
+      [
+        'station.model',
+        expect.stringContaining('This search keeps the station’s model'),
+      ],
+    ]);
+    expect(theSearch().iterations[0]?.attempts).toBe(1);
+    expect(suppliers.dispatch.searchesDispatched[0]?.briefing).toContain(
+      'The team keeps these fields as they are: `model`.',
+    );
+    expect((await propose(run, 'firmer')).outcome).toBe('proposed');
+  });
+
   it('takes nothing but the removal of the unused parts where replays do not track live work (R11-P2-61)', async () => {
     const started = await start({
       aim: PatternAim.of({
@@ -1147,6 +1212,178 @@ describe('ProposeSearchCandidateHandler', () => {
         quote: 'Use a test timeout of 120 s.',
       },
     ]);
+  });
+
+  it('tells the agent why a change can’t be written into the station’s file, before a replay is paid for', async () => {
+    await seeded();
+    const run = activeRun();
+    const before = memory.events.length;
+
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          reason:
+            "can't be written into main.tf in acme/platform, so Spotlight doesn't replay it. A person would be told: “The value holds a comment.” Don't edit that file yourself: propose a change that leaves this part as it is",
+        },
+      ],
+    });
+    expect(memory.events).toHaveLength(before);
+    expect(theSearch().iterations[0]?.unwritable).toBe(
+      'The value holds a comment.',
+    );
+
+    drift = MATCHES;
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a change that can’t be written into the station’s file once a person asked for the search, and names the reason when only Spotlight did', async () => {
+    const asked = (requestedBy: UserId | null) =>
+      SearchAsk.of({
+        id: CandidateId.of('ask_firmer'),
+        name: CandidateName.searched('firmer'),
+        hypothesis: Hypothesis.of('A firmer prompt keeps it on task.'),
+        requestedBy,
+        from: 1,
+      });
+    const started = await start({ asked: asked(null) });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+    });
+
+    const search = theSearch();
+
+    expect(search.unwritableFor(search.asks[0])).toBe(
+      'The value holds a comment.',
+    );
+
+    await runEnds(activeRun());
+    expect(
+      itemAt(
+        suppliers.dispatch.searchesDispatched,
+        suppliers.dispatch.searchesDispatched.length - 1,
+      )?.briefing,
+    ).toContain(
+      "could not write an earlier candidate of this search into the station's config file: “The value holds a comment.”",
+    );
+
+    memory = new InMemoryReplays();
+    memory.startsPlannedReplays = true;
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(10)),
+    );
+
+    const theirs = await start({ asked: asked(UserId.of('user_1')) });
+
+    await delivered();
+    await replayed(theirs.seedReplayId, () => true, 0.5);
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a change beside a prompt that can’t be written, when the proposal has that prompt with its accents stored the other way', async () => {
+    const live = await suppliers.configs.live(
+      STATION.lineId,
+      STATION.stationId,
+    );
+
+    suppliers.configs.live = async () => ({
+      ...present(live),
+      block: StationBlock.of({ ...SEED_BLOCK, prompt: 'Pr\u00fcfe es.' }),
+    });
+    await seeded();
+    drift = async (_line, _station, candidate) =>
+      !candidate || candidate.value.prompt === 'Pr\u00fcfe es.'
+        ? { kind: 'matches' }
+        : {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'Terraform computes `prompt`.',
+          };
+
+    await expect(
+      propose(activeRun(), 'smaller', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0308fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'proposed' });
+    await expect(
+      propose(activeRun(), 'other', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0302fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'invalid' });
+  });
+
+  it('takes a proposal for a file that no edit can be written into, as a person searches it anyway', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'unwritable',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      reason: 'The file does not parse.',
+    });
+
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a proposal that can be written though the file differs from the live config', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      fields: ['judge'],
+    });
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+
+    // Only the field that the change writes differs.
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'drifted',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            fields: ['prompt'],
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'two')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
   });
 
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {
@@ -1721,6 +1958,204 @@ describe('AdvanceSearches', () => {
 
     expect(memory.replays.get(proposed.replayId)?.current).toBe('stopped');
   });
+
+  it('cancels the runs of the replays it stops, and those of one that was stopped before, at the next look, though no news of the stop comes', async () => {
+    await seeded();
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    const waiting = present(memory.replays.get(proposed.replayId));
+    const running = waiting.reserving(slots(2), runIds(), NOW);
+
+    for (const replay of [
+      running,
+      running.stop(
+        NOW,
+        ChangeActor.spotlight(running.workspaceId),
+        'search-ended',
+      ),
+    ]) {
+      memory.replays.set(proposed.replayId, replay);
+      suppliers.dispatch.cancelled = [];
+      await turnedOff();
+      memory.events.splice(0);
+
+      await advancing().processDue();
+
+      expect(memory.replays.get(proposed.replayId)?.current).toBe('stopped');
+      expect(suppliers.dispatch.cancelled.map((each) => each.run)).toEqual(
+        running.runsInFlight.map((each) => each.value),
+      );
+    }
+  });
+
+  // A candidate's replay that reached its ceiling with two runs going.
+  const atItsCeiling = async (): Promise<Replay> => {
+    await seeded();
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    await memory.replayRepository.save(
+      present(memory.replays.get(proposed.replayId))
+        .reserving(slots(2), runIds(), NOW)
+        .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW),
+    );
+    await delivered();
+
+    const over = present(memory.replays.get(proposed.replayId));
+
+    expect(over.current).toBe('ceiling-reached');
+    expect(over.runsInFlight).toHaveLength(2);
+    expect(theSearch().unendedReplays).toEqual([]);
+
+    return over;
+  };
+
+  const cancelledRuns = () =>
+    suppliers.dispatch.cancelled.map((each) => each.run);
+
+  it('leaves the runs of a replay that reached its ceiling to their end when the team changes its judge, as a search that goes on does', async () => {
+    const over = await atItsCeiling();
+
+    await advancing().processDue();
+    await memory.searchRepository.save(theSearch().judgeChanged(NOW));
+    await delivered();
+    await advancing().processDue();
+
+    expect(memory.replays.get(over.id.value)).toBe(over);
+    expect(cancelledRuns()).toEqual([]);
+  });
+
+  it.each([
+    ['a person stops its search', 'the news'],
+    ['a person stops its search', 'the next look'],
+    ['its searches are turned off', 'the news'],
+    ['its searches are turned off', 'the next look'],
+  ])(
+    'cancels the runs of a replay that reached its ceiling once %s, by %s, and the replay keeps its end',
+    async (why, by) => {
+      const over = await atItsCeiling();
+
+      if (why === 'a person stops its search') {
+        await stopping(theSearch().id.value);
+      } else {
+        await turnedOff();
+      }
+      if (by === 'the news') {
+        await delivered();
+      } else {
+        memory.events.splice(0);
+        await advancing().processDue();
+      }
+
+      expect(cancelledRuns()).toEqual(
+        over.runsInFlight.map((each) => each.value),
+      );
+      expect(memory.replays.get(over.id.value)).toBe(over);
+      expect(over.wasStopped).toBe(false);
+    },
+  );
+
+  it('cancels the runs of a replay at its ceiling at a later look when the first cancellation failed, and looks for them no more after a day', async () => {
+    const over = await atItsCeiling();
+    const cancel = suppliers.dispatch.cancel;
+
+    await stopping(theSearch().id.value);
+    memory.events.splice(0);
+    suppliers.dispatch.cancel = async () => {
+      throw new Error('The database is busy');
+    };
+    await advancing().processDue();
+    suppliers.dispatch.cancel = cancel;
+
+    expect(cancelledRuns()).toEqual([]);
+
+    await advancing().processDue();
+
+    expect(cancelledRuns()).toEqual(
+      over.runsInFlight.map((each) => each.value),
+    );
+    expect(
+      await memory.searchRepository.advancing(
+        new Date(present(theSearch().endedAt).getTime()),
+      ),
+    ).toEqual([]);
+  });
+
+  it('still books what a run cancelled at the ceiling cost', async () => {
+    const over = await atItsCeiling();
+    const [run] = over.runsInFlight;
+
+    await stopping(theSearch().id.value);
+    await delivered();
+
+    const before = theSearch().spent;
+
+    memory.replays.set(
+      over.id.value,
+      over
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(
+          run,
+          RunEnd.of({
+            result: 'failed',
+            failure: null,
+            stopped: true,
+            asked: false,
+            next: null,
+            at: later(60_000),
+          }),
+        )
+        .measure(run, measuresOf(0.7), later(61_000)),
+    );
+    await progress().replaySpendChanged(
+      new ReplaySpendChanged(over.id, over.workspaceId, theSearch().id),
+    );
+
+    expect(memory.replays.get(over.id.value)?.current).toBe('ceiling-reached');
+    expect(theSearch().spent.amount).toBeCloseTo(before.amount + 0.7);
+  });
+
+  it('cancels the agent run an ended search left going, though all its replays ended, and looks for it no more after a day', async () => {
+    await seeded();
+    const agent = activeRun();
+
+    suppliers.dispatch.runStatuses.set(agent, {
+      run: RunId.of(agent),
+      phase: 'running',
+      failed: false,
+      started: true,
+      queuedAt: NOW,
+      endedAt: null,
+    });
+    await turnedOff();
+    memory.events.splice(0);
+
+    expect(theSearch().unendedReplays).toEqual([]);
+
+    await advancing().processDue();
+
+    expect(suppliers.dispatch.cancelledSearchRuns).toEqual([agent]);
+
+    const day = 24 * 60 * 60_000;
+
+    expect(
+      await memory.searchRepository.advancing(
+        agentsLeftSince(new Date(NOW.getTime() + day - 1)),
+      ),
+    ).toHaveLength(1);
+    expect(
+      await memory.searchRepository.advancing(
+        agentsLeftSince(new Date(NOW.getTime() + day)),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe('a pattern search its seed cuts short', () => {
@@ -1795,16 +2230,7 @@ describe('a search while judging is held', () => {
     }
 
     let reading: JudgeReading = { status: 'unset' };
-    const replays = new StartSearchReplays(
-      memory.searchRepository,
-      memory.replayRepository,
-      memory.candidateRepository,
-      memory.setRepository,
-      memory.sides,
-      CLOCK,
-      TRANSACTION,
-      judgesReading(() => reading),
-    );
+    const replays = startingWhen(() => reading);
 
     await replays.planned(
       new SearchReplaysPlanned(
@@ -1822,5 +2248,26 @@ describe('a search while judging is held', () => {
     await replays.judgeChanged(theSearch().station.teamId);
 
     expect(memory.replays.has(proposed.replayId)).toBe(true);
+  });
+
+  it('starts a held replay on a later look at the search too, when no word of the judge comes', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    memory.startsPlannedReplays = false;
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    await advancing(() => ({ status: 'unset' })).processDue();
+    expect(memory.replays.has(proposed.replayId)).toBe(false);
+
+    await advancing().processDue();
+    const started = memory.replays.get(proposed.replayId);
+
+    await advancing().processDue();
+
+    expect(started?.isDispatching).toBe(true);
+    expect(memory.replays.get(proposed.replayId)).toBe(started);
   });
 });

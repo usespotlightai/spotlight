@@ -1,14 +1,16 @@
 import { InvalidHostReportError } from '@runners/domain/exceptions/invalid-host-report.error';
 import { InstalledHarness } from '@runners/domain/value-objects/installed-harness.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import { InvalidRunnerImageError } from '@shared-kernel/domain/exceptions/invalid-runner-image.error';
 import { sameOrBothNone } from '@shared-kernel/domain/same-or-both-none';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
 
 const clipped = (raw: string | undefined, max: number): string | null => {
   const trimmed = raw?.trim() ?? '';
 
-  return trimmed ? trimmed.slice(0, max) : null;
+  return trimmed ? startOf(trimmed, max) : null;
 };
 
 const imageAt = (field: string, raw: string): RunnerImage => {
@@ -76,6 +78,10 @@ export class HostImage {
 
   get supportsAHarness(): boolean {
     return this.isSupported && this.harnesses.length > 0;
+  }
+
+  get harnessIds(): readonly HarnessId[] {
+    return this.harnesses.map((each) => each.id);
   }
 
   updatedSince(madeFrom: RunnerImage): boolean {

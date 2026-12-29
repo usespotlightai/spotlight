@@ -6,6 +6,7 @@ import { MemoryDetailCell } from '@/components/features/memory/MemoryDetailCell'
 import { MemoryList } from '@/components/features/memory/MemoryList';
 import { MemoryRow } from '@/components/features/memory/MemoryRow';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   FORGOTTEN_DETAILS,
   FORGOTTEN_NOTE,
@@ -23,16 +24,16 @@ export function ForgottenMemories({ forgotten }: ForgottenMemoriesProps) {
     <InsightsCard
       flat
       tableOnly={forgotten.length > 0}
-      title="Forgotten"
+      title={t('insights.forgottenMemories.forgotten')}
       description={FORGOTTEN_NOTE}
     >
       {forgotten.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No memory forgotten in this period.
+          {t('insights.forgottenMemories.empty')}
         </p>
       ) : (
         <MemoryList
-          label="Memories forgotten"
+          label={t('insights.forgottenMemories.listLabel')}
           columns={FORGOTTEN_MEMORY_COLUMNS}
           details={FORGOTTEN_DETAILS}
         >
@@ -55,12 +56,16 @@ export function ForgottenMemories({ forgotten }: ForgottenMemoriesProps) {
             >
               {() => (
                 <>
-                  <MemoryDetailCell label="Reason">
+                  <MemoryDetailCell
+                    label={t('insights.forgottenMemories.reason')}
+                  >
                     <span className="group-data-clamped/row:truncate">
                       {memory.reason}
                     </span>
                   </MemoryDetailCell>
-                  <MemoryDetailCell label="Forgotten">
+                  <MemoryDetailCell
+                    label={t('insights.forgottenMemories.forgotten')}
+                  >
                     <span className="truncate">
                       {formatDay(memory.at.slice(0, 10))}
                     </span>

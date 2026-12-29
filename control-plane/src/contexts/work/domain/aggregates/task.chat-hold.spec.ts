@@ -34,6 +34,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -104,6 +105,11 @@ const opened = (
     newId: () => 'task_1',
   });
 
+const resumptionsOf = (task: Task) =>
+  task.notes.flatMap(({ resumption }) =>
+    resumption ? [[resumption.next, resumption.station.value]] : [],
+  );
+
 const said = (body: string, voice: Voice) => ({
   line,
   body: TaskNoteBody.of(body),
@@ -148,6 +154,7 @@ describe('a task a chat opens a pull request for', () => {
         actsOnTeam: true,
         memberOfTeam: true,
       }),
+      actors: everybodyActs,
     };
 
     expect(task.conversantOf(maya)).toEqual({ standing: null, drives: false });
@@ -160,6 +167,7 @@ describe('a task a chat opens a pull request for', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }).drives,
     ).toBe(false);
   });
@@ -218,6 +226,7 @@ describe('a task a chat opens a pull request for', () => {
     const checked = task.reactTo(
       {
         kind: 'stays',
+        closed: null,
         line,
         body: TaskNoteBody.of('Checks failed on web.'),
         anchor: null,
@@ -225,6 +234,7 @@ describe('a task a chat opens a pull request for', () => {
       {
         at: LATER,
         voice: Voice.world(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: [],
         members: TeamMembers.of([LEON, MAYA]),
@@ -246,6 +256,7 @@ describe('a task a chat opens a pull request for', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       },
     );
     const words = wordsFor(noted);
@@ -294,6 +305,9 @@ describe('a task a chat opens a pull request for', () => {
     expect(merged.finished).toBe(true);
     expect(merged.openHold).toBeNull();
     expect(resumed?.end).toBe('finish');
+    expect(resumed?.by).toBeNull();
+    expect(merged.holds.map((each) => each.end)).toEqual(['finish']);
+    expect(resumptionsOf(merged)).toEqual([['finish', 'completed']]);
     expect(
       events
         .filter(
@@ -352,6 +366,116 @@ describe('a task a chat opens a pull request for', () => {
     ).toThrow(HeldForAgentChatError);
   });
 
+  describe('when the person whose chat holds it is suspended', () => {
+    const released = (task: Task, person = LEON) =>
+      task.releasedAsSuspended(person, {
+        line,
+        rank: TaskRank.of('m'),
+        at: LATER,
+      });
+
+    it('goes back to the line by itself, and says no more than that the hold ended', () => {
+      const task = opened();
+      task.pullEvents();
+      const back = released(task);
+      const note = back.notes[back.notes.length - 1];
+
+      expect(back.openHold).toBeNull();
+      expect(back.stationId.equals(REVIEW)).toBe(true);
+      expect(back.wantsRun(line)).toBe(true);
+      expect(note.form).toBe('resumed');
+      expect(note.voice).toEqual(Voice.world());
+      expect(note.body.value).toMatch(/^The hold ended\. /);
+      expect(note.body.value).not.toMatch(/chat|suspend/i);
+      expect(resumptionsOf(back)).toEqual([['continue', 'ship']]);
+    });
+
+    it('tells the chat, without waking it and without saying that the person did it', () => {
+      const task = opened();
+      task.pullEvents();
+
+      expect(
+        wordsFor(released(task)).map((each) => [each.body, each.wakes]),
+      ).toEqual([
+        [
+          'The hold ended. The task is at ship, and the line works on it from now on. Do not push to its branch again. When the person asks for more changes, make them on a new branch.',
+          false,
+        ],
+      ]);
+    });
+
+    it('makes the move that waited, as when the person lets it go', () => {
+      const waits = (to: StationId) =>
+        opened().deferMove(line, to, said('An event.', Voice.world()));
+      const later = released(waits(BUILD));
+
+      expect(later.stationId.equals(REVIEW)).toBe(true);
+      expect(later.deferredMoveTo?.equals(BUILD)).toBe(true);
+
+      const done = waits(COMPLETED);
+      done.pullEvents();
+      const finished = released(done);
+
+      expect(finished.finished).toBe(true);
+      expect(wordsFor(finished)[0]?.body).toMatch(
+        /^The hold ended, and the task moved to completed, so the task is done\./,
+      );
+    });
+
+    it('gives the line the notes that waited', () => {
+      const noted = opened().receiveMessage(
+        null,
+        said('Use the Film icon.', Voice.person(MAYA)),
+        null,
+        {
+          person: MAYA,
+          team: TeamStanding.of({
+            seesTeam: true,
+            actsOnTeam: true,
+            memberOfTeam: true,
+          }),
+          actors: everybodyActs,
+        },
+      );
+
+      expect(
+        released(noted).unacknowledged.map((each) => each.body.value),
+      ).toContain('Use the Film icon.');
+    });
+
+    it('publishes that the line resumed, and that nobody let it go', () => {
+      const back = released(opened());
+
+      expect(
+        back
+          .pullEvents()
+          .filter((each) => each instanceof LineResumed)
+          .map((each) => [each.end, each.by]),
+      ).toEqual([['continue', null]]);
+    });
+
+    it('changes nothing for another person, or when it is said again', () => {
+      const task = opened();
+      const back = released(task);
+
+      expect(released(task, MAYA)).toBe(task);
+      expect(released(back)).toBe(back);
+    });
+
+    it('leaves the task where it is when a person stopped the run after the hold', () => {
+      const run = RunId.of('run_1');
+      const stopped = released(opened())
+        .assignRun(run, line)
+        .askedAbout(
+          { ...said('It stopped.', Voice.station(run)), stopped: true },
+          run,
+        );
+
+      expect(released(stopped)).toBe(stopped);
+      expect(stopped.wantsRun(line)).toBe(false);
+    });
+  });
+
   it('tells the chat when the person moves the task on by hand', () => {
     const task = opened();
     task.pullEvents();
@@ -370,6 +494,7 @@ describe('a task a chat opens a pull request for', () => {
         false,
       ],
     ]);
+    expect(resumptionsOf(moved)).toEqual([['move-on', 'backlog']]);
   });
 
   it('tells the chat the task is done when the person moves it to completed', () => {
@@ -474,7 +599,12 @@ describe('a task a chat opens a pull request for', () => {
       task.chatPullRequestStep(CHAT, Repository.of('acme/billing'), line),
     ).toMatchObject({
       kind: 'refused',
-      refusal: { kind: 'branch-off-the-line' },
+      refusal: {
+        kind: 'branch-off-the-line',
+        branch: task.branch,
+        line: line.name,
+        repository: Repository.of('acme/billing'),
+      },
     });
     expect(
       task.chatPullRequestStep(

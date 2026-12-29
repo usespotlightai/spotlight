@@ -20,6 +20,7 @@ import {
   REPLAY_REVISION_ATTEMPTS,
   REPLAY_REVISION_PAUSE_MS,
 } from '@replays/application/services/replay-revisions';
+import type { ReplayRunOrder } from '@replays/application/services/replay-run-dispatch.service';
 import {
   acceptedChangesFor,
   CLOCK,
@@ -38,7 +39,10 @@ import { RequestReplayJudging } from '@replays/application/services/request-repl
 import { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
 import { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decision.aggregate';
+import {
+  ReplayRunDecision,
+  type ReplayRunOwner,
+} from '@replays/domain/aggregates/replay-run-decision.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
@@ -47,6 +51,7 @@ import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-re
 import type { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import type { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
+import { DispatchSlotTakenError } from '@replays/domain/exceptions/dispatch-slot-taken.error';
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import {
   aBudget,
@@ -69,7 +74,10 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
-import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
+import {
+  REPLAY_RUNS_AT_ONCE,
+  replayRunsAtOnce,
+} from '@replays/domain/services/replay-dispatch';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import {
   ChangeChecks,
@@ -94,7 +102,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NO_HOSTS = { of: async () => null };
 
@@ -247,6 +255,66 @@ describe('DispatchReplayRuns', () => {
     await dispatching().processDue();
 
     expect(queued('replay_late')).toBe(0);
+  });
+
+  it('queues the runs of a team that replays for a search only', async () => {
+    const search = aSearch({ budget: aBudget({ concurrency: 3 }) });
+
+    await memory.searchRepository.add(search);
+    await memory.replayRepository.add(
+      aReplay({ count: 5, searchId: search.id }),
+    );
+    await dispatching().processDue();
+
+    expect(suppliers.dispatch.dispatched).toHaveLength(3);
+  });
+
+  it('reserves as many runs at once as the workspace’s runners have room for, less those of its other teams', async () => {
+    const rooms = 40;
+    const others = 3;
+    const reservedWith = async (elsewhere: number) => {
+      memory = new InMemoryReplays();
+      await memory.candidateRepository.add(candidateOf('searched'));
+      for (const at of Array.from({ length: 12 }).keys()) {
+        await memory.replayRepository.add(
+          aReplay({ id: `replay_${at}`, count: 1 }),
+        );
+      }
+      if (elsewhere > 0) {
+        const theirs = aReplay({
+          id: 'replay_theirs',
+          count: elsewhere,
+        }).reserving(
+          Array.from({ length: elsewhere }, (_, slot) => slot),
+          () => RunId.of(IDS.generate()),
+          NOW,
+        );
+
+        vi.spyOn(theirs, 'teamId', 'get').mockReturnValue(
+          TeamId.of('team_other'),
+        );
+        memory.replays.set('replay_theirs', theirs);
+      }
+      await new DispatchReplayRuns(
+        memory.replayRepository,
+        memory.candidateRepository,
+        memory.searchRepository,
+        suppliers.dispatch,
+        { of: async () => rooms },
+        IDS,
+        CLOCK,
+        TRANSACTION,
+        LOGGER,
+      ).processDue();
+
+      return [...memory.replays.values()]
+        .filter((each) => !each.searchId && each.id.value !== 'replay_theirs')
+        .flatMap((each) => each.occupying).length;
+    };
+    const alone = await reservedWith(0);
+
+    expect(alone).toBe(replayRunsAtOnce(rooms));
+    expect(await reservedWith(others)).toBe(alone - others);
   });
 });
 
@@ -402,6 +470,85 @@ describe('DispatchReplayRuns when Work fails', () => {
     expect(second.queued).toBe(true);
     expect(memory.replays.get('replay_1')?.occupying).toHaveLength(1);
   });
+
+  it('cancels a run it queued for a replay stopped meanwhile, though Work already has it, and no other', async () => {
+    await memory.replayRepository.add(aReplay({ count: 2 }));
+
+    const { cancel, dispatch } = suppliers.dispatch;
+    const orders: ReplayRunOrder[] = [];
+    const cancelledFor: ReplayRunOwner[] = [];
+
+    suppliers.dispatch.dispatch = async (order) => {
+      orders.push(order);
+      if (orders.length === 2) {
+        await memory.replayRepository.save(
+          present(memory.replays.get('replay_1')).stop(later(1), BY, 'stale'),
+        );
+      }
+      return dispatch(order);
+    };
+    suppliers.dispatch.cancel = async (run, owner, leaveRunAsIs) => {
+      cancelledFor.push(owner);
+      return cancel(run, owner, leaveRunAsIs);
+    };
+    await dispatching().processDue();
+
+    const { memories } = candidateOf('searched');
+    const owner = {
+      workspaceId: STATION.workspaceId,
+      teamId: STATION.teamId,
+      replayId: ReplayId.of('replay_1'),
+    };
+
+    expect(suppliers.dispatch.cancelled).toEqual([
+      { run: orders[1]?.run.value, leaveRunAsIs: false },
+    ]);
+    expect(cancelledFor).toEqual([owner]);
+    expect(orders[1]).toMatchObject({
+      owner,
+      lineId: STATION.lineId,
+      stationId: STATION.stationId,
+      line: null,
+      memories,
+    });
+
+    // The next turn cancels a run reserved for it that Work never had.
+    memory.replays.clear();
+    await memory.replayRepository.add(
+      aReplay({ count: 1 })
+        .reserving([0], () => RunId.of('run_reserved'), NOW)
+        .stop(later(1), BY, 'stale'),
+    );
+    await dispatching().processDue();
+
+    expect(cancelledFor).toEqual([owner, owner]);
+  });
+
+  it('reserves the runs of a team’s other replays when another replay took a slot of one', async () => {
+    await memory.replayRepository.add(aReplay({ id: 'replay_1', count: 1 }));
+    await memory.replayRepository.add(aReplay({ id: 'replay_2', count: 1 }));
+
+    const { save } = memory.replayRepository;
+
+    memory.replayRepository.save = async (replay) => {
+      memory.replayRepository.save = save;
+      throw new DispatchSlotTakenError(replay.dispatchPool);
+    };
+    await dispatching().processDue();
+
+    expect(memory.replays.get('replay_1')?.occupying).toEqual([]);
+    expect(memory.replays.get('replay_2')?.occupying).toHaveLength(1);
+  });
+
+  it('reserves the runs of a team’s other replays when one changed under its reservation', async () => {
+    await memory.replayRepository.add(aReplay({ id: 'replay_1', count: 1 }));
+    await memory.replayRepository.add(aReplay({ id: 'replay_2', count: 1 }));
+
+    await conflictingFrom(1, 1).dispatcher.processDue();
+
+    expect(memory.replays.get('replay_1')?.occupying).toEqual([]);
+    expect(memory.replays.get('replay_2')?.occupying).toHaveLength(1);
+  });
 });
 
 describe('DispatchReplayRuns without the candidate', () => {
@@ -424,7 +571,7 @@ describe('DispatchReplayRuns without the candidate', () => {
 const noteLineChanged = () =>
   new RecordLineChange(
     memory.setRepository,
-    memory.replayRepository,
+    memory.whileRunsStart(),
     memory.candidateRepository,
     suppliers.lines,
     suppliers.configs,
@@ -858,7 +1005,7 @@ describe('DeleteReplays', () => {
   const deleting = () =>
     new DeleteReplays(
       memory.setRepository,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       memory.candidateRepository,
       memory.calibrationRepository,
       TRANSACTION,
@@ -1145,11 +1292,11 @@ describe('scoring a replayed task', () => {
         reasons: [],
         guidance: null,
       });
-    const judgedWith = async (claimMarks: ClaimMarks) => {
+    const judgedWith = async (claimMarks: ClaimMarks, set = aSet(1)) => {
       await memory.candidateRepository.add(
         candidateOf('searched', JUDGED, JUDGE),
       );
-      await memory.setRepository.add(aSet(1));
+      await memory.setRepository.add(set);
       await memory.replayRepository.add(
         aReplay({
           count: 1,
@@ -1186,6 +1333,62 @@ describe('scoring a replayed task', () => {
       await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
       expect(entry()?.claimMarking).toBe(false);
       expect(entry()?.claimShown).toBe(true);
+    });
+
+    it('waits for the mark of a run whose judging failed, and reads the run on it', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const run = RunId.of('replay_run_0');
+
+      await judging().changeJudgingFailed(1, run, 'ungrounded');
+      expect(entry()?.claimMarking).toBe(true);
+      await judging().changeJudged(3, run, marked(false));
+
+      expect(entry()?.claimMarking).toBe(false);
+      expect(entry()?.succeeded).toBeNull();
+      expect(entry()?.claimShown).toBe(true);
+    });
+
+    it('waits for no mark of a run the judge is asked nothing about', async () => {
+      expect(await judgedWith(ONE_CLAIM_MARK, aSet(0))).toEqual([]);
+      expect(entry()?.claimMarking).toBe(false);
+      expect(entry()?.claimShown).toBeNull();
+      expect(entry()?.judging?.unjudged).toBe('no-reference');
+    });
+
+    it('still waits for the judge when the request is heard again after the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(true);
+      expect(entry()?.claimMarking).toBe(true);
+    });
+
+    it('waits for no judging that its ceiling stopped before a session was asked for, once the candidate is gone', async () => {
+      await judgedWith(ONE_CLAIM_MARK);
+
+      const wanted = present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      );
+
+      for (const [key, each] of changeJudgings.stored) {
+        changeJudgings.stored.set(key, each.stoppedBeforeJudging(NOW));
+      }
+      memory.candidates.clear();
+      await requestingJudging().requested(wanted);
+      expect(entry()?.judging?.pending).toBe(false);
+      expect(entry()?.claimMarking).toBe(false);
     });
 
     it('has the judge mark it twice on a search that asked two before R11-P1-78, and reads the run once both marks are in', async () => {
@@ -1322,7 +1525,7 @@ describe('scoring a replayed task', () => {
     return () => saves;
   };
 
-  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks once', async () => {
+  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks again with it', async () => {
     const run = await started();
     await completed(run);
     changes.stacks.set(run, [checkFailed()]);
@@ -1339,9 +1542,24 @@ describe('scoring a replayed task', () => {
     await reviewing().reviewed(run);
 
     expect(saves()).toBe(2);
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(entry()?.checks?.failedAt).toEqual(['the whole change']);
     expect(entry()?.verdict?.reference).toBe(true);
+  });
+
+  it('never puts a check back to running that ended while another delivery saved first', async () => {
+    const run = await started();
+    await completed(run);
+    await judging().judged(RunId.of(run), dropsAJob());
+    changes.stacks.set(run, [{ ...checkFailed(), state: 'checking' }]);
+    conflictingOnce(async () => {
+      changes.stacks.set(run, [checkFailed()]);
+      await reviewing().reviewed(run);
+    });
+
+    await reviewing().reviewed(run);
+
+    expect(entry()?.checks?.state).toBe('failed');
   });
 
   it('records the judge’s verdict on top of a change review another delivery saved first', async () => {
@@ -1507,6 +1725,7 @@ describe('probing a set', () => {
 
   const rejudging = () =>
     new RequestReplayRejudging(
+      memory.replayRepository,
       changeJudgingRequestsFor(changeJudgings),
       new RecordReplayVerdict(memory.replayRepository, TRANSACTION, CLOCK),
     );
@@ -1547,8 +1766,13 @@ describe('probing a set', () => {
     expect(
       [...changeJudgings.stored.values()]
         .filter((each) => each.attempt === 2)
-        .map((each) => each.runId.value),
-    ).toEqual(['calibration_run_0', 'calibration_run_1']);
+        .map((each) => [each.runId.value, each.judgedBy]),
+    ).toEqual(
+      ['calibration_run_0', 'calibration_run_1'].map((run) => [
+        run,
+        memory.replays.get('replay_calibration')?.judgedBy,
+      ]),
+    );
     expect(entries().map((each) => each.secondJudging?.pending)).toEqual([
       true,
       true,

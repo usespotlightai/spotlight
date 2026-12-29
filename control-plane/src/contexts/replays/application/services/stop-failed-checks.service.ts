@@ -1,4 +1,5 @@
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
+import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -17,18 +18,17 @@ export class StopFailedChecks {
 
   concluded(event: ReplayEntryConcluded): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const replay = await this.replays.find(event.replayId);
-      const check = (await this.checks.ofSet(event.setId)).find(
-        (each) => each.replayId?.equals(event.replayId) ?? false,
-      );
+      const seen = await this.replays.find(event.replayId);
+      const check = await this.checks.ofReplay(event.setId, event.replayId);
 
-      if (!replay?.isStoppable || !check) {
+      if (!seen?.isStoppable || !check || !(await this.fails(check))) {
         return;
       }
 
-      const { evaluation } = await this.evaluations.of(check);
+      // Evaluated again once no other can save the replay: it may have changed meanwhile.
+      const replay = await this.replays.locked(event.replayId);
 
-      if (check.stopsItsReplayOn(evaluation.result)) {
+      if (replay?.isStoppable && (await this.fails(check))) {
         await this.replays.save(
           replay.stop(
             this.clock.now(),
@@ -38,5 +38,11 @@ export class StopFailedChecks {
         );
       }
     });
+  }
+
+  private async fails(check: ReplayCheck): Promise<boolean> {
+    const { evaluation } = await this.evaluations.toStop(check);
+
+    return check.stopsItsReplayOn(evaluation.result);
   }
 }

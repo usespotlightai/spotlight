@@ -121,6 +121,11 @@ export class OAuth2ClientRegistration {
       : pinned.equals(server);
   }
 
+  // Whether it was made at the server with this token address, whatever that server names now.
+  servedAt(tokenUrl: string): boolean {
+    return this.state.server?.givesTokensAt(tokenUrl) ?? false;
+  }
+
   replaceWith(next: OAuth2ClientRegistration): OAuth2ClientRegistration {
     if (
       !next.teamId.equals(this.teamId) ||

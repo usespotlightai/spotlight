@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { BeforeAfterHost } from '@/components/features/insights/changes/BeforeAfterHost';
 import { CostTab } from '@/components/features/insights/CostTab';
 import { EveryStationView } from '@/components/features/insights/EveryStationView';
+import { InsightsNotSaved } from '@/components/features/insights/InsightsNotSaved';
 import { InsightsTabs } from '@/components/features/insights/InsightsTabs';
 import { OverviewTab } from '@/components/features/insights/OverviewTab';
 import { PeopleTab } from '@/components/features/insights/PeopleTab';
@@ -13,6 +14,7 @@ import { PatternPanelHost } from '@/components/features/maintenance/PatternPanel
 import { PatternsTab } from '@/components/features/maintenance/PatternsTab';
 import { TraceList } from '@/components/features/trace/list/TraceList';
 import { useLines } from '@/hooks/api/useLines';
+import { useOfflineInsights } from '@/hooks/api/useOfflineInsights';
 import {
   type InsightsView,
   paramsOf,
@@ -32,6 +34,7 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
   const view = viewOf(params);
   const lines = useLines(teamId).data ?? [];
   const names = stationNamesOf(lines);
+  const offline = useOfflineInsights(teamId, view);
   const shared = { slug, teamId, period: view.period, names };
   const onView = (next: InsightsView) =>
     setParams(paramsOf(next), { replace: true });
@@ -40,7 +43,9 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
     <div className="flex min-h-0 flex-1 flex-col">
       <InsightsTabs slug={slug} teamId={teamId} view={view} />
 
-      {view.tab === 'traces' ? (
+      {offline?.readAt === null ? (
+        <InsightsNotSaved />
+      ) : view.tab === 'traces' ? (
         <TraceList
           key={JSON.stringify(view.filter)}
           slug={slug}

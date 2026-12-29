@@ -6,7 +6,10 @@ import {
   ROUND_BUCKETS,
   type RoundBucket,
 } from '@insights/domain/services/team-pull-requests';
-import { type Window } from '@insights/domain/value-objects/insights-period.vo';
+import {
+  dayStartOf,
+  type Window,
+} from '@insights/domain/value-objects/insights-period.vo';
 import {
   PULL_REQUEST_STATES,
   type PullRequestState,
@@ -41,8 +44,6 @@ export interface PullRequestFilter {
   readonly compared: boolean;
 }
 
-const WEEK = /^\d{4}-\d{2}-\d{2}$/;
-
 const oneOf = <T extends string>(
   values: readonly T[],
   query: string | null,
@@ -68,15 +69,13 @@ const weekOf = (query: string | null): Window | null => {
     return null;
   }
 
-  const window = WEEK.test(query) ? weekWindowOf(query) : null;
-
-  if (!window || Number.isNaN(window.from.getTime())) {
+  if (!dayStartOf(query)) {
     throw new InvalidPullRequestFilterError(
       `week must be a date in the form YYYY-MM-DD, not ${query}`,
     );
   }
 
-  return window;
+  return weekWindowOf(query);
 };
 
 const repositoriesOf = (

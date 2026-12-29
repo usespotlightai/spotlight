@@ -57,7 +57,7 @@ const setUp = async () => {
     sandbox: 'env',
   });
 
-  return { reveals: new SandboxEnvReveals(secrets, store, logger), logger };
+  return { reveals: new SandboxEnvReveals(secrets, logger), logger };
 };
 
 const revealing = (sandboxEnv: { variable: string; secret: string }[]) => ({
@@ -134,7 +134,7 @@ describe('SandboxEnvReveals', () => {
       },
       {
         secret: 'GONE',
-        reason: 'Secret GONE not found. Please create it first.',
+        reason: 'Secret GONE not found. Create it first.',
       },
     ]);
     expect(logger.informed).toEqual([]);

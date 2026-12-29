@@ -5,6 +5,7 @@ export const SEARCH_PICK_DECLINES = [
   'no-candidate',
   'no-held-out-gain',
   'not-cheaper',
+  'cost-unmeasured',
   'over-regression-limit',
   'likely-overfit',
   'station-gone',

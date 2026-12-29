@@ -229,16 +229,24 @@ describe('the harm watch on a change whose pattern Spotlight cannot count per ru
     });
   });
 
-  it('waits while Insights measures, and at the watch end tells whether a run took the change', () => {
+  it('waits until the watch ends, then is inconclusive when Insights still measures', () => {
     expect(harmVerdictOf({ kind: 'measuring' }, AT, RUNNING)).toBeNull();
-    expect(
-      harmVerdictOf({ kind: 'measuring' }, AT, { ended: true, ranAfter: true }),
-    ).toMatchObject({ kind: 'inconclusive', counts: 'station-outcome' });
+    // It measures only once a run took the change, whatever Spotlight counted.
     expect(
       harmVerdictOf({ kind: 'measuring' }, AT, {
         ended: true,
         ranAfter: false,
       }),
+    ).toMatchObject({ kind: 'inconclusive', counts: 'station-outcome' });
+  });
+
+  it('tells at the watch end whether a run came after a change Insights saw no run take', () => {
+    expect(harmVerdictOf({ kind: 'unseen' }, AT, RUNNING)).toBeNull();
+    expect(
+      harmVerdictOf({ kind: 'unseen' }, AT, { ended: true, ranAfter: true }),
+    ).toMatchObject({ kind: 'inconclusive', counts: 'station-outcome' });
+    expect(
+      harmVerdictOf({ kind: 'unseen' }, AT, { ended: true, ranAfter: false }),
     ).toMatchObject({ kind: 'not-exercised', counts: 'station-outcome' });
   });
 });
@@ -275,7 +283,7 @@ describe('what an ended verdict found (DOP-51)', () => {
     expect(
       changeOutcomeOf(
         present(
-          harmVerdictOf({ kind: 'measuring' }, AT, {
+          harmVerdictOf({ kind: 'unseen' }, AT, {
             ended: true,
             ranAfter: false,
           }),

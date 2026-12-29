@@ -55,14 +55,21 @@ class InMemoryOutages implements HostOutageRepository {
 const watching = (...known: RunnerHost[]) => {
   const hosts = storedHosts(...known);
   const outages = new InMemoryOutages();
-  const errors: unknown[] = [];
+  const errors: LogFields[] = [];
   const asked: (readonly string[])[] = [];
   let reads = 0;
   const state: {
     workWaits: boolean;
     pool: RunnerPool | null;
     otherPools: RunnerPool[];
-  } = { workWaits: true, pool: aPullPool(), otherPools: [] };
+    // What another request does once the sweep has read the hosts.
+    meanwhile: () => unknown;
+  } = {
+    workWaits: true,
+    pool: aPullPool(),
+    otherPools: [],
+    meanwhile: () => {},
+  };
   let at = minutesAfter(0);
   let ids = 0;
 
@@ -83,6 +90,7 @@ const watching = (...known: RunnerHost[]) => {
       {
         waitingIn: async () => {
           reads += 1;
+          state.meanwhile();
           return {
             couldBeTakenWith: (offer) => {
               asked.push(offer.values);
@@ -91,11 +99,12 @@ const watching = (...known: RunnerHost[]) => {
           };
         },
       },
+      { holding: async (_source, work) => work() },
       { generate: () => `outage_${++ids}` },
       { now: () => at, sleep: async () => {} },
       partial<LoggerPort>({
         error: vi.fn((fields: LogFields) => {
-          errors.push(fields.err);
+          errors.push(fields);
         }),
       }),
     ).sweep();
@@ -216,6 +225,24 @@ describe('WatchHostOutages', () => {
     expect(watch.outages.open.size).toBe(0);
   });
 
+  it('raises no outage for a pool whose last host leaves while the sweep looks, and names only the hosts still there', async () => {
+    const devHost = aNamedHost('dev-host');
+    const watch = watching(devHost, aNamedHost('spare-host'));
+    watch.state.meanwhile = () => watch.hosts.stored.clear();
+
+    expect(await watch.sweepAt(10)).toEqual([]);
+
+    watch.hosts.stored.set(devHost.id.value, devHost);
+    const spareHost = aNamedHost('spare-host');
+    watch.hosts.stored.set(spareHost.id.value, spareHost);
+    watch.state.meanwhile = () => watch.hosts.stored.delete(spareHost.id.value);
+
+    expect(await watch.sweepAt(11)).toEqual(['host-outage.began']);
+    expect([...watch.outages.open.values()].map((each) => each.hosts)).toEqual([
+      ['dev-host'],
+    ]);
+  });
+
   it('raises no outage for a pool that is gone', async () => {
     const watch = watching(aNamedHost('dev-host'));
     watch.state.pool = null;
@@ -223,11 +250,14 @@ describe('WatchHostOutages', () => {
     expect(await watch.sweepAt(30)).toEqual([]);
   });
 
-  it('logs a workspace that fails and goes on', async () => {
-    const watch = watching(aNamedHost('dev-host'));
+  it('logs which workspace fails and goes on', async () => {
+    const devHost = aNamedHost('dev-host');
+    const watch = watching(devHost);
     watch.hosts.hosts.inWorkspace.mockRejectedValueOnce(new Error('down'));
 
     await expect(watch.sweepAt(30)).resolves.toEqual([]);
-    expect(watch.errors).toEqual([new Error('down')]);
+    expect(watch.errors).toEqual([
+      { workspaceId: devHost.workspaceId.value, err: new Error('down') },
+    ]);
   });
 });

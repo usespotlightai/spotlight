@@ -58,6 +58,13 @@ export interface PullRequestEditing {
   readonly body: string | null;
 }
 
+export interface ChangedPathsDto {
+  // Each changed file once, and a file that moved under its old path as well.
+  readonly paths: readonly string[];
+  // False when GitHub names only so many files and may have left some out: a path that is missing may have changed all the same.
+  readonly complete: boolean;
+}
+
 export const PULL_REQUESTS = Symbol('PULL_REQUESTS');
 
 export interface PullRequestPort {
@@ -80,7 +87,8 @@ export interface PullRequestPort {
   // GitHub answers null while it still computes whether the pull request merges.
   mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto>;
 
-  close(at: PullRequestAt): Promise<void>;
+  // The time GitHub says it closed.
+  close(at: PullRequestAt): Promise<Date | null>;
 
   // Squash-merges it at that head commit, as Spotlight's own change: GitHub refuses one whose head moved, or that its branch rules or reviews hold back.
   merge(at: PullRequestAt, head: string): Promise<void>;
@@ -94,13 +102,13 @@ export interface PullRequestPort {
     repository: Repository,
     branch: string,
     base: string | null,
-  ): Promise<readonly string[]>;
+  ): Promise<ChangedPathsDto>;
 
   changedIn(
     workspaceId: WorkspaceId,
     repository: Repository,
     pullRequest: PullRequestUrl,
-  ): Promise<readonly string[]>;
+  ): Promise<ChangedPathsDto>;
 
   ofCommit(
     workspaceId: WorkspaceId,

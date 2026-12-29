@@ -5,10 +5,13 @@ import type {
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
+type MemberRow = typeof patternMember.$inferSelect & {
+  readonly revert: boolean;
+};
 
 const SURFACED = new Date('2026-12-01T09:00:00.000Z');
 const FIXING = new Date('2026-12-02T09:00:00.000Z');
@@ -21,6 +24,7 @@ const MEMBER: MemberRow = {
   stationId: 'station_1',
   at: SURFACED,
   byAgent: false,
+  revert: false,
 };
 
 const aRow = (over: Partial<Row> = {}): Row => ({
@@ -73,6 +77,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchFixMergedAt: null,
   searchFixFingerprint: null,
   searchFixBasedOn: null,
+  searchFixTakenAt: null,
   searchFixLiveSince: null,
   outsideChangeFingerprint: null,
   outsideChangeBasedOn: null,
@@ -104,6 +109,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   linkedAt: null,
   separatedFrom: [],
   searchedWith: null,
+  searchedStation: null,
   merges: [],
   version: 0,
   ...over,
@@ -137,6 +143,21 @@ describe('toPattern', () => {
     );
   });
 
+  it('keeps the task whose pull requests closed on a dismissed pattern, which goes nowhere', () => {
+    const dismissed = read({
+      state: 'dismissed',
+      routeKind: null,
+      routeTaskId: 'task_9',
+      fixingSince: null,
+      dismissedAt: FIXING,
+      dismissedUntil: LATER,
+      closedCount: 1,
+    })();
+
+    expect(dismissed.closedTask).toEqual(TaskId.of('task_9'));
+    expect(dismissed.route).toBeNull();
+  });
+
   it('rejects a dismissal while the pattern is not dismissed', () => {
     expect(
       read({ ...SURFACED_ROW, dismissedAt: SURFACED, dismissedUntil: LATER }),
@@ -152,6 +173,28 @@ describe('toPattern', () => {
       ),
     );
   });
+
+  it.each([
+    ['apply', null],
+    ['applied', LATER],
+  ])(
+    'reads that a pattern whose change was not seen taken in time waits to %s it',
+    (waitsFor, searchFixTakenAt) => {
+      expect(
+        read({
+          ...SURFACED_ROW,
+          type: 'station',
+          mergedCount: 1,
+          searchEndedAt: LATER,
+          searchEndReason: 'Not seen taken.',
+          searchFixPullRequest: 'https://github.com/acme/config/pull/7',
+          searchFixMergedAt: FIXING,
+          searchFixFingerprint: 'config_fix',
+          searchFixTakenAt,
+        })().searchEnd?.waitsFor,
+      ).toBe(waitsFor);
+    },
+  );
 
   it('rejects how a station search ended while the pattern does not wait for the team', () => {
     expect(
@@ -215,6 +258,24 @@ describe('toPattern', () => {
     expect(merged.searchFix?.mergedAt).toEqual(FIXING);
     expect(waiting.awaitsConfigChange).toBe(true);
     expect(waiting.fixingSince).toBeNull();
+  });
+
+  it('reads the station its search began at, and none for a search from before Spotlight kept it', () => {
+    const search = {
+      state: 'fixing',
+      route: 'search',
+      fixingAt: null,
+      filedTaskId: null,
+    } as const;
+    const kept = toPattern(
+      aRow({ ...search, searchedStation: 'station_other' }),
+      [MEMBER],
+    );
+    const old = toPattern(aRow(search), [MEMBER]);
+
+    expect(kept.searchedStation.value).toBe('station_other');
+    expect(old.keptSearchStation).toBeNull();
+    expect(old.searchedStation).toEqual(old.mainStation);
   });
 
   it('rejects a checked config fix while a pattern waits for the config change of its search', () => {
@@ -282,6 +343,19 @@ describe('toPattern', () => {
         'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
       ),
     );
+  });
+
+  it('knows when the fix was reverted, unless the pattern went back to the team at that same time', () => {
+    const revertedAt = (at: Date) =>
+      read({
+        ...SURFACED_ROW,
+        fixRevertedAt: at,
+        fixRevertedBy: 'https://github.com/acme/app/pull/2',
+      })().fixRevert;
+    const before = new Date(SURFACED.getTime() - 1);
+
+    expect(revertedAt(before)).toMatchObject({ at: before, madeAt: before });
+    expect(revertedAt(SURFACED)).toMatchObject({ at: SURFACED, madeAt: null });
   });
 
   it('rejects how a fix was reverted while the pattern does not wait for the team', () => {

@@ -279,6 +279,7 @@ describe('what a station search compares on for a pattern', () => {
       stationId: at,
       at: new Date(NOW.getTime() - daysAgo * DAY),
       by: 'person' as const,
+      revert: false,
     });
     const corrected = Pattern.ofCorrection({
       ...PLACE,

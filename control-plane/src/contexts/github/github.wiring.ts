@@ -16,7 +16,9 @@ import {
   CHECK_RUNS,
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
+import type { GitHubAppPort } from '@github/application/ports/github-app.port';
 import { GITHUB_APP } from '@github/application/ports/github-app.port';
+import { GITHUB_MENTIONS } from '@github/application/ports/github-mentions.port';
 import { GITHUB_WEBHOOKS } from '@github/application/ports/github-webhooks.port';
 import { INSTALLATION_ADMINISTRATION } from '@github/application/ports/installation-administration.port';
 import { INSTALLATION_PERMISSIONS } from '@github/application/ports/installation-permissions.port';
@@ -86,6 +88,7 @@ import { ReadGitHubQuery } from '@github/application/queries/read-github.query';
 import { ReadSpotlightStarQuery } from '@github/application/queries/read-spotlight-star.query';
 import { AuthorBelonging } from '@github/application/services/author-belonging.service';
 import { BranchPushes } from '@github/application/services/branch-pushes.service';
+import { GitHubMentions } from '@github/application/services/github-mentions.service';
 import { GitHubWebhooks } from '@github/application/services/github-webhooks.service';
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
 import { InfrastructureReruns } from '@github/application/services/infrastructure-reruns.service';
@@ -167,6 +170,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 
 const GITHUB_EVENTS = Symbol('GITHUB_EVENTS');
 
@@ -305,13 +312,21 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: InfrastructureReruns,
-    inject: [DrizzlePullRequests, CHECK_RUNS, TRANSACTION, CLOCK, LOGGER],
+    inject: [
+      DrizzlePullRequests,
+      CHECK_RUNS,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+      ENTRIES_APART,
+    ],
     useFactory: (
       pullRequests: DrizzlePullRequests,
       checkRuns: CheckRunsPort,
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new InfrastructureReruns(
         pullRequests,
@@ -319,6 +334,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         logger,
+        apart,
       ),
   },
 
@@ -514,6 +530,13 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: INSTALLATION_PERMISSIONS, useExisting: REPOSITORY_ACCESS },
+
+  {
+    provide: GITHUB_MENTIONS,
+    inject: [GITHUB_APP],
+    useFactory: (app: GitHubAppPort) =>
+      new GitHubMentions(new GitHubWebhookParser(), app),
+  },
 
   {
     provide: GITHUB_APP,

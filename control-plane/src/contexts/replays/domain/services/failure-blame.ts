@@ -12,6 +12,7 @@ export const FAILURE_BLAME: Readonly<Record<RunFailureCode, Blame>> = {
   exited: 'candidate',
   'usage-limited': 'infrastructure',
   'credential-rejected': 'infrastructure',
+  'secrets-not-allowed': 'infrastructure',
   refused: 'candidate',
   unprepared: 'infrastructure',
   unfetched: 'infrastructure',
@@ -38,10 +39,11 @@ const PAST_THE_LIMIT = Retry.backoff({
   maxDelayMs: 2 * 60 * 60_000,
 });
 
-// A run whose harness's provider rejected the runner's credential never reached its agent: it runs again on the same backoff, once its harness's hold lets it (R11-P3-14).
+// A run whose harness's provider rejected the runner's credential never reached its agent: it runs again on the same backoff, once its harness's hold lets it (R11-P3-14). So does one whose operator took away the permission to use secrets, or the platform provisioner, while it ran: the new run waits on the queue until both are there.
 const RUNS_AGAIN: ReadonlySet<string> = new Set<RunFailureCode>([
   'usage-limited',
   'credential-rejected',
+  'secrets-not-allowed',
 ]);
 
 export const runAgainAfter = (end: RunEnd): Retry =>

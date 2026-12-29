@@ -10,6 +10,7 @@ import { useStopChat } from '@/hooks/api/useStopChat';
 import { useChatDraft } from '@/hooks/useChatDraft';
 import { CHAT_KEEPS_REPOSITORIES, type Chat } from '@/lib/chat';
 import { validSettings } from '@/lib/chat-draft';
+import { t } from '@/lib/i18n';
 
 type ChatComposerProps = {
   slug: string;
@@ -28,7 +29,7 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
     effort: draft.settings.effort,
   });
   const valid = harnesses
-    ? validSettings(chosen, harnesses, chat.harness)
+    ? validSettings(chosen, harnesses, chat.harness ?? '')
     : { model: chosen.model ?? '', effort: chosen.effort ?? '' };
   const model = chosen.model === undefined ? (chat.model ?? '') : valid.model;
   const effort =
@@ -43,14 +44,14 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
     <ChatInput
       slug={slug}
       draft={draft}
-      label="Message the agent"
-      placeholder="Reply…"
+      label={t('agent.chatComposer.label')}
+      placeholder={t('agent.chatComposer.placeholder')}
       pending={send.isPending}
       running={chat.progress === 'in-progress'}
       onStop={() => stop.mutate({ teamId, chatId: chat.id })}
       settings={
         <AgentPicker
-          harness={chat.harness}
+          harness={chat.harness ?? ''}
           model={model}
           effort={effort}
           onModel={(next) => choose({ model: next })}
@@ -73,6 +74,7 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
             attachments,
             model,
             effort,
+            after: chat.messages.at(-1)?.position ?? -1,
             shown: {
               body,
               attachments: files,

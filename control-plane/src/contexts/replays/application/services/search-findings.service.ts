@@ -32,10 +32,8 @@ export class SearchFindings {
       return [];
     }
 
-    const ending = [...search.iterations]
-      .reverse()
-      .find((each) => each.reflects && each.endedSearch);
-    const notice = ending ? reflectionNotice(ending) : null;
+    const ending = search.endingReflection;
+    const notice = ending && reflectionNotice(ending, true);
 
     return notice && notice.fixes.length > 0
       ? ReflectionNoticeWording.fixesOf(
@@ -47,7 +45,9 @@ export class SearchFindings {
 
   private newestNoticeOf(search: Search): ReflectionNotice | null {
     for (const each of [...search.iterations].reverse()) {
-      const notice = each.reflects ? reflectionNotice(each) : null;
+      const notice = each.reflects
+        ? reflectionNotice(each, each === search.endingReflection)
+        : null;
 
       if (notice) {
         return notice;

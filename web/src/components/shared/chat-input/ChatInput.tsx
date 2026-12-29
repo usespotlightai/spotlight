@@ -23,14 +23,23 @@ import {
   type Reference,
   ReferenceStates,
 } from '@/lib/chat-input';
+import type { Mention } from '@/lib/mention';
 import { cn } from '@/lib/utils';
 
 type Sending =
-  | { disabled: true; pending?: never; locked?: never; onSend?: never }
+  | {
+      disabled: true;
+      pending?: never;
+      locked?: never;
+      heldBecause?: never;
+      onSend?: never;
+    }
   | {
       disabled?: false;
       pending: boolean;
       locked?: string | null;
+      /** Why what is written cannot be sent yet. */
+      heldBecause?: (written: string) => string | null;
       onSend: (message: Outgoing, restore: (error?: unknown) => void) => void;
     };
 
@@ -47,6 +56,11 @@ type ChatInputProps = Sending & {
   shared?: SharedDraft | null;
   draft?: DraftHandle;
   focusOnReply?: boolean;
+  /** Opened by a button beside another input: takes the keyboard at once and
+   * leaves files dropped on the page to the other input. */
+  inline?: boolean;
+  /** Who an @ in the message can name. */
+  mentions?: readonly Mention[];
 };
 
 const NO_REFERENCES: readonly Reference[] = [];
@@ -57,6 +71,7 @@ export function ChatInput({
   placeholder,
   pending = false,
   locked = null,
+  heldBecause,
   running = false,
   onStop,
   initialReferences = NO_REFERENCES,
@@ -68,6 +83,8 @@ export function ChatInput({
   shared = null,
   draft,
   focusOnReply = false,
+  inline = false,
+  mentions,
 }: ChatInputProps) {
   const cursors = useRef<HTMLDivElement>(null);
   const message = useChatMessage(
@@ -77,7 +94,7 @@ export function ChatInput({
     shared,
     draft,
   );
-  useFileDropTarget(message.attach, { disabled });
+  useFileDropTarget(message.attach, { disabled: disabled || inline });
   useReplyKey(message.editor, focusOnReply && !disabled);
   const lifted = message.images.length > 0;
   const { inner, writing, height, expanded, snaps } = useOneLineFit(
@@ -85,11 +102,13 @@ export function ChatInput({
     lifted,
   );
 
-  const { send, unsendable, stopping } = useChatSending({
+  const { send, unsendable, stopping, held } = useChatSending({
     message,
     shared,
     disabled,
-    pending: pending || locked !== null,
+    pending,
+    locked,
+    heldBecause,
     running,
     onStop,
     onSend,
@@ -145,6 +164,8 @@ export function ChatInput({
                 disabled={disabled}
                 onEnter={send}
                 blank={message.blank}
+                focusOnOpen={inline}
+                mentions={mentions}
                 onWritten={message.setWritten}
               />
             </ReferenceStates>
@@ -178,7 +199,7 @@ export function ChatInput({
             <SendOrStop
               onStop={stopping}
               unsendable={unsendable}
-              heldBecause={locked}
+              heldBecause={held}
             />
           </ChatInputArea>
         </div>

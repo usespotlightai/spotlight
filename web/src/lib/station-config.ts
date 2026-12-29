@@ -3,6 +3,7 @@ import type {
   RunConfigChangeResponseDto,
   StationChangeResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { formatImage } from '@/lib/run';
 
@@ -18,19 +19,19 @@ export const shortFingerprint = (fingerprint: string): string =>
   fingerprint.slice(0, SHORT_FINGERPRINT);
 
 const PART_LABELS: Record<ConfigChange['part'], string> = {
-  prompt: 'Prompt',
-  harness: 'Harness',
-  model: 'Model',
-  effort: 'Effort',
-  profile: 'Profile',
-  image: 'Image',
-  repository: 'Repository',
-  skill: 'Skill',
-  tool: 'Tool',
-  decisions: 'Decisions',
-  memories: 'Memories',
-  memory: 'Memory',
-  judge: 'Judge',
+  prompt: t('stations.stationConfig.part.prompt'),
+  harness: t('stations.stationConfig.part.harness'),
+  model: t('stations.stationConfig.part.model'),
+  effort: t('stations.stationConfig.part.effort'),
+  profile: t('stations.stationConfig.part.profile'),
+  image: t('stations.stationConfig.part.image'),
+  repository: t('stations.stationConfig.part.repository'),
+  skill: t('stations.stationConfig.part.skill'),
+  tool: t('stations.stationConfig.part.tool'),
+  decisions: t('stations.stationConfig.part.decisions'),
+  memories: t('stations.stationConfig.part.memories'),
+  memory: t('stations.stationConfig.part.memory'),
+  judge: t('stations.stationConfig.part.judge'),
 };
 
 const isConfigPart = (part: string): part is ConfigChange['part'] =>
@@ -44,8 +45,8 @@ export const configChangesOf = (
   );
 
 export const CHANGED_WITHIN: Partial<Record<ConfigChange['part'], string>> = {
-  repository: 'setup changed',
-  profile: 'settings changed',
+  repository: t('stations.stationConfig.setupChanged'),
+  profile: t('stations.stationConfig.settingsChanged'),
 };
 
 export const shownValue = (

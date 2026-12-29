@@ -22,6 +22,7 @@ import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { Scoring } from '@replays/domain/services/entry-result';
+import type { JudgingNotAsked } from '@replays/domain/services/judging-request';
 import type {
   OracleAnswer,
   OracleAnswered,
@@ -71,7 +72,9 @@ import {
 } from '@replays/domain/value-objects/replay-stop-cause';
 import type { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import type { RunComparison } from '@replays/domain/value-objects/run-comparison';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import type { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
@@ -577,7 +580,7 @@ export class Replay extends EventRecorder {
     return this.state.searchId === null;
   }
 
-  // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts its judging (DOP-77).
+  // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts every judging of it (DOP-77), as monthJudgingOf says.
   get calibratesOutsideSearch(): boolean {
     return (
       this.state.liveCandidate &&
@@ -661,6 +664,11 @@ export class Replay extends EventRecorder {
     return this.state.judgedBy ?? JUDGED_BEFORE_TEAM_JUDGES;
   }
 
+  // Its verdicts rank nothing beside those of the judge given.
+  wasJudgedByAnother(judge: TeamJudge): boolean {
+    return this.judgedBy !== judge.identity;
+  }
+
   get scoring(): Scoring {
     return { checks: this.state.checked };
   }
@@ -669,8 +677,11 @@ export class Replay extends EventRecorder {
     return this.state.pairwiseReferenceId;
   }
 
+  // Only the config pull request of a search reads how changes compare side by side. A check's replay names the baseline it is measured against the same way, and orders no comparison with it.
   get pairs(): boolean {
-    return this.state.pairwiseReferenceId !== null;
+    return (
+      this.state.searchId !== null && this.state.pairwiseReferenceId !== null
+    );
   }
 
   get takesPairings(): boolean {
@@ -838,6 +849,17 @@ export class Replay extends EventRecorder {
   get endedEarly(): boolean {
     return (ENDED_EARLY as readonly ReplayState[]).includes(
       this.state.stage.kind,
+    );
+  }
+
+  // A replay of the answer settles a live replay while it goes or once it finished. One that ended early settles the live replay it answers, whatever the clocks of two servers say, and any that finished before it did, so news that comes late or again starts no second one.
+  settlesOracleFor(live: Replay): boolean {
+    return (
+      !this.endedEarly ||
+      this.referenceReplayId?.equals(live.id) === true ||
+      (live.endedAt !== null &&
+        this.endedAt !== null &&
+        live.endedAt.getTime() <= this.endedAt.getTime())
     );
   }
 
@@ -1068,16 +1090,52 @@ export class Replay extends EventRecorder {
     return this.state.entries.filter((each) => each.runSpent !== null).length;
   }
 
+  // Whether its ceiling counts all that a run that ended spent. A call that nobody could price, or one in another currency,
+  // leaves the run without a price, however much is known of the rest. So does a harness that says 0, as one does that
+  // knows no price of its model, or that told nothing before the run died, though its tool calls have a price.
+  // A replay that charges a rate counts it for each call that nobody could price; a harness that says 0 adds nothing there.
+  private isPriced({ measures }: ReplayEntry): boolean {
+    if (measures === null) {
+      return false;
+    }
+
+    const { ceiling, unpricedRate } = this.state;
+    const { harnessCost, metered, spent } = measures;
+    const costsMoney = spentIn(spent, ceiling.currency).amount > 0;
+    const hasUnpriced = this.unpricedIn(spent) > 0;
+    const harnessPriced =
+      harnessCost === null ? metered.calls === 0 : harnessCost.amount > 0;
+
+    return unpricedRate === null
+      ? costsMoney && !hasUnpriced && harnessPriced
+      : costsMoney || hasUnpriced;
+  }
+
+  // Until then its ceiling bounds none of its runs in flight.
+  get hasPricedRun(): boolean {
+    return this.state.entries.some((each) => this.isPriced(each));
+  }
+
+  // The runs that share what is spent, for the mean cost of one. Without a rate, those without a price would make the
+  // others look cheaper. While none has a price, what is known of their cost is shared among all that ended.
+  private get runsToAverageOver(): number {
+    const priced = this.state.entries.filter((each) =>
+      this.isPriced(each),
+    ).length;
+
+    return this.state.unpricedRate === null && priced > 0
+      ? priced
+      : this.measuredRuns;
+  }
+
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const measured = this.measuredRuns;
+    const runs = this.runsToAverageOver;
     const charged = this.charged;
 
     return (
-      measured === 0 ||
-      charged
-        .plus(charged.scaled(inFlight + 1, measured))
-        .isWithin(this.runCeiling)
+      runs === 0 ||
+      charged.plus(charged.scaled(inFlight + 1, runs)).isWithin(this.runCeiling)
     );
   }
 
@@ -1087,6 +1145,33 @@ export class Replay extends EventRecorder {
 
   get runsInFlight(): readonly RunId[] {
     return this.occupying.flatMap((each) => (each.run ? [each.run] : []));
+  }
+
+  // A stop ends every run still going, also one that a cancellation missed before.
+  get runsToCancel(): readonly RunId[] {
+    return this.wasStopped ? this.runsInFlight : [];
+  }
+
+  // At its ceiling a run that a runner has finishes, unless the search it was for is wanted no more.
+  runsToCancelIn(search: { readonly wantedNoMore: boolean }): readonly RunId[] {
+    return search.wantedNoMore && this.current === 'ceiling-reached'
+      ? this.runsInFlight
+      : this.runsToCancel;
+  }
+
+  get awaitedJudgings(): readonly RunJudging[] {
+    return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
+      run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],
+    );
+  }
+
+  // Its runs whose comparison with another run is still to come.
+  get awaitedComparisons(): readonly RunComparison[] {
+    return this.state.entries.flatMap(({ run, pairing }) =>
+      run && pairing?.pending
+        ? [{ runId: run, otherRunId: pairing.otherRunId }]
+        : [],
+    );
   }
 
   get unconfirmed(): readonly ReplayEntry[] {
@@ -1388,7 +1473,7 @@ export class Replay extends EventRecorder {
   ): Replay {
     return this.changing(
       run,
-      (entry) => entry.reviewed(checks, generation),
+      (entry) => entry.reviewed(checks, generation, this.end !== null),
       at,
     );
   }
@@ -1429,6 +1514,11 @@ export class Replay extends EventRecorder {
     );
 
     return this.haltedBy(recorded, why, at, by);
+  }
+
+  // Spotlight could not ask the judge for anything on the run, as without an accepted change to compare with.
+  recordJudgingNotAsked(run: RunId, why: JudgingNotAsked, at: Date): Replay {
+    return this.changing(run, (entry) => entry.judgingNotAsked(why), at);
   }
 
   private haltedBy(

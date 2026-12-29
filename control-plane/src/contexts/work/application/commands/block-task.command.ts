@@ -4,5 +4,6 @@ export class BlockTaskCommand {
     readonly taskId: string,
     readonly blockedBy: readonly string[],
     readonly viewerId: string,
+    readonly expectedBlockedBy?: readonly string[],
   ) {}
 }

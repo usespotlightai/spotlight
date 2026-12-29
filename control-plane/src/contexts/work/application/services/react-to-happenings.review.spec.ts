@@ -55,28 +55,43 @@ import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
+const NO_TAGS = { tagged: async () => null };
+
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
+  viewerOn: async (_teamId: TeamId, person: UserId) => ({
+    person,
+    team: TeamStanding.of({
+      seesTeam: true,
+      actsOnTeam: true,
+      memberOfTeam: true,
+    }),
+    actors: everybodyActs,
+  }),
 };
 
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
 
 const channels = partial<ChannelChats>({
-  reached: async () => null,
+  addresseesOf: async () => [null],
+  reached: async () => [],
 });
 
 const NOW = new Date('2026-09-18T12:00:00.000Z');
 const PULL = 'https://github.com/acme/api/pull/7';
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
-const members: MemberDirectoryPort = {
+const members: Pick<MemberDirectoryPort, 'byEmail'> = {
   byEmail: async () => null,
 };
 const files = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async () => []),
   save: vi.fn(),
   stored: vi.fn(async () => true),
@@ -292,6 +307,7 @@ const world = (input: {
       stored.set(each.id.value, each);
     }),
     find: vi.fn(async () => null),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(
@@ -316,6 +332,7 @@ const world = (input: {
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -360,6 +377,7 @@ const world = (input: {
     TEAMMATES,
     reviewLocks,
     pullRequests,
+    NO_TAGS,
   );
 
   let deliveries = 0;
@@ -818,6 +836,22 @@ describe('ReactToHappenings, with a review request', () => {
     expect(added).toHaveLength(1);
   });
 
+  it('opens no second review when GitHub answers otherwise about the author as a delivery is tried again', async () => {
+    const line = reviewing({ reviews: policy('mentioned') });
+    const { react, redeliver, added, saved } = world({ lines: [line] });
+
+    await react(
+      requested('mentioned', { body: '@spotlight please', outside: false }),
+    );
+    await redeliver(
+      1,
+      requested('mentioned', { body: '@spotlight please', outside: true }),
+    );
+
+    expect(added).toHaveLength(1);
+    expect(saved).toEqual([]);
+  });
+
   it('reviews no pull request that is already merged', async () => {
     const line = reviewing({ reviews: policy('mentioned') });
     const finished = finishedReview(line, 'task_review');
@@ -848,9 +882,7 @@ describe('ReactToHappenings, with a review request', () => {
     for (const each of commented) {
       expect(each.at.repository.value).toBe('acme/api');
       expect(each.at.number).toBe(7);
-      expect(each.body).toBe(
-        'This pull request is already merged, so Spotlight will not review it.',
-      );
+      expect(each.body).toBe('Spotlight can’t review a merged pull request.');
     }
   });
 

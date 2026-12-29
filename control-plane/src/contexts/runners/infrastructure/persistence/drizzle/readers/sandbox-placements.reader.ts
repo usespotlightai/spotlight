@@ -43,17 +43,26 @@ export class DrizzleSandboxPlacements implements SandboxPlacementsPort {
     return rows.map((row) => SandboxId.of(row.id));
   }
 
-  async liveOnHostsSilentSince(cutoff: Date): Promise<readonly SandboxId[]> {
+  async liveOnHostsMissedOrSilentSince(
+    cutoff: Date,
+  ): Promise<readonly SandboxId[]> {
     const rows = await this.context.db
       .select({ id: sandbox.id })
       .from(sandbox)
-      .leftJoin(runnerHost, eq(runnerHost.id, sandbox.hostId))
+      .leftJoin(
+        runnerHost,
+        and(
+          eq(runnerHost.id, sandbox.hostId),
+          eq(runnerHost.workspaceId, sandbox.workspaceId),
+        ),
+      )
       .where(
         and(
           inArray(sandbox.state, [...LIVE_SANDBOX_STATES]),
           isNotNull(sandbox.hostId),
           or(
             sql`${runnerHost.id} is null`,
+            isNotNull(sandbox.hostMissedSince),
             lte(runnerHost.lastHeartbeatAt, cutoff),
           ),
         ),

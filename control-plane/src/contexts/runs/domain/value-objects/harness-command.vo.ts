@@ -12,6 +12,7 @@ export class HarnessCommand {
     readonly protocol: HarnessProtocol | null,
     readonly env: Readonly<Record<string, string>>,
     readonly sessionOptions: readonly SessionOption[],
+    readonly priceProbe: readonly string[],
   ) {}
 
   static of(input: {
@@ -20,6 +21,7 @@ export class HarnessCommand {
     protocol?: HarnessProtocol;
     env?: Readonly<Record<string, string>>;
     sessionOptions?: readonly SessionOption[];
+    priceProbe?: readonly string[];
   }): HarnessCommand {
     const executable = input.executable.trim();
 
@@ -51,6 +53,7 @@ export class HarnessCommand {
       input.protocol ?? null,
       { ...input.env },
       sessionOptions,
+      [...(input.priceProbe ?? [])],
     );
   }
 
@@ -65,6 +68,9 @@ export class HarnessCommand {
       ...(this.sessionOptions.length > 0
         ? { sessionOptions: this.sessionOptions.map((each) => ({ ...each })) }
         : {}),
+      ...(this.priceProbe.length > 0
+        ? { priceProbe: [...this.priceProbe] }
+        : {}),
     };
   }
 
@@ -76,6 +82,8 @@ export class HarnessCommand {
       this.protocol === other.protocol &&
       this.args.length === other.args.length &&
       this.args.every((arg, at) => arg === other.args[at]) &&
+      this.priceProbe.length === other.priceProbe.length &&
+      this.priceProbe.every((part, at) => part === other.priceProbe[at]) &&
       named.length === Object.keys(other.env).length &&
       named.every((name) => this.env[name] === other.env[name]) &&
       this.sessionOptions.length === other.sessionOptions.length &&

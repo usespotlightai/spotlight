@@ -57,6 +57,7 @@ import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -191,10 +192,10 @@ export const candidateOf = (
       });
 };
 
-export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
+export const aSet = (count = 0, id = 'set_1', station = STATION): ReplaySet => {
   const kept = ReplaySet.create({
     id: ReplaySetId.of(id),
-    station: STATION,
+    station,
     at: NOW,
   });
 
@@ -205,7 +206,7 @@ export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
           add: Array.from({ length: count }, (_, at) => ({
             runId: RunId.of(`original_${at}`),
             taskId: TaskId.of(`task_${at}`),
-            stationId: STATION.stationId,
+            stationId: station.stationId,
             unreplayableReason: null,
             reason: null,
             endedAt: NOW,
@@ -362,6 +363,15 @@ export const measuresOf = (
   });
 };
 
+// What a run spent, as Runs tells it: in any currencies, with calls that nobody could price, or nothing.
+// Its harness may say what its own part cost, and its tool calls may be metered.
+export const measuresSpending = (
+  runSpent: ModelSpent,
+  harnessCost: Money | null = null,
+  metered: MeteredUse = MeteredUse.NONE,
+): EntryMeasures =>
+  EntryMeasures.of({ ...measuresOf(null), harnessCost, metered, runSpent });
+
 export const premeteredMeasuresOf = (cost: number | null): EntryMeasures => {
   const measures = measuresOf(cost);
 
@@ -381,13 +391,17 @@ export const ranToEnd = (
   replay: Replay,
   run: RunId,
   result: RunResult,
-  cost: number | null,
+  cost: number | EntryMeasures | null,
 ): Replay =>
   replay
     .confirm(run, FINGERPRINT, NOW)
     .recordRunEnd(run, endOf(result))
     .recordReview(run, ChangeChecks.of([]), null, later(60_000))
-    .measure(run, measuresOf(cost), later(61_000))
+    .measure(
+      run,
+      cost instanceof EntryMeasures ? cost : measuresOf(cost),
+      later(61_000),
+    )
     .recordVerdict(run, REFERENCE_MET, later(62_000));
 
 export const sha256 = (text: string): string =>
@@ -433,6 +447,8 @@ export const aSearch = (
     requestedBy?: string;
     at?: Date;
     aim?: PatternAim;
+    asks?: readonly SearchAsk[];
+    keep?: readonly SearchableField[];
   } = {},
 ): Search => {
   const set = input.set ?? aSet(input.count ?? 10);
@@ -444,6 +460,7 @@ export const aSearch = (
     budget: input.budget ?? aBudget(),
     calibrates: input.calibrates ?? false,
     objective: input.objective ?? (input.aim ? 'pattern' : 'success'),
+    ...(input.keep ? { keep: input.keep } : {}),
     ...(input.aim ? { aim: input.aim } : {}),
     split: HeldOutSplit.drawn({
       searchId: id,
@@ -455,7 +472,10 @@ export const aSearch = (
       replayId: ReplayId.of('replay_seed'),
     },
     // A search aims at a pattern only for an ask.
-    trigger: nonEmpty(input.requestedBy) || input.aim ? 'request' : 'schedule',
+    trigger:
+      nonEmpty(input.requestedBy) || input.aim || input.asks
+        ? 'request'
+        : 'schedule',
     ...(input.aim
       ? {
           asks: [
@@ -471,6 +491,7 @@ export const aSearch = (
           ],
         }
       : {}),
+    ...(input.asks ? { asks: input.asks } : {}),
     requests: nonEmpty(input.requestedBy)
       ? [
           SearchRequest.of({
@@ -587,7 +608,10 @@ export const failedBeforeTheAgent = (replay: Replay): Replay => {
 export const replayedAs = (
   replay: Replay,
   outcomeOf: (original: string, repeat: number) => RunResult,
-  cost: number | null = 1,
+  cost:
+    | number
+    | null
+    | ((original: string, repeat: number) => number | null) = 1,
   currency = 'USD',
   verdictOf: (original: string, repeat: number) => JudgeVerdict = () =>
     REFERENCE_MET,
@@ -597,12 +621,16 @@ export const replayedAs = (
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
+    const costed =
+      typeof cost === 'function'
+        ? cost(entry.original.value, entry.repeat)
+        : cost;
 
     return built
       .confirm(run, FINGERPRINT, NOW)
       .recordRunEnd(run, endOf(outcomeOf(entry.original.value, entry.repeat)))
       .recordReview(run, PASSED, null, later(60_000))
-      .measure(run, measuresOf(cost, 60_000, 10, currency), later(61_000))
+      .measure(run, measuresOf(costed, 60_000, 10, currency), later(61_000))
       .recordVerdict(
         run,
         verdictOf(entry.original.value, entry.repeat),
@@ -661,6 +689,7 @@ export const concludedAll = (
   options: {
     changedLines?: number;
     judged?: boolean;
+    endedAt?: Date;
   } = {},
 ): Replay => {
   let built = replay.reserving(
@@ -689,7 +718,11 @@ export const concludedAll = (
       .recordReview(run, CONCLUDING_CHECKS, null, later(62_000));
 
     if (options.judged ?? true) {
-      built = built.recordVerdict(run, CONCLUDING_VERDICT, later(63_000));
+      built = built.recordVerdict(
+        run,
+        CONCLUDING_VERDICT,
+        options.endedAt ?? later(63_000),
+      );
     }
   }
 

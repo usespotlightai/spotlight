@@ -24,6 +24,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAttachments } from '@/hooks/useAttachments';
 import { readinessOf } from '@/lib/attachments-machine';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { NEW_TASK_EDITING, newTaskForm } from '@/lib/new-task-machine';
 import { nonEmpty } from '@/lib/non-empty';
 import type { NewTask } from '@/lib/task';
@@ -76,7 +77,7 @@ export function NewTaskDialog({
       await onCreate({
         title: title.trim(),
         description: description.current.trim(),
-        attachments: draft.ids,
+        attachments: draft.files,
       });
     } catch (thrown) {
       dispatch({ type: 'refused', refusal: messageOf(thrown) });
@@ -113,7 +114,7 @@ export function NewTaskDialog({
               segments={[
                 { label: lineName },
                 { label: stationName },
-                { label: 'New task' },
+                { label: t('board.newTaskDialog.newTask') },
               ]}
             />
           </DialogTitle>
@@ -136,8 +137,8 @@ export function NewTaskDialog({
                 setTitle(event.target.value);
                 dispatch({ type: 'edited' });
               }}
-              placeholder="Task title"
-              aria-label="Task title"
+              placeholder={t('board.newTaskDialog.titleLabel')}
+              aria-label={t('board.newTaskDialog.titleLabel')}
               maxLength={200}
               className="font-medium text-base text-foreground leading-6"
             />
@@ -154,8 +155,8 @@ export function NewTaskDialog({
               onChange={(written) => {
                 description.current = written;
               }}
-              placeholder="Add description…"
-              ariaLabel="Task description"
+              placeholder={t('board.newTaskDialog.descriptionPlaceholder')}
+              ariaLabel={t('board.newTaskDialog.descriptionLabel')}
               className="min-h-24 border-none bg-transparent p-0"
               placeholderClassName="top-0 left-0"
             />
@@ -182,11 +183,11 @@ export function NewTaskDialog({
                   checked={more}
                   onCheckedChange={setMore}
                 />
-                Create more
+                {t('board.newTaskDialog.createMore')}
               </label>
 
               <Button type="submit" disabled={uncreatable}>
-                Create task
+                {t('board.newTaskDialog.createTask')}
               </Button>
             </div>
           </DialogFooter>

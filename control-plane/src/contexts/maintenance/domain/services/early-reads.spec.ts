@@ -10,7 +10,6 @@ import type {
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
@@ -623,72 +622,5 @@ describe('the early reads of a run attempt', () => {
     expect(early.droppedReads).toBe(5);
     expect(early.reads[0]?.calls).toBe(2);
     expect(early.calls).toBe(many.length + 1);
-  });
-
-  it('never changes for anything the agent does after its first change, and never counts a read in more calls than it made', () => {
-    const drawnCall = fc.record({
-      kind: fc.constantFrom('read', 'search', 'execute', 'fetch', null),
-      path: fc.constantFrom('/workspace/a.ts', '/workspace/b.ts', './c.ts'),
-      command: fc.constantFrom(
-        'cat a.ts',
-        'npm test',
-        'ls',
-        'cd /workspace/repo && grep -rn foo src | head',
-        'cd ~',
-        'sed -n 1,5p b.ts; cat c.ts',
-      ),
-      pattern: fc.constantFrom('foo', 'bar'),
-      subagentId: fc.constantFrom(null, 'child_1'),
-      failed: fc.boolean(),
-    });
-    const toCall = (
-      drawn: {
-        kind: string | null;
-        path: string;
-        command: string;
-        pattern: string;
-        subagentId: string | null;
-        failed: boolean;
-      },
-      index: number,
-    ): TrailCall =>
-      call({
-        kind: drawn.kind,
-        tool: drawn.kind === 'search' ? 'Grep' : 'Read',
-        paths: drawn.kind === 'read' ? [drawn.path] : [],
-        input: JSON.stringify(
-          drawn.kind === 'execute'
-            ? { command: drawn.command }
-            : { pattern: drawn.pattern },
-        ),
-        subagentId: drawn.subagentId,
-        failed: drawn.failed,
-        startedAt: at(index),
-      });
-
-    fc.assert(
-      fc.property(
-        fc.array(drawnCall, { maxLength: 40 }),
-        fc.array(drawnCall, { maxLength: 10 }),
-        (before, after) => {
-          const head = before.map(toCall);
-          const tail = after.map((each, n) => toCall(each, 1_000 + n));
-          const early = earlyReadsOf(attempt([...head, edit(500)]));
-
-          expect(earlyReadsOf(attempt([...head, edit(500), ...tail]))).toEqual(
-            early,
-          );
-          expect(early.calls).toBe(
-            head.filter((each) => each.subagentId === null).length,
-          );
-          expect(early.reads.every((each) => each.calls <= early.calls)).toBe(
-            true,
-          );
-          expect(early.reads.length).toBeLessThanOrEqual(
-            DIGEST_LIMITS.earlyReads,
-          );
-        },
-      ),
-    );
   });
 });

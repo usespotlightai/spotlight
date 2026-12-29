@@ -29,11 +29,13 @@ import type {
   TaskViewDto,
   TaskViewsPort,
 } from '@work/application/ports/task-views.port';
+import { openingsInMemory } from '@work/application/services/later-push-hook.fake-spec';
 import { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { NoRepositoryError } from '@work/domain/exceptions/no-repository.error';
+import { PullRequestHookDeniedError } from '@work/domain/exceptions/pull-request-hook-denied.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
   lineMapOf,
@@ -141,6 +143,7 @@ const opening = (
     decision?: HookDecision;
     viewed?: boolean;
     listening?: boolean;
+    comparedInFull?: boolean;
     limitedUntil?: Date;
     newest?: NewestPullRequest | null | 'unreachable';
   } = {},
@@ -189,7 +192,10 @@ const opening = (
     },
     changedOn: async (...on: unknown[]) => {
       compared.push(on);
-      return ['db/migrations/0042_add_index.sql', 'src/queue.ts'];
+      return {
+        paths: ['db/migrations/0042_add_index.sql', 'src/queue.ts'],
+        complete: over.comparedInFull ?? true,
+      };
     },
   });
   const tasks = partial<TaskRepository>({
@@ -204,6 +210,9 @@ const opening = (
     },
   });
   const line = lineWorking(over.repositories ?? ['acme/widgets']);
+  const openings = openingsInMemory();
+  // The openings that hold pushes each time GitHub is asked what changed.
+  const held: string[][] = [];
   const service = new OpenPullRequest(
     tasks,
     partial<LineMapsPort>({
@@ -230,6 +239,8 @@ const opening = (
           hookCalls.push(event);
           return over.decision ?? { kind: 'allowed' };
         },
+        revisionOf: async () => null,
+        beforePush: async () => ({ denial: null, afterFailure: false }),
         beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
         beforeReplayStart: async () => ({
           kind: 'allowed',
@@ -238,7 +249,22 @@ const opening = (
         }),
         after: async () => {},
       },
-      pullRequests,
+      partial<PullRequestPort>({
+        changedOn: async (...on) => {
+          held.push(
+            [...openings.marks.values()].map((each) =>
+              [each.workspaceId, each.repository, each.branch]
+                .map(({ value }) => value)
+                .join(' '),
+            ),
+          );
+          return pullRequests.changedOn(...on);
+        },
+      }),
+      openings,
+      { generate: () => 'opening_1' },
+      { now: () => NOW, sleep: async () => {} },
+      { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     ),
     { now: () => NOW, sleep: async () => {} },
     {
@@ -300,6 +326,8 @@ const opening = (
     hookCalls,
     compared,
     listened,
+    openings,
+    held,
   };
 };
 
@@ -337,7 +365,7 @@ describe('OpenPullRequest', () => {
       repositories: ['acme/api', 'acme/web'],
     });
 
-    await expect(open(task())).rejects.toThrow(/Please name one/);
+    await expect(open(task())).rejects.toThrow(/Choose one/);
     expect(opened).toEqual([]);
   });
 
@@ -561,6 +589,7 @@ describe('OpenPullRequest', () => {
         task.reactTo(
           {
             kind: 'stays',
+            closed: null,
             line: delivery(),
             body: TaskNoteBody.of('One more thing.'),
             anchor: null,
@@ -568,6 +597,7 @@ describe('OpenPullRequest', () => {
           {
             at: NOW,
             voice: Voice.world(),
+            fromOutside: false,
             attachments: [],
             ranksAtDestination: [],
             members: TeamMembers.of([]),
@@ -626,12 +656,49 @@ describe('OpenPullRequest', () => {
       expect(hookCalls).toEqual([
         {
           on: 'pull-request.opening',
+          pullRequest: null,
           repository: 'acme/widgets',
           branch: 'fix/fix-the-queue-task_1',
           title: 'Fix the queue',
           changed: ['db/migrations/0042_add_index.sql', 'src/queue.ts'],
+          changedComplete: true,
         },
       ]);
+    });
+
+    it('holds pushes to the branch from before it reads what changed until the pull request is open', async () => {
+      const { open, openings, held } = opening();
+
+      await open(task());
+
+      expect(held).toEqual([['ws_1 acme/widgets fix/fix-the-queue-task_1']]);
+      expect(openings.marks.size).toBe(0);
+    });
+
+    it('lets pushes go on again when a hook denies the pull request', async () => {
+      const { open, openings } = opening({
+        decision: { kind: 'denied', reason: 'No.' },
+      });
+
+      await expect(open(task())).rejects.toThrow(PullRequestHookDeniedError);
+
+      expect(openings.marks.size).toBe(0);
+    });
+
+    it('holds no push where no hook listens', async () => {
+      const { open, held } = opening({ listening: false });
+
+      await open(task());
+
+      expect(held).toEqual([]);
+    });
+
+    it('tells the hooks when GitHub may have left changed files out', async () => {
+      const { open, hookCalls } = opening({ comparedInFull: false });
+
+      await open(task());
+
+      expect(hookCalls).toMatchObject([{ changedComplete: false }]);
     });
 
     it('opens nothing and tells the agent why when a hook denies it', async () => {
@@ -644,7 +711,7 @@ describe('OpenPullRequest', () => {
       });
 
       await expect(open(task())).rejects.toThrow(
-        'A hook stopped the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
+        'A hook blocked the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
       );
       expect(opened).toEqual([]);
       expect(saved).toEqual([]);

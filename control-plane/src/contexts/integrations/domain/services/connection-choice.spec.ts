@@ -6,6 +6,8 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -15,23 +17,34 @@ const LINEAR = IntegrationKey.of('linear');
 const ALICE = UserId.of('user_alice');
 const NOW = new Date('2026-10-05T10:00:00.000Z');
 
-const integration = (actsAs = ActsAs.requester()) =>
+const integration = (
+  actsAs = ActsAs.requester(),
+  tokenGoesTo = goingTo('https://api.linear.app'),
+) =>
   Integration.of({
     key: LINEAR,
     apiSpecs: ['mcp'],
     name: 'Linear',
     connectsOver: 'oauth2',
     actsAs,
+    tokenGoesTo,
   });
 
-const connected = (owner: ConnectionOwner) =>
+const connected = (owner: ConnectionOwner, expiresAt: Date | null = null) =>
   IntegrationConnection.connectFrom({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     integration: LINEAR,
     owner,
     client: OAuth2ClientId.of('client_1'),
-    tokens: OAuthTokens.of({ accessToken: 'lin-1', refreshToken: 'lin-r-1' }),
+    tokens: OAuthTokens.of({
+      accessToken: 'lin-1',
+      refreshToken: 'lin-r-1',
+      expiresAt,
+    }),
+    agreed: goingTo('https://api.linear.app').refreshingAt(
+      'https://api.linear.app/oauth/token',
+    ),
     at: new Date('2026-09-01T00:00:00.000Z'),
   });
 
@@ -104,9 +117,22 @@ describe('ConnectionChoice', () => {
 
   describe('usable', () => {
     const ALICES = ConnectionOwner.person(ALICE);
+    const using = (
+      found: IntegrationConnection | null,
+      needs: string | null = 'https://api.linear.app',
+      named: TokenDestinations = goingTo('https://api.linear.app'),
+      at: Date = NOW,
+    ) =>
+      ConnectionChoice.usable(
+        integration(ActsAs.requester(), named),
+        ALICES,
+        found,
+        needs,
+        at,
+      );
 
     it('asks the person to connect when they have not, never falling back to the team', () => {
-      const missing = ConnectionChoice.usable(integration(), ALICES, null);
+      const missing = using(null);
 
       expect(missing?.because).toBe('not-connected');
       expect(missing?.personId).toEqual(ALICE);
@@ -114,17 +140,14 @@ describe('ConnectionChoice', () => {
     });
 
     it('asks the person to connect again once the refresh of their token failed', () => {
-      const failed = connected(ALICES).refreshFailed(NOW);
+      const read = connected(ALICES);
+      const failed = read.refreshFailedFor(read, NOW);
 
-      expect(
-        ConnectionChoice.usable(integration(), ALICES, failed)?.because,
-      ).toBe('refresh-failed');
+      expect(using(failed)?.because).toBe('refresh-failed');
     });
 
     it('uses a person’s connection they own', () => {
-      expect(
-        ConnectionChoice.usable(integration(), ALICES, connected(ALICES)),
-      ).toBeNull();
+      expect(using(connected(ALICES))).toBeNull();
     });
 
     it('lets the team go on without a connection, as it always has', () => {
@@ -133,8 +156,43 @@ describe('ConnectionChoice', () => {
           integration(ActsAs.team()),
           ConnectionOwner.team(),
           null,
+          'https://files.example.com',
+          NOW,
         ),
       ).toBeNull();
+    });
+
+    it('asks the person to connect again for a server they did not agree to, and for no other one', () => {
+      const connection = connected(ALICES);
+
+      expect(using(connection, 'https://files.example.com')).toMatchObject({
+        because: 'new-host',
+        host: 'files.example.com',
+      });
+      expect(using(connection, null)).toBeNull();
+    });
+
+    it('goes on after the token address changed until the token is over, and then asks', () => {
+      const over = new Date('2026-10-05T11:00:00.000Z');
+      const connection = connected(ALICES, over);
+      const changed = goingTo('https://api.linear.app').refreshingAt(
+        'https://sign-in.example.com/token',
+      );
+      const needs = 'https://api.linear.app';
+
+      expect(using(connection, needs, changed)).toBeNull();
+      expect(using(connection, needs, changed, over)).toMatchObject({
+        because: 'new-host',
+        host: 'sign-in.example.com',
+      });
+      expect(
+        using(
+          connection,
+          needs,
+          changed.refreshingAt('https://api.linear.app/v2/token'),
+          over,
+        ),
+      ).toMatchObject({ host: 'https://api.linear.app/v2/token' });
     });
   });
 });

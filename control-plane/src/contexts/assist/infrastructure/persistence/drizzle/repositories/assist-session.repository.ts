@@ -1,5 +1,6 @@
 import { AssistSession } from '@assist/domain/aggregates/assist-session.aggregate';
 import { AssistSessionVersionConflictError } from '@assist/domain/exceptions/assist-session-version-conflict.error';
+import { UNSETTLED_SESSION_STATUSES } from '@assist/domain/lifecycles/assist-session.lifecycle';
 import type { AssistSessionRepository } from '@assist/domain/repositories/assist-session.repository';
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
@@ -79,7 +80,7 @@ export class DrizzleAssistSessionRepository implements AssistSessionRepository {
             assistSession.purpose,
             purposes.map((each) => each.value),
           ),
-          inArray(assistSession.status, ['ordered', 'running']),
+          inArray(assistSession.status, [...UNSETTLED_SESSION_STATUSES]),
         ),
       );
 

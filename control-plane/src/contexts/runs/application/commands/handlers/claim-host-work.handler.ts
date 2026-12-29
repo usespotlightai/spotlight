@@ -50,7 +50,8 @@ import { distinct } from '@shared-kernel/domain/distinct';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const CLAIM_WINDOW_MS = 60_000;
 
@@ -63,6 +64,7 @@ const sandboxForRun = (run: Run, host: string): SandboxForRun => ({
   lineFingerprint: run.lineFingerprint?.value ?? null,
   hostId: host,
   runId: run.id.value,
+  attempt: run.attempt.number,
 });
 
 const claimantOf = (
@@ -165,6 +167,15 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
 
       if (started.outcome === 'host-outdated') {
         return started;
+      }
+
+      if (
+        started.outcome === 'image-unreported' &&
+        into?.workspaceId === workspace &&
+        (await this.lostItsImage(command, into))
+      ) {
+        await this.replacedOnceARunLeavesTheImage(command, into, until);
+        return { outcome: 'nothing' };
       }
 
       if (started.outcome !== 'started') {
@@ -327,6 +338,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         await this.taken.dropRun(run, claimant.runner).catch(() => undefined);
         throw error;
       });
+
+    if (!sandbox) {
+      await this.taken.dropRun(run, claimant.runner);
+      return 'requeued';
+    }
 
     return {
       kind: 'work',
@@ -509,7 +525,10 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     }
 
     if ('warmFor' in into) {
-      if (await this.madeFromAnOlderImage(command)) {
+      if (
+        (await this.madeFromAnOlderImage(command)) ||
+        (await this.lostItsImage(command, into))
+      ) {
         await this.sandboxes.drain(into.id);
         return null;
       }
@@ -600,15 +619,56 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       return;
     }
 
-    await this.sandboxes.drain(into.id);
-    await this.runnerUpdates.moved(
+    await this.movedOff(
+      into.id,
       await this.runs.queuedWithKey(
         workspaceId,
         WorkingCopyKey.parse(into.key),
       ),
-      into.id,
-      this.clock.now(),
     );
+  }
+
+  private lostItsImage(
+    command: ClaimHostWorkCommand,
+    into: SandboxTakingRuns,
+  ): Promise<boolean> {
+    return this.sandboxes.lostItsImage(into.id, command.host, command.image);
+  }
+
+  private async replacedOnceARunLeavesTheImage(
+    command: ClaimHostWorkCommand,
+    into: SandboxTakingRuns,
+    until: Date,
+  ): Promise<void> {
+    if ('warmFor' in into) {
+      await this.sandboxes.drain(into.id);
+      return;
+    }
+
+    const workspaceId = WorkspaceId.of(into.workspaceId);
+    const key = WorkingCopyKey.parse(into.key);
+    const image = RunnerImage.of(command.image);
+    const waiting = await this.polls.polled(
+      async () => {
+        const queued = await this.runs.queuedWithKey(workspaceId, key);
+
+        return ClaimOrder.leavesImage(queued, image) ? queued : null;
+      },
+      [workIn(into.workspaceId)],
+      until,
+    );
+
+    if (waiting !== null) {
+      await this.movedOff(into.id, waiting);
+    }
+  }
+
+  private async movedOff(
+    sandboxId: string,
+    waiting: readonly Run[],
+  ): Promise<void> {
+    await this.sandboxes.drain(sandboxId);
+    await this.runnerUpdates.moved(waiting, sandboxId, this.clock.now());
   }
 
   private async claimedIntoWarm(

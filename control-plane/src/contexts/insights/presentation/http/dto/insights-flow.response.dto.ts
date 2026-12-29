@@ -56,14 +56,21 @@ export class StationFlowResponseDto {
   @ApiProperty({
     type: SpreadResponseDto,
     description:
-      'From the station asking a person in the inbox to a person answering',
+      'From when people got a question of the station in the inbox to its answer by a person or an agent. Leaves out what a person took while an agent had it',
   })
   readonly inbox: SpreadResponseDto;
 
-  @ApiProperty({ example: 4, description: 'Times it asked a person' })
+  @ApiProperty({
+    example: 4,
+    description:
+      'Questions of the station that people got. One that an agent has first counts once it reaches people',
+  })
   readonly asks: number;
 
-  @ApiProperty({ example: 1, description: 'Asks nobody has answered yet' })
+  @ApiProperty({
+    example: 1,
+    description: 'Asks nobody has answered yet, no person and no agent',
+  })
   readonly unanswered: number;
 
   constructor(station: StationFlowDto) {

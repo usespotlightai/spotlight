@@ -96,6 +96,17 @@ describe('a correction', () => {
         ),
       ).toEqual([RunId.of('run_1'), RunId.of('run_2')]);
     });
+
+    it('still tells of the first run when it moves before it is saved', () => {
+      expect(
+        faultChanges(
+          noted({ source: 'held', key: 'note:9' }).attributedTo({
+            runId: RunId.of('run_2'),
+            stationId: StationId.of('station_build'),
+          }),
+        ),
+      ).toEqual([RunId.of('run_1'), RunId.of('run_1'), RunId.of('run_2')]);
+    });
   });
 
   // A correction awaiting grouping holds its run off calibration's sides, so calibration reads them again once grouping finds no mistake: no fault changed, so nothing else says so (R11-P3-49 follow-up).
@@ -138,8 +149,9 @@ describe('a correction', () => {
     ).toEqual([]);
   });
 
-  it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
+  it('says which pull request reverted the task’s change, which one it undid, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
+    const fix = PullRequestUrl.of('https://github.com/acme/api/pull/155');
     const reverted = (
       reason: string | null,
       text = revertTextOf({ by, reason }),
@@ -148,6 +160,7 @@ describe('a correction', () => {
         source: 'revert',
         key: revertKeyOf(by),
         text,
+        reverted: fix,
         notePosition: null,
         author: null,
       }).revert;
@@ -155,15 +168,29 @@ describe('a correction', () => {
     expect(reverted('It hides slow tests.\n\nSee #135.')).toEqual({
       by,
       reason: 'It hides slow tests.\n\nSee #135.',
+      fix,
     });
-    expect(reverted(null)).toEqual({ by, reason: null });
+    expect(reverted(null)).toEqual({ by, reason: null, fix });
     expect(
       reverted(
         null,
         'The change was reverted by https://github.com/acme/api/pull/162',
       ),
-    ).toEqual({ by, reason: null });
+    ).toEqual({ by, reason: null, fix });
     expect(noted().revert).toBeNull();
+  });
+
+  it('names the pull request it undid when it is a new revert, and only then', () => {
+    const undid = PullRequestUrl.of('https://github.com/acme/api/pull/155');
+
+    expect(() => noted({ source: 'revert' })).toThrow(InvalidCorrectionError);
+    expect(() => noted({ source: 'revert', reverted: null })).toThrow(
+      InvalidCorrectionError,
+    );
+    expect(() => noted({ reverted: undid })).toThrow(InvalidCorrectionError);
+    expect(
+      noted({ source: 'revert', reverted: undid }).reverted?.equals(undid),
+    ).toBe(true);
   });
 
   it('goes to the run that wrote what it is about (R8-22)', () => {
@@ -184,13 +211,14 @@ describe('a correction', () => {
   });
 
   it('finds the last revert among the corrections of a task', () => {
-    const revertBy = (number: number, at: Date) =>
+    const revertBy = (number: number, at: Date, fix = 155) =>
       noted({
         source: 'revert',
         key: revertKeyOf(
           PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
         ),
         text: null,
+        reverted: PullRequestUrl.of(`https://github.com/acme/api/pull/${fix}`),
         notePosition: null,
         author: null,
         at,
@@ -198,10 +226,53 @@ describe('a correction', () => {
     const later = new Date(NOW.getTime() + 60_000);
 
     expect(
-      lastRevertOf([revertBy(162, later), noted(), revertBy(150, NOW)])?.by
-        .value,
+      lastRevertOf(
+        [revertBy(162, later), noted(), revertBy(150, NOW)],
+        new Map(),
+        [],
+      )?.by.value,
     ).toBe('https://github.com/acme/api/pull/162');
-    expect(lastRevertOf([noted()])).toBeNull();
+    // Recorded later, but merged before the other one.
+    expect(
+      lastRevertOf(
+        [revertBy(162, later), revertBy(150, NOW)],
+        new Map([
+          ['https://github.com/acme/api/pull/162', NOW],
+          ['https://github.com/acme/api/pull/150', later],
+        ]),
+        [],
+      ),
+    ).toMatchObject({
+      by: PullRequestUrl.of('https://github.com/acme/api/pull/150'),
+      madeAt: later,
+    });
+    // The time of the older one is forgotten, though it was recorded last: it undid an earlier merge.
+    expect(
+      lastRevertOf(
+        [revertBy(162, NOW, 170), revertBy(150, later)],
+        new Map([
+          [
+            'https://github.com/acme/api/pull/162',
+            new Date(NOW.getTime() + 3000),
+          ],
+        ]),
+        [155, 170].map((number, place) => ({
+          url: PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
+          merged: true,
+          closed: true,
+          mergedAt: new Date(NOW.getTime() + place * 1000),
+        })),
+      )?.by.value,
+    ).toBe('https://github.com/acme/api/pull/162');
+    expect(lastRevertOf([noted()], new Map(), [])).toBeNull();
+    // One that the team took back says nothing.
+    expect(
+      lastRevertOf(
+        [revertBy(150, NOW), revertBy(162, later).retractedBy(null, later)],
+        new Map(),
+        [],
+      )?.by.value,
+    ).toBe('https://github.com/acme/api/pull/150');
   });
 
   it('says something when it comes from a person’s words', () => {
@@ -291,6 +362,7 @@ describe('a correction', () => {
         source: 'revert',
         key: 'revert:octocat',
         text: 'The change was reverted by octocat',
+        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
       }).uncheckable,
     ).toBe('revert');
     expect(
@@ -367,6 +439,7 @@ describe('a correction', () => {
       noted({
         source: 'revert',
         text: 'The change was reverted by maya',
+        reverted: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
       }).classifiedAs(NOT_A_PATTERN).faultsItsRun,
     ).toBe(true);
   });

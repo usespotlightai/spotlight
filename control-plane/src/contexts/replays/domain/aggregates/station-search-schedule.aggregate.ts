@@ -42,6 +42,7 @@ interface ReplacedSchedule {
   readonly lastSkip: SearchSkip | null;
   readonly alertPendingSince: Date | null;
   readonly checkAfter: Date;
+  // No longer read; kept so that the release before can still read a pending start.
   readonly startedCheckAfter: Date;
 }
 
@@ -67,14 +68,28 @@ const isStep = (step: SearchStepKey, key: SearchStepKey): boolean =>
   (key.kind === 'start' ||
     (key.request !== null && (step.request?.equals(key.request) ?? false)));
 
+const joins = (
+  step: SearchStepKey,
+  searchId: SearchId,
+  request: CandidateId,
+): boolean => isStep(step, { kind: 'join', searchId, request });
+
+// The release before could count two requests that join one search at the same moment, so putting one in the other's place may name it twice.
+const eachOnce = (requests: readonly CandidateId[]): readonly CandidateId[] =>
+  requests.filter(
+    (each, at) => !requests.slice(0, at).some((other) => other.equals(each)),
+  );
+
 const includes = (tasks: readonly TaskId[], task: TaskId): boolean =>
   tasks.some((each) => each.equals(task));
 
 const sameTime = (one: Date | null, other: Date | null): boolean =>
   one?.getTime() === other?.getTime();
 
+const earlierOf = (one: Date, other: Date): Date => (one < other ? one : other);
+
 const earlier = (one: Date | null, other: Date | null): Date | null =>
-  one && other ? (one < other ? one : other) : (one ?? other);
+  one && other ? earlierOf(one, other) : (one ?? other);
 
 interface State {
   readonly station: ReplayedStation;
@@ -270,10 +285,12 @@ export class StationSearchSchedule extends EventRecorder {
   takesJoinOn(
     at: Date,
     requestsPerDay: number,
+    searchId: SearchId,
     ofSearch: (request: CandidateId) => boolean,
   ): boolean {
     return (
-      this.countedToday(at, ofSearch) || this.takesRequestOn(at, requestsPerDay)
+      this.countedToday(at, searchId, ofSearch) ||
+      this.takesRequestOn(at, requestsPerDay)
     );
   }
 
@@ -301,7 +318,7 @@ export class StationSearchSchedule extends EventRecorder {
     // Whether a counted request is one the joined search holds.
     ofSearch: (request: CandidateId) => boolean;
   }): StationSearchSchedule {
-    const counted = this.countedToday(input.at, input.ofSearch)
+    const counted = this.countedToday(input.at, input.searchId, input.ofSearch)
       ? this
       : this.counted(input.request, input.at, input.requestsPerDay);
 
@@ -527,7 +544,7 @@ export class StationSearchSchedule extends EventRecorder {
 
   stepConfirmed(key: SearchStepKey): StationSearchSchedule {
     const step = this.stepOf(key);
-    const confirmed = this.resolved(key);
+    const confirmed = this.resolved(key).countedBy(key);
 
     return step
       ? confirmed.with({
@@ -557,7 +574,12 @@ export class StationSearchSchedule extends EventRecorder {
     );
     const handedOn = step.addedTasks.filter(searchedElsewhere);
     const withdrawn = this.resolved(key)
-      .uncounted(step.request)
+      .uncounted(
+        step.request,
+        others.find(
+          (each) => each.kind === 'join' && each.searchId.equals(step.searchId),
+        )?.request ?? null,
+      )
       .with({
         searchedTasks,
         pendingSteps: others.map((each) => ({
@@ -584,11 +606,9 @@ export class StationSearchSchedule extends EventRecorder {
             this.state.alertPendingSince,
             replaced.alertPendingSince,
           ),
-          checkAfter: sameTime(
-            this.state.checkAfter,
-            replaced.startedCheckAfter,
-          )
-            ? replaced.checkAfter
+          // A look since may have made it wait for the period of the start it takes back.
+          checkAfter: sameTime(this.state.lastStartedAt, step.at)
+            ? earlierOf(this.state.checkAfter, replaced.checkAfter)
             : this.state.checkAfter,
         })
       : withdrawn;
@@ -638,23 +658,59 @@ export class StationSearchSchedule extends EventRecorder {
     });
   }
 
+  // By a request the search holds, or by one that joins it at this moment.
   private countedToday(
     at: Date,
+    searchId: SearchId,
     ofSearch: (request: CandidateId) => boolean,
   ): boolean {
-    const { requests } = this.state;
+    const { requests, pendingSteps } = this.state;
 
-    return requests?.day === dayOf(at) && requests.counted.some(ofSearch);
+    return (
+      requests?.day === dayOf(at) &&
+      requests.counted.some(
+        (counted) =>
+          ofSearch(counted) ||
+          pendingSteps.some((each) => joins(each, searchId, counted)),
+      )
+    );
   }
 
-  private uncounted(request: CandidateId | null): StationSearchSchedule {
+  // The day may count a search by a request that has not joined it yet, and may never. Once another one joined, it counts the search by that one.
+  private countedBy({ kind, searchId, request }: SearchStepKey) {
+    const { requests, pendingSteps } = this.state;
+
+    if (kind !== 'join' || !request || !requests) {
+      return this;
+    }
+
+    const counted = eachOnce(
+      requests.counted.map((each) =>
+        pendingSteps.some((step) => joins(step, searchId, each))
+          ? request
+          : each,
+      ),
+    );
+
+    return this.with({ requests: { day: requests.day, counted } });
+  }
+
+  // Another request that joins the same search at this moment is counted in its place.
+  private uncounted(
+    request: CandidateId | null,
+    instead: CandidateId | null,
+  ): StationSearchSchedule {
     const { requests } = this.state;
 
     if (!request || !requests) {
       return this;
     }
 
-    const counted = requests.counted.filter((each) => !each.equals(request));
+    const counted = eachOnce(
+      requests.counted.flatMap((each) =>
+        each.equals(request) ? (instead ? [instead] : []) : [each],
+      ),
+    );
 
     return this.with({
       requests: counted.length > 0 ? { day: requests.day, counted } : null,

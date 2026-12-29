@@ -26,14 +26,17 @@ import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-sourc
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
 import { USAGE_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
-import { amount, timestamptz } from '@platform/persistence/drizzle/columns';
+import {
+  amount,
+  jsonb,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -88,6 +91,8 @@ export interface ChangeVerdictColumn {
     readonly runsBefore: number;
     readonly runsAfter: number;
   };
+  readonly take?: 'not-seen' | 'not-known';
+  readonly sinceTake?: true;
 }
 
 export interface CanaryVerdictColumn {
@@ -200,6 +205,8 @@ export const correction = pgTable(
     source: correctionSource('source').notNull(),
     key: text('key').notNull(),
     text: text('text'),
+    // The pull request of the task that a revert undid; null for a revert recorded before Spotlight kept it.
+    revertedPullRequest: text('reverted_pull_request'),
     repository: text('repository'),
     path: text('path'),
     lineStart: integer('line_start'),
@@ -340,6 +347,7 @@ export const pattern = pgTable(
     settlingWaitingFor: usageWaitingFor('settling_waiting_for'),
     state: patternState('state').notNull(),
     routeKind: patternRouteKind('route_kind'),
+    // Without a route kind, the task that a dismissed pattern was filed to, or whose fix one that waits for the team came back after.
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
     routeRevisionId: text('route_revision_id'),
@@ -389,7 +397,9 @@ export const pattern = pgTable(
     // The config fingerprint the merged change proposed: only runs on it show the fix.
     searchFixFingerprint: text('search_fix_fingerprint'),
     searchFixBasedOn: text('search_fix_based_on'),
-    // On Spotlight's clock, when the station took the change, or until then, when Spotlight saw the merge.
+    // On Spotlight's clock, when it saw the station take the change.
+    searchFixTakenAt: timestamptz('search_fix_taken_at'),
+    // Of a change that merged before search_fix_taken_at was kept: when the station took it, or when Spotlight heard of the merge.
     searchFixLiveSince: timestamptz('search_fix_live_since'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     searchFixBefore: jsonb('search_fix_before').$type<{
@@ -428,6 +438,8 @@ export const pattern = pgTable(
     linkedAt: timestamptz('linked_at'),
     // The pattern of its link whose station search it went to, when it did not ask for that search itself; kept after the search ended.
     searchedWith: text('searched_with'),
+    // The station whose search or outside change it follows, kept after either ended.
+    searchedStation: text('searched_station'),
     // The patterns a person unlinked it from, which Spotlight never links it to again.
     separatedFrom: text('separated_from')
       .array()
@@ -544,6 +556,8 @@ export const taskGrouping = pgTable(
     teamId: text('team_id').notNull(),
     lineId: text('line_id').notNull(),
     round: integer('round').notNull(),
+    // False from when a grouping begins because its task finished until the task is decided. The rows from before this column stay true, also those that a refused tool call began.
+    decided: boolean('decided').notNull().default(true),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
     jobDueAt: timestamptz('job_due_at'),
@@ -557,6 +571,11 @@ export const taskGrouping = pgTable(
     check(
       'task_grouping_counts_not_negative',
       sql`${table.round} >= 1 and ${table.jobAttempts} >= 0`,
+    ),
+    // A task that only finished has one paid session. A server from before that rule cannot start another round for it either.
+    check(
+      'task_grouping_one_round_until_decided',
+      sql`${table.decided} or ${table.round} = 1`,
     ),
   ],
 );
@@ -581,6 +600,21 @@ export const groupingSpend = pgTable(
     primaryKey({ columns: [table.teamId, table.month] }),
     index('grouping_spend_workspace_idx').on(table.workspaceId),
   ],
+);
+
+export const repositoryRefusals = pgTable(
+  'repository_refusals',
+  {
+    teamId: text('team_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    repositories: text('repositories')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    changedAt: timestamptz('changed_at'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [index('repository_refusals_workspace_idx').on(table.workspaceId)],
 );
 
 export interface ToolFailureColumn {

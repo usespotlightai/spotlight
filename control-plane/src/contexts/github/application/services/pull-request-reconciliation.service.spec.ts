@@ -111,6 +111,7 @@ const reconciledMerge = new PullRequestClosed(
   6606,
   { commit: COMMIT },
   MERGED_AT,
+  MERGED_AT,
   true,
 );
 

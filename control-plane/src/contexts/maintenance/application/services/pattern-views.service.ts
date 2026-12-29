@@ -5,6 +5,7 @@ import type {
   PatternChangeVerdictDto,
   PatternDetailDto,
   PatternDto,
+  PatternFixLandedAgainDto,
   PatternFromCorrectionsDto,
   PatternFromUsageDto,
   PatternRouteDto,
@@ -48,10 +49,12 @@ import type { AddressedCorrections } from '@maintenance/domain/services/addresse
 import {
   changeOutcomeOf,
   type Recurrences,
+  untakenWords,
 } from '@maintenance/domain/services/config-change-verdict';
 import { correctionRatesOf } from '@maintenance/domain/services/correction-rate';
 import { filingBlockOf } from '@maintenance/domain/services/filing-block';
 import { takesMaintenanceTasks } from '@maintenance/domain/services/filing-station';
+import { fixLandedAgainOf } from '@maintenance/domain/services/fix-landed-again';
 import {
   conclusionOf,
   fixProofReport,
@@ -84,6 +87,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
@@ -211,6 +215,17 @@ const vouchedBeforeMerge: Readonly<
   'unused-removal': '',
 };
 
+// While nothing after the merge counts yet, or never will; null once the runs since the take do.
+const takeWaitOf = (pattern: Pattern): string | null => {
+  if (pattern.awaitsTake) {
+    return `The change merged, but Spotlight has not seen the station take it yet. It reaches the runs only when a person applies the Terraform of the line. Spotlight judges it on runs after that, up to ${CHANGE_VERDICT_DAYS} days after the merge.`;
+  }
+
+  return pattern.takeUnknown && !pattern.watchesStationHarm
+    ? 'Spotlight cannot tell when the station takes this change, so it will not judge whether it helped.'
+    : null;
+};
+
 // Without a canary, Spotlight cannot tell here whether a gate or a person passed the change.
 const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
   const due = pattern.verdictDue;
@@ -220,14 +235,15 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
   }
 
   const vouched = due.vouchedBy ? vouchedBeforeMerge[due.vouchedBy] : '';
+  const watched = pattern.watchesStationHarm
+    ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
+    : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`;
 
   return {
     pullRequest: due.fix.pullRequest.value,
     mergedAt: due.fix.mergedAt.toISOString(),
     verdictBy: due.by.toISOString(),
-    says: pattern.watchesStationHarm
-      ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
-      : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
+    says: takeWaitOf(pattern) ?? watched,
   };
 };
 
@@ -280,15 +296,20 @@ const changeVerdictViewOf = (
   const { before, after } = verdict;
   const outcome = changeOutcomeOf(verdict);
   const afterDays = verdict.afterDays ?? CHANGE_VERDICT_DAYS;
-  const afterWindow = `in the ${counted(afterDays, 'day', 'days')} after the change`;
+  const afterWindow = verdict.sinceTake
+    ? 'since the station took the change'
+    : `in the ${counted(afterDays, 'day', 'days')} after the change`;
   const beforeWindow = `in the ${CHANGE_VERDICT_DAYS} days before`;
+  const against = verdict.sinceTake
+    ? `${beforeWindow} the merge`
+    : beforeWindow;
   const compared =
     before && after
-      ? `the pattern was seen ${seenOver(after)} ${afterWindow}, against ${seenOver(before)} ${beforeWindow}`
+      ? `the pattern was seen ${seenOver(after)} ${afterWindow}, against ${seenOver(before)} ${against}`
       : '';
   const corrected =
     before && after
-      ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${beforeWindow}`
+      ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${against}`
       : '';
 
   const { measured } = verdict;
@@ -329,7 +350,7 @@ const changeVerdictViewOf = (
     before,
     after,
     afterDays,
-    says: says[outcome],
+    says: untakenWords(verdict) ?? says[outcome],
   };
 };
 
@@ -410,7 +431,7 @@ export class PatternViews {
     );
   }
 
-  async detail(pattern: Pattern): Promise<PatternDetailDto> {
+  async detail(pattern: Pattern, mayAct: boolean): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId, 'skip');
@@ -425,7 +446,10 @@ export class PatternViews {
       },
       onLine,
       now,
+      mayAct,
     );
+
+    const fixLandedAgain = await this.fixLandedAgainOf(pattern);
 
     if (evidence.source === 'usage') {
       return {
@@ -440,6 +464,8 @@ export class PatternViews {
           await this.lookupOf([pattern]),
         ),
         filingBlock,
+        mayChange: mayAct,
+        fixLandedAgain,
       };
     }
 
@@ -464,6 +490,8 @@ export class PatternViews {
         routing,
       ),
       filingBlock,
+      mayChange: mayAct,
+      fixLandedAgain,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -480,6 +508,39 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  private async fixLandedAgainOf(
+    pattern: Pattern,
+  ): Promise<PatternFixLandedAgainDto | null> {
+    const taskId = pattern.fixingSince && pattern.fixedIn;
+    const corrections = taskId ? await this.corrections.ofTask(taskId) : [];
+
+    if (!taskId || !corrections.some((each) => each.revert !== null)) {
+      return null;
+    }
+
+    const merges = await this.work.mergedPullRequests([taskId]);
+    const landed = fixLandedAgainOf(
+      pattern,
+      corrections,
+      merges.map((each) => ({
+        url: PullRequestUrl.of(each.url),
+        mergedAt: each.mergedAt,
+        merged: true,
+        closed: true,
+      })),
+    );
+
+    return (
+      landed && {
+        pullRequest: landed.pullRequest.value,
+        number: landed.pullRequest.number,
+        revertedBy: landed.revert.by.value,
+        reason: landed.revert.reason,
+        reverted: landed.revert.fix?.value ?? null,
+      }
+    );
   }
 
   // The corrections on the line in the last 30 days that no run could take.

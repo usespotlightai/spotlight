@@ -13,6 +13,7 @@ import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -138,7 +139,7 @@ const LINEAR: HarnessProfileShape = {
   ],
   native: {},
   secrets: [],
-  sandboxEnv: [],
+  sandboxEnv: [{ variable: 'APP_KEY', secret: SecretName.of('DEV_APP_KEY') }],
 };
 
 const SCREENSHOT = Attachment.of({
@@ -238,6 +239,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
     workspaceId: WorkspaceId.of('ws_1'),
     ended: true,
     startedFrom: {
+      attempt: 1,
       archiveId: 'archive_1',
       archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
       at: NOW,
@@ -485,6 +487,7 @@ describe('StationTrials', () => {
   it('sends a trial to the store its archive is in, not where the line keeps working copies now', async () => {
     facts = factsOf({
       startedFrom: {
+        attempt: 1,
         archiveId: 'archive_1',
         archiveRestoredFrom: WorkingCopyRequirement.in(
           WorkingCopyStoreName.of('pando-eu'),
@@ -565,6 +568,7 @@ describe('StationTrials', () => {
     const BASE = 'b'.repeat(40);
     facts = factsOf({
       startedFrom: {
+        attempt: 1,
         archiveId: 'archive_1',
         archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
         at: NOW,
@@ -635,6 +639,7 @@ describe('StationTrials', () => {
     expect(spec.manifest).toBeUndefined();
     expect(spec.catalog).toBeUndefined();
     expect(spec.injectedSecrets).toBeUndefined();
+    expect(spec.sandboxEnv).toBeUndefined();
     expect(spec.startingPoint).toBeUndefined();
     expect(spec.harnessSetup).toEqual({
       files: [{ path: 'dev/servers.json', text: '' }],
@@ -783,6 +788,7 @@ describe('StationTrials', () => {
       () => {
         facts = factsOf({
           startedFrom: {
+            attempt: 1,
             archiveId: 'archive_1',
             archiveRestoredFrom: null,
             at: NOW,

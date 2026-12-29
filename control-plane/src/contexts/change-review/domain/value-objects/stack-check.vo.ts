@@ -6,6 +6,7 @@ import type {
   HunkId,
   LayerId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const CHECK_STATUS_VIEWS = ['waiting', 'checked', 'skipped'] as const;
@@ -53,6 +54,9 @@ export const MAX_CHECK_COMMAND = 65_536;
 
 export interface CheckStep {
   readonly id: StepId;
+  /** Whether it starts from the base again, without the hunks of the step before it. */
+  readonly startsOver: boolean;
+  /** The hunks it adds to those it starts with. */
   readonly hunks: readonly HunkId[];
   readonly stopsOnFailure: boolean;
   readonly runsSetup: boolean;
@@ -81,10 +85,15 @@ const QUEUE_TIMEOUT = 'queue-timeout';
 
 const PROVISION_FAILED = 'provision-failed';
 
+const CONTENT_LEFT_OUT = 'content-left-out';
+const SECRET_REDACTED = 'secret-redacted';
+
 export type SkipCode =
   | ReportedSkip
   | typeof QUEUE_TIMEOUT
-  | typeof PROVISION_FAILED;
+  | typeof PROVISION_FAILED
+  | typeof CONTENT_LEFT_OUT
+  | typeof SECRET_REDACTED;
 
 const MAX_SKIP_DETAIL = 2_000;
 
@@ -101,7 +110,7 @@ export const skipOf = (code: string, detail: string | null): StackSkip => {
     );
   }
 
-  const trimmed = detail?.trim().slice(-MAX_SKIP_DETAIL);
+  const trimmed = endOf(detail?.trim() ?? '', MAX_SKIP_DETAIL);
 
   return {
     code,
@@ -121,6 +130,10 @@ export const parseStoredSkip = (
         : { code: PROVISION_FAILED, detail, attempts };
     case QUEUE_TIMEOUT:
       return { code: QUEUE_TIMEOUT, detail };
+    case CONTENT_LEFT_OUT:
+      return { code: CONTENT_LEFT_OUT, detail };
+    case SECRET_REDACTED:
+      return { code: SECRET_REDACTED, detail };
     default:
       return skipOf(code, detail);
   }
@@ -137,6 +150,24 @@ export const provisionFailed = (
 
 export const queueTimeout = (): StackSkip => ({
   code: QUEUE_TIMEOUT,
+  detail: null,
+});
+
+const MAX_NAMED_FILES = 10;
+
+/** Why a change that fails its check without the content of these files proves nothing. */
+export const contentLeftOut = (paths: readonly string[]): StackSkip => ({
+  code: CONTENT_LEFT_OUT,
+  detail: [
+    ...paths.slice(0, MAX_NAMED_FILES),
+    ...(paths.length > MAX_NAMED_FILES
+      ? [`and ${paths.length - MAX_NAMED_FILES} more`]
+      : []),
+  ].join('\n'),
+});
+
+export const secretRedacted = (): StackSkip => ({
+  code: SECRET_REDACTED,
   detail: null,
 });
 

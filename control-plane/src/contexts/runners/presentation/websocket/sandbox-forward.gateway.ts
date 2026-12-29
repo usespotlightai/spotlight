@@ -27,6 +27,10 @@ import {
 } from '@runners/application/ports/forward-sessions.port';
 import { ForwardLease } from '@runners/presentation/websocket/forward-lease';
 import { ForwardStream } from '@runners/presentation/websocket/forward-stream';
+import {
+  CLOSED_FOR,
+  SandboxDoors,
+} from '@runners/presentation/websocket/sandbox-doors';
 import { upgradePerson } from '@runners/presentation/websocket/upgrade-person';
 import {
   LOGGER,
@@ -74,6 +78,7 @@ export class SandboxForwardGateway
     private readonly adapters: HttpAdapterHost,
     @Inject(FORWARD_SESSIONS) private readonly forwards: ForwardSessionsPort,
     @Inject(SESSION_READER) private readonly people: SessionReaderPort,
+    private readonly doors: SandboxDoors,
     @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
@@ -87,7 +92,7 @@ export class SandboxForwardGateway
 
   beforeApplicationShutdown(): void {
     for (const lease of this.leases.values()) {
-      lease.close(1001, 'Spotlight restarts. Please connect again.');
+      lease.close(1001, 'Spotlight is restarting. Reconnect in a moment.');
     }
     this.leases.clear();
     this.sockets.close();
@@ -118,32 +123,31 @@ export class SandboxForwardGateway
       return;
     }
 
-    const person = await upgradePerson(request, this.people, this.logger);
+    const person = await upgradePerson(
+      request,
+      socket,
+      this.people,
+      this.logger,
+    );
 
     if (!person) {
-      refuseUpgrade(
-        socket,
-        401,
-        'Your session is missing or expired. Please sign in, or run spotlight login.',
-      );
       return;
     }
 
     const ticket: ForwardTicket = { ...asked, person: person.id };
 
     let admitted: boolean;
+    let mayOpen: boolean;
     try {
       admitted = await this.forwards.admits(ticket);
+      mayOpen =
+        admitted && (await this.doors.opensTo(person.id, asked.sandboxId));
     } catch (error) {
       this.logger.warn(
         { sandboxId: asked.sandboxId, error },
         'Could not read the forward lease of a sandbox',
       );
-      refuseUpgrade(
-        socket,
-        503,
-        'Sorry, the sandbox could not be opened. Please try again.',
-      );
+      refuseUpgrade(socket, 503, 'Couldn’t open the sandbox. Try again.');
       return;
     }
 
@@ -151,8 +155,13 @@ export class SandboxForwardGateway
       refuseUpgrade(
         socket,
         404,
-        `No forward ${asked.holder} of port ${asked.port} on sandbox ${asked.sandboxId}. Please forward the server again.`,
+        `Forward ${asked.holder} for port ${asked.port} not found on sandbox ${asked.sandboxId}. Forward the port again.`,
       );
+      return;
+    }
+
+    if (!mayOpen) {
+      refuseUpgrade(socket, 403, CLOSED_FOR.refused.reason);
       return;
     }
 
@@ -163,7 +172,7 @@ export class SandboxForwardGateway
       refuseUpgrade(
         socket,
         429,
-        `This forward has ${MAX_STREAMS_PER_FORWARD} open connections. Please close some and try again.`,
+        `This forward reached its connection limit (${MAX_STREAMS_PER_FORWARD}). Close some connections and try again.`,
       );
       return;
     }
@@ -179,6 +188,7 @@ export class SandboxForwardGateway
         websocket,
         ticket,
         this.forwards,
+        this.doors.session(request, person.id),
         this.logger,
       );
 
@@ -195,8 +205,12 @@ export class SandboxForwardGateway
       return found;
     }
 
-    const lease = new ForwardLease(forward, this.forwards, this.logger, () =>
-      this.leases.delete(key),
+    const lease = new ForwardLease(
+      forward,
+      this.forwards,
+      this.doors.access(forward.person, forward.sandboxId),
+      this.logger,
+      () => this.leases.delete(key),
     );
     this.leases.set(key, lease);
     return lease;

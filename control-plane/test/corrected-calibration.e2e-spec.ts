@@ -365,13 +365,20 @@ const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
       anOutboxRecord(),
     );
 
-  // A verdict delivered in the background may record the reading at the same moment; delivery tries again, as here.
-  await recording().catch(async (error: unknown) => {
-    if (!(error instanceof StationCalibrationVersionConflictError)) {
-      throw error;
+  // Verdicts delivered in the background may record the reading at the same moment; delivery tries again, as here.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await recording();
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof StationCalibrationVersionConflictError) ||
+        attempt === 5
+      ) {
+        throw error;
+      }
     }
-    await recording();
-  });
+  }
 };
 
 beforeAll(async () => {
@@ -1137,8 +1144,8 @@ describe('a calibration both ways: replays should pass what people accepted and 
     expect(
       searchable.reasons.find((each) => each.kind === 'replay-off-live'),
     ).toMatchObject({
-      reason: 'Replays of the live config don’t track live runs.',
-      todo: 'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
+      reason: 'Replay results differ from live runs.',
+      todo: 'The judge rejected work reviewers accepted (12 of 20 replays of unchanged, accepted first runs. At least 70% must pass) — the claim “Adds a test.” (failed in 12) may be stricter than the team. Calibration used only accepted tasks because no task had a first run sent back or corrected. The minimum per group is 5. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then recalibrate the station.',
     });
   }, 180_000);
 });
@@ -1198,6 +1205,10 @@ describe('a replay set of runs dispatched before briefed memories were named by 
   }, 120_000);
 
   it('refreshes once its runs are named by key, and forgets its failures', async () => {
+    // The migration ran when the payload was still a jsonb.
+    await db.execute(
+      sql`alter table ${schema.eventOutbox} alter column payload set data type jsonb`,
+    );
     await db.execute(sql.raw(MIGRATION));
     const sets = app.get(DrizzleReplaySetRepository);
     const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));

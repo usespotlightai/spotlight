@@ -5,6 +5,7 @@ import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTi
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { useGroupingSpend } from '@/hooks/api/useMaintenance';
 import { formatMonth } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   capOf,
   GROUPING_SPEND_TILES,
@@ -13,11 +14,11 @@ import {
 } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
-const TITLE = 'Grouping spend';
+const TITLE = t('maintenance.groupingSpendTiles.title');
 
-const ASIDE = 'For the team, all lines';
+const ASIDE = t('maintenance.groupingSpendTiles.scope');
 
-const LABEL = 'Grouping spend of the team';
+const LABEL = t('maintenance.groupingSpendTiles.tilesLabel');
 
 export function GroupingSpendTiles({ teamId }: { teamId: string }) {
   const found = useGroupingSpend(teamId);
@@ -35,7 +36,7 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
     return (
       <InsightsSection title={TITLE} aside={ASIDE}>
         <CouldNotLoad
-          what="The grouping spend"
+          what={t('maintenance.groupingSpendTiles.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -47,16 +48,23 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
     <InsightsSection title={TITLE} aside={ASIDE}>
       <InsightsTiles label={LABEL}>
         <InsightsTile
-          label="Spent this month"
+          label={t('maintenance.groupingSpendTiles.spentThisMonth')}
           value={spendOf(spend)}
-          detail={`On every line of the team, ${formatMonth(spend.month)}`}
-          tooltip={`Spotlight groups corrections with a model. All lines of the team share this spend.${unpricedOf(spend) ?? ''}`}
+          detail={t('maintenance.groupingSpendTiles.spentThisMonthDetail', {
+            month: formatMonth(spend.month),
+          })}
+          tooltip={[
+            t('maintenance.groupingSpendTiles.spentThisMonthTooltip'),
+            unpricedOf(spend),
+          ]
+            .filter((each) => each !== undefined)
+            .join(' ')}
         />
         <InsightsTile
-          label="Monthly cap"
+          label={t('maintenance.groupingSpendTiles.monthlyCap')}
           value={capOf(spend)}
-          detail="One cap for the team"
-          tooltip="When the spend reaches the cap, grouping stops on every line of the team until the next month."
+          detail={t('maintenance.groupingSpendTiles.monthlyCapDetail')}
+          tooltip={t('maintenance.groupingSpendTiles.monthlyCapTooltip')}
         />
       </InsightsTiles>
     </InsightsSection>

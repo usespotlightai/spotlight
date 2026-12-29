@@ -1,4 +1,5 @@
 import { nonEmpty } from '@/lib/non-empty';
+
 export type Whence = {
   slug: string;
   teamId: string;
@@ -39,9 +40,6 @@ export const installUrlFor = (base: string, whence: Whence): string => {
 
   return url.toString();
 };
-
-export const formatRepos = (count: number): string =>
-  count === 1 ? '1 repository' : `${count} repositories`;
 
 export const inaccessibleOf = (
   used: readonly string[],

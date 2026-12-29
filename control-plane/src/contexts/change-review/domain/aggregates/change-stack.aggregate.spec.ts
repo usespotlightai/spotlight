@@ -2,6 +2,7 @@ import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggre
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
+import { QuestionChangedError } from '@change-review/domain/exceptions/question-changed.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import type { HunkLink } from '@change-review/domain/services/diff-facts';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
@@ -36,6 +37,7 @@ import {
   JOB_BACKOFF_MS,
   JOB_LEASE_MS,
   MAX_JOB_ATTEMPTS,
+  PendingJob,
   WAIT_MS,
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -227,6 +229,7 @@ describe('ChangeStack', () => {
       stack.pullEvents();
 
       expect(kindsOf(stack.deadLetter(LATER))).toEqual([
+        'change-stack.failed',
         'change-stack.trial-settled',
       ]);
     });
@@ -372,11 +375,16 @@ describe('ChangeStack', () => {
       });
     });
 
-    it('says nothing when it could not be generated', () => {
+    it('says only that it failed when it could not be generated', () => {
       const stack = pushed();
       stack.pullEvents();
 
-      expect(stack.deadLetter(LATER).pullEvents()).toEqual([]);
+      expect(
+        stack
+          .deadLetter(LATER)
+          .pullEvents()
+          .map((each) => each.kind),
+      ).toEqual(['change-stack.failed']);
     });
 
     it('is told apart from a run’s stack, which says which run and task it completed for', () => {
@@ -516,7 +524,9 @@ describe('ChangeStack', () => {
 
     expect(failed.state).toBe('failed');
     expect(failed.failure).toBe('broke-rules');
-    expect(failed.pullEvents()).toEqual([]);
+    expect(failed.pullEvents().map((each) => each.kind)).toEqual([
+      'change-stack.failed',
+    ]);
   });
 
   it('completes only once', () => {
@@ -569,6 +579,94 @@ describe('ChangeStack', () => {
     ).toBe(true);
     expect(waited.draftingRound().equals(leased.draftingRound())).toBe(true);
     expect(retried.draftingRound().equals(leased.draftingRound())).toBe(false);
+  });
+
+  it('keeps the session of a server that was cut off, and numbers the next one after its answer was used', () => {
+    const first = generating().leaseJob(NOW);
+    const takenOver = first.leaseJob(new Date(NOW.getTime() + JOB_LEASE_MS));
+    const next = takenOver
+      .scheduleRetry(LATER)
+      .leaseJob(new Date(LATER.getTime() + 3_600_000));
+
+    // An error says nothing of the session, so it costs the try, as ever.
+    expect([first.session, takenOver.session, next.session]).toEqual([1, 1, 3]);
+    expect(takenOver.draftingRound().attempt).toBe(1);
+    expect(takenOver.scheduleRetry(LATER).session).toBeNull();
+  });
+
+  describe('that takes over from a server that was lost', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const leasedAt = (...times: readonly number[]) =>
+      times.reduce(
+        (stack, after) => stack.leaseJob(new Date(NOW.getTime() + after)),
+        generating(),
+      );
+    const nextSession = (stack: ChangeStack, after: number) => {
+      const at = new Date(NOW.getTime() + after);
+
+      expect(stack.job.isDue(at)).toBe(true);
+      return stack.leaseJob(at).session;
+    };
+
+    it('asks for another session in the same try when the one it found gave nothing, however late the first wait is', () => {
+      const failure = SessionFailure.of('run-failed');
+      const problems = [StackProblem.shape('leaves h2 out')];
+
+      for (const after of [JOB_LEASE_MS, 3 * DAY]) {
+        const at = new Date(NOW.getTime() + after);
+        const over = leasedAt(0, after);
+
+        expect(nextSession(over.settleUndrafted(failure, at), after)).toBe(2);
+        expect(
+          nextSession(
+            over.settleUndrafted(SessionFailure.of('no-harness'), at),
+            after,
+          ),
+        ).toBe(MAX_JOB_ATTEMPTS);
+
+        const broken = over.retryForBrokenRules(problems, at);
+        expect(broken.problems).toEqual(problems);
+        expect(nextSession(broken, after)).toBe(2);
+      }
+    });
+
+    it('reads the session a last time once the day to wait is over, and is given up when that gives nothing', () => {
+      const at = new Date(NOW.getTime() + 2 * DAY);
+      const over = generating()
+        .leaseJob(NOW)
+        .waitJob(NOW)
+        .leaseJob(LATER)
+        .leaseJob(at);
+
+      expect(over.session).toBe(1);
+      const ends = [
+        over.settleUndrafted(SessionFailure.of('run-failed'), at),
+        over.retryForBrokenRules([StackProblem.shape('leaves h2 out')], at),
+        over.waitJob(at).deadLetter(at),
+      ];
+      expect(over.waitJob(at).jobExhausted).toBe(true);
+      expect(ends.map((each) => each.failure)).toEqual([
+        'no-draft-in-time',
+        'no-draft-in-time',
+        'no-draft-in-time',
+      ]);
+      expect(
+        over.settleUndrafted(SessionFailure.of('no-harness'), at).failure,
+      ).toBe('not-generated');
+    });
+
+    it('has its last try for a session of its own, and is given up after that', () => {
+      const failure = SessionFailure.of('run-failed');
+      const last = [1, 2, 3].map((times) => times * JOB_LEASE_MS);
+      const at = new Date(NOW.getTime() + 3 * JOB_LEASE_MS);
+      const asked = leasedAt(0, ...last)
+        .settleUndrafted(failure, at)
+        .leaseJob(at);
+
+      expect(asked.session).toBe(MAX_JOB_ATTEMPTS);
+      expect(asked.settleUndrafted(failure, at).state).toBe('failed');
+      expect(leasedAt(0, ...last).jobExhausted).toBe(true);
+    });
   });
 
   it('wakes the job that waits for the session of its round, and nothing else', () => {
@@ -626,11 +724,40 @@ describe('ChangeStack', () => {
     const round = ready.requestRedraft().leaseJob(LATER).redraftingRound(check);
 
     expect(round.equals(DraftingRound.redraft(check, 1))).toBe(true);
+    expect(
+      ready
+        .requestRedraft()
+        .leaseJob(LATER)
+        .leaseJob(new Date(LATER.getTime() + JOB_LEASE_MS))
+        .redraftingRound(check)
+        .equals(round),
+    ).toBe(true);
     expect(() =>
       ready
         .requestRedraft()
         .redraftingRound(StackCheckId.first(ChangeStackId.of('stack-2'))),
     ).toThrow(InvalidChangeStackError);
+  });
+
+  it('leaves the stack to the server that has it once its lease is over, or on the last attempt', () => {
+    const round = DraftingRound.draft(ChangeStackId.of('stack-1'), 1);
+    const over = new Date(NOW.getTime() + JOB_LEASE_MS + 1);
+    const nearlyOver = (lease: Date) =>
+      new Date(lease.getTime() + JOB_LEASE_MS - 1_000);
+    const before = new Date(NOW.getTime() - WAIT_MS);
+    const late = generating().leaseJob(before).waitJob(before).leaseJob(NOW);
+    const lastLease = new Date(NOW.getTime() + 3 * JOB_LEASE_MS);
+    const last = [1, 2, 3].reduce(
+      (stack, times) =>
+        stack.leaseJob(new Date(NOW.getTime() + times * JOB_LEASE_MS)),
+      late,
+    );
+
+    expect(late.wake(round, over)).toBe(late);
+    expect(late.wake(round, nearlyOver(NOW)).job.isDue(nearlyOver(NOW))).toBe(
+      true,
+    );
+    expect(last.wake(round, nearlyOver(lastLease))).toBe(last);
   });
 
   it('drafts again with the problems of a draft that broke its rules, and stops once its attempts run out', () => {
@@ -645,7 +772,9 @@ describe('ChangeStack', () => {
 
     let exhausted = generating();
     for (let at = 0; at < MAX_JOB_ATTEMPTS; at += 1) {
-      exhausted = exhausted.leaseJob(new Date(NOW.getTime() + at * 3_600_000));
+      exhausted = exhausted
+        .scheduleRetry(new Date(NOW.getTime() + at * 3_600_000))
+        .leaseJob(new Date(NOW.getTime() + (at + 1) * 3_600_000));
     }
     const stopped = exhausted.retryForBrokenRules(problems, LATER);
 
@@ -895,7 +1024,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),
@@ -922,7 +1051,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),
@@ -968,6 +1097,7 @@ describe('ChangeStack read back from what was stored', () => {
       stage: readyStage(),
       startedAt: ready().startedAt,
       job: ready().job,
+      session: ready().session,
       usage: ModelUsage.none(),
       request: ready().request,
       previous: null,
@@ -978,6 +1108,40 @@ describe('ChangeStack read back from what was stored', () => {
 
   it('takes a stack back as it was left', () => {
     expect(stored({}).state).toBe('ready');
+  });
+
+  it('goes on from what a server left that knows no session numbers', () => {
+    const left = (
+      session: number | null,
+      attempts: number,
+      waitingSince: Date | null,
+    ) =>
+      stored({
+        stage: { kind: 'generating', held: false },
+        job: PendingJob.rehydrate({
+          attempts,
+          nextAttemptAt: NOW,
+          waitingSince,
+        }),
+        session,
+      }).leaseJob(NOW).session;
+
+    // It used the answer of session 1, which was no good, and retries: nothing says so, and it is read again.
+    expect(left(1, 1, null)).toBe(1);
+    // It mended nothing yet, and left the number of the draft.
+    expect(left(2, 0, null)).toBe(1);
+    // It waits for the session of its first attempt.
+    expect(left(null, 0, NOW)).toBe(1);
+    // It took over from a server that had asked for session 1, and was cut off itself.
+    expect(left(1, 2, NOW)).toBe(1);
+    // It was cut off, and nothing says which session it asked for.
+    expect(left(null, 1, NOW)).toBe(2);
+  });
+
+  it('is refused when stored with a session that has no number', () => {
+    for (const session of [0, 1.5]) {
+      expect(() => stored({ session })).toThrow(InconsistentStateError);
+    }
   });
 
   it('is refused when stored revised against no previous stack', () => {
@@ -1073,6 +1237,16 @@ describe('ChangeStack read back from what was stored', () => {
           patch: '@@ -1 +1 @@\n-before\n+POST /invitations',
         },
       ]);
+    });
+
+    it('finds the question only as the person read it', () => {
+      const id = QuestionId.of('c1.l2.q1');
+      const { question } = asking().question(id);
+
+      expect(asking().question(id, question).question).toBe(question);
+      expect(() => asking().question(id, 'What was asked before?')).toThrow(
+        QuestionChangedError,
+      );
     });
 
     it('asks nothing it did not generate, and nothing before it is ready', () => {

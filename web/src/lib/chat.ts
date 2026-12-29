@@ -7,6 +7,7 @@ import type {
   ProposalResponseDto,
 } from '@/lib/api';
 import { type ApprovalStatus } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
 import { stretchesOf } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
@@ -22,6 +23,16 @@ export type ChatMessage = ChatMessageResponseDto;
 export type Proposal = ProposalResponseDto;
 
 export type ChatPullRequest = NonNullable<ChatMessage['pullRequest']>;
+
+export type ChatTaskEnding = NonNullable<ChatMessage['taskEnding']>;
+
+export type ChatApproval = NonNullable<ChatMessage['approval']>;
+
+type ChatWakeUp = NonNullable<ChatMessage['wakeUp']>;
+
+export type ChatSkippedLook = NonNullable<ChatMessage['skippedLook']>;
+
+export type ChatRenewal = NonNullable<ChatMessage['renewal']>;
 
 export type SharedTrace = ChatTraceResponseDto;
 
@@ -74,6 +85,22 @@ export const promptHandedOver = (state: unknown): string | null => {
   return typeof prompt === 'string' && prompt.trim() !== '' ? prompt : null;
 };
 
+/** Whether another page opens a chat to ask about something it shows. */
+export const handsSomethingOver = (state: unknown): boolean =>
+  targetStationHandedOver(state) !== null ||
+  promptHandedOver(state) !== null ||
+  tracesHandedOver(state).length > 0;
+
+/** A time that an agent looked at something by itself and had nothing to tell. */
+export type QuietCheck = {
+  readonly key: string;
+  readonly at: string;
+  readonly subject: string;
+  // What it looked at, in its own words. Empty where it did not say.
+  readonly said: string;
+  readonly runId: string | null;
+};
+
 export type ChatMoment =
   | {
       readonly kind: 'message';
@@ -99,29 +126,72 @@ export type ChatMoment =
       readonly kind: 'failed';
       readonly key: string;
       readonly at: string;
+      readonly runId: string | null;
       readonly reason: string;
+    }
+  | {
+      readonly kind: 'task-ended';
+      readonly key: string;
+      readonly at: string;
+      readonly ending: ChatTaskEnding;
     }
   | {
       readonly kind: 'answered';
       readonly key: string;
       readonly at: string;
+      readonly runId: string;
       readonly text: string;
     }
   | {
       readonly kind: 'worked';
       readonly key: string;
       readonly at: string;
+      readonly runId: string;
       readonly steps: readonly JournalStep[];
     }
   | {
       readonly kind: 'pending';
       readonly key: string;
       readonly at: string;
+      readonly runId: string;
       readonly count: number;
+      // Whether it answered something, beside its steps.
+      readonly answers: boolean;
+    }
+  | {
+      readonly kind: 'asked';
+      readonly key: string;
+      readonly at: string;
+      readonly message: ChatMessage;
+      readonly approval: ChatApproval;
+    }
+  | {
+      readonly kind: 'woke';
+      readonly key: string;
+      readonly at: string;
+      readonly subject: string;
+    }
+  | {
+      readonly kind: 'checked';
+      readonly key: string;
+      readonly at: string;
+      readonly checks: readonly QuietCheck[];
+    }
+  | {
+      readonly kind: 'look-skipped';
+      readonly key: string;
+      readonly at: string;
+      readonly look: ChatSkippedLook;
+    }
+  | {
+      readonly kind: 'renewed';
+      readonly key: string;
+      readonly at: string;
+      readonly message: ChatMessage;
+      readonly renewal: ChatRenewal;
     };
 
-export const CHAT_KEEPS_REPOSITORIES =
-  'A chat keeps the repositories it started with. To use other repositories, start a new chat.';
+export const CHAT_KEEPS_REPOSITORIES = t('common.chat.keepsRepositories');
 
 export const chatPath = (
   slug: string,
@@ -131,11 +201,130 @@ export const chatPath = (
 
 const QUEUED_AFTER_MESSAGE_MS = 1_000;
 
-const momentOf = (message: ChatMessage): ChatMoment => {
+// Only the agent reads these: that it is new here, what a tool did, and what a person decided.
+const NOT_SHOWN: ReadonlySet<ChatMessage['kind']> = new Set([
+  'greeting',
+  'noted',
+  'decided',
+]);
+
+// The chat already says how a task ended.
+const SAID_ELSEWHERE: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
+
+const wokenMoment = (
+  { position, at, takenUpBy }: ChatMessage,
+  { causes, quiet }: ChatWakeUp,
+): ChatMoment | null => {
+  const key = `message:${position}`;
+
+  if (quiet !== null) {
+    const subject = causes.map((cause) => cause.subject).join(', ');
+
+    return {
+      kind: 'checked',
+      key,
+      at,
+      checks: [{ key, at, subject, said: quiet, runId: takenUpBy }],
+    };
+  }
+
+  const told = causes.filter((cause) => !SAID_ELSEWHERE.has(cause.kind));
+
+  return told.length > 0
+    ? {
+        kind: 'woke',
+        key,
+        at,
+        subject: told.map((cause) => cause.subject).join(', '),
+      }
+    : null;
+};
+
+// A task that was reopened can be completed more than once.
+const eachOnce = (
+  tasks: ChatSkippedLook['tasks'],
+): ChatSkippedLook['tasks'] => [
+  ...new Map(tasks.map((task) => [task.id, task])).values(),
+];
+
+// Checks in a row are one line, and so are looks skipped for the same reason.
+const withLinesJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
+  const joined: ChatMoment[] = [];
+
+  for (const moment of moments) {
+    const last = joined.at(-1);
+
+    if (last?.kind === 'checked' && moment.kind === 'checked') {
+      joined.splice(-1, 1, {
+        ...last,
+        checks: last.checks.concat(moment.checks),
+      });
+    } else if (
+      last?.kind === 'look-skipped' &&
+      moment.kind === 'look-skipped' &&
+      last.look.because === moment.look.because
+    ) {
+      joined.splice(-1, 1, {
+        ...last,
+        look: {
+          ...last.look,
+          tasks: eachOnce(last.look.tasks.concat(moment.look.tasks)),
+        },
+      });
+    } else {
+      joined.push(moment);
+    }
+  }
+
+  return joined;
+};
+
+const momentOf = (message: ChatMessage): ChatMoment | null => {
   const key = `message:${message.position}`;
+  const { at, approval, wakeUp, renewal, skippedLook } = message;
+
+  if (NOT_SHOWN.has(message.kind)) {
+    return null;
+  }
 
   if (message.kind === 'failed') {
-    return { kind: 'failed', key, at: message.at, reason: message.body };
+    return {
+      kind: 'failed',
+      key,
+      at,
+      runId: message.runId,
+      reason: message.body,
+    };
+  }
+
+  if (approval) {
+    return { kind: 'asked', key, at, message, approval };
+  }
+
+  if (wakeUp) {
+    return wokenMoment(message, wakeUp);
+  }
+
+  if (skippedLook) {
+    return {
+      kind: 'look-skipped',
+      key,
+      at,
+      look: { ...skippedLook, tasks: eachOnce(skippedLook.tasks) },
+    };
+  }
+
+  if (renewal) {
+    return { kind: 'renewed', key, at, message, renewal };
+  }
+
+  if (message.taskEnding) {
+    return {
+      kind: 'task-ended',
+      key,
+      at: message.at,
+      ending: message.taskEnding,
+    };
   }
 
   return message.proposal
@@ -160,10 +349,17 @@ const momentOf = (message: ChatMessage): ChatMoment => {
 const later = (at: string, floor: string | null): string =>
   nonEmpty(floor) && Date.parse(floor) > Date.parse(at) ? floor : at;
 
+// The clock of a sandbox can differ from the one of Spotlight, so what a run did is never before the run itself.
 const starterOf = (
   journal: RunJournal,
   messages: readonly ChatMessage[],
+  runs: readonly JournalledRun[],
 ): string | null => {
+  const run = runs.find(({ runId }) => runId === journal.runId);
+  if (run !== undefined) {
+    return run.createdAt;
+  }
+
   const first = journal.steps.at(0);
   if (first === undefined) {
     return null;
@@ -188,8 +384,9 @@ const starterOf = (
 const worked = (
   journal: RunJournal,
   messages: readonly ChatMessage[],
+  runs: readonly JournalledRun[],
 ): ChatMoment[] => {
-  const floor = starterOf(journal, messages);
+  const floor = starterOf(journal, messages, runs);
   const run = `${journal.runId}:${journal.attempt}`;
 
   return stretchesOf(journal.steps).map((stretch) =>
@@ -198,12 +395,14 @@ const worked = (
           kind: 'answered',
           key: `said:${run}:${stretch.at}`,
           at: later(stretch.step.startedAt, floor),
+          runId: journal.runId,
           text: stretch.step.text,
         }
       : {
           kind: 'worked',
           key: `worked:${run}:${stretch.at}`,
           at: later(stretch.steps[0].startedAt, floor),
+          runId: journal.runId,
           steps: stretch.steps,
         },
   );
@@ -216,26 +415,69 @@ const pendingOf = (
   runs
     .filter(
       (run) =>
-        run.stepCount > 0 &&
+        run.stepCount + run.messageCount > 0 &&
         !journals.some((journal) => journal.runId === run.runId),
     )
     .map((run) => ({
       kind: 'pending',
       key: `pending:${run.runId}`,
       at: run.createdAt,
+      runId: run.runId,
       count: run.stepCount,
+      answers: run.messageCount > 0,
     }));
+
+/** Whether what an agent does now shows in a chat: writing a summary does not, unless somebody waits for it. */
+export const answersSomeone = ({ messages, runPurpose }: Chat): boolean =>
+  runPurpose !== 'summarizing' ||
+  messages.some(
+    (message) => message.kind === 'message' && message.takenUpBy === null,
+  );
+
+/** The runs whose work a chat does not show: what an agent does for itself. */
+export const hiddenRunsOf = ({
+  messages,
+  runId,
+  runPurpose,
+}: Chat): ReadonlySet<string> =>
+  new Set(
+    [
+      runPurpose === 'summarizing' ? runId : null,
+      ...messages.map((message) => {
+        if (message.renewal) {
+          return message.runId;
+        }
+
+        return message.wakeUp && message.wakeUp.quiet !== null
+          ? message.takenUpBy
+          : null;
+      }),
+    ].filter(nonEmpty),
+  );
 
 export const momentsOf = (
   messages: readonly ChatMessage[],
   journals: readonly RunJournal[],
   runs: readonly JournalledRun[],
+  // The run in progress, whose journal comes by itself.
+  running: string | null = null,
 ): ChatMoment[] =>
-  [
-    ...messages.map(momentOf),
-    ...journals.flatMap((journal) => worked(journal, messages)),
-    ...pendingOf(runs, journals),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  withLinesJoined(
+    [
+      ...messages.flatMap((message) => momentOf(message) ?? []),
+      ...journals.flatMap((journal) => worked(journal, messages, runs)),
+      ...pendingOf(
+        runs.filter((run) => run.runId !== running),
+        journals,
+      ),
+    ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+  );
+
+/** A moment that a person decides on. */
+export type DecisionMoment = Extract<
+  ChatMoment,
+  { readonly kind: 'proposed' | 'opened' | 'asked' }
+>;
 
 export type ChatTurn = {
   readonly message: ChatMessage | null;
@@ -289,11 +531,11 @@ export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
 const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
-  open: 'Create this task?',
-  accepted: 'Creating the task',
-  created: 'Task created',
-  dismissed: 'Dismissed',
-  replaced: 'Replaced by a newer proposal',
+  open: t('common.chat.proposalTitle.open'),
+  accepted: t('common.chat.proposalTitle.accepted'),
+  created: t('common.chat.proposalTitle.created'),
+  dismissed: t('common.chat.proposalTitle.dismissed'),
+  replaced: t('common.chat.proposalTitle.replaced'),
 };
 
 export const proposalTitleOf = (
@@ -301,7 +543,7 @@ export const proposalTitleOf = (
   replacement: string | null = null,
 ): string =>
   proposal.state === 'replaced' && replacement !== null
-    ? `Replaced by “${replacement}”`
+    ? t('common.chat.proposalReplacedBy', { replacement })
     : PROPOSAL_TITLES[proposal.state];
 
 export const replacementIn = (
@@ -336,10 +578,10 @@ export const pullRequestStatusOf = (
 ): ApprovalStatus => PULL_REQUEST_STATUSES[state];
 
 const PULL_REQUEST_TITLES: Record<ChatPullRequest['state'], string> = {
-  held: 'Hand this to the line?',
-  line: 'Handed to the line',
-  completed: 'Task completed',
-  gone: 'Task deleted',
+  held: t('common.chat.pullRequestTitle.held'),
+  line: t('common.chat.pullRequestTitle.line'),
+  completed: t('common.chat.pullRequestTitle.completed'),
+  gone: t('common.chat.pullRequestTitle.gone'),
 };
 
 export const pullRequestTitleOf = (pullRequest: ChatPullRequest): string =>
@@ -373,14 +615,57 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
       traces: [],
       proposal: null,
       pullRequest: null,
+      taskEnding: null,
+      wakeUp: null,
+      renewal: null,
+      skippedLook: null,
+      approval: null,
+      waitsFor: null,
     },
   ],
 });
 
-export const withoutMessage = (chat: Chat, position: number): Chat => ({
-  ...chat,
-  messages: chat.messages.filter((message) => message.position !== position),
-});
+type MessageOnItsWay = {
+  readonly shown: SentMessage;
+  readonly after: number;
+  readonly sentAt: number;
+};
+
+export const withMessagesOnTheirWay = (
+  chat: Chat,
+  onTheirWay: readonly MessageOnItsWay[],
+): Chat => {
+  const matched = new Set<number>();
+  const arrived = ({ shown, after }: MessageOnItsWay) => {
+    const body = shown.body.trim();
+    const files = new Set(shown.attachments.map((each) => each.id));
+    const found = chat.messages.find(
+      (each) =>
+        each.kind === 'message' &&
+        each.position > after &&
+        !matched.has(each.position) &&
+        each.author?.id === shown.author?.id &&
+        // The server writes a body for a message that has only files.
+        (body === '' || each.body === body) &&
+        each.attachments.length === files.size &&
+        each.attachments.every(({ id }) => files.has(id)),
+    );
+
+    if (found) {
+      matched.add(found.position);
+    }
+
+    return found !== undefined;
+  };
+
+  return onTheirWay
+    .filter((each) => !arrived(each))
+    .reduce(
+      (shownChat, { shown, sentAt }) =>
+        sentTo(shownChat, shown, new Date(sentAt).toISOString()),
+      chat,
+    );
+};
 
 export const decidedIn = (
   chat: Chat,

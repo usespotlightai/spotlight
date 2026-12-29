@@ -523,6 +523,91 @@ describe('RefreshReplaySets', () => {
     expect(memory.sets.get('set_1')?.failedRefreshes?.count).toBe(1);
   });
 
+  it('lets go of a held run that went on with an answer long after newer runs took its place among the recent ones, and keeps one whose reply corrected it', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('corrected'), recent('answered')];
+    await refreshing().processDue();
+    suppliers.trialableRuns.recent = [];
+
+    for (const [run, reply] of [
+      ['corrected', 4],
+      ['answered', 5],
+    ] as const) {
+      insights.sentBack.add(run);
+      suppliers.trialableRuns.replayables.set(run, {
+        ...unaccepted(run),
+        unreplayableReason: 'asked-a-person',
+        reason: 'It went on with a person’s answer.',
+        sentBackOnly: true,
+        replyToFirstAsk: reply,
+      });
+    }
+    suppliers.corrections.replies.set('corrected', [4]);
+
+    await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['corrected']);
+  });
+
+  it('keeps a run another refresh took in while this one was reading', async () => {
+    await memory.setRepository.add(unrefreshed());
+    const recentAt = suppliers.trialableRuns.recentAt.bind(
+      suppliers.trialableRuns,
+    );
+    suppliers.trialableRuns.recentAt = async () => {
+      suppliers.trialableRuns.recentAt = recentAt;
+      suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+      await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+      return [recent('run_1')];
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      true,
+    );
+    expect(runsOfSet()).toEqual(['run_2', 'run_1']);
+  });
+
+  it('keeps a run whose change was accepted while this refresh was reading, and another took in', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [unaccepted('run_1')];
+    const acceptedChangesOf = insights.acceptedChangesOf.bind(insights);
+    insights.acceptedChangesOf = async (runs) => {
+      insights.acceptedChangesOf = acceptedChangesOf;
+      const before = await acceptedChangesOf(runs);
+      suppliers.trialableRuns.recent = [recent('run_1')];
+      await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+      return before;
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      true,
+    );
+    expect(runsOfSet()).toEqual(['run_1']);
+  });
+
+  it('gives up after three readings of a set that changes each time', async () => {
+    await memory.setRepository.add(unrefreshed());
+    let readings = 0;
+    suppliers.trialableRuns.recentAt = async () => {
+      readings += 1;
+      const set = memory.sets.get('set_1');
+
+      if (set) {
+        await memory.setRepository.save(set);
+      }
+
+      return [recent('run_1')];
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      false,
+    );
+    expect(readings).toBe(3);
+    expect(runsOfSet()).toEqual([]);
+  });
+
   it('refuses to drop a run while a replay of the set is in progress', async () => {
     await memory.setRepository.add(unrefreshed());
     suppliers.trialableRuns.recent = [recent('run_1')];

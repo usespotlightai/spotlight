@@ -8,13 +8,14 @@ import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 import { STICKY_AT_TOP } from '@/lib/inbox';
 import { cn } from '@/lib/utils';
 
 export function AgentChatSkeleton() {
   return (
     <LoadingStatus
-      label="Loading the chat"
+      label={t('agent.agentChatSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -25,7 +26,9 @@ export function AgentChatSkeleton() {
               <SkeletonLine className="w-20" />
               <CrumbSeparator />
             </span>
-            <span className="whitespace-nowrap">Agent</span>
+            <span className="whitespace-nowrap">
+              {t('agent.agentChatSkeleton.agent')}
+            </span>
             <CrumbSeparator />
             <SkeletonLine className="w-48" />
           </>
@@ -50,7 +53,9 @@ export function AgentChatSkeleton() {
 
           <div className="sticky bottom-0 z-20">
             <ComposerFooter>
-              <ChatInputSkeleton placeholder="Reply…" />
+              <ChatInputSkeleton
+                placeholder={t('agent.agentChatSkeleton.placeholder')}
+              />
             </ComposerFooter>
           </div>
         </div>

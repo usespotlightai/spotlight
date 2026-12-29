@@ -217,6 +217,10 @@ func (t *Tunnel) dial(ctx context.Context, stream string) (*websocket.Conn, erro
 	defer cancel()
 	conn, response, err := websocket.Dial(dialing, target.String(), &websocket.DialOptions{HTTPHeader: request.Header})
 	if err != nil {
+		// The library names the whole address, with the ids of the host and the stream in it.
+		if failed := (*url.Error)(nil); errors.As(err, &failed) {
+			err = fmt.Errorf("could not reach %s: %w", t.base.Host, failed.Err)
+		}
 		if response != nil && response.StatusCode == http.StatusUnauthorized {
 			return nil, fmt.Errorf("%w: %w", control.ErrUnauthorized, err)
 		}

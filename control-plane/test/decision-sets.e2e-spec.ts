@@ -12,15 +12,21 @@ import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
 import { DrizzleDecisionSetRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/decision-set.repository';
 import { DrizzleDecisionReader } from '@change-review/infrastructure/persistence/drizzle/repositories/decision.reader';
+import {
+  decision,
+  decisionDispute,
+} from '@change-review/infrastructure/persistence/drizzle/schemas/decision.schema';
+import { DecisionsComment } from '@change-review/infrastructure/rendering/decisions-comment';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -43,8 +49,9 @@ const recorded = (
   set: DecisionSet,
   runId: RunId,
   decisions: readonly ProposedDecision[],
+  at = NOW,
 ): DecisionSet => {
-  let made = set.decisions.length;
+  let made = set.recorded.length;
   return set.recordFromRun(
     runId,
     decisions.map((each) => {
@@ -53,6 +60,7 @@ const recorded = (
         DecisionId.of(`${set.id.value}_${runId.value}_${made}`),
         runId,
         each,
+        at,
       );
     }),
   );
@@ -64,6 +72,11 @@ const merge = (repository: string, at: Date) =>
     commit: 'a'.repeat(40),
     at,
   });
+
+const pullIn = (repository: string) =>
+  PullRequestUrl.of(`https://github.com/${repository}/pull/7`);
+
+const closing = (at: Date) => ({ at, stateAt: at });
 
 let database: TestDatabase;
 let sets: DrizzleDecisionSetRepository;
@@ -109,10 +122,11 @@ describe('storing a task’s decisions', () => {
         each.title,
         each.recordedIn.value,
         each.journalSteps,
+        each.recordedAt,
       ]),
     ).toEqual([
-      ['limitation', 'Retries only once', FIRST.value, []],
-      ['trade-off', 'Retries uploads in the request', FIRST.value, []],
+      ['limitation', 'Retries only once', FIRST.value, [], NOW],
+      ['trade-off', 'Retries uploads in the request', FIRST.value, [], NOW],
     ]);
     expect(read?.decisions[1]?.alternatives).toEqual(['Retry from a queue']);
   });
@@ -161,7 +175,12 @@ describe('storing a task’s decisions', () => {
     const set = opened();
     await sets.add(set);
 
-    await sets.save(set.merge(merge('acme/api', NOW)));
+    await sets.save(
+      recorded(set, FIRST, [decided()]).merge(
+        pullIn('acme/api'),
+        merge('acme/api', NOW),
+      ),
+    );
 
     const read = await sets.forTask(set.taskId);
 
@@ -200,16 +219,101 @@ describe('storing a task’s decisions', () => {
     expect(left?.n).toBe(0);
   });
 
-  it('removes a set discarded when its pull request closed unmerged', async () => {
+  it('stores decisions withdrawn with a closed pull request, and shows them in their order when it reopens', async () => {
+    const api = pullIn('acme/api');
+    const docs = pullIn('acme/docs');
     const set = opened();
     await sets.add(set);
-    await sets.save(recorded(set, FIRST, [decided()]));
+    await sets.save(
+      recorded(set, FIRST, [
+        decided({ title: 'First' }),
+        decided({ title: 'Second', paths: ['docs/guide.md'] }),
+        decided({ title: 'Third' }),
+      ]),
+    );
+    const reader = new DrizzleDecisionReader(new DrizzleContext(database.db));
+    const shown = async () =>
+      (await reader.ofTask(set.taskId))?.decisions.map((each) => each.title);
+    const changed = async (change: (read: DecisionSet) => DecisionSet) => {
+      const read = await sets.forTask(set.taskId);
+      if (!read) throw new Error('not stored');
+      await sets.save(change(read));
+    };
+    const task = { pullRequests: [api, docs], openPullRequests: [api, docs] };
+
+    await changed((read) => read.closedUnmerged(api, closing(NOW), task));
+    expect(await shown()).toEqual(['Second']);
+
+    await changed((read) => read.closedUnmerged(docs, closing(NOW), task));
+    expect(await reader.ofTask(set.taskId)).toBeNull();
+
+    await changed((read) =>
+      read.reopened(api, new Date(NOW.getTime() + 1_000)),
+    );
+    expect(await shown()).toEqual(['First', 'Third']);
+
+    // The close it followed, once more.
+    await changed((read) => read.closedUnmerged(api, closing(NOW), task));
+    expect(await shown()).toEqual(['First', 'Third']);
+    expect(
+      (await sets.forTask(set.taskId))?.recorded.map((each) => each.title),
+    ).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('follows a pull request closed before the task has decisions, and shows none until a run records one', async () => {
+    const api = pullIn('acme/api');
+    const set = opened();
+    const reader = new DrizzleDecisionReader(new DrizzleContext(database.db));
+    await sets.add(
+      set.closedUnmerged(api, closing(NOW), {
+        pullRequests: [api],
+        openPullRequests: [],
+      }),
+    );
 
     const read = await sets.forTask(set.taskId);
     if (!read) throw new Error('not stored');
-    await sets.remove(read);
 
-    expect(await sets.forTask(set.taskId)).toBeNull();
+    expect(read.pullRequests.map((each) => [each.url, each.closedAt])).toEqual([
+      [api, NOW],
+    ]);
+    expect(await reader.ofTask(set.taskId)).toBeNull();
+
+    await sets.save(recorded(read, FIRST, [decided()]));
+
+    expect((await reader.ofTask(set.taskId))?.decisions).toHaveLength(1);
+  });
+
+  it('does not list a decision abandoned before another pull request of its repository merged', async () => {
+    const abandoned = pullIn('acme/abandoned');
+    const later = PullRequestUrl.of('https://github.com/acme/abandoned/pull/8');
+    const set = opened();
+    const closed = recorded(set, FIRST, [
+      decided({ title: 'Abandoned', paths: ['abandoned/src/uploads.ts'] }),
+    ]).closedUnmerged(abandoned, closing(NOW), {
+      pullRequests: [abandoned],
+      openPullRequests: [abandoned],
+    });
+    await sets.add(
+      recorded(closed, SECOND, [
+        decided({ title: 'Merged', paths: ['abandoned/src/uploads.ts'] }),
+      ]).merge(later, merge('acme/abandoned', NOW)),
+    );
+
+    const found = await new DrizzleDecisionReader(
+      new DrizzleContext(database.db),
+    ).merged({
+      workspaceId: set.workspaceId,
+      repository: Repository.of('acme/abandoned'),
+      within: [],
+      since: null,
+      until: null,
+      max: 50,
+    });
+
+    expect(found.map((each) => each.decisions.map((one) => one.title))).toEqual(
+      [['Merged']],
+    );
   });
 
   it('does not discard a set that changed since it was read', async () => {
@@ -274,6 +378,48 @@ describe('storing a task’s decisions', () => {
     ).toEqual(['The client retries twice already.']);
   });
 
+  it('leaves out a stored path that names nothing, and a dispute on one', async () => {
+    const set = opened();
+    await sets.add(recorded(set, FIRST, [decided()]));
+    const read = await sets.forTask(set.taskId);
+    const only = read?.decisions[0];
+    if (!read || !only) throw new Error('not stored');
+    await sets.save(
+      read.dispute({
+        id: DecisionDisputeId.of(`dispute_of_${set.id.value}`),
+        decisionId: only.id,
+        path: FilePath.of('api/src/uploads.ts'),
+        by: UserId.of('user_maya'),
+        reason: 'The client retries twice already.',
+        now: NOW,
+      }),
+    );
+    await database.db
+      .update(decision)
+      .set({ paths: [' /', 'api/src/uploads.ts'] })
+      .where(eq(decision.id, only.id.value));
+    await database.db
+      .update(decisionDispute)
+      .set({ path: ' /' })
+      .where(eq(decisionDispute.decisionId, only.id.value));
+
+    const found = await new DrizzleDecisionReader(
+      new DrizzleContext(database.db),
+    ).ofTask(set.taskId);
+    if (!found) throw new Error('not stored');
+
+    expect(found.decisions).toMatchObject([
+      { paths: ['api/src/uploads.ts'], disputes: [] },
+    ]);
+    expect(
+      DecisionsComment.of(
+        found,
+        Repository.of('acme/api'),
+        'https://spotlight',
+      ),
+    ).toContain('`src/uploads.ts`');
+  });
+
   it('reads a task’s decisions deviations and limitations first', async () => {
     const set = opened();
     await sets.add(set);
@@ -318,9 +464,13 @@ describe('reading the decisions that shipped', () => {
       taskId: TaskId.of(`shipped_task_${next}`),
       workspaceId: WORKSPACE,
     });
+    const mergedAt = new Date(at);
     await sets.add(set);
     await sets.save(
-      recorded(set, FIRST, decisions).merge(merge(repository, new Date(at))),
+      recorded(set, FIRST, decisions, mergedAt).merge(
+        pullIn(repository),
+        merge(repository, mergedAt),
+      ),
     );
     return set;
   };
@@ -433,7 +583,10 @@ describe('reading the decisions of a task with a pull request in each repository
       recorded(set, FIRST, [
         decided({ title: 'Retries uploads', paths: ['api/src/uploads.ts'] }),
         decided({ title: 'Polls every second', paths: ['web/src/poll.ts'] }),
-      ]).merge(merge('acme/api', new Date('2026-09-22T00:00:00Z'))),
+      ]).merge(
+        pullIn('acme/api'),
+        merge('acme/api', new Date('2026-09-22T00:00:00Z')),
+      ),
     );
   });
 
@@ -449,6 +602,7 @@ describe('reading the decisions of a task with a pull request in each repository
     if (!read) throw new Error('not stored');
     await sets.save(
       read.merge(
+        pullIn('acme/web'),
         DecisionMerge.of({
           repository: Repository.of('acme/web'),
           commit: 'b'.repeat(40),

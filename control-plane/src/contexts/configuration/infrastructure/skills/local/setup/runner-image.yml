@@ -1,0 +1,40 @@
+name: Runner image
+
+on:
+  pull_request:
+    paths: ['<folder>/runner/**', '.github/workflows/runner-image.yml']
+  push:
+    branches: ['<default branch>']
+    paths: ['<folder>/runner/**', '.github/workflows/runner-image.yml']
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: runner-image-${{ github.ref }}
+
+env:
+  IMAGE: <image>
+  PLATFORM: <platform>
+
+jobs:
+  build:
+    runs-on: <runner>
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --pull --platform "$PLATFORM" --tag "$IMAGE" <folder>/runner
+      - name: Check the tools
+        run: >-
+          docker run --rm --platform "$PLATFORM" --user agent --entrypoint bash
+          --volume "$PWD/<folder>/runner/check.sh:/check.sh:ro"
+          "$IMAGE" /check.sh
+      - name: Push the image
+        if: github.event_name != 'pull_request' && github.ref_name == '<default branch>'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login <registry> --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"

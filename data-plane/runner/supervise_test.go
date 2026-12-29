@@ -237,6 +237,9 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	t.Cleanup(plane.server.Close)
 
 	workspace := t.TempDir()
+	before := workspaceOpenPath
+	workspaceOpenPath = filepath.Join(t.TempDir(), "workspace-open")
+	t.Cleanup(func() { workspaceOpenPath = before })
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
@@ -253,8 +256,12 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 		}, make(chan os.Signal))
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for len(plane.called()) == 0 && time.Now().Before(deadline) {
+	// An edit counts only once the runner knows how the workspace was, and it opens the workspace after that.
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(workspaceOpenPath); err == nil {
+			break
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {
@@ -271,6 +278,48 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	}
 	if got := plane.called(); !slices.Equal(got, want) {
 		t.Errorf("called %v, want %v", got, want)
+	}
+}
+
+func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failure error
+		within  time.Duration
+	}{"failed": {syscall.EROFS, 10 * time.Second}, "works": {nil, 300 * time.Millisecond}} {
+		t.Run(name, func(t *testing.T) {
+			plane := &sandboxPlane{}
+			plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+			t.Cleanup(plane.server.Close)
+			workspace := t.TempDir()
+			r := runner{
+				cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+				log:     quiet,
+				sandbox: session.NewSandbox(),
+				workspaceDisk: func() error {
+					if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {
+						t.Error(err)
+					}
+					return tc.failure
+				},
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), tc.within)
+			defer cancel()
+
+			err := r.supervise(ctx, protocol.Assignment{
+				RunnerID: "runner_1", Token: "one-run", SandboxID: "sandbox_a", SandboxToken: "sandbox-token",
+				Work: protocol.ClaimResponse{Kind: "unknown"},
+			}, make(chan os.Signal))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if ended := ctx.Err() == nil; ended != (tc.failure != nil) {
+				t.Errorf("ended by itself: %v, with the disk's error %v", ended, tc.failure)
+			}
+			if !slices.Contains(plane.called(), "PUT /objects/archive_1") {
+				t.Errorf("lost the edits made between runs: %v", plane.called())
+			}
+		})
 	}
 }
 

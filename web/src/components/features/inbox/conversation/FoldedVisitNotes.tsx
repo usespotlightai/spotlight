@@ -1,3 +1,4 @@
+import { AgentNote } from '@/components/features/inbox/conversation/AgentNote';
 import { InboxNote } from '@/components/features/inbox/conversation/InboxNote';
 import { StationNameSkeleton } from '@/components/features/inbox/conversation/StationNameSkeleton';
 import { StationTag } from '@/components/features/inbox/conversation/StationTag';
@@ -5,6 +6,8 @@ import { ThreadMessage } from '@/components/features/inbox/conversation/ThreadMe
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useTaskNotes } from '@/hooks/api/useTaskNotes';
+import { byAgent } from '@/lib/agent-note';
+import { t } from '@/lib/i18n';
 import {
   type ConversationItem,
   type FoldedVisit,
@@ -40,7 +43,7 @@ export function FoldedVisitNotes({
   if (notes.isError) {
     return (
       <CouldNotLoad
-        what="The notes of this visit"
+        what={t('inbox.foldedVisitNotes.loadErrorSubject')}
         retrying={notes.isFetching}
         onRetry={() => void notes.refetch()}
         className={cn('items-start pt-3 pb-4 pl-6', className)}
@@ -77,7 +80,9 @@ export function FoldedVisitNotes({
         </li>
       )}
       {shown.map((note, at) =>
-        note.voice === 'station' ? (
+        byAgent(note) ? (
+          <AgentNote key={note.position} note={note} teamId={item.teamId} />
+        ) : note.voice === 'station' ? (
           <InboxNote
             key={note.position}
             note={note}

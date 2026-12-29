@@ -4,6 +4,7 @@ import { TeamDirectory } from '@identity/application/services/team-directory.ser
 import { WorkspaceAccess } from '@identity/application/services/workspace-access.service';
 import { WorkspaceReader } from '@identity/application/services/workspace-reader.service';
 import { DrizzlePersonReader } from '@identity/infrastructure/persistence/drizzle/readers/person.reader';
+import { DrizzleTeamJoinDatesReader } from '@identity/infrastructure/persistence/drizzle/readers/team-join-dates.reader';
 import { DrizzleWorkspaceRecords } from '@identity/infrastructure/persistence/drizzle/readers/workspace-records.reader';
 import { DrizzleWorkspaceRoles } from '@identity/infrastructure/persistence/drizzle/readers/workspace-roles.reader';
 import { DrizzleTeamRepository } from '@identity/infrastructure/persistence/drizzle/repositories/team.repository';
@@ -13,6 +14,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunnerReadiness } from '@runners/application/services/runner-readiness.service';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
 import { DrizzleRunnerPoolRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-pool.repository';
+import { DrizzleRunnerTrustRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-trust.repository';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -140,6 +142,7 @@ describe('the open setup lists of a team', () => {
       {
         at: NOW,
         voice: Voice.station(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: [],
         members: TeamMembers.of([]),
@@ -196,6 +199,7 @@ describe('the inbox item of a setup list', () => {
             dispatch: async () => {},
           }),
         ),
+        new DrizzleTeamJoinDatesReader(db),
       ),
     )
       .execute(
@@ -246,6 +250,9 @@ describe('whether a workspace is ready to run', () => {
       new DrizzleRunnerHostRepository(new DrizzleContext(db), {
         dispatch: async () => {},
       }),
+      new DrizzleRunnerTrustRepository(new DrizzleContext(db), {
+        dispatch: async () => {},
+      }),
       {
         now: () => NOW,
         sleep: async () => {},
@@ -253,6 +260,7 @@ describe('whether a workspace is ready to run', () => {
       {
         platformEgressSet: true,
         platformPoolSet: platformPool,
+        platformPoolStartsDisabled: false,
       },
     );
 

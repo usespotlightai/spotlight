@@ -1,5 +1,6 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { StoredLinesPort } from '@maintenance/application/ports/stored-lines.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { UsageDetectionSchedule } from '@maintenance/domain/aggregates/usage-detection-schedule.aggregate';
@@ -12,6 +13,7 @@ import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-j
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { JobLoop } from '@shared-kernel/application/services/job-loop';
+import { onTheLatest } from '@shared-kernel/application/services/on-the-latest';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -20,7 +22,8 @@ const LINES_CHECKED_EVERY_MS = 10 * 60 * 1000;
 
 const MAX_LINES_AT_ONCE = 1;
 
-const MAX_SAVE_ATTEMPTS = 3;
+const isStale = (error: unknown): boolean =>
+  error instanceof UsageDetectionScheduleVersionConflictError;
 
 // When usage pattern detection looks at each line: a sweep of every detector on a schedule kept in the database, and the digest detectors soon after a run of the line is digested.
 export class UsageDetectionSchedules implements PendingJobsPort {
@@ -34,6 +37,7 @@ export class UsageDetectionSchedules implements PendingJobsPort {
     private readonly schedules: UsageDetectionScheduleRepository,
     private readonly detection: DetectUsagePatterns,
     private readonly lines: LinesPort,
+    private readonly storedLines: StoredLinesPort,
     private readonly trails: RunTrailsPort,
     private readonly work: WorkPort,
     private readonly clock: ClockPort,
@@ -56,8 +60,7 @@ export class UsageDetectionSchedules implements PendingJobsPort {
           attempts: schedule.job.attempts,
         }),
         process: (schedule) => this.looked(schedule),
-        stale: (error) =>
-          error instanceof UsageDetectionScheduleVersionConflictError,
+        stale: isStale,
       },
       transaction,
       clock,
@@ -118,39 +121,29 @@ export class UsageDetectionSchedules implements PendingJobsPort {
       now: Date,
     ) => UsageDetectionSchedule,
   ): Promise<UsageDetectionSchedule> {
-    for (let attempt = 1; ; attempt += 1) {
+    return onTheLatest(isStale, async () => {
       const now = this.clock.now();
       const found = await this.schedules.ofLine(lineId);
-      const schedule = found ?? UsageDetectionSchedule.first(lineId, now);
 
       if (!found) {
-        await this.schedules.add(schedule);
+        const first = UsageDetectionSchedule.first(lineId, now);
 
-        return schedule;
+        await this.schedules.add(first);
+
+        return first;
       }
 
-      const next = change(schedule, now);
+      const next = change(found, now);
 
-      if (next === schedule) {
-        return schedule;
-      }
-
-      try {
+      if (next !== found) {
         await this.schedules.save(next);
-
-        return next;
-      } catch (error) {
-        if (
-          !(error instanceof UsageDetectionScheduleVersionConflictError) ||
-          attempt >= MAX_SAVE_ATTEMPTS
-        ) {
-          throw error;
-        }
       }
-    }
+
+      return next;
+    });
   }
 
-  // A line with no schedule is swept at once; the schedule of a line that is gone goes.
+  // A line with no schedule is swept at once; the schedule of a line that is gone goes. A line that cannot be read back is not gone.
   private async linesChecked(): Promise<void> {
     const now = this.clock.now();
 
@@ -172,8 +165,13 @@ export class UsageDetectionSchedules implements PendingJobsPort {
       }
     }
 
-    for (const lineId of scheduled) {
-      const gone = lines.some((each) => each.id.equals(lineId))
+    const missing = scheduled.filter(
+      (lineId) => !lines.some((each) => each.id.equals(lineId)),
+    );
+    const stored = await this.storedLines.among(missing);
+
+    for (const lineId of missing) {
+      const gone = stored.some((each) => each.equals(lineId))
         ? null
         : await this.schedules.ofLine(lineId);
 

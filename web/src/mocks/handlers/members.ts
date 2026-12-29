@@ -20,6 +20,7 @@ import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { scenario } from '@/mocks/scenario';
 import { world } from '@/mocks/world';
+import { SIGN_IN_EMAIL } from '@/mocks/world/emails';
 import {
   type EndedInvite,
   INVITE_DAYS,
@@ -132,6 +133,17 @@ const mayBeSuspended = (person: WorkspacePerson): boolean =>
 
 const mayBeUnsuspended = (person: WorkspacePerson): boolean =>
   person.suspendedAt !== null && suspensionDenial(person) === null;
+
+// Every team lists its members with it too.
+const suspendedFrom = (person: WorkspacePerson, at: string | null) => {
+  person.suspendedAt = at;
+
+  for (const each of Object.values(world().members).flat()) {
+    if (each.id === person.id) {
+      each.suspendedAt = at;
+    }
+  }
+};
 
 const mayLeave = (person: WorkspacePerson): boolean =>
   person.id === SIGNED_IN.id && !lastOwner(person);
@@ -308,8 +320,14 @@ const inviteHandlers = [
       return notFound();
     }
 
-    const { token: _token, ...preview } = found;
-    return json(preview);
+    const { token: _token, email, ...preview } = found;
+    return json({
+      ...preview,
+      viewerIsInvitee:
+        scenario().account === 'signed-out'
+          ? null
+          : sameAddress(email, SIGN_IN_EMAIL),
+    });
   }),
 
   api.post('/invites/:token/accept', ({ params }) => {
@@ -391,7 +409,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt ??= daysAgo(0);
+    suspendedFrom(person, person.suspendedAt ?? daysAgo(0));
     return noContent();
   }),
 
@@ -410,7 +428,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt = null;
+    suspendedFrom(person, null);
     return noContent();
   }),
 
@@ -424,7 +442,7 @@ const memberHandlers = [
       return problem(409, LAST_OWNER);
     }
 
-    me.suspendedAt = daysAgo(0);
+    suspendedFrom(me, daysAgo(0));
     return noContent();
   }),
 
@@ -439,15 +457,18 @@ const memberHandlers = [
         return notFound();
       }
       if (!person) {
-        return problem(
-          422,
-          'This person is not a member of this workspace. Please invite them first.',
-        );
+        return problem(422, 'Invite this person to the workspace first.');
       }
       if (team.some((each) => each.id === userId)) {
         return problem(
           409,
           `${teamNamed(teamId)} already includes this person.`,
+        );
+      }
+      if (person.suspendedAt !== null) {
+        return problem(
+          422,
+          'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
         );
       }
 
@@ -459,6 +480,7 @@ const memberHandlers = [
         assignableRoles: assignableRolesOf(person).filter(
           (each) => each !== person.role,
         ),
+        suspendedAt: person.suspendedAt,
       });
       return noContent();
     },

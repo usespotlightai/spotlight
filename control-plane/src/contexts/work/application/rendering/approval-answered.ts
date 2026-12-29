@@ -1,13 +1,7 @@
 import { shortened, written } from '@work/application/rendering/approval-asked';
 import type { ApprovalDecision } from '@work/domain/value-objects/approval.vo';
+import { DECISION_WORDS } from '@work/domain/value-objects/task-note-body.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
-
-const decided = (decision: ApprovalDecision | null): string =>
-  decision === 'approved'
-    ? 'Approved.'
-    : decision === 'dismissed'
-      ? 'Dismissed.'
-      : '';
 
 export const ApprovalAnswered = {
   words(
@@ -15,7 +9,8 @@ export const ApprovalAnswered = {
     decision: ApprovalDecision | null,
     changed: ToolCall | null,
   ): string {
-    const words = comment.trim() ? comment : decided(decision);
+    const words =
+      comment.trim() || !decision ? comment : DECISION_WORDS[decision];
 
     return changed
       ? [

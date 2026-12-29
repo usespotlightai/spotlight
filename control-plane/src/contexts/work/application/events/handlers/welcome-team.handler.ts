@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -13,6 +14,7 @@ import {
   type TeamOrigin,
   welcomes,
 } from '@work/domain/services/team-provisioning';
+import { welcomeLineOf } from '@work/domain/services/welcome-line';
 import { welcomeTask } from '@work/domain/services/welcome-task';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 
@@ -25,6 +27,7 @@ export interface NewTeam {
 
 export class WelcomeTeam {
   constructor(
+    private readonly teams: TeamDirectoryPort,
     private readonly lines: LineMapsPort,
     private readonly tasks: TaskRepository,
     private readonly welcomes: TeamWelcomesPort,
@@ -34,21 +37,24 @@ export class WelcomeTeam {
   ) {}
 
   async welcome(team: NewTeam): Promise<void> {
-    if (!welcomes(team.origin) || (await this.welcomes.welcomed(team.teamId))) {
+    // A team that is gone by now gets no lines, so there is nothing to wait for.
+    if (
+      !welcomes(team.origin) ||
+      (await this.welcomes.welcomed(team.teamId)) ||
+      !(await this.teams.find(team.teamId))
+    ) {
       return;
     }
 
-    const delivery = (await this.lines.ofTeam(team.teamId)).find(
-      (each) => each.welcomesTeams,
-    );
+    const line = welcomeLineOf(await this.lines.ofTeam(team.teamId));
 
-    if (!delivery) {
+    if (!line) {
       throw new LinesNotOpenYetError(team.teamId.value);
     }
 
     await this.tasks.add(
       welcomeTask({
-        line: delivery,
+        line,
         noteBody: TaskNoteBody.of(
           listed({
             platform: await this.runners.hasPlatformRunners(team.workspaceId),

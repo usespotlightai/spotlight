@@ -3,6 +3,7 @@ import { MAX_LEASE_MS } from '@change-review/domain/value-objects/runner-claim.v
 import {
   type CheckStatusInput,
   checkStatusAt,
+  skipOf,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -57,5 +58,15 @@ describe('checkStatusAt', () => {
     expect(checkStatusAt(checkOf({ status: 'skipped' }), SINCE)).toBe(
       'skipped',
     );
+  });
+});
+
+describe('skipOf', () => {
+  it('keeps the end of a long detail, and no half of an emoji', () => {
+    for (const before of ['', 'x']) {
+      expect(
+        skipOf('checkout-failed', `${'🚀'.repeat(5_000)}${before}`).detail,
+      ).toMatch(/^(?:🚀)+x?$/u);
+    }
   });
 });

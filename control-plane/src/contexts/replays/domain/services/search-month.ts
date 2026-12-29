@@ -1,6 +1,7 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { ReplayJudgeSpend } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpend } from '@replays/domain/repositories/search-judge-spend.repository';
+import { marksEstimateOf } from '@replays/domain/services/judge-marks';
 import { canaryMonthCeilingOf } from '@replays/domain/services/sized-ceilings';
 import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -73,8 +74,10 @@ export interface MonthSpending {
   readonly canaryExtra: Money;
   // What judging the line's judge proposals of this month cost, or holds while one proves.
   readonly judgeProposals: Money;
-  // What judging its stations' calibrations outside a search cost this month (DOP-77).
-  readonly calibrationJudging: Money;
+  // What judging its stations' replays outside a search cost this month, as far as monthJudgingOf counts it: calibrations (DOP-77), and the runs of a check's baseline judged a second time.
+  readonly replayJudging: Money;
+  // What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.
+  readonly secondJudgings: Money;
 }
 
 // A judge proposal that proves its claims holds its estimate until it spends past it; a concluded one counts what it cost.
@@ -88,6 +91,15 @@ const proposalCommitment = (proposal: SpendingProposal): Money =>
   proposal.proving && proposal.spent.isWithin(proposal.estimate)
     ? proposal.estimate
     : proposal.spent;
+
+// A run judged a second time whose verdict is out, with the search that replayed it, if one did.
+export interface SecondJudgingAwaited {
+  readonly search: Pick<SpendingSearch, 'holdsStation'> | null;
+}
+
+// A search holding its station pays for them from the ceiling it holds, as committedBy counts it.
+const isPaidByItsSearch = ({ search }: SecondJudgingAwaited): boolean =>
+  search?.holdsStation === true;
 
 export type MonthTally = Readonly<Record<SpendPool, Money>>;
 
@@ -103,13 +115,15 @@ const canaryCommitment = (canary: Canary): number => {
   return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
 };
 
-// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its calibrations outside a search, in the line's currency.
+// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its replays outside a search, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
   readonly judgeSpends: readonly SearchJudgeSpend[];
   readonly canaries: readonly Canary[];
   readonly proposals?: readonly SpendingProposal[];
   readonly replayJudgeSpends?: readonly ReplayJudgeSpend[];
+  // The second judgings whose verdicts are out.
+  readonly secondJudgingsOut?: readonly SecondJudgingAwaited[];
   readonly currency: string;
 }): MonthSpending => {
   const { currency } = input;
@@ -139,11 +153,23 @@ export const monthSpendingOf = (input: {
       (input.proposals ?? []).map(proposalCommitment),
       currency,
     ),
-    calibrationJudging: inCurrency(
+    replayJudging: inCurrency(
       (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
+    secondJudgings: marksEstimateOf(
+      (input.secondJudgingsOut ?? []).filter((each) => !isPaidByItsSearch(each))
+        .length,
+      currency,
+    ),
   };
+};
+
+// What a search spent, holds for its gate and cost to judge.
+const spentBy = (search: SpendingSearch, judged: Money | null): Money => {
+  const own = search.held ? search.spent.plus(search.held) : search.spent;
+
+  return judged?.sameCurrencyAs(own) === true ? own.plus(judged) : own;
 };
 
 // A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.
@@ -154,15 +180,20 @@ const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
     judged?.sameCurrencyAs(ceiling) === true
       ? judged
       : Money.none(ceiling.currency);
-  const runCeiling = kept.leftUnder(ceiling);
+  const committed = spentBy(search, judging);
 
-  if (search.holdsStation && search.spent.isWithin(runCeiling)) {
-    return runCeiling.plus(judging.isWithin(kept) ? kept : judging);
+  if (!search.holdsStation) {
+    return committed;
   }
 
-  const own = search.held ? search.spent.plus(search.held) : search.spent;
+  // Runs past their part leave the part kept for judging held: judging them is still to come.
+  const whole = kept
+    .leftUnder(ceiling)
+    .plus(judging.isWithin(kept) ? kept : judging);
 
-  return judging.sameCurrencyAs(own) ? own.plus(judging) : own;
+  return committed.sameCurrencyAs(whole) && !committed.isWithin(whole)
+    ? committed
+    : whole;
 };
 
 export const monthTallyOf = (
@@ -182,13 +213,50 @@ export const monthTallyOf = (
   return {
     search: of('search').plus(
       inCurrency(
-        [spending.judgeProposals, spending.calibrationJudging],
+        [
+          spending.judgeProposals,
+          spending.replayJudging,
+          spending.secondJudgings,
+        ],
         currency,
       ),
     ),
     canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
   };
 };
+
+// What the month gets back at most when this search ends: nothing of one it does not count, as one that started in an earlier month or spends another currency.
+export const heldUntilEnded = (
+  spending: MonthSpending,
+  searchId: SearchId,
+  currency: string,
+): Money => {
+  const search = spending.searches.find((each) => each.id.equals(searchId));
+
+  if (!search) {
+    return Money.none(currency);
+  }
+
+  const judged = spending.judged.get(searchId.value) ?? null;
+  const committed = committedBy(search, judged);
+  const spent = spentBy(search, judged);
+
+  if (committed.currency !== currency) {
+    return Money.none(currency);
+  }
+
+  return spent.sameCurrencyAs(committed)
+    ? spent.leftUnder(committed)
+    : committed;
+};
+
+// The month without what second judgings hold: that room comes back within days, not with the next month.
+export const withoutSecondJudgings = (
+  spending: MonthSpending,
+): MonthSpending => ({
+  ...spending,
+  secondJudgings: Money.none(spending.secondJudgings.currency),
+});
 
 export const fitsMonth = (
   ceilings: MonthCeilings,

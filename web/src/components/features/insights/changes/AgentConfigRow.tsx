@@ -5,6 +5,7 @@ import {
   OUTER_INDENT,
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatCount } from '@/lib/insights';
 import {
@@ -42,10 +43,10 @@ export function AgentConfigRow({ agentConfig, measure }: AgentConfigRowProps) {
         </span>
         {agentConfig.frontier.includes(measure) && <BestValueMark />}
       </div>
-      <NestedCell heading="Runs">
+      <NestedCell heading={t('insights.agentConfigRow.runs')}>
         {formatCount(agentConfig.tally.runs)}
       </NestedCell>
-      <NestedCell heading="Cost per run" strong>
+      <NestedCell heading={t('insights.agentConfigRow.costPerRun')} strong>
         {agentConfig.costPerRun === null ||
         agentConfig.currency === null ||
         agentConfig.currency === ''

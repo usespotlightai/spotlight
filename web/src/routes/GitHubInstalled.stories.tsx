@@ -54,9 +54,7 @@ export const Requested: Story = {
 export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Loading the integrations'),
-    ).toBeVisible();
+    await expect(await canvas.findByText('Loading integrations')).toBeVisible();
   },
 };
 
@@ -65,7 +63,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Integrations could not be loaded.'),
+      await canvas.findByText('Couldn’t load integrations.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -78,7 +76,7 @@ export const ConnectFails: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('heading', {
-        name: 'Sorry, the GitHub App couldn’t connect',
+        name: 'Couldn’t connect the GitHub App',
       }),
     ).toBeVisible();
     await expect(
@@ -91,7 +89,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };

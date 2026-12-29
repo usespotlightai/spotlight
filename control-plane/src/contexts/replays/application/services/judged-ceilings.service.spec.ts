@@ -6,8 +6,11 @@ import {
   InMemoryReplays,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
+import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
+  aBudget,
   aReplay,
   candidateOf,
   FINGERPRINT,
@@ -15,33 +18,40 @@ import {
   BY,
   NOW,
   runIds,
+  SEARCH_ID,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const ceilingsFor = (memory: InMemoryReplays) =>
+const ceilingsFor = (
+  memory: InMemoryReplays,
+  judging: 1 | typeof OWN_WORK_ATTEMPT = 1,
+) =>
   new JudgedCeilings(
     partial<ChangeJudgePort>({
       roundOf: (session) =>
         ChangeJudgingRound.of({
           runId: RunId.of(session.key),
-          judging: 1,
+          judging,
           attempt: 1,
         }),
     }),
     partial<PairJudgePort>({ roundOf: () => null }),
-    memory.replayRepository,
+    memory.whileRunsStart(),
     memory.searchRepository,
     memory.replaySpendRepository,
     CLOCK,
     TRANSACTION,
-    { newestOf: async () => null },
+    memory.ownWorkRepository,
   );
 
 // A calibration outside a search of a 10 USD ceiling, whose first run cost 3 USD and is judged.
@@ -240,5 +250,131 @@ describe('JudgedCeilings.judgingAtCeiling (R11-P1-78)', () => {
     await memory.replayRepository.save(paused.stop(NOW, BY, 'stale'));
 
     expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
+  });
+});
+
+describe('JudgedCeilings for judging the own work of a run people sent back', () => {
+  it('pauses the calibration that asked for it at its ceiling, and holds that judging', async () => {
+    const memory = new InMemoryReplays();
+    const { replay } = await calibrating(memory);
+    const sentBack = RunId.of('run_sent_back');
+    const ceilings = ceilingsFor(memory, OWN_WORK_ATTEMPT);
+
+    await memory.ownWorkRepository.add(
+      OwnWorkJudgment.requested({
+        replayId: replay.id,
+        workspaceId: WorkspaceId.of('workspace_1'),
+        original: sentBack,
+        taskId: TaskId.of('task_1'),
+        reference: AcceptedReference.of({
+          run: RunId.of('run_accepted'),
+          stacks: [],
+        }),
+        checks: null,
+        at: NOW,
+      }),
+    );
+
+    await judgedAt(memory, replay, 6.99);
+    expect(await ceilings.judgingAtCeiling(sentBack, OWN_WORK_ATTEMPT)).toBe(
+      'judges',
+    );
+
+    await judgedAt(memory, replay, 0.01);
+    expect(await ceilings.judgingAtCeiling(sentBack, OWN_WORK_ATTEMPT)).toBe(
+      'holds',
+    );
+
+    await ceilings.judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: sentBack.value,
+    });
+
+    expect((await memory.replayRepository.find(replay.id))?.current).toBe(
+      'paused',
+    );
+  });
+});
+
+describe('JudgedCeilings for a replay of a search', () => {
+  // Two replays of one search still run, and cost 3 and 4 USD so far; the search spent 1 USD before them, of a ceiling of 10.
+  const searching = async (memory: InMemoryReplays) => {
+    const ids = runIds();
+    const running: { replay: Replay; run: RunId }[] = [];
+
+    for (const [id, cost] of [
+      ['replay_1', 3],
+      ['replay_2', 4],
+    ] as const) {
+      const reserved = aReplay({
+        id,
+        count: 4,
+        ceiling: 100,
+        candidate: candidateOf('searched'),
+        searchId: SEARCH_ID,
+      }).reserving(slots(2), ids, NOW);
+      const run = present(reserved.entries[0]?.run);
+      const replay = reserved
+        .confirm(run, FINGERPRINT, NOW)
+        .measure(run, measuresOf(cost), NOW);
+
+      await memory.replayRepository.add(replay);
+      running.push({ replay, run });
+    }
+
+    const judgedFor = (
+      amount: number,
+      stopReason: Search['stopReason'] = null,
+    ) =>
+      memory.searches.set(
+        SEARCH_ID.value,
+        partial<Search>({
+          id: SEARCH_ID,
+          budget: aBudget({ ceiling: 10 }),
+          spent: Money.of(1, 'USD'),
+          judged: Money.of(amount, 'USD'),
+          unendedReplays: running.map((each) => each.replay.id),
+          stopReason,
+        }),
+      );
+
+    return { ...present(running[0]), judgedFor };
+  };
+
+  it('stops it once the runs of all the search’s replays and judging them reach the search’s ceiling, below its own', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run, judgedFor } = await searching(memory);
+    const ceilings = ceilingsFor(memory);
+    const session = {
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    };
+    const current = async () =>
+      (await memory.replayRepository.find(replay.id))?.current;
+
+    judgedFor(1.99);
+    await ceilings.judged(session);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('judges');
+    expect(await current()).toBe(replay.current);
+
+    judgedFor(2);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
+    await ceilings.judged(session);
+    expect(await current()).toBe('ceiling-reached');
+  });
+
+  it('starts no judge session for a replay that was stopped, once its search ended at its ceiling', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run, judgedFor } = await searching(memory);
+
+    await memory.replayRepository.save(replay.stop(NOW, BY, 'stale'));
+
+    judgedFor(0);
+    expect(await ceilingsFor(memory).judgingAtCeiling(run, 1)).toBe('judges');
+
+    judgedFor(0, 'ceiling-reached');
+    expect(await ceilingsFor(memory).judgingAtCeiling(run, 1)).toBe('stops');
   });
 });

@@ -72,6 +72,7 @@ const connecting = (
       mayView: vi.fn(),
       viewableOf,
       teamAccessIn: vi.fn(),
+      teamAccessOfMember: vi.fn(),
       teamAccessOfMembers: vi.fn(),
       inWorkspaceOfTeam: vi.fn(),
       inWorkspace: vi.fn(async () =>
@@ -81,7 +82,9 @@ const connecting = (
       permissionsInSlug: vi.fn(),
       permissionsInWorkspaceOfTeam: vi.fn(),
       permissionsAsTeamMember: vi.fn(),
+      actorOnTeam: vi.fn(),
       accessOnTeam: vi.fn(),
+      accessAmongActors: vi.fn(),
       mayPlan: vi.fn(),
     } satisfies WorkspaceAccessPort,
     partial<WorkspaceReaderPort>({
@@ -216,7 +219,7 @@ describe('ConnectGitHubHandler', () => {
     const { handler, save } = connecting({ administration: 'unknown' });
 
     await expect(handler.execute(command())).rejects.toThrow(
-      /could not confirm this installation is yours/,
+      /couldn’t verify that you own this installation/,
     );
     expect(save).not.toHaveBeenCalled();
   });

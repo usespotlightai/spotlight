@@ -38,18 +38,19 @@ export class TaskViews implements TaskViewsPort {
       return null;
     }
 
-    const subject = nonEmpty(runId)
-      ? (await this.dispatches.find(RunId.of(runId)))?.subject
-      : null;
-
-    const ranFor = subject ? taskOfDispatch(subject) : null;
-    const ranAt = subject ? stationOfDispatch(subject) : null;
-
     return this.viewOf(
       task,
       runId ?? task.currentRunId?.value ?? null,
-      ranAt && ranFor?.equals(task.id) ? ranAt : task.stationId,
+      await this.stationOf(task, runId),
     );
+  }
+
+  async teamOf(task: Task, runId: string | null): Promise<string | null> {
+    const line = await this.lines.findByStation(
+      await this.stationOf(task, runId),
+    );
+
+    return line?.teamId.value ?? null;
   }
 
   async ofNew(task: Task): Promise<TaskViewDto | null> {
@@ -68,6 +69,21 @@ export class TaskViews implements TaskViewsPort {
     return task
       ? this.viewOf(task, task.currentRunId?.value ?? null, task.stationId)
       : null;
+  }
+
+  // Where the run works on the task, or where the task is.
+  private async stationOf(
+    task: Task,
+    runId: string | null,
+  ): Promise<StationId> {
+    const subject = nonEmpty(runId)
+      ? (await this.dispatches.find(RunId.of(runId)))?.subject
+      : null;
+
+    const ranFor = subject ? taskOfDispatch(subject) : null;
+    const ranAt = subject ? stationOfDispatch(subject) : null;
+
+    return ranAt && ranFor?.equals(task.id) ? ranAt : task.stationId;
   }
 
   private async viewOf(

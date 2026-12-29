@@ -3,9 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { CryptoIdGenerator } from '@platform/ids/crypto-id.generator';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RandomTokenIssuer } from '@platform/tokens/random-token-issuer.service';
+import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
+import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import { theSandbox } from '@runners/domain/aggregates/sandbox.fake-spec';
+import type { KeptServersRepository } from '@runners/domain/repositories/kept-servers.repository';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
@@ -15,10 +19,13 @@ import { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-drain-
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { DrizzleSandboxPlacements } from '@runners/infrastructure/persistence/drizzle/readers/sandbox-placements.reader';
+import { DrizzleKeptServersRepository } from '@runners/infrastructure/persistence/drizzle/repositories/kept-servers.repository';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
+import { DrizzleSandboxPortsRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox-ports.repository';
 import { DrizzleSandboxRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -32,9 +39,11 @@ import { WorkRequesters } from '@work/application/services/work-requesters';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { workProjections } from '@work/presentation/events/work.projections';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { eventually } from './support/eventually';
 
 const NOW = new Date('2026-01-02T03:04:05.000Z');
 const AT = new Date(NOW.getTime() + 1_000);
@@ -53,6 +62,20 @@ let context: DrizzleContext;
 let sandboxes: DrizzleSandboxRepository;
 let hosts: DrizzleRunnerHostRepository;
 let service: Sandboxes;
+let kept: DrizzleKeptServersRepository;
+let servers: SandboxServers;
+
+const serversWith = (repository: KeptServersRepository): SandboxServers =>
+  new SandboxServers(
+    service,
+    sandboxes,
+    new DrizzleSandboxPortsRepository(context, { dispatch: async () => {} }),
+    repository,
+    service,
+    partial({}),
+    context,
+    clock,
+  );
 
 beforeAll(async () => {
   database = await openDatabase('started_over_sandbox');
@@ -75,8 +98,11 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
+    entriesApart(() => clock.now()).apart,
   );
+  kept = new DrizzleKeptServersRepository(context, events);
+  servers = serversWith(kept);
 }, 60_000);
 
 afterAll(async () => {
@@ -136,12 +162,16 @@ const startedOverTask = async () => {
     lineFingerprint: null,
     hostId: host.id.value,
     runId: `run_fresh_${tag}`,
+    attempt: 1,
   };
   const projected = async () => {
     const event = new TaskStartedOver(taskId, workspaceId);
 
     for (const each of workProjections(
-      new RetireTaskSandbox(partial<TaskRepository>({}), service),
+      new RetireTaskSandbox(
+        partial<TaskRepository>({}),
+        new SandboxRetirement(service, servers),
+      ),
       new LetGoArchivesOfDeletedWork({ gone: async () => {} }),
     )) {
       if (each.matches(event)) {
@@ -152,6 +182,37 @@ const startedOverTask = async () => {
 
   return { sandboxId, hostId: host.id.value, freshRun, projected };
 };
+
+const serverOn = (port: number) => ({
+  port,
+  address: '127.0.0.1',
+  process: 'node',
+  command: ['node', 'server.js'],
+  cwd: '/workspace',
+  title: null,
+  label: null,
+});
+
+const portsKeptFor = async (run: { workspaceId: string; key: string }) =>
+  (await servers.serversIn(run.workspaceId, run.key)).map((each) => each.port);
+
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((done) => {
+    open = done;
+  });
+
+  return { open: () => open(), opened };
+};
+
+const aLockIsAwaited = () =>
+  eventually(async () => {
+    const { rows } = await database.db.execute(
+      sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+    );
+
+    return rows.length > 0;
+  });
 
 describe('the sandbox of a task started over', () => {
   it('takes no fresh run of the task once the task is saved, also while a person has it open in an editor', async () => {
@@ -188,5 +249,53 @@ describe('the sandbox of a task started over', () => {
     expect(
       await service.takingRuns(task.sandboxId, task.hostId),
     ).not.toBeNull();
+  });
+
+  it('keeps the servers of its new sandbox when a report of the old one was still being written as the task started over', async () => {
+    const task = await startedOverTask();
+    const writes = gate();
+    const goesOn = gate();
+    await servers.keep(task.sandboxId, task.sandboxId, [serverOn(5173)]);
+
+    const late = serversWith({
+      find: (...key) => kept.find(...key),
+      add: (list) => kept.add(list),
+      save: async (list) => {
+        writes.open();
+        await goesOn.opened;
+        await kept.save(list);
+      },
+      remove: (list) => kept.remove(list),
+    }).keep(task.sandboxId, task.sandboxId, [serverOn(3000)]);
+    await writes.opened;
+    const anew = (async () => {
+      await context.inTransaction(() => task.projected());
+      const fresh = theSandbox(await service.holdForRun(task.freshRun, AT));
+      await servers.keep(fresh.id, fresh.token, [serverOn(6006)]);
+    })();
+    await Promise.race([anew, aLockIsAwaited()]);
+    goesOn.open();
+    await Promise.all([late, anew]);
+
+    expect(await portsKeptFor(task.freshRun)).toEqual([6006]);
+  });
+
+  it('keeps no server that the old one reports while the task that starts over is being saved', async () => {
+    const task = await startedOverTask();
+    const closed = gate();
+    const commits = gate();
+
+    const startedOver = context.inTransaction(async () => {
+      await task.projected();
+      closed.open();
+      await commits.opened;
+    });
+    await closed.opened;
+    const late = servers.keep(task.sandboxId, task.sandboxId, [serverOn(5173)]);
+    await Promise.race([late, aLockIsAwaited()]);
+    commits.open();
+    await Promise.all([late, startedOver]);
+
+    expect(await portsKeptFor(task.freshRun)).toEqual([]);
   });
 });

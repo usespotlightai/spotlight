@@ -29,7 +29,13 @@ export interface CheckRunReading {
  */
 export const HeadChecks = {
   stateOfRun({ status, conclusion }: CheckRunReading): CheckRunState {
-    if ((status ?? COMPLETED) !== COMPLETED || conclusion === null) {
+    return (status ?? COMPLETED) === COMPLETED
+      ? HeadChecks.stateOfConclusion(conclusion)
+      : 'pending';
+  },
+
+  stateOfConclusion(conclusion: string | null): CheckRunState {
+    if (conclusion === null) {
       return 'pending';
     }
     if (PASSED_CONCLUSIONS.includes(conclusion)) {
@@ -44,8 +50,10 @@ export const HeadChecks = {
   },
 
   stateOf(runs: readonly CheckRunReading[]): HeadChecksState {
-    const states = runs.map((run) => HeadChecks.stateOfRun(run));
+    return HeadChecks.together(runs.map((run) => HeadChecks.stateOfRun(run)));
+  },
 
+  together(states: readonly CheckRunState[]): HeadChecksState {
     if (states.length === 0) {
       return 'none';
     }

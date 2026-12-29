@@ -6,6 +6,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useMe } from '@/hooks/useMe';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { heldUntilResumed } from '@/lib/hold';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type OnHoldPillProps = {
@@ -16,7 +17,9 @@ type OnHoldPillProps = {
 export function OnHoldPill({ hold, to }: OnHoldPillProps) {
   const me = useMe();
   const pill = (
-    <Tag lead={<Hand className="size-3.5 shrink-0" aria-hidden />}>On hold</Tag>
+    <Tag lead={<Hand className="size-3.5 shrink-0" aria-hidden />}>
+      {t('hold.onHoldPill.label')}
+    </Tag>
   );
 
   return (

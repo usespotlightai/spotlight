@@ -13,6 +13,7 @@ import {
   type CreatedWorkspaceResponseDto,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 export type CreateWorkspaceInput = {
   name: string;
@@ -46,8 +47,8 @@ export function useCreateWorkspace(): UseMutationResult<
 
       throw new Error(
         response?.status === 409
-          ? 'This workspace URL is already taken. Please go back and choose another.'
-          : messageOf(error, 'Sorry, the workspace couldn’t be created.'),
+          ? t('common.useCreateWorkspace.urlTaken')
+          : messageOf(error, t('common.useCreateWorkspace.error')),
       );
     },
     onSuccess: (workspace) =>

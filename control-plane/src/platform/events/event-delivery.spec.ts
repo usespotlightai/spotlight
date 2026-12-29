@@ -1,5 +1,6 @@
 import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
+import { EventCodec } from '@platform/events/event-codec';
 import {
   EventDelivery,
   LEASE_MS,
@@ -9,6 +10,8 @@ import {
 } from '@platform/events/event-delivery';
 import type { EventOutbox } from '@platform/events/event-outbox';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { PayloadTypes } from '@platform/events/payload-types';
+import { buildLogging } from '@platform/logging/logger.config';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { subscribing } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
@@ -55,7 +58,7 @@ class FakeContext {
   kind = 'bell.rang';
   subscriber = 'test.door';
   private committed: (() => void)[] = [];
-  private claimable = true;
+  claimable = true;
 
   constructor(private readonly attempts: number) {}
 
@@ -156,6 +159,7 @@ const delivering = (
   options: Parameters<typeof subscribing>[3] = { callsOut: false },
   clock = { now: () => NOW },
   retry: Retry | null = null,
+  decode: EventOutbox['decode'] = () => partial<DomainEvent>({}),
 ) => {
   const context = new FakeContext(attempts);
   const subscribers = new EventSubscribers();
@@ -185,7 +189,7 @@ const delivering = (
   const delivery = new EventDelivery(
     partial<DrizzleContext>(context),
     partial<EventOutbox>({
-      decode: () => partial<DomainEvent>({}),
+      decode,
       record: async () => undefined,
     }),
     subscribers,
@@ -285,6 +289,41 @@ describe('EventDelivery', () => {
     );
   });
 
+  it.each([
+    [
+      'an error whose message is no text',
+      Object.assign(new Error('nobody home'), { message: { code: 7 } }),
+      '[object Object]',
+    ],
+    [
+      'something that has no text at all',
+      Object.create(null),
+      'An error that cannot be read',
+    ],
+    [
+      'an error whose message throws when it is read',
+      Object.defineProperty(new Error('nobody home'), 'message', {
+        get: () => {
+          throw new Error('no message');
+        },
+      }),
+      'An error that cannot be read',
+    ],
+    ['a symbol', Symbol('nobody home'), 'Symbol(nobody home)'],
+  ])(
+    'records a failed attempt also when the subscriber throws %s, so the deliveries after it still run',
+    async (_name, thrown: unknown, reason) => {
+      const { delivery, context } = delivering(async () => {
+        throw thrown;
+      });
+
+      expect(await delivery.processDue('contexts')).toBe(1);
+      expect(context.updates).toEqual([
+        expect.objectContaining({ attempts: 1, lastError: reason }),
+      ]);
+    },
+  );
+
   it('dead-letters the delivery in the same transaction on the last attempt, and reports it once it committed', async () => {
     const { delivery, context, reports } = delivering(async () => {
       throw new Error('nobody home');
@@ -325,6 +364,157 @@ describe('EventDelivery', () => {
       'Another instance settled this domain event delivery first',
     );
   });
+
+  describe('an event that this instance cannot read', () => {
+    const codec = new EventCodec(new PayloadTypes());
+    const ofUnknownType = () =>
+      codec.decode({ $type: 'work.Vanished', kind: 'bell.rang' });
+    const reading = (
+      decode: EventOutbox['decode'],
+      { callsOut = false, afterMs = 0, attempts = 0 } = {},
+    ) =>
+      delivering(
+        async () => undefined,
+        attempts,
+        { callsOut },
+        { now: () => new Date(NOW.getTime() + afterMs) },
+        null,
+        decode,
+      );
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it.each([false, true])(
+      'waits half a minute, and counts no try, when it does not know a type in the event (calls out: %s)',
+      async (callsOut) => {
+        const { delivery, context, logger, reports } = reading(ofUnknownType, {
+          callsOut,
+          afterMs: DAY_MS - 1,
+          attempts: DEFAULT_RETRY.maxAttempts - 1,
+        });
+
+        expect(await delivery.processDue('contexts')).toBe(1);
+        expect(context.updates[context.updates.length - 1]).toEqual({
+          lastError: 'No event type is registered as work.Vanished',
+          dueAt: new Date(NOW.getTime() + DAY_MS - 1 + 30_000),
+        });
+        expect(reports.report).not.toHaveBeenCalled();
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ eventId: 'event_1' }),
+          'A domain event delivery waits for an instance that knows its types',
+        );
+      },
+    );
+
+    it('says once an hour that the delivery waits', async () => {
+      let now = NOW;
+      const { delivery, context, logger } = delivering(
+        async () => undefined,
+        0,
+        { callsOut: false },
+        { now: () => now },
+        null,
+        ofUnknownType,
+      );
+      const lookAfter = async (minutes: number) => {
+        now = new Date(NOW.getTime() + minutes * 60_000);
+        context.claimable = true;
+        await delivery.processDue('contexts');
+
+        return logger.warn.mock.calls.length;
+      };
+
+      expect(await lookAfter(0)).toBe(1);
+      expect(await lookAfter(1)).toBe(1);
+      expect(await lookAfter(59)).toBe(1);
+      expect(await lookAfter(60)).toBe(2);
+      expect(await lookAfter(119)).toBe(2);
+      expect(await lookAfter(120)).toBe(3);
+    });
+
+    it('counts a try for an unknown type once the event is a day old', async () => {
+      const { delivery, context, reports } = reading(ofUnknownType, {
+        afterMs: DAY_MS,
+        attempts: DEFAULT_RETRY.maxAttempts - 1,
+      });
+
+      await delivery.processDue('contexts');
+
+      expect(context.updates).toEqual([
+        expect.objectContaining({
+          attempts: DEFAULT_RETRY.maxAttempts,
+          deadLetteredAt: new Date(NOW.getTime() + DAY_MS),
+        }),
+      ]);
+      expect(reports.report).toHaveBeenCalledOnce();
+    });
+
+    it('counts a try for an event that is broken in another way', async () => {
+      const { delivery, context } = reading(() => codec.decode({ who: 'ada' }));
+
+      await delivery.processDue('contexts');
+
+      expect(context.updates).toEqual([
+        expect.objectContaining({
+          attempts: 1,
+          lastError: 'An encoded event decodes to no event',
+        }),
+      ]);
+    });
+  });
+
+  it.each([
+    ['a frozen error', () => Object.freeze(new Error('nobody home'))],
+    [
+      'an error whose stack cannot be read',
+      () =>
+        Object.defineProperty(new Error('nobody home'), 'stack', {
+          enumerable: true,
+          get: () => {
+            throw new Error('no stack');
+          },
+        }),
+    ],
+    [
+      'a revoked proxy',
+      () => {
+        const { proxy, revoke } = Proxy.revocable({}, {});
+        revoke();
+        return proxy;
+      },
+    ],
+  ])(
+    'reports, logs and counts a delivery that it gives up after %s, with the real log',
+    async (_name, thrown) => {
+      const lines: string[] = [];
+      const { httpLogger } = buildLogging(
+        { NODE_ENV: 'test', LOG_LEVEL: 'info' },
+        { write: (line: string) => lines.push(line) },
+      );
+      const real = httpLogger.logger;
+      const { delivery, logger, reports, telemetry } = delivering(async () => {
+        const error: unknown = thrown();
+        throw error;
+      }, DEFAULT_RETRY.maxAttempts - 1);
+      logger.error.mockImplementation((...line: unknown[]) => {
+        Reflect.apply(real.error, real, line);
+        return 0;
+      });
+
+      expect(await delivery.processDue('contexts')).toBe(1);
+
+      expect(reports.report).toHaveBeenCalledOnce();
+      expect(telemetry.count).toHaveBeenCalledExactlyOnceWith(
+        'spotlight.outbox.deliveries',
+        expect.objectContaining({
+          'spotlight.delivery.outcome': 'dead_lettered',
+        }),
+      );
+      expect(lines.join('')).toContain(
+        'Dead-lettering a domain event delivery',
+      );
+    },
+  );
 
   it('gives the subscriber the outbox record of the event', async () => {
     const handle = vi.fn(async () => undefined);

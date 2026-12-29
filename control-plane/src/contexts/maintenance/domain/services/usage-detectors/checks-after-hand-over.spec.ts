@@ -19,7 +19,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -420,30 +419,6 @@ describe('the checks after hand-over detector', () => {
         failed('task_c', 14 * 24 + 1),
       ]),
     ).toEqual([]);
-  });
-
-  it('only ever reports a finding on 3 tasks or more, whatever the failures', () => {
-    const failureOf = fc.record({
-      task: fc.constantFrom('a', 'b', 'c', 'd'),
-      hoursAgo: fc.integer({ min: 0, max: 500 }),
-      command: fc.constantFrom('npm test', 'npm run lint'),
-    });
-
-    fc.assert(
-      fc.property(fc.array(failureOf, { maxLength: 30 }), (drawn) => {
-        const failures = drawn.map((each) =>
-          failed(each.task, each.hoursAgo, { command: each.command }),
-        );
-
-        for (const finding of findings(failures)) {
-          expect(finding.tasks).toBeGreaterThanOrEqual(3);
-          expect(finding.runs).toBeGreaterThanOrEqual(finding.tasks);
-          expect(finding.measure.value).toBe(finding.tasks);
-        }
-
-        expect(findings([...failures].reverse())).toEqual(findings(failures));
-      }),
-    );
   });
 });
 

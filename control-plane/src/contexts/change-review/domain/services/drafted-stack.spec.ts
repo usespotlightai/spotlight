@@ -1,6 +1,10 @@
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { DraftedStack } from '@change-review/domain/services/drafted-stack';
 import type { DraftedLayer } from '@change-review/domain/value-objects/stack-cohort.vo';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const layer = (hunks: string[], cited: string[] = []): DraftedLayer => ({
@@ -75,5 +79,19 @@ describe('DraftedStack', () => {
     expect(
       read([layer(['h1'], ['h1', 'H7 '])])[0]?.questions[0]?.hunks,
     ).toEqual(['h1']);
+  });
+
+  it('reads a path with many renames quickly', () => {
+    const renames = ' (renamed from a'.repeat(60_000);
+    const pathOf = (path: string) =>
+      read([{ ...layer(['h1']), notes: [{ path, note: 'Renames it' }] }])[0]
+        ?.notes[0]?.path;
+
+    expect(
+      cpuMsOf(() => {
+        expect(pathOf(`b.ts${renames}`)).toBe(`b.ts${renames}`);
+        expect(pathOf(`b (1)${renames})`)).toBe('b (1)');
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

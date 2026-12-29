@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { patternOf, viewOf } from '@/lib/insights';
 import {
   causeOf,
+  changeBlockOf,
   changeVerdictOf,
   configFixUnappliedOf,
   historyCheckOf,
@@ -55,6 +56,14 @@ describe('pattern links', () => {
 
 describe('a fix that changed the station config', () => {
   const fixing = () => patternRecords()[FIXING_PATTERN_ID].pattern;
+  const bySearch = {
+    kind: 'search',
+    taskId: null,
+    proposalId: null,
+    revisionId: null,
+    retirementId: null,
+    pullRequest: null,
+  } as const;
 
   it('does not read as fixed while the runs have not taken the new config', () => {
     expect(
@@ -67,26 +76,20 @@ describe('a fix that changed the station config', () => {
           unappliedParts: null,
         },
       }),
-    ).toBe(
-      'Fix merged into the station config, waiting for runs on the new config',
-    );
+    ).toBe('Fix merged. Waiting for runs with the updated configuration');
     expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
   });
 
   it('does not read as fixed while a station search has it', () => {
-    expect(
-      stateOf({
-        ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-      }),
-    ).toBe('Sent to a station search');
+    expect(stateOf({ ...fixing(), route: bySearch, fixingSince: null })).toBe(
+      'Sent to a station search',
+    );
+  });
+
+  it('reads as fixed once the runs use the config that its station search changed', () => {
+    expect(stateOf({ ...fixing(), route: bySearch })).toBe(
+      'Fixed, watching for new corrections',
+    );
   });
 
   it('says why the fix of its station search has no config pull request yet (R11-P1-104)', () => {
@@ -96,14 +99,8 @@ describe('a fix that changed the station config', () => {
     expect(
       stateOf({
         ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
+        route: bySearch,
+        fixingSince: null,
         searchBlock: { at: '2026-12-18T10:00:00.000Z', reason },
       }),
     ).toBe(reason);
@@ -115,20 +112,7 @@ describe('a fix that changed the station config', () => {
     expect(
       stateOf({
         ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-        configFix: {
-          mergedAt: '2026-11-28T10:00:00.000Z',
-          files: null,
-          unappliedAt: null,
-          unappliedParts: null,
-        },
+        route: bySearch,
         outsideChange: {
           pullRequest: 'https://github.com/acme/config/pull/970',
           number: 970,
@@ -143,14 +127,8 @@ describe('a fix that changed the station config', () => {
   it('names the config pull request a station search opened, until the team merges it (R10-28)', () => {
     const proposed = {
       ...fixing(),
-      route: {
-        kind: 'search',
-        taskId: null,
-        proposalId: null,
-        revisionId: null,
-        retirementId: null,
-        pullRequest: null,
-      },
+      route: bySearch,
+      fixingSince: null,
       searchPullRequest: {
         pullRequest: 'https://github.com/acme/config/pull/573',
         number: 573,
@@ -158,7 +136,7 @@ describe('a fix that changed the station config', () => {
     } as const;
 
     expect(stateOf(proposed)).toBe(
-      'Config change proposed in #573, waiting for the team to merge it',
+      'Waiting for the team to merge the configuration change in #573',
     );
     expect(
       searchProposalOf({ ...proposed, searchPullRequest: null }),
@@ -169,10 +147,10 @@ describe('a fix that changed the station config', () => {
     const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
 
     expect(configFixUnappliedOf(unapplied)).toContain(
-      'but the runs of the station still use the tidepool-conventions skill from before it.',
+      'but this station still uses the tidepool-conventions skill from before it.',
     );
     expect(configFixUnappliedOf(unapplied)).toContain(
-      'Apply it and dismiss the pattern, or file the pattern again.',
+      'Apply the line’s Terraform configuration to activate the changes, then dismiss the pattern. You can also file the pattern again.',
     );
     expect(configFixUnappliedOf(fixing())).toBeNull();
   });
@@ -218,14 +196,14 @@ describe('a fix that changed the station config', () => {
         },
       }),
     ).toContain(
-      'still use the station’s prompt, the station’s settings in the Terraform and the tidepool-conventions skill from before it.',
+      'still uses the station’s prompt, the station’s Terraform settings and the tidepool-conventions skill from before it.',
     );
     expect(
       configFixUnappliedOf({
         ...unapplied,
         configFix: { ...fix, files: null, unappliedParts: null },
       }),
-    ).toContain('still use the config from before it.');
+    ).toContain('still uses the config from before it.');
   });
 });
 
@@ -279,16 +257,16 @@ describe('the history check of a pattern', () => {
 
   it('says a check that could check no correction shows nothing about the fix', () => {
     expect(checked({ notCheckable: 1 })).toBe(
-      'No correction could be checked (1 not checkable). This does not show that the fix works.',
+      'None of the corrections could be checked (1 unavailable). The fix is unverified.',
     );
     expect(checked({})).toBe(
-      'No correction could be checked. This does not show that the fix works.',
+      'No corrections could be checked, so the fix is unverified.',
     );
   });
 
   it('counts the corrections it could not check beside the ones it did', () => {
     expect(checked({ caught: 3, notCheckable: 1 })).toBe(
-      '3 caught, 0 missed, 0 too wide, 1 not checkable',
+      '3 caught, 0 missed, 0 too wide, 1 unavailable for review',
     );
     expect(checked({ caught: 2, missed: 1 })).toBe(
       '2 caught, 1 missed, 0 too wide',
@@ -299,7 +277,7 @@ describe('the history check of a pattern', () => {
 describe('corrections no run could take (R11-P3-3)', () => {
   it('says how many the rate leaves out, and nothing when none', () => {
     expect(withoutRunOf({ withoutRun: 2 })).toBe(
-      '2 not linked to a run, so not counted',
+      'Excluded 2 with no linked run',
     );
     expect(withoutRunOf({ withoutRun: 0 })).toBeNull();
   });
@@ -309,7 +287,7 @@ describe('the corrections per run against the 30 days before', () => {
   it('reads as one phrase where nothing ran before', () => {
     expect(rateChangeOf({ before: null, after: 0.02 })).toEqual({
       value: '0.02',
-      detail: 'No runs before to compare with',
+      detail: 'No earlier runs to compare',
     });
   });
 
@@ -347,5 +325,22 @@ describe('refusalOf (R7-5)', () => {
 
   it('keeps a message that is one sentence already', () => {
     expect(refusalOf('Not found')).toBe('Not found');
+  });
+});
+
+describe('why a person may not change what the team learned', () => {
+  it.each([
+    ['dismiss', 'dismiss its patterns'],
+    ['unlink', 'unlink its patterns'],
+    ['retract', 'retract or restore its corrections'],
+  ] as const)('says who can %s when they may not', (change, what) => {
+    expect(changeBlockOf({ mayChange: false }, change)).toBe(
+      `Only members of the team and workspace admins can ${what}.`,
+    );
+  });
+
+  it('is nothing when they may, or when an older server does not say', () => {
+    expect(changeBlockOf({ mayChange: true }, 'dismiss')).toBeNull();
+    expect(changeBlockOf({}, 'dismiss')).toBeNull();
   });
 });

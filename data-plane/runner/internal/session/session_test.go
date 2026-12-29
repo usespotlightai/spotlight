@@ -26,6 +26,16 @@ type generated struct {
 	repository string
 	diff       string
 	base       string
+	attempt    int
+	tooLarge   bool
+}
+
+func handedOver(request protocol.ChangeStackGenerationRequest) generated {
+	handed := generated{repository: request.Repository, base: request.Base, attempt: request.Attempt, tooLarge: request.Diff == nil}
+	if request.Diff != nil {
+		handed.diff = *request.Diff
+	}
+	return handed
 }
 
 type journal struct {
@@ -136,12 +146,12 @@ func (j *journal) UseTool(
 }
 
 func (j *journal) GenerateChangeStack(
-	_ context.Context, _ string, repository, diff, base string,
+	_ context.Context, _ string, request protocol.ChangeStackGenerationRequest,
 ) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.calls = append(j.calls, "generate")
-	j.generated = append(j.generated, generated{repository: repository, diff: diff, base: base})
+	j.generated = append(j.generated, handedOver(request))
 	return nil
 }
 
@@ -351,6 +361,15 @@ func (j *journal) GrantAttachment(
 	return protocol.AttachmentGrant{}, errors.New("422 Unprocessable Entity: nowhere to store one")
 }
 
+func (j *journal) PublishArtifact(
+	_ context.Context, _ string, publication protocol.ArtifactPublication,
+) (json.RawMessage, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.calls = append(j.calls, "artifact "+publication.Title)
+	return json.Marshal(protocol.PublishedArtifact{Title: publication.Title, Version: 1})
+}
+
 func (j *journal) CompleteArchive(_ context.Context, _ string, archiveID string) error {
 	return j.archives.complete(archiveID)
 }
@@ -521,6 +540,7 @@ type runOptions struct {
 	quiet         time.Duration
 	frames        bool
 	protocol      string
+	priceProbe    []string
 	log           *slog.Logger
 	sandboxEnv    []protocol.SandboxVariable
 	fetched       protocol.SandboxEnv
@@ -583,7 +603,7 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 		ID:      settings.runID,
 		Attempt: settings.attempt,
 		Spec: protocol.Spec{
-			Command:       protocol.Command{Executable: executable, Protocol: settings.protocol, Env: settings.env},
+			Command:       protocol.Command{Executable: executable, Protocol: settings.protocol, Env: settings.env, PriceProbe: settings.priceProbe},
 			Briefing:      settings.briefing,
 			Handover:      protocol.HandoverSpec{Options: settings.handover, ResumeOptions: settings.resumeOptions, OwesPullRequest: settings.owesPR},
 			Resume:        settings.resume,
@@ -627,7 +647,8 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 
 func stopOnceWritten(ctx context.Context, stop context.CancelFunc, path string) {
 	for ctx.Err() == nil {
-		if _, err := os.Stat(path); err == nil {
+		// It is there before its content is.
+		if written, err := os.Stat(path); err == nil && written.Size() > 0 {
 			stop()
 			return
 		}
@@ -2058,6 +2079,19 @@ process.stdin.on("data", (chunk) => {
     jobs = [{ type: "terminal", terminalId: "t1" }];
     state("idle", { stopReason: "end_turn" });
     if ("` + finish + `" === "dies") setTimeout(() => process.exit(0), 100);
+    if ("` + finish + `" === "hands over, then ends") {
+      setTimeout(async () => {
+        jobs = [];
+        state("running");
+        say("the tests passed");
+        update("usage_update", { used: 20, size: 200 });
+        await handOver();
+        setTimeout(() => {
+          update("usage_update", { used: 30, size: 200, cost: { amount: 0.5, currency: "USD" } });
+          state("idle", { stopReason: "end_turn", usage: { inputTokens: 7 } });
+        }, 400);
+      }, 100);
+    }
     if ("` + finish + `" === "wakes") {
       setTimeout(async () => {
         update("terminal_update", { terminalId: "t1", exitStatus: { exitCode: 0 } });
@@ -2121,6 +2155,22 @@ func TestTheRunWaitsForBackgroundWorkThatWakesTheAgent(t *testing.T) {
 	}
 	if lost := written.typed(protocol.EventBackgroundLost); len(lost) != 0 {
 		t.Errorf("lost %+v", lost)
+	}
+}
+
+func TestATurnTheAgentStartedItselfEndsBeforeTheRunSoItsCostIsReported(t *testing.T) {
+	written := run(t, backgrounding(t, "hands over, then ends"), backgroundOptions)
+
+	if written.done.Handover == nil {
+		t.Fatal("no handover")
+	}
+	contexts := written.typed(protocol.EventContextChanged)
+	if len(contexts) != 2 || !strings.Contains(string(contexts[1].Data), `"amount":0.5`) {
+		t.Errorf("context %+v, want the cost of the turn that handed over", contexts)
+	}
+	ended := written.typed(protocol.EventTurnEnded)
+	if len(ended) != 2 || !strings.Contains(string(ended[1].Data), `"input":7`) {
+		t.Errorf("ended %+v, want the tokens of the turn that handed over", ended)
 	}
 }
 

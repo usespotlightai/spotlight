@@ -11,6 +11,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import {
@@ -35,6 +36,7 @@ import {
   AppendRunEventsRequestDto,
   HoldSandboxArchiveLeaseRequestDto,
 } from '@runs/presentation/http/dto/runner.request.dto';
+import { SandboxTokenGuard } from '@runs/presentation/http/guards/sandbox-token.guard';
 
 const UNKNOWN =
   'Missing, wrong or no longer valid sandbox token, or not this sandbox';
@@ -125,6 +127,7 @@ export class SandboxArchiveLeaseController {
     }
   }
 
+  @UseGuards(SandboxTokenGuard)
   @AcceptsLargeBody()
   @Post('events')
   @HttpCode(HttpStatus.NO_CONTENT)

@@ -347,6 +347,22 @@ describe('PullRequestMergeability', () => {
       );
     });
 
+    it('reads the rest, and that one again later, also when reading one fails with an error that has no text', async () => {
+      const { service, github, rows } = mergeabilityOver([
+        recorded(17),
+        recorded(18),
+      ]);
+      github.mergeabilityOf.mockRejectedValueOnce(Object.create(null));
+
+      await service.readDue();
+
+      expect(github.mergeabilityOf).toHaveBeenCalledTimes(2);
+      expect(rows.get(urlOf(17).value)?.mergeabilityDue?.unknownReads).toBe(1);
+      expect(rows.get(urlOf(17).value)?.mergeabilityDue?.isDueBy(NOW)).toBe(
+        false,
+      );
+    });
+
     it('reads nothing for a pull request recorded already merged', async () => {
       const { service, github } = mergeabilityOver([recorded(16, 'merged')]);
 

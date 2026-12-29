@@ -17,7 +17,6 @@ import (
 
 	"usespotlight.ai/data-plane/host/internal/config"
 	"usespotlight.ai/data-plane/host/internal/dashboard"
-	"usespotlight.ai/data-plane/host/internal/install"
 	"usespotlight.ai/data-plane/login"
 	"usespotlight.ai/data-plane/ssh"
 )
@@ -107,7 +106,7 @@ func (h localHost) ConfigPath() string {
 }
 
 func (h localHost) Logs() (io.ReadCloser, error) {
-	cmd, err := install.Logs(true, dashboardLogLines)
+	cmd, err := here().Logs(true, dashboardLogLines)
 	if err != nil {
 		return nil, err
 	}

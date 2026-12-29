@@ -156,7 +156,7 @@ describe('RunNetwork', () => {
     network.mockReturnValue(undefined);
     showing();
     expect(
-      screen.getByRole('status', { name: 'Loading the egress' }),
+      screen.getByRole('status', { name: 'Loading egress' }),
     ).toBeInTheDocument();
   });
 });

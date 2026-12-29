@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AssignTaskRequestDto {
   @ApiProperty({
@@ -9,4 +9,12 @@ export class AssignTaskRequestDto {
       'The team member to assign it to, or null to leave it unclaimed',
   })
   readonly assigneeId!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description:
+      'The assignee the change was based on, or null for none. When someone else changed it since, Spotlight answers 409. Left out for no check.',
+  })
+  readonly expectedAssigneeId?: string | null;
 }

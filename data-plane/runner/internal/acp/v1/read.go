@@ -3,12 +3,12 @@ package v1
 import (
 	"cmp"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/acp"
+	"usespotlight.ai/data-plane/runner/internal/shell"
 )
 
 func (c *Client) answered(id int, result json.RawMessage, failed *acp.ResponseError) {
@@ -134,6 +134,11 @@ func (c *Client) permit(id json.RawMessage, params json.RawMessage) {
 	})
 }
 
+// largestFile caps what one request can have the runner hold.
+const largestFile = 64 << 20
+
+// within keeps a request to names in the workspace. Links are for the agent's own rights to stop: the runner opens
+// each file as the agent's user.
 func (c *Client) within(path string) (string, bool) {
 	full := path
 	if !filepath.IsAbs(full) {
@@ -161,7 +166,7 @@ func (c *Client) readFile(id json.RawMessage, params json.RawMessage) {
 		return
 	}
 
-	content, err := os.ReadFile(full)
+	content, err := shell.ReadFile(c.life, full, largestFile, c.as)
 	if err != nil {
 		c.reject(id, err.Error())
 		return
@@ -183,11 +188,7 @@ func (c *Client) writeFile(id json.RawMessage, params json.RawMessage) {
 		return
 	}
 
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		c.reject(id, err.Error())
-		return
-	}
-	if err := os.WriteFile(full, []byte(request.Content), 0o644); err != nil {
+	if err := shell.WriteFile(c.life, full, request.Content, c.as); err != nil {
 		c.reject(id, err.Error())
 		return
 	}

@@ -11,8 +11,12 @@ import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { FoldToggle } from '@/components/shared/FoldToggle';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import {
   dismissable,
+  leftAsItIs,
+  leftAsItIsText,
+  shownStateOf,
   type MemoryDraftFailure,
   type ProposedMemory,
   proposalStatusOf,
@@ -29,6 +33,7 @@ type ProposedMemoryCardProps = {
   position: number;
   run: SourceRun;
   pending: boolean;
+  blocked: string | null;
   onAccept: () => void;
   onReject: () => void;
 };
@@ -60,6 +65,7 @@ export function ProposedMemoryCard({
   position,
   run,
   pending,
+  blocked,
   onAccept,
   onReject,
 }: ProposedMemoryCardProps) {
@@ -67,7 +73,7 @@ export function ProposedMemoryCard({
   const decided = useFocusAfterDecision(card, `${memory.state}:${pending}`);
   const [unfolded, setUnfolded] = useState(false);
   const docked = use(DockedContext) !== null;
-  const closed = memory.state === 'closed';
+  const closed = shownStateOf(memory) === 'closed';
   const folded = closed && !unfolded;
   const open = dismissable(memory);
   const bodyId = useId();
@@ -95,19 +101,29 @@ export function ProposedMemoryCard({
             {!docked && (
               <CopyIconAction
                 text={memory.body}
-                label={`Copy memory ${position}`}
+                label={t('inbox.proposedMemoryCard.copy', {
+                  position,
+                })}
               />
             )}
             {closed && (
               <FoldToggle
                 folded={folded}
-                what={`memory ${position}`}
+                what={t('inbox.proposedMemoryCard.memory', {
+                  position,
+                })}
                 onToggle={() => setUnfolded((was) => !was)}
               />
             )}
           </span>
         }
       />
+
+      {leftAsItIs(memory) && (
+        <p className="pt-2 text-muted-foreground text-sm leading-5">
+          {leftAsItIsText(memory)}
+        </p>
+      )}
 
       <Collapsible open={!folded} appear={false}>
         <div className="pt-2">
@@ -126,6 +142,7 @@ export function ProposedMemoryCard({
             memory={memory}
             position={position}
             pending={pending}
+            blocked={blocked}
             bodyId={bodyId}
             onAccept={() => {
               if (memory.draft.writable) {

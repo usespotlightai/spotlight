@@ -108,6 +108,10 @@ export class RunnerPlacement {
     return new RunnerPlacement(this.labelGroups, image, this.workingCopies);
   }
 
+  names(image: RunnerImage): boolean {
+    return this.image?.equals(image) ?? false;
+  }
+
   keeping(workingCopies: WorkingCopyRequirement): RunnerPlacement {
     return new RunnerPlacement(this.labelGroups, this.image, workingCopies);
   }

@@ -112,6 +112,8 @@ export interface SearchMonthLeft {
   readonly left: Money;
   // What the month committed, which can pass its ceiling once left is none; read as the ceiling less what is left when not given.
   readonly committed?: Money;
+  // What is left once the second judgings under way have their verdicts; the same when not given.
+  readonly onceJudged?: Money;
 }
 
 export type SizedSearch =
@@ -240,11 +242,13 @@ export type CalibrationMonthShare =
       readonly kind: 'over-month';
       readonly needed: Money;
       readonly left: Money;
+      // Whether only what second judgings hold keeps it out, so the room returns with their verdicts.
+      readonly awaitsVerdicts: boolean;
     };
 
 /**
  * What of a sized calibration the line's search month pays for. The month
- * counts its judging, not its runs (MonthSpending.calibrationJudging), so the
+ * counts its judging, not its runs (MonthSpending.replayJudging), so the
  * calibration takes up the share of its tasks whose judging what is left
  * holds, and pauses there until the month renews. It is refused only while
  * what is left holds no task's judging, or while even a whole month cannot
@@ -267,11 +271,18 @@ export const calibrationMonthShareOf = (
   }
 
   const oneTask = judging.planned.scaledUp(1, Math.max(1, tasks));
+  const startsOn = (left: Money): boolean =>
+    judging.planned.isWithin(left) ||
+    (judging.expected.isWithin(month.ceiling) && oneTask.isWithin(left));
 
-  return judging.expected.isWithin(month.ceiling) &&
-    oneTask.isWithin(month.left)
+  return startsOn(month.left)
     ? { kind: 'part', share: month.left.amount / judging.planned.amount }
-    : { kind: 'over-month', needed: judging.planned, left: month.left };
+    : {
+        kind: 'over-month',
+        needed: judging.planned,
+        left: month.left,
+        awaitsVerdicts: startsOn(month.onceJudged ?? month.left),
+      };
 };
 
 /**
@@ -297,7 +308,7 @@ export const calibrationShareCeilingOf = (
 /**
  * Whether judging a calibration under a sized ceiling needs more than what is
  * left of the line's search month. The month counts a calibration's judging,
- * not its runs (MonthSpending.calibrationJudging), so only the judging it
+ * not its runs (MonthSpending.replayJudging), so only the judging it
  * plans is held against it (R11-P1-83). A ceiling the line writes is its own.
  */
 export const calibrationOverMonthOf = (

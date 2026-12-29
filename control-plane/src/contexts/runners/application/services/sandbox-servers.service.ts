@@ -22,6 +22,7 @@ import { KeptServer } from '@runners/domain/value-objects/kept-server.vo';
 import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -83,6 +84,7 @@ export class SandboxServers implements SandboxServersPort {
     private readonly kept: KeptServersRepository,
     private readonly attached: AttachedSandboxesPort,
     private readonly tunnels: SandboxTunnelsPort,
+    private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -159,27 +161,24 @@ export class SandboxServers implements SandboxServersPort {
     }
 
     const id = SandboxId.of(sandbox.id);
-
-    if (!(await this.sandboxes.find(id))?.keepsServers) {
-      return true;
-    }
-
     const workspaceId = WorkspaceId.of(sandbox.workspaceId);
     const key = SandboxKey.of(sandbox.key);
 
-    await retried(async () => {
-      const found = await this.kept.find(workspaceId, key);
+    await retried(() =>
+      this.transaction.inTransaction(async () => {
+        if (!(await this.sandboxes.findToKeepServers(id))?.keepsServers) {
+          return;
+        }
 
-      if (!found) {
-        await this.kept.add(KeptServers.first({ workspaceId, key, servers }));
-      } else if (found.keep(id, servers)) {
-        await this.kept.save(found);
-      }
-    });
+        const found = await this.kept.find(workspaceId, key);
 
-    if (!(await this.sandboxes.find(id))?.keepsServers) {
-      await this.forgetKept(sandbox.workspaceId, sandbox.key);
-    }
+        if (!found) {
+          await this.kept.add(KeptServers.first({ workspaceId, key, servers }));
+        } else if (found.keep(id, servers)) {
+          await this.kept.save(found);
+        }
+      }),
+    );
 
     return true;
   }

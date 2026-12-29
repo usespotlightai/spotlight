@@ -3,6 +3,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
@@ -31,8 +32,11 @@ export const RUN_WAIT_REASON_FACTS = [
   'hosts-pull',
   'hosts-offline',
   'image-unavailable',
+  'no-default-image',
+  'harness-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
+  'platform-pool-disabled',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
   'usage-limit',
@@ -66,7 +70,7 @@ export interface RunWaitFact {
   readonly image: RunnerImage | null;
   // Until when its harness's model account is held at a usage limit, or for a rejected credential; set for usage-limit and rejected-credential.
   readonly until: Date | null;
-  // The held harness, so that a person can retry it; set for usage-limit and rejected-credential (R11-P3-91).
+  // The held harness, so that a person can retry it, for usage-limit and rejected-credential (R11-P3-91); the run's harness, which no online host has in the run's image, for harness-unavailable.
   readonly harness: HarnessId | null;
 }
 
@@ -87,6 +91,7 @@ export interface RunFacts {
   readonly requester: RunRequesterContract;
   readonly policy: RunPolicyContract;
   readonly team: TeamId | null;
+  readonly line: LineId | null;
   readonly checkouts: readonly string[];
   readonly check: string | null;
   readonly setups: ReadonlyMap<string, string>;
@@ -97,7 +102,9 @@ export interface RunFacts {
   readonly spent: RunTimeSpentFact;
   readonly started: boolean;
   readonly askedAPerson: boolean;
+  // A cancelled run counts as failed too. Its failure is then the time-out of the attempt it waited to retry, or null.
   readonly failed: boolean;
+  readonly failure: string | null;
   readonly exitCode: number | null;
   readonly image: string | null;
   readonly ranOn: RunnerSourceFact | null;
@@ -107,6 +114,8 @@ export interface RunFacts {
     readonly path: string;
     readonly commit: string;
   }[];
+  /** The attempt that reported the end heads; none where nobody noted it. A later attempt that reports none keeps them. */
+  readonly endHeadsAttempt: number | null;
 }
 
 interface RunTimeSpentFact {
@@ -118,6 +127,8 @@ interface RunTimeSpentFact {
 interface RunStartedFromFact {
   readonly archiveId: string | null;
   readonly archiveRestoredFrom: WorkingCopyRequirement | null;
+  /** The attempt that reported it: a run keeps its first starting point. */
+  readonly attempt: number;
   readonly at: Date;
   readonly checkouts: readonly {
     readonly path: string;

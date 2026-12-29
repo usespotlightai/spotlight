@@ -8,8 +8,38 @@ import type { InboxConnectionResponseDto } from '@/lib/api';
 
 const connect = vi.fn();
 
+const OFFER = {
+  integration: 'linear',
+  name: 'Linear',
+  owner: 'person',
+  changedBy: 'Bob',
+  changedAt: '2026-10-05T12:00:00.000Z',
+  servers: [{ origin: 'https://api.linear.app', added: false }],
+  authorizeUrl: 'https://linear.app/oauth/authorize',
+  tokenUrl: 'https://api.linear.app/oauth/token',
+  tokenUrlAdded: false,
+  scopes: ['read'],
+};
+
+const AGREED = {
+  servers: ['https://api.linear.app'],
+  tokenUrl: 'https://api.linear.app/oauth/token',
+};
+
+vi.mock('@/hooks/api/useConnectionOffer', () => ({
+  useConnectionOffer: () => ({
+    data: OFFER,
+    isFetching: false,
+    isError: false,
+  }),
+}));
+
 vi.mock('@/hooks/api/useConnectIntegration', () => ({
-  useConnectIntegration: () => ({ mutate: connect, isPending: false }),
+  useConnectIntegration: () => ({
+    mutate: connect,
+    isPending: false,
+    isError: false,
+  }),
 }));
 
 const ASKED: InboxConnectionResponseDto = {
@@ -18,6 +48,7 @@ const ASKED: InboxConnectionResponseDto = {
   personId: 'user_maya',
   personName: 'Maya Chen',
   met: false,
+  newHost: null,
 };
 
 const showing = (
@@ -53,15 +84,52 @@ describe('ConnectionCard', () => {
       screen.getByRole('heading', { name: 'Connect Linear?' }),
     ).toBeInTheDocument();
     expect(
-      sentence('If you connect your Linear account, the run carries on.'),
+      sentence('Connect your Linear account to resume the run.'),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    expect(connect).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Continue to Linear' }),
+    );
 
     expect(connect).toHaveBeenCalledWith({
       integration: 'linear',
       actsAs: 'requester',
       returnTo: '/w/acme/inbox/task_comment:0',
+      agreed: AGREED,
     });
+  });
+
+  it('says which host a change added, and asks to connect again', async () => {
+    const changed = { ...ASKED, newHost: 'files.example.com' };
+    const { unmount } = showing(changed, 'user_maya');
+
+    expect(
+      screen.getByRole('heading', { name: 'Reconnect Linear?' }),
+    ).toBeInTheDocument();
+    expect(
+      sentence(
+        'Linear now includes files.example.com. Reconnect to resume the run.',
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Connect again' }),
+    );
+    expect(
+      screen.getByRole('dialog', {
+        name: 'Reconnect your Linear account?',
+      }),
+    ).toBeInTheDocument();
+
+    unmount();
+    showing(changed, 'user_sam');
+
+    expect(
+      sentence(
+        'Linear now includes files.example.com. Waiting for Maya Chen to reconnect.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows anyone else whom it waits on, with nothing to press', () => {

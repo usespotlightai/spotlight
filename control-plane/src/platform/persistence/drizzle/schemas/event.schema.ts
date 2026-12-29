@@ -1,10 +1,13 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import {
+  json,
+  jsonb,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -16,7 +19,7 @@ export const eventOutbox = pgTable(
   {
     id: uuid('id').primaryKey(),
     kind: text('kind').notNull(),
-    payload: jsonb('payload').notNull(),
+    payload: json('payload').notNull(),
     cause: jsonb('cause'),
     traceparent: text('traceparent'),
     recordedAt: timestamptz('recorded_at').defaultNow().notNull(),

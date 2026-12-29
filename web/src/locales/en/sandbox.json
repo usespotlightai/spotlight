@@ -1,0 +1,23 @@
+{
+  "sandboxServerCard": {
+    "workingDirectory": "In {{cwd}}",
+    "listensOn": "Listens on {{address}} port {{port}}",
+    "listenedOn": "Listened on {{address}} port {{port}}"
+  },
+  "sandboxServerDetails": {
+    "openLocally": "Open it on your computer",
+    "opening": "Opening the task’s sandbox. The server will start when it’s ready.",
+    "startingInBrowser": "Starting the server. It will open in your browser when it’s ready.",
+    "startingHere": "Starting the server. It will open here when it’s ready.",
+    "stopped": "Stopped. Restart with the same command without using the run’s secrets.",
+    "copyCommand": "Copy command"
+  },
+  "sandboxServerPill": {
+    "opening": "Opening the sandbox to start {{label}} on port {{port}}",
+    "starting": "Starting {{label}} on port {{port}}",
+    "startAndOpen": "Restart {{label}} on port {{port}} and open it on this computer",
+    "start": "Restart {{label}} on port {{port}}",
+    "open": "Open {{label}} on port {{port}} on this computer",
+    "label": "{{label}} on port {{port}}"
+  }
+}

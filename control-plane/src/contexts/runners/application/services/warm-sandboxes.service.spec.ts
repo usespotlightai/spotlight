@@ -31,10 +31,11 @@ const ORDER = {
 const keeping = () => {
   const { stored, sandboxes } = storedSandboxes();
   let next = 0;
+  const logger = partial<LoggerPort>({ info: vi.fn() });
   const service = new WarmSandboxes(
     sandboxes,
     { generate: () => `sandbox_w${++next}` },
-    partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+    logger,
   );
   const place = async (id: string) => {
     const found = stored.get(id);
@@ -52,7 +53,7 @@ const keeping = () => {
     }
   };
 
-  return { stored, sandboxes, service, place };
+  return { stored, sandboxes, service, place, logger };
 };
 
 describe('WarmSandboxes', () => {
@@ -75,7 +76,7 @@ describe('WarmSandboxes', () => {
   });
 
   it('removes a retired warm sandbox no host started, and drains one on a host', async () => {
-    const { stored, service, place } = keeping();
+    const { stored, service, place, logger } = keeping();
     await service.request(ORDER, NOW);
     await service.request(ORDER, NOW);
     await place('sandbox_w2');
@@ -86,6 +87,17 @@ describe('WarmSandboxes', () => {
     expect(stored.has('sandbox_w1')).toBe(false);
     expect(stored.get('sandbox_w2')?.current).toBe('draining');
     expect(await service.kept()).toEqual([]);
+    expect(logger.info).toHaveBeenLastCalledWith(
+      { sandboxId: 'sandbox_w2', hostId: HOST.value },
+      'Draining a warm sandbox its line no longer needs',
+    );
+  });
+
+  it('retires nothing for a warm sandbox that is removed already', async () => {
+    const { service, logger } = keeping();
+
+    await expect(service.retire('sandbox_w1')).resolves.toBeUndefined();
+    expect(logger.info).not.toHaveBeenCalled();
   });
 
   it('drains a retired warm sandbox a host placed while it was being removed', async () => {
@@ -121,10 +133,11 @@ describe('WarmSandboxes', () => {
     expect(stored.has('sandbox_w1')).toBe(false);
   });
 
-  it('names the lines whose warm sandbox was lost before a run adopted it, and not those it drained', async () => {
+  it('names the line and the setup of each warm sandbox that was lost before a run adopted it, and not one that it drained or that no host started', async () => {
     const { stored, sandboxes, service, place } = keeping();
     await service.request(ORDER, NOW);
     await service.request({ ...ORDER, lineId: 'line_2' }, NOW);
+    await service.request({ ...ORDER, lineId: 'line_3' }, NOW);
     await place('sandbox_w1');
     await place('sandbox_w2');
     const lost = stored.get('sandbox_w1');
@@ -137,7 +150,14 @@ describe('WarmSandboxes', () => {
       await sandboxes.save(drained.lost(later(2_000)));
     }
 
-    expect(await service.linesLostSince(NOW)).toEqual(['line_1']);
-    expect(await service.linesLostSince(later(5_000))).toEqual([]);
+    const neverStarted = stored.get('sandbox_w3');
+    if (neverStarted) {
+      await sandboxes.save(neverStarted.lost(later(2_000)));
+    }
+
+    expect(await service.lostSince(NOW)).toEqual([
+      { lineId: 'line_1', fingerprint: 'fingerprint_1' },
+    ]);
+    expect(await service.lostSince(later(5_000))).toEqual([]);
   });
 });

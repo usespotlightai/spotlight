@@ -18,6 +18,7 @@ import { useCanonicalInboxItem } from '@/hooks/useCanonicalInboxItem';
 import { useClearedParam } from '@/hooks/useClearedParam';
 import { useInboxItemTrail } from '@/hooks/useInboxItemTrail';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
   firstUnreadNoteOf,
   type InboxItem as InboxItemData,
@@ -81,11 +82,15 @@ function InboxItemNotLoaded({
   return (
     <PageNotice
       title={
-        <Breadcrumbs segments={[{ label: 'Inbox', to: inboxPath(slug) }]} />
+        <Breadcrumbs
+          segments={[
+            { label: t('pages.inboxItem.inbox'), to: inboxPath(slug) },
+          ]}
+        />
       }
     >
       <CouldNotLoad
-        what="The message"
+        what={t('pages.inboxItem.loadErrorSubject')}
         retrying={found.isFetching}
         onRetry={() => void found.refetch()}
       />
@@ -136,6 +141,7 @@ function InboxItemShown({
   return (
     <JournalDemandContext value={journal.demand}>
       <InboxItemConversation
+        key={item.conversationId}
         slug={slug}
         item={item}
         conversationId={item.conversationId}

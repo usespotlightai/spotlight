@@ -1,14 +1,38 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { runnersPath } from '@/lib/runner';
 import { SLUG } from '@/mocks/world';
-import { type PageArgs, pageStory } from '@/stories/application';
+import { settingsWorld } from '@/mocks/world/settings';
+import { withSpotlightPool } from '@/mocks/world/settings-runners';
+import { choice, type PageArgs, pageStory } from '@/stories/application';
+
+type Args = PageArgs & {
+  spotlightPool: 'no-runners' | 'running' | 'no-provisioner';
+};
 
 const meta = {
   title: 'Settings/Workspace/Runners',
-  ...pageStory({ at: runnersPath(SLUG) }),
-} satisfies Meta<PageArgs>;
+  ...pageStory<Pick<Args, 'spotlightPool'>>({
+    at: runnersPath(SLUG),
+    world: ({ spotlightPool }) => {
+      if (spotlightPool !== 'no-runners') {
+        const world = settingsWorld();
+        world.fleet = withSpotlightPool(world.fleet, {
+          hasProvisioner: spotlightPool === 'running',
+        });
+      }
+    },
+    args: { spotlightPool: 'no-runners' },
+    argTypes: {
+      spotlightPool: choice('Spotlight pool', {
+        'no-runners': 'No runners',
+        running: 'Running',
+        'no-provisioner': 'No platform provisioner',
+      }),
+    },
+  }),
+} satisfies Meta<Args>;
 
 export default meta;
 
@@ -33,7 +57,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the hosts' }),
+      await canvas.findByRole('status', { name: 'Loading hosts' }),
     ).toBeVisible();
   },
 };
@@ -43,8 +67,26 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Runners could not be loaded.'),
+      await canvas.findByText('Couldn’t load runners.'),
     ).toBeVisible();
+  },
+};
+
+export const SpotlightPoolWithoutProvisioner: Story = {
+  name: 'Spotlight pool without a provisioner',
+  args: { spotlightPool: 'no-provisioner' },
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.hover(await canvas.findByText('Spotlight pool'));
+    await waitFor(
+      () =>
+        expect(
+          within(canvasElement.ownerDocument.body).getByText(
+            'This pool can’t accept new work because the deployment has no platform provisioner.',
+            { selector: '[data-slot="tooltip-content"]' },
+          ),
+        ).toBeVisible(),
+      { timeout: 5000 },
+    );
   },
 };
 

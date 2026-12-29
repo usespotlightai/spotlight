@@ -1,14 +1,19 @@
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
-import {
-  RunComposer,
-  WRITE_A_MESSAGE,
-} from '@/components/features/runs/RunComposer';
+import { RunComposer } from '@/components/features/runs/RunComposer';
+import { WaitingComposer } from '@/components/features/runs/WaitingComposer';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
-import { messageRefusal, newestRunAt, stoppable } from '@/lib/run';
+import { t } from '@/lib/i18n';
+import {
+  messageRefusal,
+  newestRunAt,
+  stoppable,
+  WRITE_A_MESSAGE,
+} from '@/lib/run';
 
 type MovedOnFooterProps = {
   slug: string;
   teamId: string;
+  shownRunId: string;
   taskId: string | undefined;
   current: { id: string; name: string };
   station: string;
@@ -18,6 +23,7 @@ type MovedOnFooterProps = {
 export function MovedOnFooter({
   slug,
   teamId,
+  shownRunId,
   taskId,
   current,
   station,
@@ -32,6 +38,24 @@ export function MovedOnFooter({
   const there = newestRunAt(runs, current.id);
   const refused = there && messageRefusal(there.yourMessage);
 
+  if (there?.yourMessage === 'awaits-another') {
+    return (
+      <WaitingComposer
+        slug={slug}
+        teamId={teamId}
+        runId={there.id}
+        shownRunId={shownRunId}
+        taskId={taskId}
+        station={current.name}
+        label={t('runs.movedOnFooter.currentStationLabel', {
+          name: current.name,
+        })}
+        stoppable={stoppable(there)}
+        onSent={onSent}
+      />
+    );
+  }
+
   if (there !== null && refused !== null && refused !== '') {
     return (
       <ClosedTaskComposer
@@ -39,7 +63,9 @@ export function MovedOnFooter({
         teamId={teamId}
         taskId={taskId}
         station={current.name}
-        label={`Message ${current.name}`}
+        label={t('runs.movedOnFooter.currentStationLabel', {
+          name: current.name,
+        })}
         placeholder={WRITE_A_MESSAGE}
         because={refused}
         stopRunId={stoppable(there) ? there.id : null}
@@ -53,6 +79,7 @@ export function MovedOnFooter({
         slug={slug}
         teamId={teamId}
         runId={there.id}
+        shownRunId={shownRunId}
         taskId={taskId}
         station={current.name}
         stoppable={stoppable(there)}
@@ -68,9 +95,11 @@ export function MovedOnFooter({
       teamId={teamId}
       taskId={taskId}
       station={station}
-      label={`Message ${station}`}
+      label={t('runs.movedOnFooter.label', { station })}
       placeholder={WRITE_A_MESSAGE}
-      because={`The task has moved to ${current.name}. Messages here reach no one.`}
+      because={t('runs.movedOnFooter.movedTo', {
+        name: current.name,
+      })}
     />
   );
 }

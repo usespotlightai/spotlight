@@ -1,13 +1,16 @@
 import { HOOK_FIRING_STATES } from '@integrations/domain/lifecycles/hook-firing.lifecycle';
 import type { CauseLink } from '@integrations/domain/value-objects/causal-chain.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import {
+  json,
+  jsonb,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -54,7 +57,7 @@ export const hookFiring = pgTable(
     stationKey: text('station_key').notNull(),
     on: text('on').notNull(),
     occurrence: text('occurrence').notNull(),
-    event: jsonb('event').$type<Record<string, unknown>>().notNull(),
+    event: json('event').$type<Record<string, unknown>>().notNull(),
     matched: boolean('matched').notNull(),
     cause: jsonb('cause').$type<Record<string, unknown>>().notNull(),
     link: jsonb('link').$type<CauseLink>().notNull(),

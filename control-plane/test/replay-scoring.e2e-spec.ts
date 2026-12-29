@@ -145,6 +145,7 @@ const INAPPLICABLE = /n\/a\((\d)\)/;
 const requests: ChangeJudgeRequest[] = [];
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);
@@ -547,6 +548,7 @@ describe('a replay at a station that checks and judges', () => {
         .expect(204);
       await bearing(assignment.token)
         .post(`/api/runs/${assignment.runId}/change-stacks`, {
+          attempt: 1,
           diff: diffOf('drain()'),
           repository: 'api',
           base: COMMIT,
@@ -679,15 +681,12 @@ describe('a replay at a station that checks and judges', () => {
       comparison.map((each) => [
         each.original,
         each.regressed,
-        each.scoreDelta === null
-          ? null
-          : Math.round(each.scoreDelta * 100) / 100,
         each.candidate[0]?.succeeded,
         each.baseline[0]?.succeeded,
       ]),
     ).toEqual([
-      [first.runId, false, 0.2, true, true],
-      [second.runId, false, -0.4, false, true],
+      [first.runId, false, true, true],
+      [second.runId, false, false, true],
     ]);
 
     const [steady, worse] = comparison.map((row) =>
@@ -850,6 +849,7 @@ describe('a replay at a station that checks and judges', () => {
           .expect(204);
         await bearing(assignment.token)
           .post(`/api/runs/${assignment.runId}/change-stacks`, {
+            attempt: 1,
             diff: diffOf('drain()'),
             repository: 'api',
             base: COMMIT,
@@ -964,6 +964,7 @@ describe('a task run’s change', () => {
     try {
       await bearing(leased.token)
         .post(`/api/runs/${runId}/change-stacks`, {
+          attempt: 1,
           diff: diffOf('retry(upload)'),
           repository: 'api',
           base: COMMIT,

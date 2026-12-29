@@ -24,6 +24,7 @@ const COMMENT = ToolName.of('linear.comment');
 
 const hook = (failure: HookOnFailure = 'continue') =>
   Hook.of({
+    when: null,
     key: HookKey.of('dba'),
     event: HookEvent.of('tool.using'),
     match: HookMatch.of(
@@ -80,6 +81,7 @@ describe('Hook', () => {
   it('refuses a match written for another event', () => {
     expect(() =>
       Hook.of({
+        when: null,
         key: HookKey.of('dba'),
         event: HookEvent.of('tool.using'),
         match: HookMatch.anything(HookEvent.of('run.ended')),
@@ -95,6 +97,7 @@ describe('Hook', () => {
   describe('adding to the briefing of a run', () => {
     const briefing = (on: string) =>
       Hook.of({
+        when: null,
         key: HookKey.of('failing-test'),
         event: HookEvent.of(on),
         match: HookMatch.anything(HookEvent.of(on)),
@@ -195,6 +198,7 @@ describe('Hook', () => {
   it('refuses a request header Spotlight sets itself', () => {
     expect(() =>
       Hook.of({
+        when: null,
         key: HookKey.of('dba'),
         event: HookEvent.of('run.ended'),
         match: HookMatch.anything(HookEvent.of('run.ended')),
@@ -219,6 +223,7 @@ describe('Hook', () => {
   it('denies a plain http request unless it is sent from the team’s network', () => {
     expect(() =>
       Hook.of({
+        when: null,
         key: HookKey.of('dba'),
         event: HookEvent.of('tool.using'),
         match: HookMatch.anything(HookEvent.of('tool.using')),
@@ -314,6 +319,7 @@ describe('Hook', () => {
       expect(
         hook('block').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: null,
         }),
       ).toBeNull();
@@ -323,6 +329,7 @@ describe('Hook', () => {
       expect(
         hook().decisionOn(HookStepName.of('check'), {
           denyReason: 'the migration drops a column',
+          askedBecause: null,
           failedBecause: null,
         }),
       ).toEqual(
@@ -336,6 +343,7 @@ describe('Hook', () => {
       expect(
         hook('block').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: 'was answered 503',
         }),
       ).toEqual(
@@ -345,10 +353,25 @@ describe('Hook', () => {
       );
     });
 
+    it('says also why it asked the hook, where its condition was in doubt', () => {
+      expect(
+        hook('block').decisionOn(HookStepName.of('check'), {
+          denyReason: null,
+          askedBecause: 'Its condition was in doubt.',
+          failedBecause: 'was answered 503',
+        }),
+      ).toEqual(
+        HookDecision.denied(
+          'Hook dba failed at step check and blocks on failure. Reason: was answered 503. Its condition was in doubt',
+        ),
+      );
+    });
+
     it('lets the event go on when a step fails and the hook continues', () => {
       expect(
         hook('continue').decisionOn(HookStepName.of('check'), {
           denyReason: null,
+          askedBecause: null,
           failedBecause: 'was answered 503',
         }),
       ).toEqual(HookDecision.allowed());

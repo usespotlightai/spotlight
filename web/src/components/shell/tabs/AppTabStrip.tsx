@@ -15,6 +15,7 @@ import {
 import { useSidebarCollapsedSetting } from '@/hooks/useCollapsedSidebar';
 import { type AppTab, tabIconOf } from '@/lib/app-tabs';
 import { desktopApp, framesWindow } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { SPRING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
@@ -53,7 +54,7 @@ export function AppTabStrip({
 
   return (
     <nav
-      aria-label="Tabs"
+      aria-label={t('shell.appTabStrip.label')}
       data-slot="app-tabs"
       style={STRIP_SPACING}
       className="flex min-w-0 shrink-0 items-center gap-(--tab-gap) pb-2"
@@ -73,7 +74,7 @@ export function AppTabStrip({
                 <Button
                   variant="ghost"
                   size="icon-md"
-                  aria-label="Back"
+                  aria-label={t('shell.appTabStrip.back')}
                   disabled={!canGoBack}
                   onClick={onBack}
                   className="size-(--history-button) text-muted-foreground dark:hover:bg-muted"
@@ -82,7 +83,9 @@ export function AppTabStrip({
             >
               <ChevronLeft className="size-3.5" aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>Go back</TooltipContent>
+            <TooltipContent>
+              {t('shell.appTabStrip.backTooltip')}
+            </TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger
@@ -91,7 +94,7 @@ export function AppTabStrip({
                 <Button
                   variant="ghost"
                   size="icon-md"
-                  aria-label="Forward"
+                  aria-label={t('shell.appTabStrip.forward')}
                   disabled={!canGoForward}
                   onClick={onForward}
                   className="size-(--history-button) text-muted-foreground dark:hover:bg-muted"
@@ -100,7 +103,9 @@ export function AppTabStrip({
             >
               <ChevronRight className="size-3.5" aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>Go forward</TooltipContent>
+            <TooltipContent>
+              {t('shell.appTabStrip.forwardTooltip')}
+            </TooltipContent>
           </Tooltip>
         </div>
       )}
@@ -130,7 +135,7 @@ export function AppTabStrip({
             <Button
               variant="ghost"
               size="icon-md"
-              aria-label="New tab"
+              aria-label={t('shell.appTabStrip.newTab')}
               onClick={onOpen}
               className="text-muted-foreground dark:hover:bg-muted"
             />
@@ -138,7 +143,7 @@ export function AppTabStrip({
         >
           <Plus className="size-3.5" aria-hidden />
         </TooltipTrigger>
-        <TooltipContent>Open a new tab</TooltipContent>
+        <TooltipContent>{t('shell.appTabStrip.newTabTooltip')}</TooltipContent>
       </Tooltip>
     </nav>
   );

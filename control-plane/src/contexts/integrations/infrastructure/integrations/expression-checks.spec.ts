@@ -8,9 +8,9 @@ import {
   isExpression,
   written,
 } from '@integrations/infrastructure/integrations/integration.schema';
-import { PIECE } from '@integrations/infrastructure/integrations/templating';
+import { piecesIn } from '@integrations/infrastructure/integrations/templating';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
@@ -344,9 +344,7 @@ describe('the check and the compiler', () => {
   const piecesOf = (value: string): string[] =>
     isExpression(value)
       ? [written(value)]
-      : [...value.matchAll(PIECE)].map((found) =>
-          (itemAt(found, 1) ?? '').trim(),
-        );
+      : piecesIn(value).map((found) => written(found.written));
 
   it.each([
     ['a plain definition', LINEAR],
@@ -425,13 +423,13 @@ describe('the positions an expression is written at', () => {
 
   it('names what can call the expression, and what each caller gives', () => {
     expect(listed('integration.on[*][*].to[*]')?.calls).toEqual([
-      { by: 'task', variables: ['ask', 'task'] },
+      { by: 'task', variables: ['ask', 'said', 'task'] },
       { by: 'chat', variables: ['chat', 'reply'] },
       { by: 'inbox-request', variables: ['request', 'task'] },
       { by: 'notice', variables: ['notice'] },
     ]);
     expect(listed('integration.actions[*].request.body')?.calls).toEqual([
-      { by: 'task', variables: ['ask', 'task', 'target', 'uploaded'] },
+      { by: 'task', variables: ['ask', 'said', 'task', 'target', 'uploaded'] },
       { by: 'chat', variables: ['chat', 'reply', 'target', 'uploaded'] },
       {
         by: 'inbox-request',
@@ -461,22 +459,22 @@ describe('the positions an expression is written at', () => {
 
     expect(names('integration.tools[*].output')).toEqual([
       'capture',
-      'connection',
       'response',
       'status',
       'task',
     ]);
     expect(names('integration.actions[*].uploads.each')).toEqual([
       'ask',
+      'said',
       'target',
       'task',
     ]);
     expect(names('integration.on[*][*].mark[*].value')).toEqual([
       'ask',
       'capture',
-      'connection',
       'request',
       'response',
+      'said',
       'target',
       'task',
       'uploaded',
@@ -582,7 +580,7 @@ describe('the positions an expression is written at', () => {
       raise: {
         happening,
         message: NOPE,
-        opens: { chat: { by: { email: NOPE } } },
+        opens: { chat: { by: { email: NOPE }, surroundings: NOPE } },
         marks: [{ kind: 'kitchen.thread', value: NOPE }],
       },
     });

@@ -4,11 +4,15 @@ import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.
 import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
 import { ReplayCheckUnstoppableError } from '@replays/domain/exceptions/replay-check-unstoppable.error';
+import { baselineFor } from '@replays/domain/services/baseline';
 import {
   SCORING_FIELDS,
   type ScoringField,
 } from '@replays/domain/services/live-scoring';
-import type { CheckResult } from '@replays/domain/services/replay-check-result';
+import type {
+  CheckResult,
+  UndecidedBecause,
+} from '@replays/domain/services/replay-check-result';
 import type { BaselineStatus } from '@replays/domain/value-objects/baseline-status';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
@@ -29,7 +33,7 @@ import type { SetEntriesDigest } from '@replays/domain/value-objects/set-entries
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -58,6 +62,8 @@ interface State {
   readonly aim: PatternAim | null;
   // When a person stopped it: it then ends undecided, whatever its replays or a baseline it shares do next.
   readonly stoppedAt: Date | null;
+  // When a later check of its pull request replaced it with no replay of its own to stop: before that existed, and it then never starts, or after it ended with no baseline yet, and that then never starts.
+  readonly supersededAt: Date | null;
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -68,6 +74,22 @@ export interface CheckStopping {
   readonly baseline: Replay | null;
   readonly baselineMeasuredByOthers: boolean;
 }
+
+// What a check has come to, as it was last evaluated.
+export type CheckStanding = Pick<
+  CheckStopping,
+  'result' | 'replay' | 'baseline'
+>;
+
+export interface ReplacedCheck {
+  readonly check: ReplayCheck;
+  // Its own replay, still to be stopped.
+  readonly replay: Replay | null;
+}
+
+type MeasuredBaseline = Pick<Replay, 'id' | 'startedAt' | 'current'>;
+
+type OwnReplay = Pick<Replay, 'startedAt' | 'endedAt' | 'pairwiseReferenceId'>;
 
 export interface StoppedCheck {
   readonly check: ReplayCheck;
@@ -98,7 +120,7 @@ export class ReplayCheck extends EventRecorder {
   static start(
     input: Omit<
       State,
-      'replayId' | 'baseline' | 'version' | 'aim' | 'stoppedAt'
+      'replayId' | 'baseline' | 'version' | 'aim' | 'stoppedAt' | 'supersededAt'
     > & {
       setRuns: readonly RunId[];
       replayId: ReplayId;
@@ -111,6 +133,7 @@ export class ReplayCheck extends EventRecorder {
       ...rest,
       aim: aim ?? null,
       stoppedAt: null,
+      supersededAt: null,
       replayId: rest.reused?.coversAll(setRuns) ? null : replayId,
       baseline: 'awaiting',
       version: 0,
@@ -166,6 +189,16 @@ export class ReplayCheck extends EventRecorder {
           .filter((each) => each.change.equals(change))
           .map((each) => each.attempt),
       ) + 1
+    );
+  }
+
+  // Checks of a pull request replace one another in the order they start in, so each starts after those before it, also when the clocks of two servers differ.
+  static startsAfter(ofPullRequest: readonly ReplayCheck[], now: Date): Date {
+    return new Date(
+      Math.max(
+        now.getTime(),
+        ...ofPullRequest.map((each) => each.createdAt.getTime() + 1),
+      ),
     );
   }
 
@@ -323,15 +356,46 @@ export class ReplayCheck extends EventRecorder {
   }
 
   supersedes(earlier: ReplayCheck): boolean {
-    const { pullRequest } = this.state.ref;
-
     return (
-      pullRequest !== null &&
-      earlier.ref.pullRequest === pullRequest &&
+      this.ref.pullRequest !== null &&
+      earlier.ref.pullRequest === this.ref.pullRequest &&
       earlier.station.stationId.equals(this.station.stationId) &&
-      earlier.createdAt < this.createdAt &&
-      !earlier.change.equals(this.change)
+      !earlier.change.equals(this.change) &&
+      earlier.createdAt < this.createdAt
     );
+  }
+
+  // Two plans of one commit can change the same station, each with a check of its own.
+  isOfCommit({ commit }: PlannedRef): boolean {
+    return commit !== null && this.state.ref.commit === commit;
+  }
+
+  // Whether, for the push that asks, a later push took its place, or will as soon as the start of that push's check is heard. It then answers no push of its change any more. What a person stopped stays the answer, and so does what only another plan of the asking commit replaced: else the two would replace each other each time their jobs run again.
+  wasReplacedAmong(
+    ofPullRequest: readonly ReplayCheck[],
+    asking: PlannedRef,
+    standing: CheckStanding,
+  ): boolean {
+    const { result, replay } = standing;
+
+    if (this.wasStopped) {
+      return false;
+    }
+
+    const isOfOtherPush = ofPullRequest.some(
+      (each) => each.supersedes(this) && !each.isOfCommit(asking),
+    );
+
+    if (result === 'undecided') {
+      const wasSuperseded = replay
+        ? replay.stoppedBecause === 'superseded' ||
+          this.wasReplacedAfter(replay)
+        : this.wasSuperseded;
+
+      return wasSuperseded && isOfOtherPush;
+    }
+
+    return this.givesWay(standing) && result === 'running' && isOfOtherPush;
   }
 
   get baseline(): BaselineStatus {
@@ -369,7 +433,30 @@ export class ReplayCheck extends EventRecorder {
   }
 
   wantsBaselineFor(checked: Replay): boolean {
-    return !this.wasStopped && !checked.wasStopped;
+    return !this.endedEarly && !checked.wasStopped;
+  }
+
+  // Whether a baseline may still start for it, however late that was asked for. Once it found one, it takes no other, also when that one was stopped or is gone. Only one from before the check may be replaced: it can have ended without a result, and then the check would never be decided.
+  stillNeedsBaseline(checked: Replay, ofSet: readonly Replay[]): boolean {
+    if (!this.wantsBaselineFor(checked)) {
+      return false;
+    }
+    if (this.awaitsBaseline) {
+      return true;
+    }
+
+    const found = baselineFor(
+      this.baselinesAmong(ofSet, checked),
+      this.state.liveHashes.scoring,
+      checked.originals,
+      this.baselineRepeats,
+    );
+
+    return (
+      this.state.baseline === 'found' &&
+      found !== null &&
+      found.startedAt < this.createdAt
+    );
   }
 
   get stoppedAt(): Date | null {
@@ -380,15 +467,46 @@ export class ReplayCheck extends EventRecorder {
     return this.state.stoppedAt !== null;
   }
 
-  // The baselines it may measure against: once stopped, only those that started before, so a later check's baseline never reopens it.
-  baselinesAmong<T extends { readonly startedAt: Date }>(
+  get supersededAt(): Date | null {
+    return this.state.supersededAt;
+  }
+
+  get wasSuperseded(): boolean {
+    return this.state.supersededAt !== null;
+  }
+
+  // Ended before its replays decided it, so nothing starts for it any more. Should a replay of a superseded check run all the same, as a server of an earlier version may start it during a deploy, that replay decides and stops as any other.
+  get endedEarly(): boolean {
+    return this.wasStopped || this.wasSuperseded;
+  }
+
+  // Replaced once its replay had ended, so nothing decides it any more. A replay that ended later ran all the same, and decides it.
+  wasReplacedAfter(replay: Pick<Replay, 'endedAt'> | null): boolean {
+    const { supersededAt } = this.state;
+    const endedAt = replay?.endedAt ?? null;
+
+    return supersededAt !== null && endedAt !== null && endedAt < supersededAt;
+  }
+
+  // The baselines it may measure against: once a person stopped it, only those that started before, so a later check's baseline never reopens it. Replaced while it had none, it takes none. One that was stopped before its own replay started is none of them.
+  baselinesAmong<T extends MeasuredBaseline>(
     replays: readonly T[],
+    own: OwnReplay | null,
   ): readonly T[] {
     const { stoppedAt } = this.state;
 
-    return stoppedAt === null
-      ? replays
-      : replays.filter((each) => each.startedAt <= stoppedAt);
+    if (stoppedAt === null && this.wasReplacedAfter(own)) {
+      return [];
+    }
+
+    return replays.filter(
+      (each) =>
+        (stoppedAt === null || each.startedAt <= stoppedAt) &&
+        (each.current !== 'stopped' ||
+          own === null ||
+          each.startedAt >= own.startedAt ||
+          (own.pairwiseReferenceId?.equals(each.id) ?? false)),
+    );
   }
 
   // Stopped while the baseline it started for itself runs on, as another running check measures against it.
@@ -401,9 +519,13 @@ export class ReplayCheck extends EventRecorder {
     );
   }
 
-  // Whether this check could be a reason to keep a baseline running at all: it measures against a baseline of its own and no person stopped it.
-  get mayKeepBaselineRunning(): boolean {
-    return !this.wasStopped && this.needsOwnBaseline;
+  // Whether this check could be a reason to keep the baseline running at all: it did not end early, and it measures against a baseline of its own that is scored as this one.
+  mayKeepRunning(baseline: Replay): boolean {
+    return (
+      !this.endedEarly &&
+      this.needsOwnBaseline &&
+      baseline.scoringHash === this.state.liveHashes.scoring
+    );
   }
 
   // Whether this check is a reason to keep a baseline running: it is running and measures against it. A stopped check never is.
@@ -415,7 +537,7 @@ export class ReplayCheck extends EventRecorder {
     },
   ): boolean {
     return (
-      this.mayKeepBaselineRunning &&
+      this.mayKeepRunning(baseline) &&
       measured.result === 'running' &&
       (measured.baseline?.id.equals(baseline.id) ?? false)
     );
@@ -438,6 +560,75 @@ export class ReplayCheck extends EventRecorder {
     }
 
     return evidence.own ? this.recordBaseline() : this;
+  }
+
+  // A later check of its pull request replaced it while no replay of its own ran. One that runs stops instead and says so.
+  superseded(at: Date): ReplayCheck {
+    if (this.endedEarly) {
+      return this;
+    }
+
+    const superseded = this.markBaselineUnavailable().with({
+      supersededAt: at,
+    });
+
+    superseded.record(
+      new ReplayCheckStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(
+          this.whatChanged,
+          ChangeActor.spotlight(this.workspaceId),
+        ),
+      ),
+    );
+
+    return superseded;
+  }
+
+  /**
+   * A later push of its pull request took its place. Its replay stops, or
+   * never starts, and so does a baseline that has not started. Once its
+   * replay ended and a baseline started, the check goes on: only that
+   * baseline is still paid for, and a later check measures against it too.
+   */
+  replaced(standing: CheckStanding, at: Date): ReplacedCheck {
+    const { replay } = standing;
+
+    if (!this.givesWay(standing)) {
+      return { check: this, replay: null };
+    }
+    if (replay?.isStoppable) {
+      return { check: this, replay };
+    }
+
+    // After its replay ended, also when the clock of the server that ended it is ahead.
+    const ended = replay?.endedAt ? replay.endedAt.getTime() + 1 : 0;
+
+    return {
+      check: this.superseded(new Date(Math.max(ended, at.getTime()))),
+      replay: null,
+    };
+  }
+
+  // It answers the newest push again while a later push could still stop it. Saved once more, it shows a request that read the head before that it must look again.
+  answeredAgain(standing: CheckStanding): ReplayCheck {
+    return this.givesWay(standing) ? this.with({}) : this;
+  }
+
+  checks(change: CheckedChange): boolean {
+    return change.equals(this.change);
+  }
+
+  // Whether the check of a later push would stop it.
+  givesWay({ result, replay, baseline }: CheckStanding): boolean {
+    if (!this.state.replayId) {
+      return false;
+    }
+
+    return replay
+      ? replay.isStoppable || (result === 'running' && baseline === null)
+      : !this.endedEarly;
   }
 
   /**
@@ -518,6 +709,33 @@ export class ReplayCheck extends EventRecorder {
       repeats === this.state.repeats &&
       REUSABLE.includes(result) &&
       (result !== 'running' || this.mayBeSharedWith(ref))
+    );
+  }
+
+  /**
+   * Whether the line now gives more than the ceiling that left this check
+   * undecided, so asking for it again starts a new one. A ceiling Spotlight
+   * sizes moves with its prices, so only a written one counts as raised.
+   */
+  outgrownBy(
+    line: ReplayThreshold,
+    ended: {
+      readonly because: UndecidedBecause | null;
+      readonly baseline: Replay | null;
+    },
+  ): boolean {
+    const { ceiling } = this.state.threshold;
+    const spent =
+      ended.because === 'over-ceiling' ||
+      (ended.because === 'baseline-unfinished' &&
+        this.needsOwnBaseline &&
+        ended.baseline?.current === 'ceiling-reached');
+
+    return (
+      spent &&
+      !line.ceilingSized &&
+      ceiling.isWithin(line.ceiling) &&
+      !ceiling.equals(line.ceiling)
     );
   }
 

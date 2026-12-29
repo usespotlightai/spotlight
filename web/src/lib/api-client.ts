@@ -1,5 +1,6 @@
 import { type Client, mergeHeaders } from '@/lib/api/client';
 import type { CreateClientConfig } from '@/lib/api/client.gen';
+import { t } from '@/lib/i18n';
 import { send } from '@/lib/send';
 
 export const createClientConfig: CreateClientConfig = (config) => ({
@@ -14,7 +15,7 @@ export const createClientConfig: CreateClientConfig = (config) => ({
 // already errors, and a text refusal carries the server's own words.
 export class UnreadableAnswer extends Error {
   constructor() {
-    super('The control plane’s answer could not be read. Try again shortly.');
+    super(t('common.apiClient.unreadableAnswer'));
     this.name = 'UnreadableAnswer';
   }
 }

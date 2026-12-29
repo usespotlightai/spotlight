@@ -408,6 +408,53 @@ func TestAnUpdateLetsTheRunItDeliversTakeItsAssignmentBeforeItRestarts(t *testin
 	}
 }
 
+// Until the handover replaces the process, a stop wins: the host stops its sandboxes like any other, also the ones that
+// were ready for the restarted host. An earlier version of this test wanted the handover to win.
+func TestAStopDuringTheHandoverWins(t *testing.T) {
+	engine, pool, binary := harnessed(), newPool(), &updates{}
+	engine.keepsFile = true
+	opts := updating(t, binary, false)
+	opts.Capacity = 2
+	opts.LeaseEvery = 5 * time.Millisecond
+	cancel, stopped := serving(t, opts, engine, pool)
+
+	pool.work <- inSandbox("runner_1", "sandbox_a")
+	pool.work <- assignment("runner_9")
+	eventually(t, "two sandboxes", func() bool { return len(engine.workSandboxes()) == 2 })
+	ids := engine.workSandboxes()
+	pool.into <- reused("runner_2", "sandbox_a")
+	eventually(t, "the next run delivered", func() bool {
+		return slices.Contains(engine.signalled(ids[0]), "SIGUSR1") || slices.Contains(engine.signalled(ids[1]), "SIGUSR1")
+	})
+
+	// The handover waits for the runner of sandbox_a to take its assignment, and the stop comes meanwhile.
+	beats := len(pool.heartbeatsSent())
+	binary.mu.Lock()
+	binary.replaced = true
+	binary.mu.Unlock()
+	eventually(t, "the heartbeat of the handover", func() bool { return len(pool.heartbeatsSent()) > beats })
+	time.Sleep(50 * time.Millisecond)
+	if reports := pool.stoppingReports(); len(reports) != 0 {
+		t.Errorf("a handover said %d times that the host stops", len(reports))
+	}
+	cancel()
+
+	if err := stopped(); err != nil {
+		t.Fatalf("a stopped host ended with %v, so it would start again", err)
+	}
+	for _, id := range ids {
+		if !slices.Contains(engine.stopped, id) || !engine.wasDestroyed(id) {
+			t.Errorf("left the sandbox %s running with no host", id)
+		}
+	}
+	if reports := pool.stoppingReports(); len(reports) == 0 {
+		t.Error("never said that it stops")
+	}
+	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+	}
+}
+
 func TestUpdatesBeforeItClaimsWhenItStartsOnAnotherRelease(t *testing.T) {
 	engine, pool, binary := harnessed(), newPool(), &updates{}
 	pool.release = "v0.7.0"

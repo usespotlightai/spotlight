@@ -52,18 +52,20 @@ export class DeleteHarnessProfileHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const named = await this.stationReferences.profilesOn(existing.teamId);
-      const judge = await this.judges.ofTeam(existing.teamId);
+      await this.transaction.inTransaction(async () => {
+        await this.stationReferences.lock(existing.teamId);
 
-      await this.transaction.inTransaction(() =>
-        this.profiles.save(
+        const named = await this.stationReferences.profilesOn(existing.teamId);
+        const judge = await this.judges.ofTeam(existing.teamId);
+
+        await this.profiles.save(
           existing.delete(
             named,
             judge?.choice.profile ?? null,
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'deleted' };
     } catch (error) {

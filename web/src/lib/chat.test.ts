@@ -17,7 +17,7 @@ import {
   proposalTitleOf,
   replacementIn,
   sentTo,
-  withoutMessage,
+  withMessagesOnTheirWay,
   runsOfTurn,
   targetStationHandedOver,
   tracesHandedOver,
@@ -38,6 +38,12 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   traces: [],
   proposal: null,
   pullRequest: null,
+  taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  skippedLook: null,
+  approval: null,
+  waitsFor: null,
   ...over,
 });
 
@@ -106,6 +112,34 @@ describe('momentsOf', () => {
     ]);
   });
 
+  it('puts what an agent says after the run began, though the clock of its sandbox is behind', () => {
+    const moments = momentsOf(
+      [
+        message({}),
+        message({
+          position: 1,
+          kind: 'task-ended',
+          at: '2026-09-14T09:05:00.000Z',
+        }),
+      ],
+      [
+        journal([
+          step({ kind: 'message', startedAt: '2026-09-14T08:00:00.000Z' }),
+        ]),
+      ],
+      [
+        partial<JournalledRun>({
+          runId: 'run_1',
+          createdAt: '2026-09-14T09:05:01.000Z',
+          stepCount: 0,
+          messageCount: 1,
+        }),
+      ],
+    );
+
+    expect(moments.at(-1)?.kind).toBe('answered');
+  });
+
   it('never puts a run’s work before what started it, though its first step counts from the run being queued', () => {
     const moments = momentsOf(
       [message({ at: '2026-09-14T20:44:02.666Z' })],
@@ -145,6 +179,7 @@ describe('momentsOf', () => {
         blockedBy: [],
         blockedByTasks: [],
         replacedBy: null,
+        dismissedBecause: null,
       },
     });
     const running = (ms: number) =>
@@ -241,6 +276,7 @@ describe('momentsOf', () => {
             blockedBy: [],
             blockedByTasks: [],
             replacedBy: null,
+            dismissedBecause: null,
           },
         }),
       ],
@@ -335,9 +371,11 @@ describe('a pull request the agent opened', () => {
   });
 
   it('says where its task stands', () => {
-    expect(pullRequestTitleOf(PULL_REQUEST)).toBe('Hand this to the line?');
+    expect(pullRequestTitleOf(PULL_REQUEST)).toBe(
+      'Send this task to the line?',
+    );
     expect(pullRequestTitleOf({ ...PULL_REQUEST, state: 'line' })).toBe(
-      'Handed to the line',
+      'Sent to line',
     );
   });
 
@@ -377,6 +415,7 @@ describe('a run that failed', () => {
         key: 'message:1',
         at: '2026-09-14T09:00:09.000Z',
         reason: "Internal error: You've hit your weekly limit",
+        runId: 'run_1',
       },
     ]);
   });
@@ -417,7 +456,7 @@ describe('turnsOf', () => {
 });
 
 describe('chatPath', () => {
-  it('sits under the team’s agent', () => {
+  it('sits under the team', () => {
     expect(chatPath('acme', 'team_1', 'chat_1')).toBe(
       '/w/acme/team/team_1/agent/chat_1',
     );
@@ -520,8 +559,10 @@ describe('a run whose journal has not loaded', () => {
       {
         kind: 'pending',
         key: 'pending:run_1',
+        runId: 'run_1',
         at: '2026-09-14T09:00:00.500Z',
         count: 3,
+        answers: true,
       },
     ]);
   });
@@ -536,14 +577,20 @@ describe('a run whose journal has not loaded', () => {
     expect(moments.map((each) => each.kind)).toEqual(['message', 'worked']);
   });
 
-  it('holds no place when the run has no steps', () => {
+  it('holds no place when the run did and said nothing', () => {
     const moments = momentsOf(
       [message({})],
       [],
-      [run({ stepCount: 0, messageCount: 1 })],
+      [run({ stepCount: 0, messageCount: 0 })],
     );
 
     expect(moments.map((each) => each.kind)).toEqual(['message']);
+  });
+
+  it('holds its place when the run only said something', () => {
+    const moments = momentsOf([message({})], [], [run({ stepCount: 0 })]);
+
+    expect(moments.map((each) => each.kind)).toEqual(['message', 'pending']);
   });
 });
 
@@ -579,10 +626,29 @@ describe('sentTo', () => {
     ).toBe('in-progress');
   });
 
-  it('takes the message back out by its position', () => {
-    const after = sentTo(chat(), sent, '2026-09-14T09:01:00.000Z');
+  it('shows a message on its way until the chat has it', () => {
+    const onItsWay = { shown: sent, after: 0, sentAt: 1 };
+    const bodies = (messages: readonly ChatMessage[], ways = 1) =>
+      withMessagesOnTheirWay(
+        chat({ messages: [...messages] }),
+        Array.from({ length: ways }, () => onItsWay),
+      ).messages.map((each) => each.body);
+    const seen = message({ position: 0, body: 'Plan it.' });
+    const landed = message({
+      position: 1,
+      kind: 'message',
+      body: 'Split it up.',
+      author: sent.author,
+      attachments: [],
+    });
 
-    expect(withoutMessage(after, 1).messages).toEqual(chat().messages);
+    expect(bodies([seen])).toEqual(['Plan it.', 'Split it up.']);
+    expect(bodies([seen, landed])).toEqual(['Plan it.', 'Split it up.']);
+    expect(bodies([seen, landed], 2)).toEqual([
+      'Plan it.',
+      'Split it up.',
+      'Split it up.',
+    ]);
   });
 });
 
@@ -595,6 +661,7 @@ describe('decidedIn', () => {
         state: 'open',
       }),
       pullRequest: null,
+      taskEnding: null,
     });
     const chat = partial<Chat>({ messages: [message({}), proposed] });
 
@@ -737,6 +804,7 @@ describe('a proposal that waits for others', () => {
         blockedBy,
         blockedByTasks,
         replacedBy: null,
+        dismissedBecause: null,
       },
     });
 
@@ -782,6 +850,7 @@ describe('a proposal that a later one replaced', () => {
     description: null,
     state: replacedBy === null ? ('open' as const) : ('replaced' as const),
     taskId: null,
+    dismissedBecause: null,
     blockedBy: [],
     blockedByTasks: [],
     replacedBy,

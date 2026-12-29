@@ -188,7 +188,7 @@ export const seenAgain = (teamId: string, taskId: string): void => {
 
 perWorld(() => {
   for (const [teamId, tasks] of Object.entries(world().tasks)) {
-    for (const task of tasks) {
+    for (const task of tasks ?? []) {
       seenAgain(teamId, task.id);
     }
   }
@@ -620,5 +620,6 @@ export const latestChangeStackOf = (
     checkStatus: only?.check?.status ?? null,
     added: stacks.reduce((sum, each) => sum + addedIn(each), 0),
     removed: stacks.reduce((sum, each) => sum + removedIn(each), 0),
+    waitsFor: null,
   };
 };

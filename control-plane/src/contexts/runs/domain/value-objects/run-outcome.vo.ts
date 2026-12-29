@@ -15,9 +15,14 @@ const failureOf = (input: {
   readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
   readonly credentialRejected?: boolean;
+  readonly secretsNotAllowed?: boolean;
 }): RunFailureCode => {
   if (input.setupFailed) {
     return input.unfetched ? 'unfetched' : 'unprepared';
+  }
+  // Egress refused the credential, so the provider never saw it.
+  if (input.secretsNotAllowed) {
+    return 'secrets-not-allowed';
   }
   if (input.credentialRejected) {
     return 'credential-rejected';
@@ -58,6 +63,7 @@ export class RunOutcome {
     unfetched?: boolean;
     usageLimited?: boolean;
     credentialRejected?: boolean;
+    secretsNotAllowed?: boolean;
     detail?: string | null;
   }): RunOutcome {
     return new RunOutcome(
@@ -154,6 +160,11 @@ export class RunOutcome {
 
   get failed(): boolean {
     return this.failure !== null;
+  }
+
+  /** Whether its agent never exited, as far as its runner knows: its setup failed, a person stopped it before its agent started, or its agent could not start. One that crashed in the middle of its turn looks the same. */
+  get agentNeverExited(): boolean {
+    return this.exitCode.equals(ExitCode.notRun());
   }
 
   get succeeded(): boolean {

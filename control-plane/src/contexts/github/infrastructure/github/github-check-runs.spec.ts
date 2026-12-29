@@ -512,6 +512,14 @@ describe('GitHubCheckRuns', () => {
       );
     });
 
+    it('keeps the text of a terminal link and not its address', async () => {
+      expect(
+        await logged(
+          'see \u001b]8;;https://ci.example.com/1\u0007the report\u001b]8;;\u0007',
+        ),
+      ).toBe('see the report');
+    });
+
     it('is the same for the checks tool on a pull request', async () => {
       vi.stubGlobal('fetch', async (url: string) =>
         url.endsWith('/logs')
@@ -643,6 +651,35 @@ describe('GitHubCheckRuns', () => {
           'gone',
         ),
       ).rejects.toThrow('GitHub would not return the branch gone of acme/api');
+    });
+  });
+
+  describe('naming the latest commit of a branch', () => {
+    it('reads it without the checks', async () => {
+      github();
+
+      expect(
+        await new GitHubCheckRuns(access).branchHead(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'release/2026',
+        ),
+      ).toBe('def456');
+      expect(requested).toEqual([
+        'https://api.github.com/repos/acme/api/branches/release/2026',
+      ]);
+    });
+
+    it('knows none of a branch the repository does not have', async () => {
+      github();
+
+      expect(
+        await new GitHubCheckRuns(access).branchHead(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'gone',
+        ),
+      ).toBeNull();
     });
   });
 

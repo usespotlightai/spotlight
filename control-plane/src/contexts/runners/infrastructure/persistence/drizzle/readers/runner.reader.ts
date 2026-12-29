@@ -15,6 +15,7 @@ import { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { isIdleSandbox } from '@runners/infrastructure/persistence/drizzle/idle-sandboxes';
+import { heardAfter } from '@runners/infrastructure/persistence/drizzle/last-heard';
 import {
   runner,
   runnerHost,
@@ -35,6 +36,7 @@ interface SourceRow {
   readonly poolKey: string | null;
   readonly poolPlatform: boolean | null;
   readonly poolEgress: string | null;
+  readonly poolAllowsSecrets: boolean | null;
   readonly trustKey: string | null;
 }
 
@@ -42,15 +44,14 @@ interface SourceRow {
 export class DrizzleRunnerReader
   implements RunnerReaderPort, IdleWorkingCopiesPort
 {
-  private readonly platform: boolean;
-
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDatabase,
     @Inject(CLOCK) private readonly clock: ClockPort,
-    setup: Pick<PlatformSetup, 'platformEgressSet'>,
-  ) {
-    this.platform = setup.platformEgressSet;
-  }
+    private readonly setup: Pick<
+      PlatformSetup,
+      'platformEgressSet' | 'platformPoolSet'
+    >,
+  ) {}
 
   private sourceOf(row: SourceRow): CredentialSourceSummary {
     if (row.poolId === null) {
@@ -64,7 +65,11 @@ export class DrizzleRunnerReader
         ? {
             egress:
               row.poolEgress !== null &&
-              EgressReference.of(row.poolEgress).usableWith(this.platform),
+              EgressReference.of(row.poolEgress).usableWith(
+                this.setup.platformEgressSet,
+              ),
+            allowsSecrets: row.poolAllowsSecrets ?? false,
+            hasProvisioner: this.setup.platformPoolSet,
           }
         : null,
     };
@@ -75,6 +80,7 @@ export class DrizzleRunnerReader
   ): Promise<ReadonlyMap<string, readonly string[]>> {
     const now = this.clock.now();
     const hostsWithHeartbeatSince = RunnerHost.staleBefore(now);
+    const silentBefore = Runner.silentBefore(now);
     const runnersEndedSince = Runner.endedRetentionSince(now);
     const [hosts, runners] = await Promise.all([
       this.db
@@ -92,7 +98,10 @@ export class DrizzleRunnerReader
         .where(
           and(
             eq(runner.workspaceId, workspaceId.value),
-            or(isNull(runner.endedAt), gt(runner.endedAt, runnersEndedSince)),
+            or(
+              and(isNull(runner.endedAt), heardAfter(silentBefore)),
+              gt(runner.endedAt, runnersEndedSince),
+            ),
           ),
         ),
     ]);
@@ -135,6 +144,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
         hostId: runner.hostId,
         image: runner.image,
@@ -169,6 +179,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
       })
       .from(runnerHost)

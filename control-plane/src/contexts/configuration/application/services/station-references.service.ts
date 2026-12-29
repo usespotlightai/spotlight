@@ -7,6 +7,7 @@ import type {
   EnabledAtStation,
   EnabledAtStationsPort,
 } from '@lines/application/ports/enabled-at-stations.port';
+import type { StationReferenceLocksPort } from '@lines/application/ports/station-reference-locks.port';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
@@ -39,7 +40,15 @@ const usesOf = <K extends UsedKey<K>>(
   );
 
 export class StationReferences {
-  constructor(private readonly enabledAtStations: EnabledAtStationsPort) {}
+  constructor(
+    private readonly enabledAtStations: EnabledAtStationsPort,
+    private readonly locks: StationReferenceLocksPort,
+  ) {}
+
+  // Taken before the uses are read, so none is added until what they allow is saved.
+  async lock(teamId: TeamId): Promise<void> {
+    await this.locks.lock(teamId);
+  }
 
   async skillsOn(teamId: TeamId): Promise<StationUses<SkillKey>> {
     return usesOf(

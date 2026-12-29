@@ -39,6 +39,7 @@ export interface LineSearchSummary {
   readonly catastropheMargin: number;
   readonly gateTasks: number;
   readonly gateWaitDays: number;
+  readonly keep: readonly string[];
 }
 
 export interface SearchPolicySummary extends LineSearchSummary {

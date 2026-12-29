@@ -53,6 +53,26 @@ type Mutation { issueCreate(input: IssueCreateInput!): IssuePayload! }
 
 const LINEAR_SCHEMA = buildSchema(LINEAR_SDL);
 
+const operationNamed = (operationId: string) => ({
+  get: {
+    operationId,
+    description: `${'x'.repeat(999)}😀`,
+    responses: { 200: { description: 'Found' } },
+  },
+});
+
+const EMOJI_NAME = `${'a'.repeat(125)}😀😀`;
+
+const WITH_EMOJI = {
+  openapi: '3.0.0',
+  info: { title: 'Pets', version: '1' },
+  servers: [{ url: '/' }],
+  paths: {
+    '/pets': operationNamed('a'.repeat(64)),
+    '/smileys': operationNamed(EMOJI_NAME),
+  },
+};
+
 interface ReceivedRequest {
   readonly method: string;
   readonly url: string;
@@ -85,6 +105,10 @@ const fixture = () => {
 
         if (url.startsWith('/api/v3/openapi.json')) {
           return answer(reply, 200, PETSTORE);
+        }
+
+        if (url === '/emoji/openapi.json') {
+          return answer(reply, 200, WITH_EMOJI);
         }
 
         if (url.startsWith('/api/v3/pet/findByStatus')) {
@@ -265,6 +289,36 @@ describe('an integration providing tools from an API spec (e2e)', () => {
         path: 'openapi',
         message: expect.stringMatching(/^skips uploadFile/) as unknown,
       }),
+    ]);
+  });
+
+  it('saves an integration whose names and descriptions are cut at an emoji', async () => {
+    const made = await create(
+      petstore({ url: `${origin}/emoji/openapi.json`, tools: {} }),
+    );
+
+    expect(made.status).toBe(201);
+    hashes.push(made.body.spec.hash);
+    expect(made.body.spec).toMatchObject({ problem: null, tools: 1 });
+    expect(made.body.warnings).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining(
+          `skips ${'a'.repeat(125)} …. Another operation is also called`,
+        ) as unknown,
+      }),
+    ]);
+
+    const stored = await db
+      .select({ operation: schema.specOperation.operation })
+      .from(schema.specOperation)
+      .where(eq(schema.specOperation.hash, made.body.spec.hash));
+
+    expect(stored).toEqual([
+      {
+        operation: expect.objectContaining({
+          description: 'x'.repeat(999),
+        }) as unknown,
+      },
     ]);
   });
 

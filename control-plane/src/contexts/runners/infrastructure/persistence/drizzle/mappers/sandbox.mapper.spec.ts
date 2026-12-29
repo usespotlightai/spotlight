@@ -34,6 +34,7 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   state: 'open',
   leases: [],
   idleSince: STARTED_AT,
+  hostMissedSince: null,
   startedAt: STARTED_AT,
   goneAt: null,
   warm: null,
@@ -44,6 +45,23 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
 });
 
 describe('toSandbox', () => {
+  it('keeps the attempt that holds it apart from that of an archive, where a server that does not know it reads past it', () => {
+    const lease = {
+      kind: 'run',
+      holder: 'run_1',
+      renewedAt: STARTED_AT.toISOString(),
+    };
+    const read = toSandbox(
+      aRow({ leases: [{ ...lease, runAttempt: 2 }], idleSince: null }),
+    );
+
+    expect(read.leases[0]?.attempt).toBe(2);
+    expect(toSandboxRow(read).leases).toEqual([{ ...lease, runAttempt: 2 }]);
+    expect(
+      toSandbox(aRow({ leases: [lease], idleSince: null })).leases[0]?.attempt,
+    ).toBeNull();
+  });
+
   it('reads an open sandbox placed on a host', () => {
     const read = toSandbox(aRow());
 
@@ -227,6 +245,14 @@ describe('toSandbox', () => {
         toSandbox(baseRow({ ...BASE, store: 's3://team-b' })),
       ).toThrow(InconsistentStateError);
     });
+  });
+
+  it('reads and writes since when Spotlight misses the host', () => {
+    const row = aRow({ hostMissedSince: GONE_AT });
+    const sandbox = toSandbox(row);
+
+    expect(sandbox.hostMissedSince).toEqual(GONE_AT);
+    expect(toSandboxRow(sandbox)).toEqual(row);
   });
 
   it('reads and writes the store and base the sandbox opened its working copy with', () => {

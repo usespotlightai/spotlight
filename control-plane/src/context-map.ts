@@ -3,6 +3,7 @@
 // Paths are relative to src/. A new concept, or a change to an owned one, updates this file in the same pull request.
 
 export const CONTEXT_NAMES = [
+  'agents',
   'assist',
   'catalog',
   'change-review',
@@ -42,6 +43,11 @@ type Published =
   | {
       // A port the owner defines and implements; consumers import its token and interface.
       readonly kind: 'port';
+      readonly at: string;
+    }
+  | {
+      // Types, values and pure functions that the owner publishes; consumers import them as they are.
+      readonly kind: 'contract';
       readonly at: string;
     }
   | {
@@ -110,12 +116,16 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'catalog'],
   },
   runs: {
-    owns: 'The run lifecycle: start, harness, journal, usage, archives and how a run ended.',
+    owns: 'The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended.',
     upstream: ['identity', 'secrets', 'runners', 'lines'],
   },
+  agents: {
+    owns: 'The named agents of a team: who they are, what they may use and spend, what wakes them, and what they note down.',
+    upstream: ['identity', 'lines', 'runs'],
+  },
   work: {
-    owns: 'Tasks, their dispatch to stations, chats, inbox requests and notices.',
-    upstream: ['catalog', 'github', 'runners', 'lines', 'runs'],
+    owns: 'Tasks, their dispatch to stations, chats, artifacts, inbox requests and notices.',
+    upstream: ['catalog', 'github', 'runners', 'lines', 'runs', 'agents'],
   },
   configuration: {
     owns: 'Team configuration as code: harness profiles, skills and Terraform state.',
@@ -156,6 +166,193 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
 };
 
 export const CONCEPTS: Readonly<Record<string, Concept>> = {
+  'named-agent': {
+    question:
+      'Who are the agents of a team, what may each use, and is one paused?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/agent.aggregate.ts',
+      symbol: 'Agent',
+    },
+    publishedAs: [
+      { kind: 'port', at: 'contexts/agents/application/ports/agents.port.ts' },
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/agent-records.port.ts',
+      },
+      {
+        kind: 'http',
+        at: 'contexts/agents/presentation/http/controllers',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-created.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-changed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-deleted.integration-event.ts`,
+      },
+    ],
+    consumers: ['work', 'integrations', 'configuration'],
+    names: ['Agent', 'AgentRights', 'AgentName'],
+    rederivedIn: [],
+  },
+  'agent-wake-up': {
+    question: 'What woke an agent, may its run begin, and how did it end?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/wake-up.aggregate.ts',
+      symbol: 'WakeUp',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/wake-ups.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-admitted.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-refused.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-lapsed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/wake-up-cancelled.integration-event.ts`,
+      },
+    ],
+    consumers: ['work'],
+    names: ['WakeUp', 'WakeUpCause', 'WakeUpPlace'],
+    rederivedIn: [],
+  },
+  'agent-routine': {
+    question: 'What does an agent do by itself, and when is its next turn?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/routine.aggregate.ts',
+      symbol: 'Routine',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/routines.port.ts',
+      },
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/happenings.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-paused.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-idle.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/routine-cancelled.integration-event.ts`,
+      },
+    ],
+    consumers: ['work', 'integrations'],
+    names: ['Routine', 'RoutineSchedule', 'RoutineTask'],
+    rederivedIn: [],
+  },
+  'agent-spending': {
+    question:
+      'What did an agent spend this month on work that nobody asked for, and is there room for more?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/agent-spend.aggregate.ts',
+      symbol: 'AgentSpend',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/agent-spending.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/ceiling-reached.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-active-again.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-rest-began.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-rest-ended.integration-event.ts`,
+      },
+    ],
+    consumers: ['work'],
+    names: ['AgentSpend', 'MonthlyCeiling'],
+    rederivedIn: [],
+  },
+  'agent-notebook': {
+    question:
+      'What did an agent note down for itself, and who wrote each revision?',
+    owner: 'agents',
+    rule: {
+      at: 'contexts/agents/domain/aggregates/notebook.aggregate.ts',
+      symbol: 'Notebook',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/agents/application/ports/notebooks.port.ts',
+      },
+    ],
+    consumers: ['work'],
+    names: ['Notebook', 'NotebookRevision'],
+    rederivedIn: [],
+  },
+  artifact: {
+    question: 'What did an agent publish, and who may open it?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/aggregates/artifact.aggregate.ts',
+      symbol: 'Artifact',
+    },
+    publishedAs: [
+      {
+        kind: 'http',
+        at: 'contexts/work/presentation/http/controllers/artifact.controller.ts',
+      },
+    ],
+    consumers: [],
+    names: ['Artifact', 'ArtifactAudience'],
+    rederivedIn: [],
+  },
+  'terraform-names': {
+    question: 'What does the exported Terraform call a resource?',
+    owner: 'configuration',
+    rule: {
+      at: 'contexts/configuration/application/contracts/terraform-names.contract.ts',
+      symbol: 'terraformNameOf',
+    },
+    publishedAs: [
+      {
+        kind: 'contract',
+        at: 'contexts/configuration/application/contracts/terraform-names.contract.ts',
+      },
+    ],
+    consumers: ['memory'],
+    names: ['terraformNameOf', 'terraformMemoriesNameOf'],
+    rederivedIn: [],
+  },
   'station-success': {
     question: 'Did a run succeed at its station?',
     owner: 'insights',
@@ -194,7 +391,24 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'inverted-port', at: `${INSIGHTS_PORTS}/run-endings.port.ts` },
     ],
     consumers: ['replays', 'insights'],
-    names: ['outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    names: ['causeReadOf', 'outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    rederivedIn: [],
+  },
+  'working-copy-access': {
+    question: 'May this person open the working copy of a task or a chat now?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/application/services/working-copy-targets.service.ts',
+      symbol: 'WorkingCopyTargets',
+    },
+    publishedAs: [
+      {
+        kind: 'inverted-port',
+        at: 'contexts/runners/application/ports/working-copy-access.port.ts',
+      },
+    ],
+    consumers: ['runners'],
+    names: ['WorkingCopyTargets'],
     rederivedIn: [],
   },
   'conflict-only-send-back': {
@@ -451,7 +665,79 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: 'downstream',
-    names: ['runEndingCauseOf'],
+    names: ['runEndingCauseOf', 'endedOnlyByCancel'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/value-objects/run-end.vo.ts',
+        how: 'RunEnd.ran asks for the time-out by name instead of asking Runs whether only a cancellation ended the run.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/insights/domain/value-objects/run-ending.ts',
+        how: 'TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, which Runs does not publish.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql.ts',
+        how: 'timedOut tells from the stored ending and failure which runs timed out, by the endings run-ending.ts lists, as RunFact.timedOut does for one run, since a query cannot call it.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/work/domain/services/trialability.ts',
+        how: 'BEFORE_ITS_WORK lists the failures of a run whose agent did no work, which Runs does not publish. runSentBackAt does not ask it, so a run that was never provisioned still counts as sent back.',
+        tracked: 'fix queue',
+      },
+    ],
+  },
+  'sent-back-run': {
+    question: "Which run did a person's send-back send back?",
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/services/run-sent-back.ts',
+      symbol: 'runSentBackAt',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/work/application/ports/sent-back-runs.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/task-acted-on.integration-event.ts`,
+      },
+    ],
+    // Maintenance hears the same event for what the person did, and doesn't ask which run it was.
+    consumers: ['insights', 'maintenance'],
+    names: ['runSentBackAt'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/aggregates/run-record.aggregate.ts',
+        how: 'RunRecord.creditedWithActionAt: an action that names no run counts for the last run Insights heard the end of there. Work names the run of each message since #1496, so this is left for the actions that are no message, and for events from before it.',
+        tracked: 'fix queue',
+      },
+    ],
+  },
+  'run-wait': {
+    question:
+      'Why does a queued run wait, and does it only wait its turn for a host or for room?',
+    owner: 'runs',
+    rule: {
+      at: 'contexts/runs/domain/value-objects/run-waiting.ts',
+      symbol: 'waitsItsTurn',
+    },
+    publishedAs: [
+      { kind: 'port', at: 'contexts/runs/application/ports/run-facts.port.ts' },
+      {
+        kind: 'port',
+        at: 'contexts/runs/application/ports/queued-waits.port.ts',
+      },
+      {
+        kind: 'port',
+        at: 'contexts/runs/application/ports/run-progress.port.ts',
+      },
+    ],
+    consumers: 'downstream',
+    names: ['currentWait', 'waitsItsTurn'],
     rederivedIn: [],
   },
   'archive-holder-gone': {
@@ -521,6 +807,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       {
         kind: 'port',
         at: 'contexts/github/application/ports/pull-request.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-closed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-reopened.integration-event.ts`,
       },
     ],
     consumers: 'downstream',

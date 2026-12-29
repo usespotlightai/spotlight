@@ -219,7 +219,7 @@ describe('totalsOf', () => {
 });
 
 describe('taskComparisons', () => {
-  it('sets each task against the baseline, with deltas once both ended, and no regression from one attempt against one', () => {
+  it('sets each task against the baseline, and finds no regression in one attempt against one', () => {
     const baseline = ran(
       'baseline',
       ['passed', 'passed', 'failed-run'],
@@ -239,10 +239,6 @@ describe('taskComparisons', () => {
       ['original_1', false],
       ['original_2', false],
     ]);
-    expect(compared[0]?.costDelta).toBe(-0.5);
-    expect(compared[0]?.msDelta).toBe(0);
-    expect(compared[0]?.stepsDelta).toBe(0);
-    expect(compared[0]?.scoreDelta).toBe(0);
   });
 
   it('compares the judge’s scores, and takes one lower score against one as noise', () => {
@@ -266,55 +262,51 @@ describe('taskComparisons', () => {
     expect(
       compared.map((each) => [
         each.original,
-        each.scoreDelta === null
-          ? null
-          : Math.round(each.scoreDelta * 100) / 100,
         each.regressed,
         each.candidateSuccess,
       ]),
     ).toEqual([
-      ['original_0', -0.2, false, 1],
-      ['original_1', 0.2, false, 1],
+      ['original_0', false, 1],
+      ['original_1', false, 1],
     ]);
   });
 
-  it('compares no scores the two judged by other rubrics, and says why', () => {
-    const judged = (replay: Replay) =>
-      replay.recordVerdict(
-        run(0),
-        JudgeVerdict.of({
-          claimResults: [false],
-          claims: ['It drains.'],
-          passThreshold: 1,
-          model: 'judge/model',
-          reference: true,
-          reasons: [],
-          guidance: null,
-        }),
-        later(90_000),
-      );
-    const baseline = judged(ran('baseline', ['passed'], [], true, JUDGE));
-
-    expect(
-      taskComparisons(
-        judged(
-          ran(
-            'candidate',
-            ['passed'],
-            [],
-            false,
-            JudgeCriteria.of({ claims: [...JUDGE.claims, 'More.'] }),
+  it('compares no scores the two judged by other rubrics', () => {
+    const judged = (
+      id: string,
+      score: number,
+      judge: JudgeCriteria,
+      baseline = false,
+    ) =>
+      [0, 1, 2].reduce(
+        (replay, at) =>
+          ranToEndHow(replay, at, 'passed', 1, false).recordVerdict(
+            run(at),
+            scoredAs(score, 0.25),
+            later(90_000),
           ),
-        ).outcome(),
-        baseline.outcome(),
-      )[0],
-    ).toMatchObject({ scoreDelta: null, scoreUncompared: 'other-rubric' });
+        aReplay({
+          id,
+          count: 1,
+          repeats: 3,
+          ceiling: 100,
+          baseline,
+          candidate: candidateOf(
+            baseline ? 'live' : 'searched',
+            `candidate_${id}`,
+            judge,
+          ),
+        }).reserving(slots(3), runIds(), new Date()),
+      );
+    const baseline = judged('baseline', 5, JUDGE, true).outcome();
+    const regressedBy = (judge: JudgeCriteria) =>
+      taskComparisons(judged('candidate', 2, judge).outcome(), baseline)[0]
+        ?.regressed;
+
+    expect(regressedBy(JUDGE)).toBe(true);
     expect(
-      taskComparisons(
-        judged(ran('candidate', ['passed'], [], false, JUDGE)).outcome(),
-        baseline.outcome(),
-      )[0],
-    ).toMatchObject({ scoreDelta: 0, scoreUncompared: null });
+      regressedBy(JudgeCriteria.of({ claims: [...JUDGE.claims, 'More.'] })),
+    ).toBe(false);
   });
 
   it('calls nothing a regression that neither side could score', () => {
@@ -371,7 +363,6 @@ describe('taskComparisons', () => {
 
     expect(compared[0]?.baseline).toEqual([]);
     expect(compared[0]?.regressed).toBe(false);
-    expect(compared[0]?.costDelta).toBeNull();
   });
 });
 
@@ -457,7 +448,6 @@ describe('results with repeats', () => {
       ['original_2', 2, 2, 1, 1, false],
       ['original_3', 2, 2, 0.5, 0.5, false],
     ]);
-    expect(compared[0]?.costDelta).toBe(0);
   });
 
   it('counts no task as regressed while any of its repeats, on either side, is still out', () => {

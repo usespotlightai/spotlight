@@ -1,3 +1,4 @@
+import type { AskedRound } from '@replays/application/ports/change-judge-sessions.port';
 import type {
   ChangeJudgeOrder,
   ChangeJudgePort,
@@ -12,6 +13,7 @@ import {
   type SessionRefused,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
+import type { AskedComparison } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
 import { RequestSideBySideJudging } from '@replays/application/services/request-side-by-side-judging.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
@@ -19,16 +21,25 @@ import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judgi
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import { NOW } from '@replays/domain/replays.fake-spec';
-import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type {
+  ChangeJudgingRepository,
+  SecondJudgingOut,
+} from '@replays/domain/repositories/change-judging.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
-import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
+import {
+  type JudgingAttempt,
+  SECOND_JUDGING,
+} from '@replays/domain/value-objects/judging-attempt';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -48,6 +59,15 @@ export class FakeChangeJudge implements ChangeJudgePort {
   };
 
   refusing = false;
+
+  /** Whether a runner took the session, so that it is not taken back. */
+  underWay = false;
+  readonly withdrawn: AskedRound[] = [];
+
+  async withdraw(asked: AskedRound): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
 
   async judge(
     order: ChangeJudgeOrder,
@@ -75,6 +95,15 @@ export class FakePairJudge implements PairJudgePort {
     failure: 'unavailable',
   };
 
+  /** Whether runners took both of its sessions, so that a verdict may still come. */
+  underWay = false;
+  readonly withdrawn: AskedComparison[] = [];
+
+  async withdraw(asked: AskedComparison): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
+
   async judge(order: PairJudgeOrder): Promise<PairJudgment | SessionWaiting> {
     this.orders.push(order);
     return this.awaiting ? SESSION_WAITING : this.answer;
@@ -92,6 +121,49 @@ const changeKeyOf = (runId: RunId, attempt: JudgingAttempt): string =>
   `${runId.value}#${attempt}`;
 
 export class InMemoryChangeJudgings implements ChangeJudgingRepository {
+  constructor(
+    private readonly replays: Pick<ReplayRepository, 'ranAs'> = {
+      ranAs: async () => null,
+    },
+  ) {}
+
+  async secondJudgingsOut(
+    lineId: LineId,
+    askedAfter: Date,
+  ): Promise<readonly SecondJudgingOut[]> {
+    const found: SecondJudgingOut[] = [];
+
+    for (const {
+      runId,
+      attempt,
+      queuedAt,
+      hasPendingJob,
+    } of this.stored.values()) {
+      const replay = await this.replays.ranAs(runId);
+
+      if (
+        attempt === SECOND_JUDGING &&
+        hasPendingJob &&
+        queuedAt > askedAfter &&
+        replay?.station.lineId.equals(lineId)
+      ) {
+        found.push({ runId, searchId: replay.searchId });
+      }
+    }
+
+    return found;
+  }
+
+  async pendingOf(
+    judgings: readonly RunJudging[],
+  ): Promise<readonly ChangeJudging[]> {
+    return judgings.flatMap(({ runId, judging }) => {
+      const found = this.stored.get(changeKeyOf(runId, judging));
+
+      return found?.hasPendingJob ? [found] : [];
+    });
+  }
+
   readonly stored = new Map<string, ChangeJudging>();
   readonly events: DomainEvent[] = [];
 

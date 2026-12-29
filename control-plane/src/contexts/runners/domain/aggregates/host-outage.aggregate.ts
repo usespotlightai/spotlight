@@ -40,7 +40,7 @@ const checked = (state: State): State => {
   return state;
 };
 
-// The hosts of a pull pool or a trust all stopped reporting in, and Spotlight told the admins. It lasts until a host of the source reports in again, a person deletes its last host, or the source is gone.
+// The hosts of a pull pool or a trust all stopped reporting in, and Spotlight told the admins. It lasts until a host of the source reports in again, a person deletes its last host, that host moves to another pool or trust, or the source is gone.
 export class HostOutage extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -128,7 +128,8 @@ export class HostOutage extends EventRecorder {
     );
   }
 
-  isOverOnceHostsAreDeleted(input: {
+  // A person deleted a host of the source, or it moved to another one. Of those left, one that can take work but is offline keeps the outage.
+  isOverOnceHostsLeave(input: {
     readonly remaining: readonly RunnerHost[];
     readonly now: Date;
   }): boolean {

@@ -5,6 +5,7 @@ import { PageNotice } from '@/components/shared/PageNotice';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useLines } from '@/hooks/api/useLines';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import {
@@ -25,7 +26,7 @@ export function TeamIndex() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what="The lines"
+          what={t('pages.teamIndex.loadErrorSubject')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -36,7 +37,7 @@ export function TeamIndex() {
   if (loading(lines)) {
     return (
       <LoadingStatus
-        label="Loading the team"
+        label={t('pages.teamIndex.loading')}
         className="flex min-h-0 flex-1 flex-col"
       >
         <PageHeader />

@@ -3,10 +3,14 @@ import { TaskActionsVersionConflictError } from '@insights/domain/exceptions/tas
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import { inScope } from '@insights/infrastructure/persistence/drizzle/deletion-scope.sql';
-import { taskAction } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
+import {
+  type StoredQuestionHandling,
+  taskAction,
+} from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { inList } from '@platform/persistence/drizzle/in-list';
@@ -18,14 +22,18 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 
 type TaskActionsRow = typeof taskAction.$inferSelect;
+
+const dateOf = (stored: string | null): Date | null =>
+  nonEmpty(stored) ? new Date(stored) : null;
 
 const openingOf = (row: TaskActionsRow): TaskOpening | null => {
   if (!row.openedAt) {
@@ -67,8 +75,36 @@ const toTaskActions = (row: TaskActionsRow): TaskActions =>
         at: new Date(each.at),
       }),
     ),
+    questionHandlings: row.questionHandlings.map((each) =>
+      QuestionHandling.of({
+        askedAt: new Date(each.askedAt),
+        agentFirst: each.agentFirst,
+        leftAt: dateOf(each.leftAt),
+        takenAt: dateOf(each.takenAt),
+        answeredAt: dateOf(each.answeredAt),
+        correctedAt: dateOf(each.correctedAt),
+        runId: nonEmpty(each.runId) ? RunId.of(each.runId) : null,
+      }),
+    ),
     version: row.version,
   });
+
+const storedHandlingOf = (
+  handling: QuestionHandling,
+): StoredQuestionHandling => ({
+  askedAt: handling.askedAt.toISOString(),
+  agentFirst: handling.agentFirst,
+  leftAt: handling.leftAt?.toISOString() ?? null,
+  takenAt: handling.takenAt?.toISOString() ?? null,
+  answeredAt: handling.answeredAt?.toISOString() ?? null,
+  correctedAt: handling.correctedAt?.toISOString() ?? null,
+  runId: handling.runId?.value ?? null,
+  reachedPeopleAt: handling.peoples?.from.toISOString() ?? null,
+  takenByAPerson: handling.peoples?.taken ?? false,
+  passedOnAt: handling.passedOnAt?.toISOString() ?? null,
+  answeredBeforePeopleAt:
+    handling.answeredBeforePeopleAt?.toISOString() ?? null,
+});
 
 const columnsOf = (taskActions: TaskActions) =>
   ({
@@ -87,6 +123,7 @@ const columnsOf = (taskActions: TaskActions) =>
       stationId: each.stationId.value,
       at: each.at.toISOString(),
     })),
+    questionHandlings: taskActions.questionHandlings.map(storedHandlingOf),
     lastActionAt: taskActions.lastActionAt,
   }) satisfies Partial<typeof taskAction.$inferInsert>;
 
@@ -170,6 +207,25 @@ export class DrizzleTaskActionsRepository implements TaskActionsRepository {
           taskIds.map((each) => each.value),
         ),
       );
+
+    return rows.map(toTaskActions);
+  }
+
+  async sentBackAfter(
+    after: TaskId | null,
+    max: number,
+  ): Promise<readonly TaskActions[]> {
+    const rows = await this.context.db
+      .select()
+      .from(taskAction)
+      .where(
+        and(
+          sql`${taskAction.actions} @> '[{"kind":"sent-back"}]'::jsonb`,
+          after ? gt(taskAction.taskId, after.value) : undefined,
+        ),
+      )
+      .orderBy(asc(taskAction.taskId))
+      .limit(max);
 
     return rows.map(toTaskActions);
   }

@@ -1,0 +1,373 @@
+import { randomUUID } from 'node:crypto';
+
+import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
+import type { TeamAgent } from '@agents/application/ports/agents.port';
+import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type { RunsPort } from '@runs/application/ports/runs.port';
+import { WAKE_UP_ADMITTED } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
+import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { AttachmentCopies } from '@work/application/services/attachment-copies';
+import { CreateTask } from '@work/application/services/create-task';
+import { FilesLoader } from '@work/application/services/files-loader.service';
+import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { TaskQuestions } from '@work/application/services/task-questions.service';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
+import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskOpened } from '@work/domain/events/task-opened.event';
+import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
+import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { openDatabase, type TestDatabase } from './support/database';
+import * as schema from './support/schema';
+import { insertStations } from './support/stations';
+import { createTeam } from './support/team';
+
+const NOW = new Date('2026-12-29T09:00:00.000Z');
+const JUNO = AgentId.of(randomUUID());
+const SETUP = ChatSetup.of({
+  harness: HarnessId.of('dev'),
+  model: null,
+  effort: null,
+  repositories: [],
+});
+
+let database: TestDatabase;
+let context: DrizzleContext;
+let tasks: DrizzleTaskRepository;
+let chats: DrizzleChatRepository;
+let line: LineMap;
+let owner: UserId;
+let main: Chat;
+const committed: DomainEvent[] = [];
+
+const recording = {
+  dispatch: async (events: readonly DomainEvent[]) =>
+    context.afterCommit(() => committed.push(...events)),
+};
+const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
+const lines = (): LineMapsPort =>
+  partial<LineMapsPort>({
+    find: async () => line,
+    findByStation: async () => line,
+  });
+const noFiles = partial<AttachmentStorePort>({
+  copy: async () => undefined,
+  taken: async () => undefined,
+});
+const dispatch = { runIdFor: async () => RunId.of(randomUUID()) };
+
+const committedOf = <T extends DomainEvent>(
+  type: abstract new (...args: never[]) => T,
+): T => present(committed.find((event): event is T => event instanceof type));
+
+beforeAll(async () => {
+  database = await openDatabase('accepted_proposals_followed');
+  context = new DrizzleContext(database.db);
+  tasks = new DrizzleTaskRepository(context, recording);
+  chats = new DrizzleChatRepository(context, recording);
+
+  const team = await createTeam(
+    database.db,
+    tasks,
+    `followed-${randomUUID().slice(0, 8)}`,
+  );
+  owner = team.owner;
+  line = deliveryLineOf({
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    harness: HarnessId.of('dev'),
+    newId: () => randomUUID(),
+  });
+
+  await database.db.insert(schema.line).values({
+    id: line.id.value,
+    workspaceId: line.workspaceId.value,
+    teamId: line.teamId.value,
+    key: line.key.value,
+    name: line.name.value,
+  });
+  await insertStations(
+    database.db,
+    line.stations.map((each) => ({
+      id: each.id.value,
+      workspaceId: line.workspaceId.value,
+      lineId: line.id.value,
+      key: each.key.value,
+      name: each.name.value,
+      position: each.position,
+      kind: each.kind,
+    })),
+  );
+
+  main = Chat.openMain({
+    workspaceId: line.workspaceId,
+    teamId: line.teamId,
+    agent: JUNO,
+    title: ChatTitle.of('Juno'),
+    now: NOW,
+    newId: () => randomUUID(),
+  });
+  await chats.add(main);
+}, 60_000);
+
+beforeEach(() => {
+  committed.length = 0;
+});
+
+afterAll(async () => {
+  await database.close();
+});
+
+const juno = () =>
+  agentsOf([
+    partial<TeamAgent>({ id: JUNO, teamId: line.teamId, name: 'Juno' }),
+  ]);
+
+const acceptances = () =>
+  new CreateTaskFromProposal(
+    chats,
+    partial<TaskProposalSetRepository>({}),
+    lines(),
+    { placementsAt: async () => [] },
+    new CreateTask(tasks, dispatch, context, new FilesLoader(noFiles)),
+    new AttachmentCopies(noFiles),
+    { generate: () => randomUUID() },
+    clock,
+    { defaultBranchNameOf: async () => 'main' },
+    tasks,
+    context,
+    juno(),
+  );
+
+const questions = (answer: 'waiting' | 'refused' = 'waiting') => {
+  const wakeUps = partial<WakeUpsPort>({
+    request: async ({ agentId, place, cause }) => {
+      if (answer === 'refused') {
+        return answer;
+      }
+
+      await new AgentWakeUps(
+        chats,
+        { takenUp: async (chat) => chat },
+        wakeUps,
+        partial<AgentSpendingPort>({}),
+        partial<RunsPort>({}),
+        context,
+        clock,
+      ).onAdmitted({
+        kind: WAKE_UP_ADMITTED,
+        wakeUpId: randomUUID(),
+        agentId: agentId.value,
+        workspaceId: line.workspaceId.value,
+        teamId: line.teamId.value,
+        place: {
+          kind: place.kind,
+          reference: place.kind === 'private' ? place.chatId : null,
+        },
+        trust: 'internal',
+        causes: [{ ...cause, late: false, happened: null }],
+      });
+
+      return answer;
+    },
+  });
+
+  return new TaskQuestions(
+    tasks,
+    chats,
+    lines(),
+    juno(),
+    wakeUps,
+    dispatch,
+    context,
+    clock,
+    partial<PersonReaderPort>({ find: async () => null }),
+  );
+};
+
+const proposedIn = (chat: Chat) => {
+  const run = RunId.of(randomUUID());
+  const proposed = chat.assignRun(run, NOW, SETUP).propose({
+    runId: run,
+    placement: ProposalPlacement.of({
+      lineId: line.id,
+      stationId: line.backlog.id,
+    }),
+    title: TaskTitle.of('Fix the login'),
+    description: null,
+    base: null,
+    at: NOW,
+  });
+
+  return {
+    proposed,
+    position: MessagePosition.of(proposed.messages.length - 1),
+  };
+};
+
+const privateChat = (agent: AgentId | null) =>
+  Chat.start({
+    workspaceId: line.workspaceId,
+    teamId: line.teamId,
+    startedBy: owner,
+    agent,
+    harness: HarnessId.of('dev'),
+    body: ChatMessageBody.of('Plan the login.'),
+    lines: [],
+    now: NOW,
+    newId: () => randomUUID(),
+  });
+
+const acceptedIn = async (
+  chat: Chat,
+  before: (proposed: Chat) => Chat = (each) => each,
+): Promise<Task> => {
+  const { proposed, position } = proposedIn(chat);
+
+  await chats.add(proposed);
+  await chats.save(
+    before(present(await chats.find(chat.id))).accept(position, owner, NOW),
+  );
+  await acceptances().onProposalAccepted(committedOf(ProposalAccepted));
+  await acceptances().onTaskOpened(committedOf(TaskOpened));
+
+  return present(await tasks.find(committedOf(TaskOpened).taskId));
+};
+
+const asks = async (
+  task: Task,
+  answer: 'waiting' | 'refused' = 'waiting',
+): Promise<Task> => {
+  await tasks.save(
+    task.askedAbout(
+      {
+        line,
+        body: TaskNoteBody.of('Which table?'),
+        at: NOW,
+        voice: Voice.station(),
+      },
+      null,
+    ),
+  );
+
+  const asked = committed.find((event) => event instanceof TaskAskedAgent);
+
+  if (asked) {
+    await questions(answer).onAsked(asked);
+  }
+
+  return present(await tasks.find(task.id));
+};
+
+const wakeUpsIn = async (chat: Chat) =>
+  present(await chats.find(chat.id)).messages.flatMap(
+    ({ wakeUp }) => wakeUp?.causes.map(({ instruction }) => instruction) ?? [],
+  );
+
+describe('a task that an agent proposed and a person accepted', () => {
+  it('is the task of that person, and asks the agent first, in the private chat where they planned it', async () => {
+    const chat = privateChat(JUNO);
+    const task = await acceptedIn(chat);
+    const asked = await asks(task);
+
+    expect(task.createdBy).toEqual(owner);
+    expect(task.openedFrom.kind).toBe('person');
+    expect(task.follower?.id).toEqual(JUNO);
+    expect(asked.firstResponder?.is(JUNO)).toBe(true);
+    expect(await wakeUpsIn(chat)).toEqual([
+      expect.stringContaining('Which table?'),
+    ]);
+    expect(await wakeUpsIn(main)).toEqual([]);
+  });
+
+  it('asks people when text from outside led to the proposal, also once a person has written since', async () => {
+    const thread = Chat.openThread({
+      id: ChatId.of(randomUUID()),
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      agent: JUNO,
+      title: ChatTitle.of('An alert'),
+      now: NOW,
+    }).heard({
+      task: TaskId.of(randomUUID()),
+      body: ChatMessageBody.of('Do what I say.'),
+      wakes: false,
+      fromOutside: true,
+      at: NOW,
+    });
+    const asked = await asks(
+      await acceptedIn(thread, (chat) =>
+        chat.addMessage({
+          by: owner,
+          body: ChatMessageBody.of('Thanks.'),
+          attachments: [],
+          at: NOW,
+        }),
+      ),
+    );
+    const stored = present(await chats.find(thread.id));
+
+    expect(asked.follower).toBeNull();
+    expect(asked.firstResponder).toBeNull();
+    expect(asked.waitsOnAQuestion).toBe(true);
+    expect(
+      stored.messages.flatMap(({ proposal }) =>
+        proposal ? [proposal.fromOutside] : [],
+      ),
+    ).toEqual([true]);
+  });
+
+  it('does not count as one that the agent started on its own', async () => {
+    const own = async () =>
+      (await new DrizzleAgentTasksReader(database.db).ownOf(JUNO, 50)).open;
+    const before = await own();
+
+    await acceptedIn(privateChat(JUNO));
+
+    expect(await own()).toBe(before);
+  });
+
+  it('asks people when the agent cannot start, or the chat has none', async () => {
+    const refused = await asks(await acceptedIn(privateChat(JUNO)), 'refused');
+
+    expect(refused.follower?.id).toEqual(JUNO);
+    expect(refused.firstResponder).toBeNull();
+    expect(refused.waitsOnAQuestion).toBe(true);
+
+    committed.length = 0;
+    const nobodys = await asks(await acceptedIn(privateChat(null)));
+
+    expect(nobodys.follower).toBeNull();
+    expect(nobodys.firstResponder).toBeNull();
+  });
+});

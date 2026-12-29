@@ -1,11 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   NetworkCall,
   type NetworkCallProgress,
 } from '@runs/domain/aggregates/network-call.aggregate';
 import { NetworkCallVersionConflictError } from '@runs/domain/exceptions/network-call-version-conflict.error';
-import type { NetworkCallRepository } from '@runs/domain/repositories/network-call.repository';
+import type {
+  NetworkCallPlace,
+  NetworkCallRepository,
+} from '@runs/domain/repositories/network-call.repository';
 import { CallSecretsClaim } from '@runs/domain/value-objects/call-secrets-claim.vo';
 import { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
@@ -127,6 +131,7 @@ const toCall = (row: Row): NetworkCall =>
       headers: row.headers,
       body: bytesOf(row.body),
       timeoutMs: row.timeoutMs,
+      confidentialHeaders: row.confidentialHeaders,
     }),
     secrets: row.secrets.map((each) => SecretName.of(each)),
     placement: RunnerPlacement.ofLabelGroups(row.placement),
@@ -167,6 +172,14 @@ const progressColumns = (progress: NetworkCallProgress) => {
   };
 };
 
+const placeOf = (row: {
+  id: string;
+  workspaceId: string;
+}): NetworkCallPlace => ({
+  id: NetworkCallId.of(row.id),
+  workspaceId: WorkspaceId.of(row.workspaceId),
+});
+
 @Injectable()
 export class DrizzleNetworkCallRepository implements NetworkCallRepository {
   constructor(
@@ -185,6 +198,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
         headers: { ...added.request.headers },
         body: base64Of(added.request.body),
         timeoutMs: added.request.timeoutMs,
+        confidentialHeaders: [...added.request.confidentialHeaders],
         secrets: added.secrets.map((each) => each.value),
         placement: added.placement.labelGroups.map((group) => [...group]),
         ...secretsClaimColumns(added.secretsClaim),
@@ -212,6 +226,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
         : await this.context.db
             .update(networkCall)
             .set({
+              url: saved.request.url,
               headers: { ...saved.request.headers },
               body: base64Of(saved.request.body),
               ...secretsClaimColumns(saved.secretsClaim),
@@ -241,41 +256,53 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
     return row ? toCall(row) : null;
   }
 
-  async expiringBy(now: Date, max: number): Promise<readonly NetworkCall[]> {
+  async expiringBy(
+    now: Date,
+    max: number,
+    except: readonly string[],
+  ): Promise<readonly NetworkCallPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({ id: networkCall.id, workspaceId: networkCall.workspaceId })
       .from(networkCall)
       .where(
         and(
           inArray(networkCall.state, ['waiting', 'claimed']),
           lte(networkCall.expiresAt, now),
+          notInList(networkCall.id, except),
         ),
       )
       .orderBy(asc(networkCall.expiresAt))
       .limit(max);
 
-    return rows.map(toCall);
+    return rows.map(placeOf);
   }
 
-  async completedBy(at: Date, max: number): Promise<readonly NetworkCall[]> {
+  async completedBy(
+    at: Date,
+    max: number,
+    except: readonly string[],
+  ): Promise<readonly NetworkCallPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({ id: networkCall.id, workspaceId: networkCall.workspaceId })
       .from(networkCall)
       .where(
-        or(
-          and(
-            eq(networkCall.state, 'answered'),
-            lte(networkCall.respondedAt, at),
-          ),
-          and(
-            inArray(networkCall.state, ['expired', 'cancelled']),
-            lte(networkCall.abandonedAt, at),
+        and(
+          notInList(networkCall.id, except),
+          or(
+            and(
+              eq(networkCall.state, 'answered'),
+              lte(networkCall.respondedAt, at),
+            ),
+            and(
+              inArray(networkCall.state, ['expired', 'cancelled']),
+              lte(networkCall.abandonedAt, at),
+            ),
           ),
         ),
       )
       .limit(max);
 
-    return rows.map(toCall);
+    return rows.map(placeOf);
   }
 
   async nextWaiting(

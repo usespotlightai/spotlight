@@ -3,6 +3,7 @@ import type {
   RunUsageChangeResponseDto,
   RunUsageResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { counted, formatShortDuration, spentIn } from '@/lib/inbox';
 
 type RunUsage = RunUsageResponseDto;
@@ -24,13 +25,13 @@ type Measure<T> = {
 };
 
 const NONE = '–';
-const SAME = 'Same';
+const SAME = t('runs.runUsage.same');
 
 const money = (spent: MoneyResponseDto): string =>
   spentIn(spent.amount, spent.currency);
 
 const COST: Measure<MoneyResponseDto> = {
-  label: 'Cost',
+  label: t('runs.runUsage.cost'),
   of: (usage) => usage.totalCost,
   shown: money,
   size: (spent) => spent.amount,
@@ -39,12 +40,12 @@ const COST: Measure<MoneyResponseDto> = {
 
 const TOOL_MODELS: Measure<MoneyResponseDto> = {
   ...COST,
-  label: 'Tool models',
+  label: t('runs.runUsage.toolModels'),
   of: (usage) => usage.meteredCost,
 };
 
 const TOKENS: Measure<number> = {
-  label: 'Harness tokens',
+  label: t('runs.runUsage.harnessTokens'),
   of: (usage) => usage.tokens,
   shown: (count) => counted(Math.round(count)),
   size: (count) => count,
@@ -53,7 +54,7 @@ const TOKENS: Measure<number> = {
 
 const WALL_TIME: Measure<number> = {
   ...TOKENS,
-  label: 'Wall time',
+  label: t('runs.runUsage.wallTime'),
   of: (usage) => usage.ms,
   shown: (ms) => formatShortDuration(Math.round(ms)),
 };
@@ -114,13 +115,27 @@ export const usageRows = (
 };
 
 export const usageTitle = ({ runs }: RunUsage): string =>
-  `Mean of ${counted(runs)} compared ${runs === 1 ? 'run' : 'runs'}`;
+  t('runs.runUsage.comparedRunsMean', {
+    count: runs,
+    runs: counted(runs),
+  });
 
 const everyRunPriced = ({ runs, pricedRuns }: RunUsage): boolean =>
   pricedRuns === runs;
 
-const pricedOf = (side: string, { runs, pricedRuns }: RunUsage): string =>
-  `${counted(pricedRuns)} of ${counted(runs)} ${side} ${runs === 1 ? 'run' : 'runs'}`;
+const candidatePricedOf = ({ runs, pricedRuns }: RunUsage): string =>
+  t('runs.runUsage.pricedCandidateRuns', {
+    count: runs,
+    priced: counted(pricedRuns),
+    runs: counted(runs),
+  });
+
+const livePricedOf = ({ runs, pricedRuns }: RunUsage): string =>
+  t('runs.runUsage.pricedLiveRuns', {
+    count: runs,
+    priced: counted(pricedRuns),
+    runs: counted(runs),
+  });
 
 export const pricedRunsNote = (
   candidate: RunUsage,
@@ -131,6 +146,11 @@ export const pricedRunsNote = (
   }
 
   return live === null
-    ? `Known price: ${pricedOf('candidate', candidate)}.`
-    : `Known price: ${pricedOf('candidate', candidate)}, ${pricedOf('live', live)}. Cost change needs a known price for every run.`;
+    ? t('runs.runUsage.knownPrice', {
+        candidate: candidatePricedOf(candidate),
+      })
+    : t('runs.runUsage.knownPriceWithLive', {
+        candidate: candidatePricedOf(candidate),
+        live: livePricedOf(live),
+      });
 };

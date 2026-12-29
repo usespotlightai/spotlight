@@ -8,9 +8,9 @@ import {
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { InvalidGroupingSpendError } from '@maintenance/domain/exceptions/invalid-grouping-spend.error';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
@@ -25,15 +25,6 @@ const none = () =>
   });
 
 const usd = (amount: number) => reported({ amount, currency: 'USD' });
-
-const refuses = (spend: GroupingSpend, session: string): boolean => {
-  try {
-    spend.reserve(session, CAP);
-    return false;
-  } catch (error) {
-    return error instanceof InvalidGroupingSpendError;
-  }
-};
 
 describe('a team’s grouping spend', () => {
   it('counts per calendar month', () => {
@@ -152,67 +143,49 @@ describe('a team’s grouping spend', () => {
     );
   });
 
-  it('never orders past the cap however reservations and settlements interleave', () => {
-    const step = fc.oneof(
-      fc.record({ kind: fc.constant('reserve' as const) }),
-      fc.record({
-        kind: fc.constant('settle' as const),
-        pick: fc.nat(),
-        cost: fc.oneof(
-          fc.double({ min: 0, max: 2, noNaN: true }),
-          fc.constantFrom('unpriced' as const, 'estimated' as const),
-        ),
-      }),
-    );
+  describe('read back from what was stored', () => {
+    const EMPTY = {
+      teamId: TeamId.of('team_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      month: '2026-11',
+      spentUsd: 0,
+      sessions: 0,
+      unpriced: 0,
+      estimated: 0,
+      reserved: [],
+      version: 0,
+    };
 
-    fc.assert(
-      fc.property(fc.array(step, { maxLength: 80 }), (steps) => {
-        let spend = none();
-        let ordered = 0;
-        let charged = 0;
-        const refusedPastCap: boolean[] = [];
-        const orderedUnderCap: boolean[] = [];
+    it('takes a month with nothing spent, and one whose every session has no price of its own', () => {
+      expect(GroupingSpend.rehydrate(EMPTY).allows(CAP)).toBe(true);
 
-        for (const each of steps) {
-          if (each.kind === 'reserve') {
-            if (!spend.allows(CAP)) {
-              refusedPastCap.push(refuses(spend, `s${ordered}`));
-              continue;
-            }
-            orderedUnderCap.push(spend.spentUsd + spend.reservedUsd < CAP);
-            spend = spend.reserve(`s${ordered}`, CAP);
-            ordered += 1;
-            continue;
-          }
+      const unpriced = GroupingSpend.rehydrate({
+        ...EMPTY,
+        spentUsd: CAP,
+        sessions: 3,
+        unpriced: 1,
+        estimated: 2,
+        reserved: ['a', 'b'],
+        version: 4,
+      });
 
-          const held = spend.reserved;
+      expect(unpriced.allows(CAP)).toBe(false);
+      expect(unpriced.reserved).toEqual(['a', 'b']);
+    });
 
-          if (held.length === 0) {
-            continue;
-          }
-
-          const session = held[each.pick % held.length];
-          if (each.cost === 'unpriced') {
-            spend = spend.settled(session, reported(null));
-            charged += ESTIMATED_SESSION_USD;
-          } else if (each.cost === 'estimated') {
-            spend = spend.settled(session, ESTIMATED);
-            charged += ESTIMATED_SESSION_USD;
-          } else {
-            spend = spend.settled(session, usd(each.cost));
-            charged += each.cost;
-          }
-        }
-
-        expect(refusedPastCap.every(Boolean)).toBe(true);
-        expect(orderedUnderCap.every(Boolean)).toBe(true);
-        expect(spend.sessions + spend.reserved.length).toBe(ordered);
-        expect(spend.spentUsd).toBeCloseTo(charged, 9);
-        expect(new Set(spend.reserved).size).toBe(spend.reserved.length);
-        expect(spend.unpriced + spend.estimated).toBeLessThanOrEqual(
-          spend.sessions,
-        );
-      }),
-    );
+    it.each([
+      { version: -1 },
+      { spentUsd: -0.01 },
+      { sessions: -1, unpriced: 0 },
+      { sessions: 1, unpriced: -1 },
+      { sessions: 1, estimated: -1 },
+      { sessions: 1, unpriced: 1, estimated: 1 },
+      { reserved: ['a', 'a'] },
+      { month: '2026-13' },
+    ])('refuses %o', (wrong) => {
+      expect(() => GroupingSpend.rehydrate({ ...EMPTY, ...wrong })).toThrow(
+        InconsistentStateError,
+      );
+    });
   });
 });

@@ -131,10 +131,13 @@ const recording = (
     handoverNote?: string | null;
     note?: PersonNote | null;
     said?: PersonNote | null;
+    saidWhenHeld?: PersonNote | null;
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
+    stationGone?: () => boolean;
     stopAnswered?: AnsweredStop | null;
+    merges?: ReadonlyMap<string, Date>;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -153,12 +156,13 @@ const recording = (
         teamId: TeamId.of('team_1'),
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
       }),
       pushedHead: async () => (over.pushedHead ?? (() => null))(),
       message: async () => over.note ?? null,
       saidWith: async () => over.said ?? null,
-      personNoteAt: async () => null,
+      personNoteAt: async () => over.saidWhenHeld ?? null,
       producingRuns: async () => [...(over.runs ?? [])],
       stopAnswered: async () => over.stopAnswered ?? null,
       agentRunBefore: async () =>
@@ -166,7 +170,7 @@ const recording = (
           ? null
           : {
               runId: RunId.of('run_1'),
-              lineId: LINE,
+              lineId: over.stationGone?.() === true ? null : LINE,
               stationId: over.runBefore ?? StationId.of('station_1'),
             },
       triggersOf: async (runIds) =>
@@ -254,11 +258,12 @@ const recording = (
         withoutRun.splice(0, withoutRun.length, ...kept);
       },
     }),
-    partial<TaskGroupingRepository>({ ofTask: async () => null }),
+    partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),
     { now: () => over.now ?? AT, sleep: async () => {} },
+    { mergedAt: async () => over.merges ?? new Map<string, Date>() },
   );
 
   return { service, added, saved, queued, readLater, info, warn, withoutRun };
@@ -301,7 +306,32 @@ describe('recording review feedback as corrections', () => {
     expect(added[0]?.revert).toEqual({
       by: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
       reason: 'It hides slow tests instead of fixing them.',
+      fix: PullRequestUrl.of(PULL_REQUEST),
     });
+  });
+
+  it('dates a revert no later than it was made, though Spotlight first hears of it at a much later update of the reverted pull request', async () => {
+    const by = 'https://github.com/acme/api/pull/9';
+    const made = new Date(AT.getTime() - 60_000);
+    const datedWhenHeardAt = async (at: Date) => {
+      const { service, added } = recording({ merges: new Map([[by, made]]) });
+
+      await service.reverted({
+        workspaceId: WORKSPACE,
+        pullRequest: PULL_REQUEST,
+        repository: 'acme/api',
+        revertedBy: by,
+        reason: null,
+        at,
+      });
+
+      return added[0]?.at;
+    };
+
+    expect(await datedWhenHeardAt(AT)).toEqual(made);
+    // The reverted pull request was last updated before the revert merged, as is usual.
+    const updated = new Date(made.getTime() - 60_000);
+    expect(await datedWhenHeardAt(updated)).toEqual(updated);
   });
 
   it('records the body of a submitted review', async () => {
@@ -693,6 +723,48 @@ describe('recording what a person writes on a task as a correction', () => {
     movedTo: null,
   };
 
+  it('keeps a message about the run of a deleted station as one no run can take', async () => {
+    const { service, added, withoutRun, warn } = recording({
+      note: NOTE,
+      stationGone: () => true,
+    });
+
+    await service.noted(TASK, NOTE.position, 'message');
+
+    expect(added).toEqual([]);
+    expect(withoutRun.map((each) => [each.key, each.reason])).toEqual([
+      ['note:3', 'line-gone'],
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('gives a review to no earlier run when the station of the run that wrote the code is deleted', async () => {
+    const { service, added, withoutRun } = recording({
+      runs: [SPEC_RUN, { ...BUILD_RUN, lineId: null }, REVIEW_RUN],
+    });
+
+    await service.reviewed(REVIEW);
+
+    expect(added).toEqual([]);
+    expect(withoutRun.map((each) => each.reason)).toEqual(['line-gone']);
+  });
+
+  it('counts a message once, though its station is deleted before Spotlight hears it again', async () => {
+    let gone = false;
+    const { service, added, withoutRun, warn } = recording({
+      note: NOTE,
+      stationGone: () => gone,
+    });
+
+    await service.noted(TASK, NOTE.position, 'message');
+    gone = true;
+    await service.noted(TASK, NOTE.position, 'message');
+
+    expect(added).toHaveLength(1);
+    expect(withoutRun).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it.each(['message', 'answered'])(
     'records a %s, so the classifier decides whether it corrects the agent (R8-7)',
     async (kind) => {
@@ -832,6 +904,60 @@ describe('recording a person’s send-back as a correction (DOP-31)', () => {
       ['note:3', 'sent-back'],
     ]);
   });
+
+  it.each(['the message', 'the send-back'])(
+    'keeps a message that only asks to try again out of what corrects the station when it sends the work back, also when Spotlight hears of %s first (R11-P3-18)',
+    async (first) => {
+      const said = {
+        ...REASON,
+        position: 3,
+        text: 'The limit has reset; try again.',
+      };
+      const { service, added, saved } = recording({ note: said, said });
+
+      if (first === 'the message') {
+        await service.noted(TASK, 3, 'message');
+        await service.actedOn(sentBack(3));
+      } else {
+        await service.actedOn(sentBack(3));
+        await service.noted(TASK, 3, 'message');
+      }
+
+      expect(
+        [...added, ...saved]
+          .slice(-1)
+          .map((each) => [each.source, each.outside, each.faultsItsRun]),
+      ).toEqual([['sent-back', 'retry', false]]);
+    },
+  );
+
+  it.each([
+    ['Try again', 'retry', false],
+    ['The limit has reset; try again.', 'retry', false],
+    ['Try again, and add a CHANGELOG line.', null, true],
+  ] as const)(
+    'counts the reason given with a move back or a hold against the run unless it only asks to try again: “%s” (R11-P3-18)',
+    async (text, outside, faults) => {
+      const moved = recording({
+        said: { ...REASON, text, movedTo: IMPLEMENTATION },
+      });
+      const held = recording({ saidWhenHeld: { ...REASON, text } });
+
+      await moved.service.actedOn(sentBack(6));
+      await held.service.held(TASK, PERSON, AT);
+
+      expect(
+        [...moved.added, ...held.added].map((each) => [
+          each.source,
+          each.outside,
+          each.faultsItsRun,
+        ]),
+      ).toEqual([
+        ['sent-back', outside, faults],
+        ['held', outside, faults],
+      ]);
+    },
+  );
 
   it('records nothing for a send-back without a reason', async () => {
     const { service, added } = recording({ said: null });

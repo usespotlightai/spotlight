@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -42,6 +43,9 @@ const answering =
     return answers[tab] ?? queried(undefined);
   };
 
+vi.mock('@/hooks/api/usePrefetchInsightsTab', () => ({
+  usePrefetchInsightsTab: () => () => undefined,
+}));
 vi.mock('@/hooks/api/useInsightsOverview', () => ({
   useInsightsOverview: (teamId: string, period: InsightsPeriod) =>
     answering('overview')(teamId, period),
@@ -249,19 +253,21 @@ function Address() {
 
 const showing = (search = '') =>
   render(
-    <MemoryRouter initialEntries={[`/w/acme/team/team_1/insights${search}`]}>
-      <Routes>
-        <Route
-          path="/w/:slug/team/:teamId/insights"
-          element={
-            <>
-              <TeamInsights slug="acme" teamId="team_1" />
-              <Address />
-            </>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/w/acme/team/team_1/insights${search}`]}>
+        <Routes>
+          <Route
+            path="/w/:slug/team/:teamId/insights"
+            element={
+              <>
+                <TeamInsights slug="acme" teamId="team_1" />
+                <Address />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const address = () => screen.getByRole('status', { name: 'Address' });
@@ -337,13 +343,13 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading the stations' }),
+      screen.getByRole('status', { name: 'Loading stations' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the changes' }),
+      screen.getByRole('status', { name: 'Loading changes' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the candidates' }),
+      screen.getByRole('status', { name: 'Loading candidates' }),
     ).toBeInTheDocument();
   });
 
@@ -367,7 +373,7 @@ describe('TeamInsights', () => {
 
     expect(sections()).toEqual([
       'Where work waits',
-      'What the agents ship',
+      'Agent delivery',
       'Review and approval',
       'Pull requests',
     ]);
@@ -379,7 +385,7 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading what the agents ship' }),
+      screen.getByRole('status', { name: 'Loading agent delivery' }),
     ).toBeInTheDocument();
   });
 
@@ -394,10 +400,10 @@ describe('TeamInsights', () => {
       ]),
     );
     expect(
-      screen.getByRole('status', { name: 'Loading the tools' }),
+      screen.getByRole('status', { name: 'Loading tools' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the memory' }),
+      screen.getByRole('status', { name: 'Loading memory' }),
     ).toBeInTheDocument();
   });
 
@@ -461,7 +467,7 @@ describe('TeamInsights', () => {
         .closest('[data-slot="insights-tile"]'),
     );
     const purposes = screen.getByRole('list', {
-      name: 'Spend by what it paid for',
+      name: 'Spending by activity',
     });
 
     expect(spend).toHaveTextContent('Over 120 runs');
@@ -534,9 +540,7 @@ describe('TeamInsights', () => {
 
     expect(
       screen.getByRole('list', { name: 'Stations worth improving' }),
-    ).toHaveTextContent(
-      '2 runs timed out. A timed-out run counts as a run failure.',
-    );
+    ).toHaveTextContent('2 runs timed out. Timeouts count as failures.');
   });
 
   it('says which runs no station’s signals count, so a problem outside the stations stays in sight', () => {
@@ -553,9 +557,7 @@ describe('TeamInsights', () => {
     });
 
     expect(card).toHaveTextContent('All stations are healthy');
-    expect(card).toHaveTextContent(
-      'Not counted: 3 runs refused before they started.',
-    );
+    expect(card).toHaveTextContent('Excluded 3 runs rejected before starting.');
   });
 
   it('says nothing of runs left out when every run counted', () => {
@@ -570,7 +572,7 @@ describe('TeamInsights', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the overview' }),
+      screen.getByRole('status', { name: 'Loading overview' }),
     ).toBeInTheDocument();
   });
 
@@ -585,7 +587,7 @@ describe('TeamInsights', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The overview could not be loaded.',
+      'Couldn’t load the overview.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(failing.refetch).toHaveBeenCalled();
@@ -614,9 +616,7 @@ describe('TeamInsights', () => {
 
     showing('?tab=cost');
 
-    expect(
-      screen.getByText('Prices in more than one currency'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Multiple currencies')).toBeInTheDocument();
   });
 
   it('leaves daily spend out of the overview, saying why, when the period’s prices came in more than one currency', () => {
@@ -630,7 +630,7 @@ describe('TeamInsights', () => {
 
     expect(
       screen.getByText(
-        'Merged pull requests per day. Spend not shown. Prices in more than one currency.',
+        'Merged pull requests per day. Spend not shown. Multiple currencies.',
       ),
     ).toBeInTheDocument();
   });
@@ -809,42 +809,46 @@ describe('TeamInsights', () => {
     );
   });
 
+  const people = {
+    period: { name: '30d' },
+    load: {
+      asks: 4,
+      tasks: 2,
+      asksPerTask: 2,
+      toAnswer: { p50Ms: 60_000, p90Ms: 60_000, count: 4 },
+      unanswered: 0,
+      sentBack: 1,
+      sentBackRate: 0.5,
+      dismissed: 1,
+      askedTaskIds: [],
+      dismissedTaskIds: ['task_9'],
+    },
+    loadChanges: {
+      asksPerTask: null,
+      toAnswer: null,
+      sentBackRate: null,
+      dismissed: null,
+    },
+    agentAnswers: { answered: 12, passedOn: 3, corrected: 1 },
+    adoption: {
+      activeCount: 1,
+      activeChange: null,
+      newAdopterCount: 0,
+      weeklyCount: 0,
+      monthlyCount: 0,
+      stickiness: null,
+      people: [],
+    },
+  };
+
   it('drills from people’s load into the runs that asked them', () => {
-    answers.people = queried({
-      period: { name: '30d' },
-      load: {
-        asks: 4,
-        tasks: 2,
-        asksPerTask: 2,
-        toAnswer: { p50Ms: 60_000, p90Ms: 60_000, count: 4 },
-        unanswered: 0,
-        sentBack: 1,
-        sentBackRate: 0.5,
-        dismissed: 1,
-        askedTaskIds: [],
-        dismissedTaskIds: ['task_9'],
-      },
-      loadChanges: {
-        asksPerTask: null,
-        toAnswer: null,
-        sentBackRate: null,
-        dismissed: null,
-      },
-      adoption: {
-        activeCount: 1,
-        activeChange: null,
-        newAdopterCount: 0,
-        weeklyCount: 0,
-        monthlyCount: 0,
-        stickiness: null,
-        people: [],
-      },
-    });
+    answers.people = queried(people);
 
     showing('?tab=people');
 
     expect(screen.getByText('Conversations per task')).toBeInTheDocument();
     expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
+    expect(screen.getByText('3 passed on, 1 corrected')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',
@@ -857,5 +861,19 @@ describe('TeamInsights', () => {
       'href',
       '/w/acme/team/team_1/insights?tab=traces&taskIds=task_9',
     );
+  });
+
+  it('shows people’s load from an old server, which does not say what agents answered', () => {
+    const { agentAnswers: _unknown, ...old } = people;
+
+    for (const data of [old, { ...old, agentAnswers: null }]) {
+      answers.people = queried(data);
+
+      const { unmount } = showing('?tab=people');
+
+      expect(screen.getByText('Conversations per task')).toBeInTheDocument();
+      expect(screen.queryByText('Answered by agents')).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

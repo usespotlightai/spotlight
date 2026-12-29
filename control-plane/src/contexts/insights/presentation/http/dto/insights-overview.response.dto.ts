@@ -308,7 +308,7 @@ export class SignalReadingResponseDto {
   @ApiProperty({
     enum: STATION_SIGNALS,
     description:
-      'sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run',
+      'sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run with a price, told once three of them have one',
   })
   readonly signal: string;
 

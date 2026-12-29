@@ -6,6 +6,7 @@ export interface ErrorAbout {
   readonly teamId?: string;
   readonly taskId?: string;
   readonly runId?: string;
+  readonly reviewWorkId?: string;
 }
 
 export interface ErrorReportsPort {

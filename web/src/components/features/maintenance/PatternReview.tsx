@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
+import { FixLandedAgainNote } from '@/components/features/maintenance/FixLandedAgainNote';
 import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
 import { PatternLinks } from '@/components/features/maintenance/PatternLinks';
@@ -12,8 +13,10 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
   addressedOf,
+  changeBlockOf,
   filingBlockOf,
   filingOffered,
   refusalOf,
@@ -47,7 +50,7 @@ export function PatternReview({
     return (
       <>
         <CouldNotLoad
-          what="The pattern"
+          what={t('maintenance.patternReview.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -61,10 +64,10 @@ export function PatternReview({
       fallback ?? (
         <EmptyState
           icon={SearchX}
-          title="This pattern is gone"
+          title={t('maintenance.patternReview.goneTitle')}
           className="mx-auto mt-16"
         >
-          The team or the line it was seen on no longer exists.
+          {t('maintenance.patternReview.goneDescription')}
         </EmptyState>
       )
     );
@@ -85,7 +88,17 @@ export function PatternReview({
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 
-      <PatternLinks slug={slug} teamId={teamId} pattern={pattern} />
+      {/* A server from before this sends no such field. */}
+      {detail.fixLandedAgain && (
+        <FixLandedAgainNote landed={detail.fixLandedAgain} />
+      )}
+
+      <PatternLinks
+        slug={slug}
+        teamId={teamId}
+        pattern={pattern}
+        blocked={changeBlockOf(detail, 'unlink')}
+      />
 
       {detail.source === 'usage' ? (
         <UsageFindingDetails
@@ -113,6 +126,7 @@ export function PatternReview({
         teamId={teamId}
         pattern={pattern}
         blocked={filingBlockOf(detail)}
+        dismissBlocked={changeBlockOf(detail, 'dismiss')}
         offered={filingOffered(detail)}
         pending={decide.isPending}
         onDecide={(decision) =>

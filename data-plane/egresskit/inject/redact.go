@@ -109,6 +109,21 @@ func (r *Redactor) Text(text string) string {
 	return string(swapped([]byte(text), r.swaps))
 }
 
+// Swapped is Text, with each stand-in it wrote once.
+func (r *Redactor) Swapped(text string) (redacted string, standIns []string) {
+	if r == nil || len(r.swaps) == 0 {
+		return text, nil
+	}
+
+	written := swappedNoting([]byte(text), r.swaps, func(each swap) {
+		if standIn := string(each.standIn); !slices.Contains(standIns, standIn) {
+			standIns = append(standIns, standIn)
+		}
+	})
+
+	return string(written), standIns
+}
+
 func (r *Redactor) Partial(text string) (redacted, held string) {
 	if r == nil || len(r.swaps) == 0 {
 		return text, ""
@@ -216,10 +231,15 @@ func (w *Injector) RedactText(host, text string) string {
 }
 
 func swapped(text []byte, swaps []swap) []byte {
+	return swappedNoting(text, swaps, func(swap) {})
+}
+
+func swappedNoting(text []byte, swaps []swap, note func(swap)) []byte {
 	var out bytes.Buffer
 	for at := 0; at < len(text); {
 		if each, found := matching(text[at:], swaps); found {
 			out.Write(each.standIn)
+			note(each)
 			at += len(each.injected)
 			continue
 		}

@@ -1,4 +1,5 @@
 import { cut } from '@shared-kernel/domain/cut';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 
 const MAX_FAILED_TESTS = 10;
 
@@ -10,10 +11,6 @@ const MAX_TAIL_LINES = 10;
 
 const MESSAGE_LINES = 3;
 
-const ESCAPE = String.fromCharCode(27);
-
-const ANSI = new RegExp(`${ESCAPE}\\[[0-9;?]*[A-Za-z]`, 'g');
-
 export type CheckFailure =
   | {
       readonly kind: 'shown';
@@ -23,17 +20,19 @@ export type CheckFailure =
   | { readonly kind: 'unshown'; readonly tail: readonly string[] };
 
 const TEST_HEADERS: readonly RegExp[] = [
-  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/,
-  /^\s*●\s+(\S.*\s›\s.*)$/,
+  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/s,
+  /^\s*●\s+(\S.*\s›\s.*)$/s,
   /^FAILED\s+(\S+::\S+)/,
   /^\s*--- FAIL:\s+(\S+)/,
 ];
 
-const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*?)(?:\s+\d+\s?ms)?$/;
+const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*)$/;
+
+const DURATION = /(?<!\s)\s+\d+\s?ms$/;
 
 const FAILURE_COUNTS: readonly RegExp[] = [
   /^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/,
-  /^=+ .*\b[1-9]\d* failed\b.* =+$/,
+  /^=+ (?=.* =+$).*\b[1-9]\d* failed\b/,
   /^FAIL\s+\S+\s+[\d.]+s$/,
   /^\s*Tests:\s+[1-9]\d* failed\b/,
 ];
@@ -55,11 +54,10 @@ const FRAME = /^\s*(?:\d+\s*)?\|/;
 const SEPARATOR = /^\s*[⎯─-]{3,}/;
 
 const plainOf = (output: string): string[] =>
-  output
-    .replace(ANSI, '')
+  withoutEscapeCodes(output)
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((each) => each.replace(/\s+$/, ''));
+    .map((each) => each.trimEnd());
 
 const testOf = (line: string): string | null => {
   for (const header of TEST_HEADERS) {
@@ -75,7 +73,8 @@ const testOf = (line: string): string | null => {
 
 const listedTestsOf = (lines: readonly string[]): string[] =>
   lines.flatMap((each) => {
-    const name = LISTED_TEST.exec(each)?.[1]?.trim() ?? '';
+    const name =
+      LISTED_TEST.exec(each)?.[1]?.replace(DURATION, '').trim() ?? '';
 
     return name.length > 0 ? [name] : [];
   });

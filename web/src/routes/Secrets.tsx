@@ -9,7 +9,9 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { TerraformResourceLink } from '@/components/shared/TerraformResourceLink';
+import { Translated } from '@/components/shared/Translated';
 import { useWorkspaceSecrets } from '@/hooks/api/useWorkspaceSecrets';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import type { WorkspaceSecret } from '@/lib/secret';
@@ -25,19 +27,13 @@ export function Secrets() {
 
   return (
     <>
-      <SettingsPage
-        title="Secrets"
-        description="Egress sends each secret to its hosts. A run sees a value only where the secret can enter sandboxes. Terraform defines the secrets."
-      >
-        <SettingsSection
-          title="Secrets"
-          count={secrets.data?.length}
-          listLabel="Secrets"
-        >
+      <SettingsPage title={t('pages.secrets.title')}>
+        <SettingsSection listLabel={t('pages.secrets.title')}>
           {loading(secrets) && (
             <li>
-              <LoadingStatus label="Loading the secrets">
+              <LoadingStatus label={t('pages.secrets.loading')}>
                 <IconRowSkeleton
+                  icon={false}
                   nameWidth="w-36"
                   aboutWidth="w-28"
                   trailingWidth="w-24"
@@ -49,7 +45,7 @@ export function Secrets() {
           {failed(secrets) && (
             <li>
               <CouldNotLoad
-                what="Secrets"
+                what={t('pages.secrets.loadErrorSubject')}
                 retrying={secrets.isFetching}
                 onRetry={() => void secrets.refetch()}
                 className="px-4 py-6 text-center"
@@ -59,8 +55,12 @@ export function Secrets() {
 
           {secrets.data?.length === 0 && (
             <li className="px-4 py-4 text-muted-foreground text-sm">
-              No secrets. Define them in Terraform with{' '}
-              <TerraformResourceLink resource="secret" />.
+              <Translated
+                message="pages.secrets.empty"
+                parts={{
+                  resource: <TerraformResourceLink resource="secret" />,
+                }}
+              />
             </li>
           )}
 

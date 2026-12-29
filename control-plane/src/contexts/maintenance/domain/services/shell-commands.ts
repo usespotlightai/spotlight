@@ -32,10 +32,13 @@ const VALUED_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 
 const NO_FLAGS: ReadonlySet<string> = new Set();
 
+// On the last line of the command nothing follows the opening, so there is no body.
 const HEREDOC =
-  /((?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g;
+  /((?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2[^\n]*)(?:(\n)[\s\S]*?(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)|$)/g;
 
-const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
+const QUOTE = /['"]/g;
+
+const DOUBLE_QUOTED = /(?:\\.|[^"\\])*/y;
 
 const MASKED = /\uE000(\d+)\uE001/g;
 
@@ -139,6 +142,50 @@ export interface MaskedCommand {
   readonly hidden: readonly string[];
 }
 
+// The text with each quoted part handed to `hide`. A double quote without an end leaves none for the quotes escaped after it, so the text up to there is read once.
+const quotesHidden = (
+  text: string,
+  hide: (content: string) => string,
+): string => {
+  const shown: string[] = [];
+  let from = 0;
+  let endlessUntil = 0;
+
+  const endOf = (quote: number): number | null => {
+    if (text[quote] === "'") {
+      const end = text.indexOf("'", quote + 1);
+
+      return end === -1 ? null : end;
+    }
+    if (quote < endlessUntil) {
+      return null;
+    }
+
+    DOUBLE_QUOTED.lastIndex = quote + 1;
+    DOUBLE_QUOTED.test(text);
+
+    const end = DOUBLE_QUOTED.lastIndex;
+
+    if (text[end] === '"') {
+      return end;
+    }
+    endlessUntil = end;
+
+    return null;
+  };
+
+  for (const { index } of text.matchAll(QUOTE)) {
+    const end = index < from ? null : endOf(index);
+
+    if (end !== null) {
+      shown.push(text.slice(from, index), hide(text.slice(index + 1, end)));
+      from = end + 1;
+    }
+  }
+
+  return [...shown, text.slice(from)].join('');
+};
+
 export const maskedOf = (command: string): MaskedCommand => {
   const hidden: string[] = [];
   const hide = (content: string): string => {
@@ -146,9 +193,19 @@ export const maskedOf = (command: string): MaskedCommand => {
 
     return `\uE000${hidden.length - 1}\uE001`;
   };
-  const text = command
-    .replace(HEREDOC, (_, opening: string) => `${opening} ${hide('')}`)
-    .replace(QUOTED, (each) => hide(each.slice(1, -1)));
+  const text = quotesHidden(
+    command.replace(
+      HEREDOC,
+      (
+        whole: string,
+        opening: string,
+        _quote: string,
+        _word: string,
+        body?: string,
+      ) => (body === undefined ? whole : `${opening} ${hide('')}`),
+    ),
+    hide,
+  );
 
   return { text, hidden };
 };

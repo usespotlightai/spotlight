@@ -5,9 +5,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { ENFORCEMENT_DESCRIPTION, ENFORCEMENT_LABELS } from '@/lib/run-network';
+import { t } from '@/lib/i18n';
+import { ENFORCEMENT_DESCRIPTION } from '@/lib/run-network';
 
-const SHOWN = `Egress ${ENFORCEMENT_LABELS['not-enforced'].toLowerCase()}`;
+const SHOWN = t('trace.traceEgressMark.egressNotEnforced');
 
 export function TraceEgressMark() {
   return (

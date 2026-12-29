@@ -3,7 +3,10 @@ import { LineAlreadyExistsError } from '@lines/domain/exceptions/line-already-ex
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import { LineVersionConflictError } from '@lines/domain/exceptions/line-version-conflict.error';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
-import { hydratedLines } from '@lines/infrastructure/persistence/drizzle/line-hydration';
+import {
+  hydratedLines,
+  linesToReplace,
+} from '@lines/infrastructure/persistence/drizzle/line-hydration';
 import {
   reactionRowsOf,
   maintenanceRow,
@@ -248,12 +251,11 @@ export class DrizzleLineRepository implements LineRepository {
 
   async find(id: LineId): Promise<Line | null> {
     const found = firstOf(
-      await hydratedLines(
-        this.context,
-        await this.context.db
+      await hydratedLines(this.context, (among) =>
+        this.context.db
           .select()
           .from(line)
-          .where(eq(line.id, id.value))
+          .where(and(eq(line.id, id.value), among))
           .limit(1),
       ),
     );
@@ -261,15 +263,30 @@ export class DrizzleLineRepository implements LineRepository {
     return found ?? null;
   }
 
+  async findToReplace(id: LineId): Promise<Line | null> {
+    const found = firstOf(
+      await linesToReplace(this.context, (among) =>
+        this.context.db
+          .select()
+          .from(line)
+          .where(and(eq(line.id, id.value), among))
+          .limit(1),
+      ),
+    );
+
+    return found?.line ?? null;
+  }
+
   async ofTeam(teamId: TeamId): Promise<readonly Line[]> {
-    return hydratedLines(
-      this.context,
-      await this.context.db
+    const found = await linesToReplace(this.context, (among) =>
+      this.context.db
         .select()
         .from(line)
-        .where(eq(line.teamId, teamId.value))
+        .where(and(eq(line.teamId, teamId.value), among))
         .orderBy(line.id),
     );
+
+    return found.map((each) => each.line);
   }
 
   async withDefaultAssignee(
@@ -280,13 +297,13 @@ export class DrizzleLineRepository implements LineRepository {
       return [];
     }
 
-    return hydratedLines(
-      this.context,
-      await this.context.db
+    return hydratedLines(this.context, (among) =>
+      this.context.db
         .select()
         .from(line)
         .where(
           and(
+            among,
             eq(line.workspaceId, workspaceId.value),
             inArray(
               sql<string>`lower(${line.defaultAssignee})`,

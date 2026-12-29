@@ -8,6 +8,7 @@ import type {
 } from '@/lib/api';
 import { world } from '@/mocks/world';
 import {
+  countsAsFailed,
   type HistoryRun,
   type HistoryTask,
   runsOfTeam,
@@ -80,7 +81,7 @@ export const tallyOf = (runs: readonly HistoryRun[]): RunTallyResponseDto => {
   }
   const count = (matches: (run: HistoryRun) => boolean) =>
     runs.filter(matches).length;
-  const failed = count((run) => run.ending === 'failed');
+  const failed = count(countsAsFailed);
   const durations = runs.flatMap((run) => (run.ms === null ? [] : [run.ms]));
 
   return {

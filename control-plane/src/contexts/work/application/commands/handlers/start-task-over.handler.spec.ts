@@ -98,6 +98,7 @@ const tasks = (found: Task | null) =>
       saved = task;
     }),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     findByCorrelation: vi.fn(async () => []),
     owningPullRequest: vi.fn(async () => null),
@@ -108,6 +109,7 @@ const tasks = (found: Task | null) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),

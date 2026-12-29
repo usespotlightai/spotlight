@@ -15,6 +15,8 @@ export class HookDecision {
     readonly denyReason: string | null,
     readonly sections: readonly HookBrief[],
     readonly skipped: readonly SkippedHook[],
+    // A hook had no say in it, because it failed, was broken or gave no answer.
+    readonly afterFailure: boolean = false,
   ) {}
 
   static budgetFrom(at: Date, until: Date | null): Date {
@@ -49,6 +51,22 @@ export class HookDecision {
       : HookDecision.allowed();
   }
 
+  static onUnansweredCondition(
+    hook: string,
+    reason: string,
+    blocks: boolean,
+  ): HookDecision {
+    return blocks
+      ? HookDecision.denied(
+          `The condition of hook ${hook} ${reason}, so the action was not allowed.`,
+        )
+      : HookDecision.allowed();
+  }
+
+  withFailure(): HookDecision {
+    return new HookDecision(this.denyReason, this.sections, this.skipped, true);
+  }
+
   get denies(): boolean {
     return this.denyReason !== null;
   }
@@ -56,6 +74,7 @@ export class HookDecision {
   equals(other: HookDecision): boolean {
     return (
       this.denyReason === other.denyReason &&
+      this.afterFailure === other.afterFailure &&
       sameItems(this.sections, other.sections) &&
       sameItems(this.skipped, other.skipped)
     );

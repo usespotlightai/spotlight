@@ -10,7 +10,7 @@ export class ProposalAlreadyOpenedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(origin: ProposalOrigin) {
-    super(`${named(origin)} is already a task.`);
+    super(`${named(origin)} has already been converted to a task.`);
     this.name = 'ProposalAlreadyOpenedError';
   }
 }

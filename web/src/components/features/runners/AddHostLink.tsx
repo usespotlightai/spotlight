@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 import { addHostPath } from '@/lib/runner';
 
 type AddHostLinkProps = {
@@ -8,7 +9,10 @@ type AddHostLinkProps = {
   label?: string;
 };
 
-export function AddHostLink({ slug, label = 'Add a host' }: AddHostLinkProps) {
+export function AddHostLink({
+  slug,
+  label = t('runners.addHostLink.label'),
+}: AddHostLinkProps) {
   return (
     <ButtonLink to={addHostPath(slug)} variant="outline">
       <Plus aria-hidden className="size-3.5" />

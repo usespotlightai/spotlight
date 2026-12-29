@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
 import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type SidebarSearchProps = {
@@ -20,7 +21,7 @@ export function SidebarSearch({ onOpen }: SidebarSearchProps) {
       )}
     >
       <Search className="size-3.5 shrink-0" />
-      <span className="truncate">Search</span>
+      <span className="truncate">{t('shell.sidebarSearch.label')}</span>
       <ShortcutKeys
         id="palette.open"
         plain

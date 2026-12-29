@@ -49,6 +49,12 @@ export type ProvisionAnswer =
   | { readonly outcome: 'accepted' }
   // A 429: the platform has no room now. Retry-After, when given, says for how long.
   | { readonly outcome: 'full'; readonly retryAfterMs: number | null }
+  // A 429 that says why: the platform can't start work with this image yet, but it takes other work.
+  | {
+      readonly outcome: 'not-ready';
+      readonly detail: string;
+      readonly retryAfterMs: number | null;
+    }
   | {
       readonly outcome: ProvisionCallFailureKind;
       readonly detail: string;

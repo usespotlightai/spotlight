@@ -54,6 +54,7 @@ import {
 } from '@runners/domain/value-objects/pool-access.vo';
 import { PoolKey } from '@runners/domain/value-objects/pool-key.vo';
 import { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
+import { ProvisionHold } from '@runners/domain/value-objects/provision-hold.vo';
 import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import { RotationVersion } from '@runners/domain/value-objects/rotation-version.vo';
 import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
@@ -81,6 +82,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   EgressTraffic,
   EgressUrl,
   EncryptedProvisionSecret,
+  ProvisionHold,
   HarnessVersion,
   HostId,
   HostImage,

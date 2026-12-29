@@ -7,6 +7,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { t } from '@/lib/i18n';
 import { isOneOf } from '@/lib/one-of';
 import { nameOfRole, type Role } from '@/lib/role';
 
@@ -36,7 +37,7 @@ export function MemberRole({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Role of ${name}`}
+        aria-label={t('settings.memberRole.label', { name })}
         disabled={pending}
         className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground data-[popup-open]:bg-accent disabled:pointer-events-none disabled:opacity-50"
       >

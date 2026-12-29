@@ -1,7 +1,9 @@
 import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { DeliveryTokenOutOfTimeError } from '@integrations/application/errors/delivery-token-out-of-time.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -98,7 +100,24 @@ ${EVENT}`;
   };
 
   it('takes one the service really signed', async () => {
-    expect(await runtime().verifies(signed({ type: 1 }))).toBe(true);
+    expect(await runtime().verifies(unverified(signed({ type: 1 })))).toBe(
+      true,
+    );
+  });
+
+  it('rejects other bytes that read as the text that was signed', async () => {
+    const delivery = signed('\uFFFD');
+    const bytes = Buffer.concat([
+      Buffer.from('"'),
+      Buffer.from([0xff]),
+      Buffer.from('"'),
+    ]);
+
+    expect(await runtime().verifies(unverified(delivery))).toBe(true);
+    expect(bytes.toString('utf8')).toBe(delivery.raw.toString('utf8'));
+    expect(
+      await runtime().verifies(unverified({ ...delivery, raw: bytes })),
+    ).toBe(false);
   });
 
   it('rejects one signed by another key', async () => {
@@ -106,14 +125,16 @@ ${EVENT}`;
     const message = Buffer.concat([Buffer.from('170'), raw({ type: 1 })]);
 
     expect(
-      await runtime().verifies({
-        headers: {
-          'x-signature-ed25519': sign(null, message, other).toString('hex'),
-          'x-signature-timestamp': '170',
-        },
-        body: { type: 1 },
-        raw: raw({ type: 1 }),
-      }),
+      await runtime().verifies(
+        unverified({
+          headers: {
+            'x-signature-ed25519': sign(null, message, other).toString('hex'),
+            'x-signature-timestamp': '170',
+          },
+          body: { type: 1 },
+          raw: raw({ type: 1 }),
+        }),
+      ),
     ).toBe(false);
   });
 });
@@ -147,11 +168,13 @@ ${EVENT}`;
     const signature = sign('sha256', raw(body), privateKey).toString('base64');
 
     expect(
-      await runtime().verifies({
-        headers: { 'x-signature': signature },
-        body,
-        raw: raw(body),
-      }),
+      await runtime().verifies(
+        unverified({
+          headers: { 'x-signature': signature },
+          body,
+          raw: raw(body),
+        }),
+      ),
     ).toBe(true);
   });
 });
@@ -181,9 +204,9 @@ ${EVENT}`;
   const b64 = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
 
-  const token = (payload: Record<string, unknown>) => {
+  const signedToken = (written: string) => {
     const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' });
-    const claims = b64(payload);
+    const claims = Buffer.from(written).toString('base64url');
     const signature = sign(
       'RSA-SHA256',
       Buffer.from(`${head}.${claims}`),
@@ -192,6 +215,9 @@ ${EVENT}`;
 
     return `${head}.${claims}.${signature}`;
   };
+
+  const token = (payload: Record<string, unknown>) =>
+    signedToken(JSON.stringify(payload));
 
   const delivered = (payload: Record<string, unknown>) => ({
     headers: { authorization: `Bearer ${token(payload)}` },
@@ -206,24 +232,80 @@ ${EVENT}`;
   };
 
   it('takes a well-signed, unexpired token with the right audience', async () => {
-    expect(await runtime().verifies(delivered(claims))).toBe(true);
+    expect(await runtime().verifies(unverified(delivered(claims)))).toBe(true);
   });
 
-  it('rejects an expired one', async () => {
+  const TEN_YEARS = 10 * 366 * 24 * 60 * 60;
+
+  it.each([
+    ['one that ended 29 seconds ago', { exp: NOW - 29 }],
+    ['one that begins in 30 seconds', { nbf: NOW + 30 }],
+    ['one that ends in ten years', { exp: NOW + TEN_YEARS }],
+  ])('takes %s', async (_name, times) => {
     expect(
-      await runtime().verifies(delivered({ ...claims, exp: NOW - 1 })),
-    ).toBe(false);
+      await runtime().verifies(unverified(delivered({ ...claims, ...times }))),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['one that ended 30 seconds ago', { exp: NOW - 30 }, 'token-over'],
+    ['one that begins in 31 seconds', { nbf: NOW + 31 }, 'token-not-begun'],
+    ['one that begins at a text', { nbf: String(NOW) }, 'token-not-begun'],
+    ['one that begins at null', { nbf: null }, 'token-not-begun'],
+    ['one that ends at a text', { exp: String(NOW + 60) }, 'token-without-end'],
+    ['one that ends at null', { exp: null }, 'token-without-end'],
+    ['one that names no end', { exp: undefined }, 'token-without-end'],
+    [
+      'one that ends in milliseconds',
+      { exp: (NOW + 60) * 1000 },
+      'token-without-end',
+    ],
+    [
+      'one that ends later than in ten years',
+      { exp: NOW + TEN_YEARS + 1 },
+      'token-without-end',
+    ],
+  ])('refuses %s, and says why', async (_name, times, reason) => {
+    await expect(
+      runtime().verifies(unverified(delivered({ ...claims, ...times }))),
+    ).rejects.toMatchObject({ reason });
+    await expect(
+      runtime().verifies(
+        unverified(delivered({ ...claims, ...times, aud: 'someone-else' })),
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it('refuses one whose end is too large for a number', async () => {
+    const written = JSON.stringify({ ...claims, exp: 1 }).replace(
+      '"exp":1',
+      '"exp":1e999',
+    );
+
+    await expect(
+      runtime().verifies(
+        unverified({
+          headers: { authorization: `Bearer ${signedToken(written)}` },
+          body: {},
+          raw: Buffer.from('{}'),
+        }),
+      ),
+    ).rejects.toThrow(DeliveryTokenOutOfTimeError);
   });
 
   it('rejects one for another audience', async () => {
     expect(
-      await runtime().verifies(delivered({ ...claims, aud: 'someone-else' })),
+      await runtime().verifies(
+        unverified(delivered({ ...claims, aud: 'someone-else' })),
+      ),
     ).toBe(false);
   });
 
   it('rejects one from another issuer', async () => {
     expect(
-      await runtime().verifies(delivered({ ...claims, iss: 'https://evil' })),
+      await runtime().verifies(
+        unverified(delivered({ ...claims, iss: 'https://evil' })),
+      ),
     ).toBe(false);
   });
 
@@ -232,11 +314,13 @@ ${EVENT}`;
     const tampered = `${good.slice(0, -4)}aaaa`;
 
     expect(
-      await runtime().verifies({
-        headers: { authorization: `Bearer ${tampered}` },
-        body: {},
-        raw: Buffer.from('{}'),
-      }),
+      await runtime().verifies(
+        unverified({
+          headers: { authorization: `Bearer ${tampered}` },
+          body: {},
+          raw: Buffer.from('{}'),
+        }),
+      ),
     ).toBe(false);
   });
 });

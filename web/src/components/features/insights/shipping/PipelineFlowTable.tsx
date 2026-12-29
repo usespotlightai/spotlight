@@ -11,22 +11,28 @@ import { NestedGroupRow } from '@/components/shared/nested-table/NestedGroupRow'
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import { formatDurationOrNone } from '@/lib/insights';
 import {
   type FlowStage,
-  formatPart,
+  partHeading,
   STATION_STAGES,
 } from '@/lib/insights-shipping';
 import { SPREAD } from '@/lib/nested-table';
 import { cn } from '@/lib/utils';
 
 const GROUPS = [
-  { id: 'stations', label: 'At the stations', station: true },
-  { id: 'pull-request', label: 'On the pull request', station: false },
+  {
+    id: 'stations',
+    label: t('insights.pipelineFlowTable.atStations'),
+    station: true,
+  },
+  {
+    id: 'pull-request',
+    label: t('insights.pipelineFlowTable.onPullRequest'),
+    station: false,
+  },
 ] as const;
-
-const partHeading = (part: (typeof STATION_STAGES)[number]): string =>
-  formatPart(part).replace(/^./, (first) => first.toUpperCase());
 
 export function PipelineFlowTable({
   stages,
@@ -36,8 +42,16 @@ export function PipelineFlowTable({
   const collapsibles = useCollapsibles();
   const broken = stages.some((stage) => stage.parts);
   const headings = [
-    { label: 'Stage', indent: 'outer' as const, size: 'minmax(10rem,2fr)' },
-    { label: 'Time', numeric: true, size: SPREAD },
+    {
+      label: t('insights.pipelineFlowTable.stage'),
+      indent: 'outer' as const,
+      size: 'minmax(10rem,2fr)',
+    },
+    {
+      label: t('insights.pipelineFlowTable.time'),
+      numeric: true,
+      size: SPREAD,
+    },
     ...(broken
       ? STATION_STAGES.map((part) => ({
           label: partHeading(part),
@@ -48,7 +62,10 @@ export function PipelineFlowTable({
   ];
 
   return (
-    <NestedTable label="Flow through the pipeline" headings={headings}>
+    <NestedTable
+      label={t('insights.pipelineFlowTable.label')}
+      headings={headings}
+    >
       {GROUPS.map((group) => {
         const grouped = stages.filter(
           (stage) => stage.station === group.station,
@@ -84,18 +101,27 @@ export function PipelineFlowTable({
                   >
                     {stage.label}
                     {stage.worst && (
-                      <WithTooltip tooltip="The stage with the longest wait">
+                      <WithTooltip
+                        tooltip={t(
+                          'insights.pipelineFlowTable.slowestStageTooltip',
+                        )}
+                      >
                         <span className="inline-flex shrink-0">
                           <span
                             role="img"
-                            aria-label="Slowest stage"
+                            aria-label={t(
+                              'insights.pipelineFlowTable.slowestStage',
+                            )}
                             className="size-1.5 rounded-full bg-destructive"
                           />
                         </span>
                       </WithTooltip>
                     )}
                   </span>
-                  <NestedCell heading="Time" strong>
+                  <NestedCell
+                    heading={t('insights.pipelineFlowTable.time')}
+                    strong
+                  >
                     {formatDurationOrNone(stage.ms)}
                   </NestedCell>
                   {broken &&

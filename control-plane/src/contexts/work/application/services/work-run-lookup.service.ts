@@ -2,7 +2,10 @@ import type {
   JournalStep,
   NumberedJournalStep,
 } from '@runs/application/contracts/run-journal.contract';
-import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
+import type {
+  RunFacts,
+  RunFactsPort,
+} from '@runs/application/ports/run-facts.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -29,6 +32,7 @@ import type {
   RunLocation,
   RunLookup,
   RunReasoning,
+  RunTurnLookup,
   WorkRunLookupPort,
 } from '@work/application/ports/work-run-lookup.port';
 import { reasoningTextOf } from '@work/application/rendering/reasoning-text';
@@ -84,6 +88,20 @@ const asOfTrial = (dispatched: DispatchedRun | null): Date | null => {
   return dispatched.for.asOf;
 };
 
+// Where a task's run worked, as it was ordered.
+const whereItWorked = (
+  run: RunFacts,
+  dispatched: DispatchedRun | null,
+): RunContext | null =>
+  run.team && dispatched?.for.kind === 'task'
+    ? {
+        teamId: run.team,
+        lineId: run.line?.value ?? null,
+        stationId: dispatched.for.stationId.value,
+        repositories: dispatched.for.repositories,
+      }
+    : null;
+
 export class WorkRunLookup implements WorkRunLookupPort {
   constructor(
     private readonly facts: RunFactsPort,
@@ -128,6 +146,25 @@ export class WorkRunLookup implements WorkRunLookupPort {
       isolated: !run.policy.actsBeyondItself,
       checkouts: run.checkouts.length,
     };
+  }
+
+  // A run keeps where its first turn began and where the last turn that said so ended. Neither may speak for a turn that did not say.
+  async latestTurnOf(runId: RunId): Promise<RunTurnLookup | null> {
+    const run = firstOf(await this.facts.of([runId]));
+
+    return run === undefined
+      ? null
+      : {
+          startedAt: run.startedAt,
+          began:
+            run.startedFrom?.attempt === run.attempt
+              ? run.startedFrom.checkouts
+              : [],
+          ended:
+            run.working || run.failed || run.endHeadsAttempt !== run.attempt
+              ? []
+              : run.endHeads,
+        };
   }
 
   async locationOf(runId: RunId): Promise<RunLocation | null> {
@@ -203,6 +240,20 @@ export class WorkRunLookup implements WorkRunLookupPort {
     return run !== undefined
       ? this.contextOf(run, await this.dispatches.of(runId))
       : null;
+  }
+
+  async workedFor(runId: RunId): Promise<RunContext | null> {
+    const run = firstOf(await this.facts.of([runId]));
+
+    if (!run) {
+      return null;
+    }
+
+    const dispatched = await this.dispatches.of(runId);
+
+    return (
+      (await this.contextOf(run, dispatched)) ?? whereItWorked(run, dispatched)
+    );
   }
 
   async filesReadUnder(

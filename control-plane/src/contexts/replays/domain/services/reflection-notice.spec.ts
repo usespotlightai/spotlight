@@ -51,7 +51,7 @@ const reflection = (
 
 describe('reflectionNotice', () => {
   it('tells of a reflection that ended its search, whatever it found, with why', () => {
-    expect(reflectionNotice(reflection([], 'no-failures'))).toEqual({
+    expect(reflectionNotice(reflection([], 'no-failures'), true)).toEqual({
       result: 'no-failures',
       endedSearch: true,
       looked: 0,
@@ -60,20 +60,32 @@ describe('reflectionNotice', () => {
     expect(
       reflectionNotice(
         reflection(['task', 'judge'], 'no-config-cause'),
+        true,
       )?.fixes.map((each) => each.cause),
     ).toEqual(['task', 'judge']);
     expect(
-      reflectionNotice(reflection(['config'], 'ceiling-reached'))?.endedSearch,
+      reflectionNotice(reflection(['config'], 'ceiling-reached'), true)
+        ?.endedSearch,
     ).toBe(true);
   });
 
   it('tells of a search going on only for the fixes it found outside the config, and of nothing before it ended', () => {
-    expect(reflectionNotice(reflection(['config'], 'continued'))).toBeNull();
     expect(
-      reflectionNotice(reflection(['config', 'check'], 'continued'))?.fixes.map(
-        (each) => each.cause,
-      ),
+      reflectionNotice(reflection(['config'], 'continued'), false),
+    ).toBeNull();
+    expect(
+      reflectionNotice(
+        reflection(['config', 'check'], 'continued'),
+        false,
+      )?.fixes.map((each) => each.cause),
     ).toEqual(['check']);
-    expect(reflectionNotice(reflection(['task'], null))).toBeNull();
+    expect(reflectionNotice(reflection(['task'], null), false)).toBeNull();
+  });
+
+  it('does not say that a reflection ended a search that went on after it', () => {
+    expect(
+      reflectionNotice(reflection(['task'], 'no-config-cause'), false),
+    ).toMatchObject({ endedSearch: false, looked: 1 });
+    expect(reflectionNotice(reflection([], 'no-failures'), false)).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -49,11 +50,25 @@ const welcoming = (
     lines?: readonly LineMap[];
     welcomed?: boolean;
     platform?: boolean;
+    teamGone?: boolean;
   } = {},
 ) => {
   const added: Task[] = [];
   const welcomed: TeamId[] = [];
   const welcomer = new WelcomeTeam(
+    partial<TeamDirectoryPort>({
+      find: vi.fn(async () =>
+        over.teamGone
+          ? null
+          : {
+              id: created.teamId,
+              workspaceId: created.workspaceId,
+              key: 'core',
+              name: 'Core',
+              members: [],
+            },
+      ),
+    }),
     partial<LineMapsPort>({
       ofTeam: vi.fn(async () => over.lines ?? LINES),
     }),
@@ -120,6 +135,35 @@ describe('WelcomeTeam', () => {
     await welcomer.welcome(created);
 
     expect(added).toHaveLength(0);
+  });
+
+  it('welcomes on the delivery line that a person made under another key', async () => {
+    const shipping = deliveryLineOf({
+      workspaceId: created.workspaceId,
+      teamId: created.teamId,
+      newId: () => 'shipping',
+      key: 'shipping',
+    });
+    const { welcomer, added, welcomed } = welcoming({
+      lines: [...LINES.slice(1), shipping],
+    });
+
+    await welcomer.welcome(created);
+
+    expect(added.map((each) => each.stationId)).toEqual([shipping.backlog.id]);
+    expect(welcomed).toEqual([created.teamId]);
+  });
+
+  it('ends quietly when the team is gone', async () => {
+    const { welcomer, added, welcomed } = welcoming({
+      lines: [],
+      teamGone: true,
+    });
+
+    await welcomer.welcome(created);
+
+    expect(added).toHaveLength(0);
+    expect(welcomed).toHaveLength(0);
   });
 
   it('waits until the team’s delivery line is open', async () => {

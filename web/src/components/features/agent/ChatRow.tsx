@@ -29,7 +29,7 @@ export function ChatRow({ chat, to, onIntent }: ChatRowProps) {
         status && '@md/pane:grid-cols-[auto_minmax(0,1fr)_auto_auto]',
       )}
     >
-      <HarnessLogo harness={chat.harness} />
+      <HarnessLogo harness={chat.harness ?? undefined} />
 
       <TrailLink
         to={to}

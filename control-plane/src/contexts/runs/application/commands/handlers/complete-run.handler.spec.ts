@@ -5,6 +5,7 @@ import type {
   RunFileFacts,
   RunFileSource,
 } from '@runs/application/ports/run-files.port';
+import type { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
@@ -74,6 +75,10 @@ const attaching = (owner = 'requester') => {
   };
 };
 
+// What Claude Code says once egress refuses the key that the operator no longer lets the run use.
+const REFUSED_BY_EGRESS =
+  'Failed to authenticate. API Error: 403 Egress did not send this request to api.anthropic.com, because Spotlight does not let this run use secret CLAUDE_CODE_OAUTH_TOKEN. Reason: The operator of this deployment does not let the platform pool use secrets now.';
+
 const completing = (
   save: (run: Run) => Promise<void>,
   stored: {
@@ -81,6 +86,7 @@ const completing = (
     files?: RunFileSource;
     holds?: HarnessHolds;
     heldKeys?: readonly string[];
+    mayInject?: boolean;
   } = {},
 ) =>
   new CompleteRunHandler(
@@ -95,7 +101,10 @@ const completing = (
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
     {
       showsAUsageLimit: (message) => message.includes('usage limit'),
-      showsARejectedCredential: (message) => message.includes('401'),
+      showsARefusalByEgress: (message) =>
+        message.includes('Egress does not know this sandbox'),
+      showsARejectedCredential: (message) =>
+        message.includes('Failed to authenticate') || message.includes('401'),
       usageLimitResetIn: (message) =>
         message.includes('resets') ? RESET : null,
     },
@@ -108,10 +117,23 @@ const completing = (
         isRetryProbe: async () => false,
         struck: async () => {},
         ranPast: async () => {},
+        unprobedBy: async () => {},
       }),
     partial<HeldHarnessKeys>({
       of: async () =>
         (stored.heldKeys ?? []).map((each) => SecretName.of(each)),
+    }),
+    partial<EgressSecretFetches>({
+      leasedBy: async () => {
+        const run = stored.run ? stored.run() : leased();
+
+        return {
+          run,
+          attempt: run.attempt,
+          injectedSecrets: run.spec.injectedSecrets.map((each) => each.value),
+        };
+      },
+      mayInjectFor: async () => stored.mayInject ?? true,
     }),
   );
 
@@ -367,7 +389,8 @@ describe('CompleteRunHandler', () => {
         holds: partial<HarnessHolds>({
           isRetryProbe: async () => false,
           struck: async (_at, cause) => void struck.push(cause),
-          unprobedBy: async (run) => void unprobed.push(run.id.value),
+          unprobedBy: async (run, by) =>
+            void unprobed.push(`${run.id.value} on ${by?.value}`),
           ranPast: async () => {},
         }),
       }).execute(
@@ -381,7 +404,7 @@ describe('CompleteRunHandler', () => {
       );
 
       expect(struck).toEqual(holds ? ['rejected-credential'] : []);
-      expect(unprobed).toEqual(holds ? [] : ['run_1']);
+      expect(unprobed).toEqual(holds ? [] : ['run_1 on runner_1']);
       expect(saved[0]?.state).toBe(holds ? 'queued' : 'failed');
       expect(saved[0]?.outcome?.failure?.code).toBe(
         holds ? undefined : 'credential-rejected',
@@ -399,7 +422,8 @@ describe('CompleteRunHandler', () => {
       holds: partial<HarnessHolds>({
         isRetryProbe: async () => true,
         struck: async (_at, cause) => void struck.push(cause),
-        unprobedBy: async (run) => void unprobed.push(run.id.value),
+        unprobedBy: async (run, by) =>
+          void unprobed.push(`${run.id.value} on ${by?.value}`),
         ranPast: async () => {},
       }),
     }).execute(
@@ -413,9 +437,153 @@ describe('CompleteRunHandler', () => {
     );
 
     expect(struck).toEqual([]);
-    expect(unprobed).toEqual(['run_1']);
+    expect(unprobed).toEqual(['run_1 on runner_1']);
     expect(saved[0]?.state).toBe('failed');
     expect(saved[0]?.retryProbeAttempts).toEqual([]);
+  });
+
+  it.each([
+    ['of the workspace', ['CLAUDE_CODE_OAUTH_TOKEN']],
+    ['of a workspace that holds none now', []],
+  ])(
+    'puts a run whose harness egress refused the key %s back on the queue, with no hold for a rejected credential, and lets the next run through one',
+    async (_, heldKeys) => {
+      const saved: Run[] = [];
+      const holds: string[] = [];
+
+      await completing(async (run) => void saved.push(run), {
+        run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+        heldKeys,
+        mayInject: false,
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          struck: async (_at, cause) => void holds.push(cause),
+          unprobedBy: async (run, by) =>
+            void holds.push(`unprobed ${run.id.value} on ${by?.value}`),
+          ranPast: async () => void holds.push('ran past'),
+        }),
+      }).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          1,
+          'failed',
+          REFUSED_BY_EGRESS,
+        ),
+      );
+
+      expect(holds).toEqual(['unprobed run_1 on runner_1']);
+      expect(saved[0]?.state).toBe('queued');
+      expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
+    },
+  );
+
+  it('puts the run a person’s retry let through back on the queue at no cost when egress refused its harness the key', async () => {
+    const saved: Run[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+      mayInject: false,
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => true,
+        unprobedBy: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        REFUSED_BY_EGRESS,
+      ),
+    );
+
+    expect(saved[0]?.state).toBe('queued');
+    expect(saved[0]?.heldAttempts).toEqual([]);
+    expect(saved[0]?.retryProbeAttempts.map((each) => each.number)).toEqual([
+      1,
+    ]);
+  });
+
+  it.each([
+    ['waits on the queue', false, 'queued', undefined, 'unprobed'],
+    ['fails in its own work', true, 'failed', 'exited', 'ran past'],
+  ])(
+    'a run that egress turned away %s when its runner may use its secrets: %s',
+    async (_, mayInject, state, failure, hold) => {
+      const saved: Run[] = [];
+      const holds: string[] = [];
+
+      await completing(async (run) => void saved.push(run), {
+        run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+        mayInject,
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          struck: async (_at, cause) => void holds.push(cause),
+          unprobedBy: async () => void holds.push('unprobed'),
+          ranPast: async () => void holds.push('ran past'),
+        }),
+      }).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          1,
+          'failed',
+          'API Error: 407 Egress does not know this sandbox.',
+        ),
+      );
+
+      expect(saved[0]?.state).toBe(state);
+      expect(saved[0]?.outcome?.failure?.code).toBe(failure);
+      expect(holds).toEqual([hold]);
+    },
+  );
+
+  it('ends a run that waits for nothing as not allowed its secrets once egress refused its harness the key', async () => {
+    const saved: Run[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      run: chatRun,
+      mayInject: false,
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        REFUSED_BY_EGRESS,
+      ),
+    );
+
+    expect(saved[0]?.state).toBe('failed');
+    expect(saved[0]?.outcome?.failure?.code).toBe('secrets-not-allowed');
+    expect(saved[0]?.outcome?.detail).toBe(REFUSED_BY_EGRESS);
+  });
+
+  it('still holds the harness for the same message while the runner may use the secrets, and lifts the hold for a run that failed in its own work after the permission went', async () => {
+    const holdsAfter = async (mayInject: boolean, message: string) => {
+      const holds: string[] = [];
+
+      await completing(async () => {}, {
+        run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+        mayInject,
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          struck: async (_at, cause) => void holds.push(cause),
+          unprobedBy: async () => void holds.push('unprobed'),
+          ranPast: async () => void holds.push('ran past'),
+        }),
+      }).execute(
+        new CompleteRunCommand('run_1', 'runner_1', 1, 'failed', message),
+      );
+
+      return holds;
+    };
+
+    expect(await holdsAfter(true, REFUSED_BY_EGRESS)).toEqual([
+      'rejected-credential',
+    ]);
+    expect(await holdsAfter(false, 'boom')).toEqual(['ran past']);
   });
 
   it('lifts a hold the run let through when it ends past the limit (R11-P3-4)', async () => {
@@ -431,6 +599,50 @@ describe('CompleteRunHandler', () => {
 
     expect(ranPast).toEqual(['run_1']);
   });
+
+  it('lifts a hold when the run let through was stopped after its agent started (R11-P3-4)', async () => {
+    const ranPast: string[] = [];
+
+    await completing(async () => {}, {
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => false,
+        ranPast: async (run) => void ranPast.push(run.id.value),
+      }),
+    }).execute(new CompleteRunCommand('run_1', 'runner_1', 130, 'stopped'));
+
+    expect(ranPast).toEqual(['run_1']);
+  });
+
+  it.each([
+    [
+      'could not fetch',
+      'setup-failed',
+      'The requested URL returned error: 403',
+    ],
+    ['failed its setup', 'setup-failed', 'no checkout'],
+    ['was stopped before its agent started', 'stopped', undefined],
+    ['could not start its agent', 'failed', 'sh: not found'],
+  ])(
+    'lets the next run through a hold when the one let through %s (R11-P3-4)',
+    async (_, ending, message) => {
+      const ranPast: string[] = [];
+      const unprobed: string[] = [];
+
+      await completing(async () => {}, {
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          unprobedBy: async (run, by) =>
+            void unprobed.push(`${run.id.value} on ${by?.value}`),
+          ranPast: async (run) => void ranPast.push(run.id.value),
+        }),
+      }).execute(
+        new CompleteRunCommand('run_1', 'runner_1', -1, ending, message),
+      );
+
+      expect(ranPast).toEqual([]);
+      expect(unprobed).toEqual(['run_1 on runner_1']);
+    },
+  );
 
   it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {
     const setupFailedWith = async (message: string) => {

@@ -1,9 +1,13 @@
 import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOfflineHosts';
 import { HoldFix } from '@/components/features/runs/HoldFix';
+import { Translated } from '@/components/shared/Translated';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { isAdmin } from '@/lib/role';
+import { stuckWordsOf } from '@/lib/run';
 import {
   heldHarnessOf,
   pausedWordsOf,
@@ -20,6 +24,7 @@ type AgentQueuedProps = {
 export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const { data: fleet } = useRunners(slug);
   const { data: workspace } = useWorkspace(slug);
+  const { data: harnesses } = useHarnesses();
   const quiet = quietHostsOf(waiting);
   const paused = pausedWordsOf(waiting);
   const held = heldHarnessOf(waiting);
@@ -44,24 +49,32 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
 
   if (fleet?.readyToRun !== false) {
     return (
-      <span className="text-muted-foreground">
-        Queued. The agent starts when a runner is free.
+      <span className="min-w-0 text-muted-foreground">
+        {t('agent.agentQueued.queued', {
+          why:
+            stuckWordsOf(waiting, 'chat', harnesses) ??
+            t('agent.agentQueued.startsWhenRunnerFree'),
+        })}
       </span>
     );
   }
 
   return (
     <span className="min-w-0 text-muted-foreground">
-      Queued. No host serves this workspace.{' '}
       {workspace && isAdmin(workspace.role) ? (
-        <TrailLink
-          to={addHostPath(slug)}
-          className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          Add a host
-        </TrailLink>
+        <Translated
+          message="agent.agentQueued.noHostForAdmin"
+          parts={{
+            host: (
+              <TrailLink
+                to={addHostPath(slug)}
+                className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              />
+            ),
+          }}
+        />
       ) : (
-        'Ask an admin to add one.'
+        t('agent.agentQueued.noHostForMember')
       )}
     </span>
   );

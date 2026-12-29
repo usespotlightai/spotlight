@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { asPeriod, DEFAULT_PERIOD, type InsightsPeriod } from '@/lib/insights';
 import { linePath } from '@/lib/team';
 
@@ -12,8 +13,8 @@ export const stationShare = (place: number, count: number): number =>
   count > 1 ? place / (count - 1) : 1;
 
 export const STATION_TABS = [
-  { id: 'activity', label: 'Activity' },
-  { id: 'config', label: 'Config' },
+  { id: 'activity', label: t('stations.station.activity') },
+  { id: 'config', label: t('stations.station.config') },
 ] as const;
 
 export type StationTab = (typeof STATION_TABS)[number]['id'];

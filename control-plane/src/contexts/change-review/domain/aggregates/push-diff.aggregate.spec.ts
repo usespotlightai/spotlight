@@ -1,6 +1,7 @@
 import { PushDiff } from '@change-review/domain/aggregates/push-diff.aggregate';
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
+import { PushDiffRequeued } from '@change-review/domain/events/push-diff-requeued.event';
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
 import { InvalidPushDiffError } from '@change-review/domain/exceptions/invalid-push-diff.error';
 import { PushDiffNotLeasedError } from '@change-review/domain/exceptions/push-diff-not-leased.error';
@@ -114,6 +115,79 @@ describe('PushDiff', () => {
     });
   });
 
+  describe('whose commit is pushed again', () => {
+    const LATER = new Date(NOW.getTime() + 60_000);
+    const again = { ...fresh().push, pushedAt: LATER };
+
+    it('is of the newer push, while its runner reads on, and says so', () => {
+      const diff = leased();
+      diff.pullEvents();
+      const pushed = diff.pushedAgain(again, LATER);
+
+      expect(pushed.push.pushedAt).toEqual(LATER);
+      expect(pushed.recordedAt).toEqual(LATER);
+      expect(pushed.beingDiffedBy(RUNNER, LATER)).toBe(true);
+      expect(pushed.claim.attempts).toBe(1);
+      expect(pushed.pullEvents()).toEqual([
+        new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
+      ]);
+    });
+
+    it('stays made where it is made, with nothing to do again', () => {
+      const made = leased().settledBy(RUNNER, 'stacked', NOW);
+      made.pullEvents();
+      const pushed = made.pushedAgain(again, LATER);
+
+      expect(pushed.status).toBe('diffed');
+      expect(pushed.push.pushedAt).toEqual(LATER);
+      expect(pushed.pullEvents()).toEqual([]);
+    });
+
+    it('starts afresh where no runner can take it any more, and lets go of the last', () => {
+      const late = new Date(NOW.getTime() + 11 * 60_000);
+      const usedUp = stored({
+        stage: {
+          kind: 'waiting',
+          assignment: RunnerAssignment.of({
+            claim: RunnerClaim.rehydrate({
+              claimedBy: RUNNER,
+              attempts: 3,
+              claimedAt: NOW,
+              leaseExpiresAt: new Date(NOW.getTime() + 10 * 60_000),
+            }),
+            reservation: null,
+            provisioning: Provisioning.none(),
+          }),
+        },
+      });
+      const pushed = usedUp.pushedAgain({ ...again, pushedAt: late }, late);
+
+      expect(pushed.claimableAt(late)).toBe(true);
+      expect(pushed.claim.attempts).toBe(0);
+      expect(pushed.pullEvents()).toEqual([
+        new PushDiffLeaseReleased(PushDiffId.of('diff_1'), RUNNER),
+        new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
+      ]);
+    });
+
+    it('stays as it is for an older push, and is refused another commit, or once it ended with no diff', () => {
+      const diff = recorded();
+
+      expect(
+        diff.pushedAgain(
+          { ...again, pushedAt: new Date(NOW.getTime() - 1) },
+          LATER,
+        ),
+      ).toBe(diff);
+      expect(() =>
+        diff.pushedAgain({ ...again, head: sha('c') }, LATER),
+      ).toThrow(PushDiffStateConflictError);
+      expect(() => diff.supersededAt(NOW).pushedAgain(again, LATER)).toThrow(
+        PushDiffStateConflictError,
+      );
+    });
+  });
+
   describe('claimed by a runner', () => {
     it('is leased to the runner that claimed it, and to nobody else', () => {
       const diff = leased();
@@ -152,6 +226,18 @@ describe('PushDiff', () => {
       ).toEqual(OTHER);
     });
 
+    it('lets go of the runner whose lease expired once another claims it', () => {
+      const diff = leased();
+      const expired = new Date((diff.claim.leaseExpiresAt?.getTime() ?? 0) + 1);
+
+      expect(
+        diff.claimedFor(OTHER, RunnerOffer.none(), expired).pullEvents(),
+      ).toEqual([new PushDiffLeaseReleased(diff.id, RUNNER)]);
+      expect(
+        diff.claimedFor(RUNNER, RunnerOffer.none(), expired).pullEvents(),
+      ).toEqual([]);
+    });
+
     it('renews the lease for its runner only', () => {
       const diff = leased();
       const renewed = diff.renewedFor(RUNNER, LATER);
@@ -186,7 +272,7 @@ describe('PushDiff', () => {
       expect(diff.status).toBe('diffed');
       expect(diff.claim.claimedBy).toBeNull();
       expect(diff.pullEvents()).toEqual([
-        new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+        new PushDiffLeaseReleased(PushDiffId.of('diff_1'), RUNNER),
       ]);
     });
 
@@ -217,9 +303,9 @@ describe('PushDiff', () => {
       expect(diff.status).toBe('waiting');
       expect(diff.failure).toBeNull();
       expect(diff.claim.claimedBy).toBeNull();
-      expect(diff.pullEvents().map((each) => each.kind)).toEqual([
-        'push-diff.lease-released',
-        'push-diff.requeued',
+      expect(diff.pullEvents()).toEqual([
+        new PushDiffLeaseReleased(diff.id, RUNNER),
+        new PushDiffRequeued(diff.id, diff.workspaceId),
       ]);
     });
 
@@ -250,7 +336,7 @@ describe('PushDiff', () => {
       expect(failed.failure).toBe('x'.repeat(2_000));
       expect(failed.claim.claimedBy).toBeNull();
       expect(failed.pullEvents()).toEqual([
-        new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+        new PushDiffLeaseReleased(PushDiffId.of('diff_1'), RUNNER),
       ]);
       expect(exhausted.failedFor(RUNNER, '   ', NOW).failure).toBe(
         'The runner gave no reason.',
@@ -283,7 +369,7 @@ describe('PushDiff', () => {
       expect(diff.failure).toBe('A diff changes nothing.');
       expect(diff.claim.claimedBy).toBeNull();
       expect(diff.pullEvents()).toContainEqual(
-        new PushDiffLeaseReleased(diff.id),
+        new PushDiffLeaseReleased(diff.id, RUNNER),
       );
     });
 
@@ -331,7 +417,7 @@ describe('PushDiff', () => {
       expect(diff.failure).toBe('The task is gone.');
       expect(diff.claim.claimedBy).toBeNull();
       expect(diff.pullEvents()).toContainEqual(
-        new PushDiffLeaseReleased(diff.id),
+        new PushDiffLeaseReleased(diff.id, RUNNER),
       );
     });
   });
@@ -343,7 +429,7 @@ describe('PushDiff', () => {
       expect(diff.status).toBe('superseded');
       expect(diff.claim.claimedBy).toBeNull();
       expect(diff.pullEvents()).toContainEqual(
-        new PushDiffLeaseReleased(diff.id),
+        new PushDiffLeaseReleased(diff.id, RUNNER),
       );
     });
 
@@ -417,6 +503,9 @@ describe('PushDiff', () => {
       expect(superseded.status).toBe('superseded');
       expect(superseded.claim.claimedBy).toBeNull();
       expect(superseded.claim.attempts).toBe(1);
+      expect(superseded.pullEvents()).toEqual([
+        new PushDiffLeaseReleased(diff.id, RUNNER),
+      ]);
     });
   });
 
@@ -495,6 +584,24 @@ describe('PushDiff', () => {
       expect(diff.reservation).toBeNull();
     });
 
+    it('lets go of the runner whose lease expired once no other could be provisioned', () => {
+      let diff = leased();
+      let at = new Date((diff.claim.leaseExpiresAt?.getTime() ?? 0) + 1);
+      while (diff.status === 'waiting') {
+        at = diff.provisioning.nextAttemptAt ?? at;
+        diff.pullEvents();
+        diff = diff
+          .reservedFor(OTHER, POOL, at)
+          .provisionFailed(OTHER, HTTP_ERROR, at);
+      }
+
+      expect(diff.status).toBe('failed');
+      expect(diff.pullEvents()).toEqual([
+        new PushDiffReservationDropped(diff.id, diff.workspaceId, OTHER),
+        new PushDiffLeaseReleased(diff.id, RUNNER),
+      ]);
+    });
+
     it('ignores a failed provision another runner reports, or one for a diff no longer waiting', () => {
       const reserved = recorded().reservedFor(RUNNER, POOL, NOW);
       const superseded = reserved.supersededAt(NOW);
@@ -514,6 +621,36 @@ describe('PushDiff', () => {
       expect(failed.status).toBe('failed');
       expect(failed.failure).toBe('No runner made the diff in time.');
       expect(failed.claim.claimedBy).toBeNull();
+      expect(failed.pullEvents()).toEqual([
+        new PushDiffLeaseReleased(failed.id, RUNNER),
+      ]);
+    });
+
+    it('drops a reservation that is still there past the hour', () => {
+      const later = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
+      const failed = recorded()
+        .reservedFor(RUNNER, POOL, NOW)
+        .expireWait(later);
+
+      expect(failed.status).toBe('failed');
+      expect(failed.reservation).toBeNull();
+      expect(failed.pullEvents()).toEqual([
+        new PushDiffReservationDropped(failed.id, failed.workspaceId, RUNNER),
+      ]);
+    });
+  });
+
+  describe('deleted with its task', () => {
+    it('lets go of its runner, also when the lease expired', () => {
+      expect(leased().delete().pullEvents()).toEqual([
+        new PushDiffLeaseReleased(PushDiffId.of('diff_1'), RUNNER),
+      ]);
+    });
+
+    it('lets go of nobody where no runner had it', () => {
+      const diff = recorded();
+
+      expect(diff.delete()).toBe(diff);
     });
   });
 

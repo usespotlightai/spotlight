@@ -1,3 +1,4 @@
+import type { ConfigChangeCommitsPort } from '@insights/application/ports/config-change-commits.port';
 import type { ConfigChangeOutcomeLocksPort } from '@insights/application/ports/config-change-outcome-locks.port';
 import type {
   ChangeAtStation,
@@ -437,9 +438,11 @@ export interface OutcomesAtStation {
 
 export const configChangeOutcomesOf = ({
   locks = new ConfigChangeOutcomeLocksInMemory(),
+  commits = { appliedWithin: async () => null },
   now,
 }: {
   readonly locks?: ConfigChangeOutcomeLocksPort;
+  readonly commits?: ConfigChangeCommitsPort;
   readonly now: Date;
 }): OutcomesAtStation => {
   const records = new RunRecordsInMemory();
@@ -456,7 +459,7 @@ export const configChangeOutcomesOf = ({
       runs: new ConfigChangeRunsInMemory(() => facts.facts()),
       followUps: { countedIn: async (spans) => spans.map(() => 0) },
       pullRequests,
-      commits: { appliedWithin: async () => null },
+      commits,
     },
     new FactRecorder(deletionsInMemory()),
     locks,

@@ -10,6 +10,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { SendChatMessageCommand } from '@work/application/commands/chat.commands';
 import { SendChatMessageHandler } from '@work/application/commands/handlers/send-chat-message.handler';
+import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { ChatLoader } from '@work/application/services/chat-loader.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { TracesLoader } from '@work/application/services/traces-loader.service';
@@ -34,7 +35,12 @@ const chatOnOpus = () =>
     newId: () => 'chat_1',
   });
 
-const sendMessage = async (model?: string | null, effort?: string | null) => {
+const sendMessage = async (
+  model?: string | null,
+  effort?: string | null,
+  messageId: string | null = null,
+  processed = processedEventsInMemory(),
+) => {
   const saved: Chat[] = [];
 
   await new SendChatMessageHandler(
@@ -54,6 +60,7 @@ const sendMessage = async (model?: string | null, effort?: string | null) => {
     partial<TransactionPort>({
       inTransaction: <T>(work: () => Promise<T>) => work(),
     }),
+    processed,
   ).execute(
     new SendChatMessageCommand(
       'team_1',
@@ -64,11 +71,13 @@ const sendMessage = async (model?: string | null, effort?: string | null) => {
       [],
       model,
       effort,
+      messageId,
     ),
   );
 
   const chat = firstOf(saved);
   return {
+    saves: saved.length,
     model: chat?.model?.value ?? null,
     effort: chat?.effort?.value ?? null,
   };
@@ -76,18 +85,21 @@ const sendMessage = async (model?: string | null, effort?: string | null) => {
 
 describe('SendChatMessageHandler', () => {
   it('keeps the chat’s model and effort where the message names none', async () => {
-    expect(await sendMessage()).toEqual({ model: 'opus', effort: 'high' });
+    expect(await sendMessage()).toMatchObject({
+      model: 'opus',
+      effort: 'high',
+    });
   });
 
   it('goes back to the harness default where the message says null', async () => {
-    expect(await sendMessage(null, null)).toEqual({
+    expect(await sendMessage(null, null)).toMatchObject({
       model: null,
       effort: null,
     });
   });
 
   it('answers with the model and effort the message picks', async () => {
-    expect(await sendMessage('sonnet', 'low')).toEqual({
+    expect(await sendMessage('sonnet', 'low')).toMatchObject({
       model: 'sonnet',
       effort: 'low',
     });
@@ -98,5 +110,15 @@ describe('SendChatMessageHandler', () => {
     await expect(sendMessage(undefined, 'enormous')).rejects.toMatchObject({
       kind: 'invalid',
     });
+  });
+
+  it('adds a message with an id once, however often it arrives', async () => {
+    const processed = processedEventsInMemory();
+    const send = async (id: string) =>
+      (await sendMessage(undefined, undefined, id, processed)).saves;
+
+    expect(await send('message_1')).toBe(1);
+    expect(await send('message_1')).toBe(0);
+    expect(await send('message_2')).toBe(1);
   });
 });

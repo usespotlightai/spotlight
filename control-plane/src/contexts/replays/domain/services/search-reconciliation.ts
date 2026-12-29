@@ -5,12 +5,10 @@ import type {
 } from '@replays/domain/aggregates/search.aggregate';
 import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import { chargeOf } from '@replays/domain/services/replay-charge';
-import {
-  improvedOnBestBefore,
-  seedJudgedNone,
-} from '@replays/domain/services/search-improvement';
+import { seedJudgedNone } from '@replays/domain/services/search-improvement';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
   isReplayEndState,
   type ReplayEndState,
@@ -26,6 +24,12 @@ const SUCCEEDED: Readonly<Record<RunResult, boolean>> = {
 
 const UNCLAIMED_WAIT_MS = 60 * 60_000;
 
+// A stop reaches an agent run within minutes, or its runner no longer obeys: looking on for ever would help nobody.
+const AGENT_LEFT_MS = 24 * 60 * 60_000;
+
+export const agentsLeftSince = (at: Date): Date =>
+  new Date(at.getTime() - AGENT_LEFT_MS);
+
 export interface SeenRun {
   readonly run: RunId;
   readonly phase: 'queued' | 'running' | 'ended';
@@ -35,13 +39,16 @@ export interface SeenRun {
   readonly endedAt: Date | null;
 }
 
+// Whether the candidate a replay tried improved; null while that cannot be told yet.
+export type ImprovementOf = (replayId: ReplayId) => boolean | null;
+
 const endOf = (replay: Replay): ReplayEndState | null =>
   isReplayEndState(replay.current) ? replay.current : null;
 
 const withReplays = (
   search: Search,
   replays: readonly Replay[],
-  minGain: number,
+  improvementOf: ImprovementOf,
   at: Date,
   runIds: () => RunId,
   seedUncalibrated: CalibrationLack | null,
@@ -77,18 +84,25 @@ const withReplays = (
     const started = reconciled.replayStarted(replayId);
     const outcomes = replays.map((each) => each.outcome());
 
-    return end && unended
-      ? started.recordReplayEndState(
+    if (!end || !unended) {
+      return started.replaySpent(replayId, charge);
+    }
+
+    const improved = improvementOf(replayId);
+
+    // Its end waits for a later look, rather than call the candidate no help.
+    return improved === null
+      ? started
+      : started.recordReplayEndState(
           replayId,
           end,
           charge,
           at,
           runIds,
-          improvedOnBestBefore(started, replayId, outcomes, minGain),
+          improved,
           seedJudgedNone(started, replayId, outcomes),
           seedUncalibrated,
-        )
-      : started.replaySpent(replayId, charge);
+        );
   }, search);
 
 const past = (since: Date | null, wait: number, at: Date): boolean =>
@@ -200,7 +214,7 @@ export const reconciled = (
   search: Search,
   replays: readonly Replay[],
   runs: readonly SeenRun[],
-  minGain: number,
+  improvementOf: ImprovementOf,
   at: Date,
   runIds: () => RunId,
   seedUncalibrated: CalibrationLack | null = null,
@@ -208,7 +222,7 @@ export const reconciled = (
   let reconciled = withReplays(
     search,
     replays,
-    minGain,
+    improvementOf,
     at,
     runIds,
     seedUncalibrated,

@@ -3,7 +3,10 @@ import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import { useTask } from '@/hooks/api/useTasks';
 import { nonEmpty } from '@/lib/non-empty';
-import { loading } from '@/lib/query';
+import { loading, type Loadable } from '@/lib/query';
+
+const stillLoading = (query: Loadable & { isPaused: boolean }): boolean =>
+  loading(query) && !query.isPaused;
 
 export function useTaskFooterLoading(
   teamId: string | undefined,
@@ -25,9 +28,9 @@ export function useTaskFooterLoading(
   }
 
   return (
-    loading(task) ||
-    loading(lines) ||
-    loading(pullRequests) ||
-    (movedOn && loading(taskRuns))
+    stillLoading(task) ||
+    stillLoading(lines) ||
+    stillLoading(pullRequests) ||
+    (movedOn && stillLoading(taskRuns))
   );
 }

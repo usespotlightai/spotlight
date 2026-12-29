@@ -44,8 +44,12 @@ export class LinesCanaryStations implements CanaryStationsPort {
       endsAt: variant.endsAt,
     });
 
-    return opened.outcome === 'opened'
-      ? opened
+    if (opened.outcome === 'opened') {
+      return opened;
+    }
+
+    return opened.reason === 'station-has-variant'
+      ? { outcome: 'taken' }
       : {
           outcome: 'refused',
           reason: [

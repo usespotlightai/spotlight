@@ -15,7 +15,9 @@ import { IntegrationTaskViewMapper } from '@integrations/infrastructure/acl/inte
 import { ToolDeclarationMapper } from '@integrations/infrastructure/acl/tool-declaration.mapper';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { IntegrationTaskViewDto } from '@work/application/dto/integration-task-view.dto';
 import type {
   IntegrationTool,
@@ -69,6 +71,7 @@ const toolOf = (found: RunTool): IntegrationTool => ({
         integrationName: found.missing.integrationName,
         personId: found.missing.personId?.value ?? null,
         because: found.missing.because,
+        host: found.missing.host,
       }
     : null,
   defaultFor: (input) => found.defaultFor(input),
@@ -90,6 +93,28 @@ export class IntegrationToolCalls implements IntegrationToolCallsPort {
       ? await this.tools.resolve(
           named,
           IntegrationTaskViewMapper.toView(task),
+          RunAttemptRef.of(RunId.of(run.runId), run.attempt),
+          nonEmpty(requester) ? UserId.of(requester) : null,
+        )
+      : null;
+
+    return found ? toolOf(found) : null;
+  }
+
+  async resolveWithoutTask(
+    tool: string,
+    team: { readonly teamId: string; readonly workspaceId: string },
+    run: RunAttemptDto,
+    requester: string | null,
+  ): Promise<IntegrationTool | null> {
+    const named = ToolName.parsed(tool);
+    const found = named
+      ? await this.tools.resolveWithoutTask(
+          named,
+          {
+            teamId: TeamId.of(team.teamId),
+            workspaceId: WorkspaceId.of(team.workspaceId),
+          },
           RunAttemptRef.of(RunId.of(run.runId), run.attempt),
           nonEmpty(requester) ? UserId.of(requester) : null,
         )

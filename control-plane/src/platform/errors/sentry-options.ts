@@ -180,8 +180,17 @@ const stripArgument = (argument: unknown, depth = 0): unknown => {
     : argument;
 };
 
+// Sentry drops an event whose processing throws, and an error's own fields can throw when read.
+const readableUnavailability = (error: unknown): string | null => {
+  try {
+    return unavailabilityReason(error);
+  } catch {
+    return null;
+  }
+};
+
 function fingerprint(event: ErrorEvent, hint: EventHint): ErrorEvent {
-  const unavailable = unavailabilityReason(hint.originalException);
+  const unavailable = readableUnavailability(hint.originalException);
 
   if (unavailable === null) {
     return event;

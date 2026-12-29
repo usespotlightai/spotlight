@@ -4,9 +4,9 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
-import { taskKeys } from '@/hooks/api/useTasks';
 import { dismissTaskProposal } from '@/lib/api';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { decidedAmong, type TaskProposal } from '@/lib/task-proposal';
@@ -15,6 +15,7 @@ type DismissTaskProposalInput = {
   teamId: string;
   taskId: string;
   number: number;
+  because: string;
 };
 
 export function useDismissTaskProposal(): UseMutationResult<
@@ -30,9 +31,11 @@ export function useDismissTaskProposal(): UseMutationResult<
       teamId,
       taskId,
       number,
+      because,
     }: DismissTaskProposalInput) => {
       const { response } = await dismissTaskProposal({
         path: { teamId, taskId, number },
+        body: { because },
         throwOnError: true,
       });
       await refreshAfterWrite(queryClient, response, [

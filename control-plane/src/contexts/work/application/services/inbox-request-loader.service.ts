@@ -5,12 +5,12 @@ import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { UnknownInboxRequestError } from '@work/domain/exceptions/unknown-inbox-request.error';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { ConversationViewer } from '@work/domain/services/conversation-audience';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
-import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 interface SeenInboxRequest {
   readonly inboxRequest: InboxRequest;
-  readonly standing: TeamStanding;
+  readonly viewer: ConversationViewer;
 }
 
 export class InboxRequestLoader {
@@ -22,10 +22,10 @@ export class InboxRequestLoader {
   ) {}
 
   async putTo(inboxRequestId: string, them: string): Promise<InboxRequest> {
-    const { inboxRequest, standing } = await this.seen(inboxRequestId, them);
+    const { inboxRequest, viewer } = await this.seen(inboxRequestId, them);
 
     InboxRequest.assertActedOnBy(
-      standing,
+      viewer.team,
       () => new UnknownInboxRequestError(inboxRequestId),
     );
 
@@ -40,7 +40,6 @@ export class InboxRequestLoader {
     inboxRequestId: string,
     them: string,
   ): Promise<SeenInboxRequest> {
-    const viewer = UserId.of(them);
     const inboxRequest = await this.inboxRequests.find(
       InboxRequestId.of(inboxRequestId),
     );
@@ -48,24 +47,25 @@ export class InboxRequestLoader {
       ? await this.tasks.find(inboxRequest.taskId)
       : null;
     const line = task ? await this.lines.findByStation(task.stationId) : null;
-    const standing = line
-      ? await this.access.standingOn(line.teamId, viewer)
+    const viewer = line
+      ? await this.access.viewerOn(line.teamId, UserId.of(them))
       : null;
 
     if (
       !inboxRequest ||
       !task ||
-      !standing ||
+      !viewer ||
       !InboxRequest.visibleTo({
         form: inboxRequest.form,
-        viewer,
+        viewer: viewer.person,
         assignee: task.assignee,
-        team: standing,
+        team: viewer.team,
+        actors: viewer.actors,
       })
     ) {
       throw new UnknownInboxRequestError(inboxRequestId);
     }
 
-    return { inboxRequest, standing };
+    return { inboxRequest, viewer };
   }
 }

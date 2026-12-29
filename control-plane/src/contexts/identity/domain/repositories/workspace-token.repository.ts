@@ -4,6 +4,11 @@ import type { WorkspaceTokenId } from '@identity/domain/value-objects/workspace-
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+export interface WorkspaceTokenPlace {
+  readonly id: WorkspaceTokenId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface WorkspaceTokenRepository {
   add(token: WorkspaceToken): Promise<void>;
 
@@ -17,5 +22,10 @@ export interface WorkspaceTokenRepository {
 
   issuedByTrust(trustId: OidcTrustId): Promise<readonly WorkspaceToken[]>;
 
-  dueToExpireBy(now: Date, limit: number): Promise<readonly WorkspaceToken[]>;
+  // Where they are, without those of `except`, so that one that cannot be read holds up no other.
+  dueToExpireBy(
+    now: Date,
+    limit: number,
+    except: readonly string[],
+  ): Promise<readonly WorkspaceTokenPlace[]>;
 }

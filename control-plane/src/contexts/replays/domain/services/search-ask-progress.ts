@@ -38,7 +38,9 @@ export type SearchEndWithoutChange =
       readonly gateShort?: GateShortfall | null;
     }
   | { readonly kind: 'unbriefed'; readonly stopReason: SearchStopReason | null }
-  | { readonly kind: 'unanswered' };
+  | { readonly kind: 'unanswered' }
+  // The agent proposed changes, and the station's file took none of them.
+  | { readonly kind: 'unwritable'; readonly reason: string };
 
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change (the candidate it picked), or ended without one. Gone when no search took the candidate.
 // A pattern search that waits for new tasks to gate its candidates on.
@@ -137,7 +139,11 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
     return { state: 'searching' };
   }
 
-  const { pick, stopReason } = search;
+  const { pick, stopReason, gateStoppedFor } = search;
+
+  if (gateStoppedFor !== null) {
+    return ended({ kind: 'stopped', reason: gateStoppedFor, aim: search.aim });
+  }
 
   if (pick?.outcome === 'picked') {
     return {
@@ -170,7 +176,11 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
     return ended({ kind: 'unbriefed', stopReason });
   }
   if (ask && !search.agentProposedFor(ask)) {
-    return ended({ kind: 'unanswered' });
+    const reason = search.unwritableFor(ask);
+
+    return ended(
+      reason === null ? { kind: 'unanswered' } : { kind: 'unwritable', reason },
+    );
   }
   const replayed = !search.dropped.some((each) => each.name.value === name);
 

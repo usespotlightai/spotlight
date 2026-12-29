@@ -40,6 +40,7 @@ describe('the HTTP status of an error', () => {
     ['not-allowed', 403],
     ['not-found', 404],
     ['upstream-error', 502],
+    ['unavailable', 503],
   ] as const)(
     'answers an application error of kind %s with %i',
     (kind, status) => {

@@ -74,7 +74,7 @@ const problemOf = ({
   if (!profile) {
     return {
       field: 'profile',
-      reason: `The team has no harness profile ${choice.profile.value}.`,
+      reason: `Harness profile ${choice.profile.value} not found on this team.`,
     };
   }
 
@@ -85,7 +85,7 @@ const problemOf = ({
   if (signIn !== undefined) {
     return {
       field: 'profile',
-      reason: `A judge gets no sandbox env, so store ${signIn} as a workspace secret of that name.`,
+      reason: `Judges can’t use sandbox environment variables. Save ${signIn} as a workspace secret with the same name.`,
     };
   }
   // A judge reads untrusted run output, so it starts nothing beside its model.
@@ -94,13 +94,13 @@ const problemOf = ({
   if (tools.length > 0) {
     return {
       field: 'profile',
-      reason: `A judge runs no tools, so take ${tools.join(', ')} out of the profile's ${choice.harness.value} native settings.`,
+      reason: `Judges can’t use tools. Remove ${tools.join(', ')} from the profile’s native settings for ${choice.harness.value}.`,
     };
   }
   if (isAlias(choice.model.value)) {
     return {
       field: 'model',
-      reason: `Name a model id, such as claude-opus-5-5, not the alias ${choice.model.value}.`,
+      reason: `Use a model ID such as claude-opus-5-5 instead of the alias ${choice.model.value}.`,
     };
   }
 

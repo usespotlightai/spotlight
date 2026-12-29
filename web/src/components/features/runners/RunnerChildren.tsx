@@ -1,4 +1,5 @@
 import { RunnerRow } from '@/components/features/runners/RunnerRow';
+import { t } from '@/lib/i18n';
 import type { ActiveRunner, NamedHarness } from '@/lib/runner';
 
 type RunnerChildrenProps = {
@@ -19,7 +20,10 @@ export function RunnerChildren({
   }
 
   return (
-    <ul aria-label={`Runners on ${of}`} className="flex flex-col">
+    <ul
+      aria-label={t('runners.runnerChildren.label', { place: of })}
+      className="flex flex-col"
+    >
       {runners.map((runner) => (
         <RunnerRow
           key={runner.id}

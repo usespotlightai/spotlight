@@ -4,19 +4,26 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type {
   MemoryRoute,
+  RetirementOutcome,
+  RetirementRoute,
   RoutesPort,
   SearchProgress,
   SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import type {
+  CorrectedTask,
   FiledMaintenanceTask,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
+import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
+import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { aLesson } from '@maintenance/domain/aggregates/lesson.fake-spec';
 import {
+  SEARCH_CLAIM_MS,
   ON_STATION_SUCCESS,
   Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -24,11 +31,14 @@ import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-sp
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { InvalidTaskEditError } from '@maintenance/domain/exceptions/invalid-task-edit.error';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { MergedPullRequest } from '@maintenance/domain/services/addressed-corrections';
+import { MAINTENANCE_AGENT_COMMANDS } from '@maintenance/domain/services/maintenance-brief';
 import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -278,12 +288,13 @@ const checksPattern = (
 
 const checksFiling = (input: {
   patterns: Pattern[];
-  line?: MaintainedLine;
+  line?: MaintainedLine | (() => MaintainedLine | null);
   refuses?: (task: FiledMaintenanceTask) => boolean;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
-  const line = input.line ?? CHECKS_LINE;
+  const given = input.line ?? CHECKS_LINE;
+  const line = typeof given === 'function' ? given : () => given;
   const patterns = partial<PatternRepository>({
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
@@ -296,15 +307,13 @@ const checksFiling = (input: {
       stored.set(pattern.id.value, pattern);
     },
   });
-  const lines: LinesPort = {
-    line: async () => line,
-    all: async () => [line],
-    countOfTeam: async () => 1,
-  };
+  const lines = partial<LinesPort>({
+    line: async () => line(),
+  });
   const work = partial<WorkPort>({
     file: async (task) => {
       if (input.refuses?.(task)) {
-        throw new Error('the task could not be filed');
+        throw new Error(`the task could not be filed: ${task.title}`);
       }
       filed.push(task);
       return TaskId.of(`task_fix_${filed.length}`);
@@ -536,6 +545,25 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(stored.get(refused.id.value)?.state).toBe('surfaced');
   });
 
+  it('says why the first of several could not be filed', async () => {
+    const first = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const second = checksPattern('npm run lint');
+    const { service } = checksFiling({
+      patterns: [second, first],
+      line: { ...CHECKS_LINE, files: true },
+      refuses: () => true,
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toThrow(
+      'npm run e2e',
+    );
+  });
+
   it('shows the task it would file, and the work stations it can go to, before filing it', async () => {
     const pattern = checksPattern();
     const { service, filed } = checksFiling({
@@ -595,6 +623,38 @@ describe('filing a pattern of checks that fail after hand-over', () => {
       title: 'Fix the migration tests',
     });
     expect(filed[0].description).toContain('```text\nFAIL on task_c\n```');
+  });
+
+  it('files a pattern into one task only, also when a second person asks', async () => {
+    const pattern = checksPattern();
+    const { service, filed } = checksFiling({
+      patterns: [pattern],
+      line: { ...CHECKS_LINE, maxOpen: 2 },
+    });
+
+    await service.file(pattern.id, UserId.of('user_1'));
+
+    await expect(service.file(pattern.id, UserId.of('user_2'))).rejects.toThrow(
+      InvalidPatternError,
+    );
+    expect(filed).toHaveLength(1);
+  });
+
+  it('refuses a title or a description a person left blank, and files nothing', async () => {
+    const pattern = checksPattern();
+    const { service, filed } = checksFiling({ patterns: [pattern] });
+
+    for (const blank of [{ title: ' ' }, { description: ' ' }]) {
+      await expect(
+        service.file(pattern.id, UserId.of('user_1'), {
+          title: null,
+          description: null,
+          stationId: null,
+          ...blank,
+        }),
+      ).rejects.toThrow(InvalidTaskEditError);
+    }
+    expect(filed).toEqual([]);
   });
 
   it('refuses a station off the line, and files nothing', async () => {
@@ -758,6 +818,7 @@ const watchedCorrections = (): Pattern =>
       stationId: BUILD.id,
       at: NOW,
       by: 'person' as const,
+      revert: false,
     },
     surfaces: true,
   });
@@ -770,6 +831,8 @@ const watchedFiling = (
   reads: {
     corrections?: CorrectionRepository['find'];
     task?: WorkPort['task'];
+    routes?: Partial<RoutesPort>;
+    lessons?: BriefLessons['forPattern'];
   } = {},
 ) => {
   const stored = new Map(patterns.map((each) => [each.id.value, each]));
@@ -808,8 +871,10 @@ const watchedFiling = (
         tasksMergedAt: async (_stationIds, since) =>
           mergedSince.filter((each) => each.mergedAt > since),
       }),
-      partial<RoutesPort>({}),
-      noLessons,
+      partial<RoutesPort>(reads.routes ?? {}),
+      reads.lessons
+        ? partial<BriefLessons>({ forPattern: reads.lessons })
+        : noLessons,
       noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
@@ -852,6 +917,7 @@ describe('filing a pattern of corrections that is still watched', () => {
           stationId: BUILD.id,
           at: NOW,
           by: 'person' as const,
+          revert: false,
         },
         surfaces: true,
       }).linkedTo(pattern, 'The same null check', NOW),
@@ -1026,6 +1092,8 @@ const searchFiling = (input: {
   refusal?: string;
   failure?: Error;
   progress?: SearchProgress['state'];
+  whileAsked?: (pattern: Pattern) => Pattern;
+  links?: true;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const asked: SearchRoute[] = [];
@@ -1057,6 +1125,9 @@ const searchFiling = (input: {
     },
     search: async (route) => {
       asked.push(route);
+      for (const [id, each] of stored) {
+        stored.set(id, input.whileAsked?.(each) ?? each);
+      }
       if (input.failure) {
         throw input.failure;
       }
@@ -1096,6 +1167,20 @@ const searchFiling = (input: {
     },
   });
 
+  const lines: LinesPort = {
+    line: async () => line,
+    all: async () => [line],
+    countOfTeam: async () => 1,
+  };
+  const linking = new PatternLinking(
+    patterns,
+    lines,
+    { twinsFolded: async () => {} },
+    { now: () => clock.at, sleep: async () => {} },
+    { inTransaction: (each) => each() },
+    { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  );
+
   return {
     stored,
     asked,
@@ -1105,11 +1190,7 @@ const searchFiling = (input: {
     service: new PatternFiling(
       patterns,
       partial<CorrectionRepository>({ find: async () => [] }),
-      {
-        line: async () => line,
-        all: async () => [line],
-        countOfTeam: async () => 1,
-      },
+      lines,
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
@@ -1118,7 +1199,7 @@ const searchFiling = (input: {
       }),
       routes,
       noLessons,
-      noLinking,
+      input.links ? linking : noLinking,
       { now: () => clock.at, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -1159,6 +1240,67 @@ const unusedSkill = (skill: string, value = 60): Pattern =>
     now: NOW,
     surfaces: true,
   });
+
+describe('filing on a line that is gone, or whose patterns do not load', () => {
+  const at = (
+    pattern: Pattern,
+    line: MaintainedLine | null,
+    ofLineLocked: PatternRepository['ofLineLocked'],
+  ) =>
+    new PatternFiling(
+      partial<PatternRepository>({
+        find: async () => pattern,
+        ofLine: async () => [pattern],
+        ofLineLocked,
+      }),
+      partial<CorrectionRepository>({}),
+      partial<LinesPort>({ line: async () => line }),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      noLessons,
+      noLinking,
+      { now: () => NOW, sleep: async () => {} },
+      { inTransaction: (each) => each() },
+    );
+
+  it('knows no pattern of a deleted line', async () => {
+    const pattern = checksPattern();
+    const service = at(pattern, null, async () => [pattern]);
+
+    await expect(service.draft(pattern.id)).rejects.toThrow(
+      UnknownPatternError,
+    );
+    await expect(service.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
+      UnknownPatternError,
+    );
+  });
+
+  it('files nothing more once a person turned filing off for the line meanwhile', async () => {
+    const pattern = checksPattern();
+    const lines = [true, false].map((files) => ({ ...CHECKS_LINE, files }));
+    const { service, filed } = checksFiling({
+      patterns: [pattern],
+      line: () => lines.shift() ?? null,
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toEqual([]);
+  });
+
+  it('stops filling the slots when the patterns of the line do not load, and says so', async () => {
+    const failure = new Error('the database is gone');
+    const service = at(
+      checksPattern(),
+      { ...CHECKS_LINE, files: true },
+      async () => {
+        throw failure;
+      },
+    );
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
+  });
+});
 
 describe('filing station patterns to searches by itself', () => {
   it('types a tool call that fails because the harness has no such tool as about the station, and asks a search for it as Spotlight', async () => {
@@ -1256,7 +1398,7 @@ describe('filing station patterns to searches by itself', () => {
         mergedAt: NOW,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       })
       .changeJudged({
         kind: 'worse',
@@ -1657,6 +1799,32 @@ describe('filing station patterns to searches by itself', () => {
     ]);
   });
 
+  it('has no task to show or to change for a station pattern, which goes to a search', async () => {
+    const pattern = missingBash();
+    const { service, asked, stored } = searchFiling({ patterns: [pattern] });
+
+    await expect(service.draft(pattern.id)).rejects.toThrow(
+      PatternNotRoutableError,
+    );
+
+    for (const changed of [
+      { title: 'Call Bash' },
+      { description: 'Call Bash, not bash.' },
+      { stationId: BUILD.id },
+    ]) {
+      await expect(
+        service.file(pattern.id, UserId.of('user_1'), {
+          title: null,
+          description: null,
+          stationId: null,
+          ...changed,
+        }),
+      ).rejects.toThrow('only tasks can be edited before filing');
+    }
+    expect(asked).toEqual([]);
+    expect(stored.get(pattern.id.value)).toBe(pattern);
+  });
+
   it('still needs a person to file a station pattern by hand', async () => {
     const pattern = missingBash();
     const { service, asked } = searchFiling({ patterns: [pattern] });
@@ -1724,6 +1892,61 @@ describe('filing patterns linked by their evidence (R7-7)', () => {
     expect(stored.get(lead.id.value)?.fixedIn?.value).toBe('task_fix_1');
   });
 
+  it('files no task when the lead it is linked to cannot be filed yet, and says why', async () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+      surfaces: false,
+    });
+    const follower = linkedPair().follower.linkedTo(lead, REASON, NOW);
+    const { service, filed, stored } = checksFiling({
+      patterns: [lead, follower],
+    });
+
+    await expect(
+      service.file(follower.id, UserId.of('user_1')),
+    ).rejects.toThrow(
+      'is filed only once it surfaced, and this one is watching',
+    );
+    expect(filed).toEqual([]);
+    expect([...stored.values()]).toEqual([lead, follower]);
+  });
+
+  it('files a linked pattern into the task its lead was filed to', async () => {
+    const { lead, follower } = linkedPair();
+    const inTask = lead.filed(
+      { kind: 'task', taskId: TaskId.of('task_of_lead') },
+      NOW,
+    );
+    const { service, filed, stored } = checksFiling({
+      patterns: [inTask, follower.linkedTo(inTask, REASON, NOW)],
+    });
+
+    const after = await service.file(follower.id, UserId.of('user_1'));
+
+    expect(filed).toEqual([]);
+    expect([after.state, after.fixedIn?.value]).toEqual([
+      'filed',
+      'task_of_lead',
+    ]);
+    expect(stored.get(follower.id.value)).toBe(after);
+  });
+
+  it('shows the linked pattern in the task it would file, from either of the two', async () => {
+    const { lead, follower } = linkedPair();
+    const { service } = checksFiling({ patterns: [lead, follower] });
+
+    for (const each of [lead, follower]) {
+      const draft = await service.draft(each.id);
+
+      expect(draft.title).toContain(lead.summary);
+      expect(draft.description).toContain(follower.summary);
+    }
+  });
+
   it('fills one slot with the link, never the linked pattern on its own', async () => {
     const { lead, follower } = linkedPair();
     const { service, filed, stored } = checksFiling({
@@ -1737,6 +1960,482 @@ describe('filing patterns linked by their evidence (R7-7)', () => {
     expect([...stored.values()].every((each) => each.state === 'filed')).toBe(
       true,
     );
+  });
+});
+
+describe('the station of a search while a pattern’s corrections move (R8-22)', () => {
+  const corrected = (
+    pattern: Pattern,
+    stationId: StationId,
+    count: number,
+  ): Pattern =>
+    Array.from({ length: count }, (_, nth) => ({
+      correctionId: CorrectionId.of(
+        `corr_${stationId.value}_${pattern.members.length + nth}`,
+      ),
+      taskId: TaskId.of(`task_${nth}`),
+      stationId,
+      at: NOW,
+      by: 'person' as const,
+      revert: false,
+    })).reduce((found, each) => found.joined(each, true), pattern);
+  const atBuild = (): Pattern =>
+    corrected(
+      Pattern.ofCorrection({
+        id: PatternId.of('pattern_corrected'),
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        key: 'null-checks',
+        summary: 'Agents leave out the null checks',
+        type: 'station',
+        member: {
+          correctionId: CorrectionId.of('corr_first'),
+          taskId: TaskId.of('task_3'),
+          stationId: BUILD.id,
+          at: NOW,
+          by: 'person',
+          revert: false,
+        },
+        surfaces: true,
+      }),
+      BUILD.id,
+      3,
+    );
+  const toReview = (pattern: Pattern): Pattern =>
+    pattern.id.value === 'pattern_corrected' && pattern.members.length === 4
+      ? corrected(pattern, REVIEW.id, 5)
+      : pattern;
+
+  it('is the one the search was asked for at, though most corrections are elsewhere once it is filed', async () => {
+    const pattern = atBuild();
+    const { service, asked } = searchFiling({
+      patterns: [pattern],
+      whileAsked: toReview,
+    });
+
+    const filed = await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(asked[0].stationId).toEqual(BUILD.id);
+    expect(filed.state).toBe('fixing');
+    expect(filed.mainStation).toEqual(REVIEW.id);
+    expect(filed.searchedStation).toEqual(BUILD.id);
+  });
+
+  it.each([
+    ['refuses', { refusal: 'Not now', failure: undefined }],
+    ['fails', { refusal: undefined, failure: new Error('no answer') }],
+  ])(
+    'stays the one of the search before when the station %s the next one',
+    async (_how, answer) => {
+      const ended = toReview(
+        searched(atBuild()).searchEnded('No change was better', NOW),
+      );
+      const { service, asked, stored } = searchFiling({
+        patterns: [ended],
+        ...answer,
+      });
+
+      await expect(service.file(ended.id, UserId.of('user_1'))).rejects.toThrow(
+        answer.refusal ?? answer.failure.message,
+      );
+
+      expect(asked[0].stationId).toEqual(REVIEW.id);
+      expect(stored.get(ended.id.value)?.searchedStation).toEqual(BUILD.id);
+    },
+  );
+
+  it('is not kept from an ask that was cut off, once the station refuses the next one', async () => {
+    const cutOff = toReview(
+      searched(atBuild()).searchEnded('No change was better', NOW),
+    ).claimedForSearch(NOW);
+    const { service, stored, clock } = searchFiling({
+      patterns: [cutOff],
+      refusal: 'Not now',
+    });
+
+    clock.at = new Date(NOW.getTime() + SEARCH_CLAIM_MS);
+
+    await expect(service.file(cutOff.id, UserId.of('user_1'))).rejects.toThrow(
+      'Not now',
+    );
+
+    expect(cutOff.keptSearchStation).toEqual(REVIEW.id);
+    expect(stored.get(cutOff.id.value)?.keptSearchStation).toBeNull();
+  });
+
+  it('leaves out a linked pattern whose corrections moved to another station meanwhile, and asks its own search there at the next filling', async () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      station: BUILD.id.value,
+      tasks: ['task_0', 'task_1', 'task_2', 'task_3'],
+      at: NOW,
+      place: {
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+      },
+      promptAsks: 'Run the docs lint again until it passes.',
+    });
+    const { service, asked, stored } = searchFiling({
+      patterns: [
+        lead,
+        atBuild().linkedTo(lead, 'Seen on the same 4 tasks', NOW),
+      ],
+      line: { maxOpen: 2, searchMaxOpen: 2 },
+      whileAsked: toReview,
+      links: true,
+    });
+    const ask = () =>
+      asked.map((each) => [each.patternId.value, each.stationId.value]);
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(asked[0].hypothesis).toContain('Agents leave out the null checks');
+    expect(ask()).toEqual([['pattern_loop', BUILD.id.value]]);
+    expect(stored.get('pattern_loop')?.state).toBe('fixing');
+    expect(stored.get('pattern_corrected')?.state).toBe('surfaced');
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(ask()).toEqual([
+      ['pattern_loop', BUILD.id.value],
+      ['pattern_corrected', REVIEW.id.value],
+    ]);
+    expect(stored.get('pattern_corrected')).toMatchObject({
+      state: 'fixing',
+      link: null,
+      searchedStation: REVIEW.id,
+    });
+  });
+});
+
+describe('what a pattern of corrections takes with it when it is filed', () => {
+  const PERSON = UserId.of('user_1');
+  const of = (type: 'process' | 'station' | 'codebase', id = 'pattern_said') =>
+    ['task_a', 'task_b'].reduce(
+      (pattern, task, nth) =>
+        pattern.joined(
+          {
+            correctionId: CorrectionId.of(`corr_${nth + 2}`),
+            taskId: TaskId.of(task),
+            stationId: BUILD.id,
+            at: NOW,
+            by: 'person',
+            revert: false,
+          },
+          true,
+        ),
+      Pattern.ofCorrection({
+        id: PatternId.of(id),
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        key: 'missing-null-check',
+        summary: 'Agents forget the null check on optional settings',
+        type,
+        member: {
+          correctionId: CorrectionId.of('corr_1'),
+          taskId: TaskId.of('task_a'),
+          stationId: BUILD.id,
+          at: NOW,
+          by: 'person',
+          revert: false,
+        },
+        surfaces: true,
+      }),
+    );
+  const said = (id: string, task: string, notePosition: number | null) =>
+    Correction.noted({
+      id: CorrectionId.of(id),
+      workspaceId: CHECKS_LINE.workspaceId,
+      teamId: CHECKS_LINE.teamId,
+      lineId: CHECKS_LINE.id,
+      stationId: BUILD.id,
+      taskId: TaskId.of(task),
+      runId: RunId.of(`run_of_${id}`),
+      source: 'message',
+      key: `note:${id}`,
+      text: `Null check the setting of ${id}`,
+      place: null,
+      pair: null,
+      reviewedHead: null,
+      notePosition,
+      author: null,
+      at: NOW,
+    });
+  const SAID = [
+    said('corr_1', 'task_a', 4),
+    said('corr_2', 'task_a', 7),
+    said('corr_3', 'task_b', null),
+    said('corr_other', 'task_b', 9),
+  ];
+  const stored =
+    (corrections: readonly Correction[] = SAID): CorrectionRepository['find'] =>
+    async (ids) =>
+      corrections.filter((each) => ids.some((id) => id.equals(each.id)));
+
+  it('proposes a memory in the words of the pattern, citing what a person said on the last task where one did', async () => {
+    const pattern = of('process');
+    const remembered: MemoryRoute[] = [];
+    const { service, stored: after } = watchedFiling(
+      [pattern],
+      [],
+      CHECKS_LINE,
+      [],
+      {
+        corrections: stored(),
+        routes: {
+          remember: async (route) => {
+            remembered.push(route);
+
+            return 'memory_proposed';
+          },
+        },
+      },
+    );
+
+    const filed = await service.file(pattern.id, PERSON);
+
+    expect(remembered).toEqual([
+      {
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        taskId: TaskId.of('task_a'),
+        runId: RunId.of('run_of_corr_2'),
+        cites: { from: 'person', notes: [4, 7] },
+        body: 'Agents forget the null check on optional settings',
+      },
+    ]);
+    expect(filed.route).toEqual({
+      kind: 'memory',
+      proposalId: 'memory_proposed',
+    });
+    expect(after.get(pattern.id.value)).toBe(filed);
+  });
+
+  it('cites only what a person said on the task it names, though they said it on another too', async () => {
+    const pattern = of('process');
+    const remembered: MemoryRoute[] = [];
+    const { service } = watchedFiling([pattern], [], CHECKS_LINE, [], {
+      corrections: stored([...SAID.slice(0, 2), said('corr_3', 'task_b', 5)]),
+      routes: {
+        remember: async (route) => {
+          remembered.push(route);
+
+          return 'memory_proposed';
+        },
+      },
+    });
+
+    await service.file(pattern.id, PERSON);
+
+    expect(remembered).toMatchObject([
+      {
+        taskId: TaskId.of('task_b'),
+        runId: RunId.of('run_of_corr_3'),
+        cites: { from: 'person', notes: [5] },
+      },
+    ]);
+  });
+
+  it('proposes no memory when no person said it on a task', async () => {
+    const pattern = of('process');
+    const { service, stored: after } = watchedFiling(
+      [pattern],
+      [],
+      CHECKS_LINE,
+      [],
+      { corrections: stored(SAID.slice(2)) },
+    );
+
+    await expect(service.file(pattern.id, PERSON)).rejects.toThrow(
+      'a memory cites a person’s message, and none of its corrections is one',
+    );
+    expect(after.get(pattern.id.value)).toBe(pattern);
+  });
+
+  it('asks the search in its own workspace, team and line, with the runs its corrections fault', async () => {
+    const pattern = of('station');
+    const asked: SearchRoute[] = [];
+    const { service } = watchedFiling([pattern], [], CHECKS_LINE, [], {
+      corrections: stored(
+        SAID.map(({ id, runId, taskId }) =>
+          partial<Correction>({
+            id,
+            runId,
+            taskId,
+            faultsItsRun: id.value !== 'corr_2',
+          }),
+        ),
+      ),
+      routes: {
+        search: async (route) => {
+          asked.push(route);
+
+          return { outcome: 'requested' };
+        },
+      },
+    });
+
+    await service.file(pattern.id, PERSON);
+
+    expect(asked).toMatchObject([
+      {
+        patternId: pattern.id,
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        stationId: BUILD.id,
+        requester: PERSON,
+      },
+    ]);
+    expect(asked[0].evidence?.runs).toEqual(
+      ['corr_1', 'corr_3'].map((id) => ({
+        runId: RunId.of(`run_of_${id}`),
+        taskId: TaskId.of(id === 'corr_3' ? 'task_b' : 'task_a'),
+      })),
+    );
+    expect(asked[0].evidence?.recent).toEqual({ tasks: 2, days: 1 });
+  });
+
+  const task = async (taskId: TaskId) =>
+    partial<CorrectedTask>({
+      id: taskId,
+      title: `The title of ${taskId.value}`,
+    });
+  const lesson = present(aLesson().visible);
+
+  it('files a task that names each correction and its task, the lessons, and the check the agent runs', async () => {
+    const pattern = of('codebase');
+    const { service, filed } = watchedFiling([pattern], [], CHECKS_LINE, [], {
+      corrections: stored(),
+      task,
+      lessons: async () => [lesson],
+    });
+
+    await service.file(pattern.id, PERSON);
+
+    expect(filed[0].agentCommands).toEqual(MAINTENANCE_AGENT_COMMANDS);
+
+    for (const text of [
+      'Null check the setting of corr_1',
+      'The title of task_a',
+      'The title of task_b',
+      lesson.text,
+    ]) {
+      expect(filed[0].description).toContain(text);
+    }
+    expect(filed[0].description).not.toContain('corr_other');
+  });
+
+  it('tells the task of a pattern from the runs what the corrections linked to it say', async () => {
+    const lead = checksPattern();
+    const follower = of('codebase').linkedTo(lead, 'Seen on 3 tasks', NOW);
+    const { service, filed } = watchedFiling(
+      [lead, follower],
+      [],
+      CHECKS_LINE,
+      [],
+      { corrections: stored(), task, lessons: async () => [lesson] },
+    );
+
+    await service.file(lead.id, PERSON);
+
+    expect(filed[0].agentCommands).toEqual(MAINTENANCE_AGENT_COMMANDS);
+
+    for (const text of [
+      follower.summary,
+      'Linked: Seen on 3 tasks.',
+      'Null check the setting of corr_1',
+      'The title of task_a',
+      lesson.text,
+    ]) {
+      expect(filed[0].description).toContain(text);
+    }
+    expect(filed[0].description).not.toContain('corr_other');
+  });
+});
+
+describe('filing a pattern about a memory that does not help', () => {
+  const unhelpful = Pattern.ofFinding({
+    id: PatternId.of('pattern_memory'),
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+    finding: UsageFinding.found({
+      detector: 'ineffective-memory',
+      stationId: BUILD.id,
+      subject: 'revision_1',
+      summary: 'The memory pnpm-in-web does not help runs at Implementation',
+      proposal: null,
+      measure: { value: 40, threshold: 40, unit: 'runs', currency: null },
+      runs: 40,
+      tasks: 3,
+      from: NOW,
+      to: NOW,
+      agentFingerprint: null,
+      facts: [],
+      examples: [],
+      namedTasks: [],
+    }),
+    now: NOW,
+    surfaces: true,
+  });
+  const retiring = (outcome: RetirementOutcome) => {
+    const retired: RetirementRoute[] = [];
+
+    return {
+      retired,
+      ...watchedFiling([unhelpful], [], CHECKS_LINE, [], {
+        routes: {
+          retire: async (route) => {
+            retired.push(route);
+
+            return outcome;
+          },
+        },
+      }),
+    };
+  };
+
+  it('proposes to retire that memory, saying what the runs show', async () => {
+    const { service, retired, stored } = retiring({
+      outcome: 'proposed',
+      retirementId: 'retirement_1',
+    });
+
+    const filed = await service.file(unhelpful.id, UserId.of('user_1'));
+
+    expect(retired).toEqual([
+      {
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        revisionId: 'revision_1',
+        reason: 'The memory pnpm-in-web does not help runs at Implementation.',
+      },
+    ]);
+    expect(filed.route).toEqual({
+      kind: 'memory-change',
+      revisionId: 'revision_1',
+      retirementId: 'retirement_1',
+    });
+    expect(stored.get(unhelpful.id.value)).toBe(filed);
+  });
+
+  it('leaves the pattern waiting, and says why, when the memory cannot be retired', async () => {
+    const { service, stored } = retiring({
+      outcome: 'refused',
+      reason: 'The memory was retired already.',
+    });
+
+    await expect(
+      service.file(unhelpful.id, UserId.of('user_1')),
+    ).rejects.toThrow('The memory was retired already.');
+    expect(stored.get(unhelpful.id.value)).toBe(unhelpful);
   });
 });
 
@@ -1754,6 +2453,7 @@ describe('filing linked patterns to one station search (R9)', () => {
       id: 'pattern_loop',
       detector: 'retry-loop',
       command: 'bash',
+      station: BUILD.id.value,
       tasks: TASKS,
       at: NOW,
       place,
@@ -1763,6 +2463,7 @@ describe('filing linked patterns to one station search (R9)', () => {
       id: 'pattern_failing',
       detector: 'failing-tool-call',
       command: 'bash',
+      station: BUILD.id.value,
       tasks: TASKS,
       at: NOW,
       place,
@@ -1809,24 +2510,88 @@ describe('filing linked patterns to one station search (R9)', () => {
     ).rejects.toThrow(
       'The station search cannot start: The monthly ceiling of the line is spent.',
     );
-    expect([...stored.values()].map((each) => each.state)).toEqual([
-      'surfaced',
-      'surfaced',
+    expect(
+      [...stored.values()].map((each) => [each.state, each.searchClaimedAt]),
+    ).toEqual([
+      ['surfaced', null],
+      ['surfaced', null],
     ]);
   });
 
   it('has a linked pattern join the search its lead already asked for', async () => {
     const { lead, follower } = linkedAcrossRoutes();
     const searching = searched(lead);
-    const { service, asked } = searchFiling({
+    const { service, asked, stored } = searchFiling({
       patterns: [searching, follower.linkedTo(searching, REASON, NOW)],
     });
 
     const after = await service.file(follower.id, UserId.of('user_1'));
 
     expect(asked).toEqual([]);
+    expect(stored.get(follower.id.value)).toBe(after);
     expect(after.state).toBe('fixing');
     expect(after.searchAsk.equals(lead.id)).toBe(true);
+  });
+
+  it('says so when the search that runs does not take a linked pattern still watched', async () => {
+    const searching = searched(linkedAcrossRoutes().lead);
+    const watched = watchedCorrections().linkedTo(searching, REASON, NOW);
+    const { service, asked, stored } = searchFiling({
+      patterns: [searching, watched],
+    });
+
+    await expect(service.file(watched.id, UserId.of('user_1'))).rejects.toThrow(
+      'only while it waits for the team',
+    );
+    expect(asked).toEqual([]);
+    expect(stored.get(watched.id.value)).toBe(watched);
+  });
+
+  it('says so when a person unlinked the pattern while its search was asked for, which left it out', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const { service, stored } = searchFiling({
+      patterns: [lead, follower],
+      whileAsked: (each) =>
+        each.id.equals(follower.id) ? each.unlinked() : each,
+    });
+
+    await expect(
+      service.file(follower.id, UserId.of('user_1')),
+    ).rejects.toThrow('that search left this one out');
+    expect([...stored.values()].map((each) => each.state)).toEqual([
+      'fixing',
+      'surfaced',
+    ]);
+  });
+
+  it('leaves out a pattern linked only after the search was asked for, which was not told of it', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const late = aToolCallPattern({
+      id: 'pattern_late',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      station: BUILD.id.value,
+      tasks: TASKS,
+      at: NOW,
+      place,
+    });
+    const { service, asked, stored } = searchFiling({
+      patterns: [lead, follower, late],
+      whileAsked: (each) =>
+        each.id.equals(late.id) ? each.linkedTo(lead, REASON, NOW) : each,
+    });
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(asked).toHaveLength(1);
+    expect(stored.get(late.id.value)?.link?.to).toEqual(lead.id);
+    expect(
+      [...stored.values()].map((each) => [each.id.value, each.state]),
+    ).toEqual([
+      ['pattern_loop', 'fixing'],
+      ['pattern_failing', 'fixing'],
+      ['pattern_late', 'surfaced'],
+    ]);
   });
 
   it('fills one search slot with the link when the line searches by itself', async () => {

@@ -3,7 +3,7 @@ import { DOCS_URL } from '@/lib/docs';
 const DOCS = `${DOCS_URL}/docs/reference/terraform`;
 
 type TerraformResourceLinkProps = {
-  resource: 'secret' | 'skill' | 'memories';
+  resource: 'integration' | 'secret' | 'skill' | 'memories';
 };
 
 export function TerraformResourceLink({
@@ -16,7 +16,7 @@ export function TerraformResourceLink({
       rel="noopener noreferrer"
       className="underline underline-offset-2 hover:text-foreground"
     >
-      spotlight_{resource}
+      {`spotlight_${resource}`}
     </a>
   );
 }

@@ -23,6 +23,7 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { VoiceKind } from '@work/domain/value-objects/voice.vo';
 
 interface InboxAuthor {
@@ -58,6 +59,7 @@ export interface InboxConnection {
   readonly personId: string;
   readonly personName: string;
   readonly met: boolean;
+  readonly newHost: string | null;
 }
 
 interface InboxResumption {
@@ -94,6 +96,9 @@ export interface InboxNote {
   readonly at: Date;
   readonly author: InboxAuthor | null;
   readonly coAuthors: readonly InboxAuthor[];
+  readonly agent: { readonly id: string; readonly name: string } | null;
+  // The named agents that a person tagged in it.
+  readonly tagged: readonly { readonly id: string; readonly name: string }[];
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;
@@ -109,6 +114,16 @@ export interface InboxPartSummary extends InboxPart {
   readonly id: string;
   readonly form: InboxRequestForm | null;
   readonly about: string | null;
+  // Nobody has answered or settled what it asked last, and this person is one of those it asks. Who only follows is not.
+  readonly waitsForViewer: boolean;
+  // Whoever opens a question first reads it for everybody it asks, so only of that person it is known that they saw it.
+  readonly seenByViewer: boolean;
+  // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
+  readonly openedAt: Date | null;
+  // When there was last something to tell those it asks: the question it asked last, or a failure since that was new.
+  readonly toldAt: Date;
+  // It asks this person only because the assignee of the task cannot act on the team now.
+  readonly standsIn: boolean;
 }
 
 interface InboxFirstUnread {
@@ -201,6 +216,7 @@ export interface InboxNoticeSummary {
   readonly section: InboxSection;
   readonly resolvable: boolean;
   readonly reopenable: boolean;
+  readonly ongoing: boolean;
 }
 
 export interface InboxRunSummary {
@@ -254,12 +270,39 @@ export interface InboxScope {
   readonly viewer: UserId;
   readonly teamsSeen: ReadonlySet<string>;
   readonly teamsActedOn: ReadonlySet<string>;
-  readonly teamsJoined: ReadonlySet<string>;
+  // And since when.
+  readonly teamsJoined: ReadonlyMap<string, Date>;
+  // Per team, everybody who can act on it now.
+  readonly teamActors: ReadonlyMap<string, TeamActors>;
   // The viewer is an owner or an admin of the workspace, and sees its notices about the whole workspace.
   readonly isAdmin: boolean;
 }
 
+export interface InboxSubjects {
+  readonly taskIds: readonly string[];
+  readonly chatIds: readonly string[];
+  readonly noticeIds: readonly string[];
+}
+
+export interface OpenInboxEntry {
+  readonly subject: string;
+  readonly at: Date;
+  readonly entry: InboxEntrySummary;
+}
+
+export const INBOX_SUBJECT = {
+  task: (id: string): string => `task:${id}`,
+  chat: (id: string): string => `chat:${id}`,
+  notice: (id: string): string => `notice:${id}`,
+} as const;
+
 export interface InboxReaderPort {
+  // The open entries about these subjects, or all of them.
+  openAbout(
+    scope: InboxScope,
+    subjects: InboxSubjects | null,
+  ): Promise<OpenInboxEntry[]>;
+
   open(scope: InboxScope): Promise<InboxEntrySummary[]>;
 
   resolved(
@@ -273,4 +316,10 @@ export interface InboxReaderPort {
     scope: InboxScope,
     noticeId: string,
   ): Promise<InboxNoticeSummary | null>;
+
+  // The open entry that holds the item, or null when none in this inbox does.
+  openWith(
+    scope: InboxScope,
+    item: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null>;
 }

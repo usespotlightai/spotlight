@@ -3,6 +3,7 @@ import { ImprovementProperties } from '@/components/features/stations/config/Imp
 import { LineProperties } from '@/components/features/stations/config/LineProperties';
 import { VersionProperties } from '@/components/features/stations/config/VersionProperties';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export const PROPERTIES_LAYOUT =
@@ -21,7 +22,7 @@ export function StationProperties({
 }: StationPropertiesProps) {
   return (
     <aside
-      aria-label="Properties"
+      aria-label={t('stations.stationProperties.label')}
       className={cn(
         PROPERTIES_LAYOUT,
         '@4xl/pane:sticky @4xl/pane:top-12 @4xl/pane:max-h-[calc(100svh-11rem)] @4xl/pane:self-start @4xl/pane:overflow-y-auto @4xl/pane:-mx-1 @4xl/pane:px-1',

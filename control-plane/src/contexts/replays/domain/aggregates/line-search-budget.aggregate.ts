@@ -9,6 +9,7 @@ import {
   nearlySpent,
   type SpendingSearch,
   type SpendPool,
+  withoutSecondJudgings,
 } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -187,12 +188,23 @@ export class LineSearchBudget extends EventRecorder {
         before[admission.pool],
         ceilings[admission.pool],
         admission.ceiling,
+        fitsMonth(
+          ceilings,
+          this.committedAt(
+            withoutSecondJudgings(spending),
+            admission.admittedAt,
+            ceilings.search.currency,
+          ),
+          admission.pool,
+          admission.ceiling,
+        ),
       );
     }
 
+    // What second judgings hold for some days is not spent, and the team is told only once a month.
     const after = monthTallyOf(
       {
-        ...spending,
+        ...withoutSecondJudgings(spending),
         searches: [
           ...counted,
           {

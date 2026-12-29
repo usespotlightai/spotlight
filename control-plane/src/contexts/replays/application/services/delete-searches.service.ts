@@ -37,12 +37,7 @@ export class DeleteSearches {
     setId: ReplaySetId,
     ending: (search: Search, at: Date) => Search,
   ): Promise<void> {
-    const active = await this.searches.activeOfSet(setId);
-    const waiting = (await this.searches.waiting()).filter((each) =>
-      each.setId.equals(setId),
-    );
-
-    for (const seen of [...(active ? [active] : []), ...waiting]) {
+    for (const seen of await this.searches.runningReplays({ setId })) {
       await this.transaction.inTransaction(async () => {
         const search = await this.searches.locked(seen.id);
 

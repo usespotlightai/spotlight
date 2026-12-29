@@ -11,6 +11,7 @@ import { useCreateRunnerPool } from '@/hooks/api/useCreateRunnerPool';
 import { useRunnerPools } from '@/hooks/api/useRunnerPools';
 import { useTimeout } from '@/hooks/useTimeout';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { installCommand, suggestedPoolName } from '@/lib/runner';
 
 const MOVE_ON_MS = 2_000;
@@ -41,13 +42,13 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
   return (
     <Steps>
       <Step
-        title="Create a pool"
-        description="Pool: hosts that share one token. The name is permanent."
+        title={t('runners.addHostSteps.poolTitle')}
+        description={t('runners.addHostSteps.poolDescription')}
         open={shown === 1}
         onOpen={created ? pick(1) : undefined}
       >
         {pools.isPending ? (
-          <LoadingStatus label="Loading the pools">
+          <LoadingStatus label={t('runners.addHostSteps.poolsLoading')}>
             <Skeleton className="block h-[3.25rem] w-full max-w-md rounded-md" />
           </LoadingStatus>
         ) : (
@@ -64,10 +65,12 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
       <Step
         title={
           created
-            ? `Add the machine to the ${created.key} pool`
-            : 'Add the machine to the pool'
+            ? t('runners.addHostSteps.machineTitleForPool', {
+                key: created.key,
+              })
+            : t('runners.addHostSteps.machineTitle')
         }
-        description="Run this command on the machine while Docker or another container runtime is running. When it asks for the pool token, paste the token. The token stays out of your shell history. The command then asks how many sandboxes run at once and which runner image to use. Spotlight shows the pool token only once."
+        description={t('runners.addHostSteps.machineDescription')}
         open={shown === 2}
         onOpen={created ? pick(2) : undefined}
       >
@@ -75,18 +78,21 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
           <div className="flex flex-col gap-2">
             <CopyBlock
               text={installCommand()}
-              label="Copy command"
+              label={t('runners.addHostSteps.copyCommand')}
               focused
               onCopy={() => later(() => setMovedOn(true), MOVE_ON_MS)}
             />
-            <CopyBlock text={created.token} label="Copy pool token" />
+            <CopyBlock
+              text={created.token}
+              label={t('runners.addHostSteps.copyPoolToken')}
+            />
           </div>
         )}
       </Step>
 
       <Step
-        title="Wait for the host to connect"
-        description="The agent image download takes a few minutes. The host appears here when it connects."
+        title={t('runners.addHostSteps.connectTitle')}
+        description={t('runners.addHostSteps.connectDescription')}
         open={shown === 3}
         onOpen={created ? pick(3) : undefined}
       >

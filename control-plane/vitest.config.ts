@@ -8,6 +8,7 @@ import {
   E2E_DATABASE,
   E2E_SERVER,
 } from './test/support/e2e-database-url';
+import { EvenShards } from './test/support/even-shards';
 import { E2E_LONG_POLL_MS } from './test/support/long-poll';
 
 // Do not use the app's own database. A control plane on that database takes the work of the tests.
@@ -46,6 +47,9 @@ const SEMI_LIVE_ENV = {
   S3_BUCKET: 'files',
 };
 
+// The flag of the image, for the same fault: https://github.com/nodejs/node/issues/66366. From source every thread compiles with WebAssembly, so the tests met it first. .docker/control-plane/Dockerfile says when to remove it.
+const NODE_FLAGS = ['--no-wasm-code-gc'];
+
 const shared = {
   plugins: [swc.vite({ module: { type: 'es6' } })],
   resolve: {
@@ -69,6 +73,7 @@ const shared = {
       '@catalog': resolve(__dirname, 'src/contexts/catalog'),
       '@notifications': resolve(__dirname, 'src/contexts/notifications'),
       '@assist': resolve(__dirname, 'src/contexts/assist'),
+      '@agents': resolve(__dirname, 'src/contexts/agents'),
       '@': resolve(__dirname, 'src'),
     },
   },
@@ -77,12 +82,14 @@ const shared = {
 export default defineConfig({
   test: {
     fsModuleCache: true,
+    sequence: { sequencer: EvenShards },
     projects: [
       {
         ...shared,
         test: {
           name: 'unit',
           environment: 'node',
+          execArgv: NODE_FLAGS,
           include: [
             'src/**/*.spec.ts',
             'test/architecture/**/*.spec.ts',
@@ -97,7 +104,8 @@ export default defineConfig({
         test: {
           name: 'e2e',
           environment: 'node',
-          include: ['test/**/*.e2e-spec.ts'],
+          execArgv: NODE_FLAGS,
+          include: ['test/**/*.e2e-spec.{ts,mts}'],
           restoreMocks: true,
           isolate: false,
           env: E2E_ENV,
@@ -112,6 +120,7 @@ export default defineConfig({
         test: {
           name: 'semi-live',
           environment: 'node',
+          execArgv: NODE_FLAGS,
           include: ['test/semi-live/**/*.semi-live-spec.ts'],
           env: SEMI_LIVE_ENV,
           fileParallelism: false,

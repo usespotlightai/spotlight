@@ -33,11 +33,11 @@ export class AcceptInviteHandler implements CommandHandlerPort<
         return null;
       }
 
-      const accepted = invite.acceptBySomeone(
-        UserId.of(command.viewerId),
-        EmailAddress.of(command.viewerEmail),
-        this.clock.now(),
-      );
+      const accepted = invite.acceptBySomeone({
+        who: UserId.of(command.viewerId),
+        signedInAs: EmailAddress.of(command.viewerEmail),
+        now: this.clock.now(),
+      });
       const workspace = await this.workspaces.find(invite.workspaceId);
 
       if (!workspace) {

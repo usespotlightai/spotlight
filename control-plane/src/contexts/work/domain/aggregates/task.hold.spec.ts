@@ -6,6 +6,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
@@ -36,11 +37,13 @@ import {
   routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { TurnHeads } from '@work/domain/value-objects/turn-heads.vo';
@@ -53,6 +56,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const ACTING = TeamStanding.of({
@@ -130,10 +134,17 @@ const said = (body: string, voice: Voice) => ({
 
 const happenedOn = (task: Task, body: string): Task => {
   const reacted = task.reactTo(
-    { kind: 'stays', line, body: TaskNoteBody.of(body), anchor: null },
+    {
+      kind: 'stays',
+      closed: null,
+      line,
+      body: TaskNoteBody.of(body),
+      anchor: null,
+    },
     {
       at: NOW,
       voice: Voice.world(),
+      fromOutside: false,
       attachments: [],
       ranksAtDestination: [],
       members: TEAM,
@@ -151,6 +162,7 @@ const sentBy = (task: Task, by: UserId, body: string): Task =>
   task.receiveMessage(null, said(body, Voice.person(by)), task.stationId, {
     person: by,
     team: ACTING,
+    actors: everybodyActs,
   });
 
 const heldBy = (
@@ -164,7 +176,7 @@ const heldBy = (
     { id: hold, members: TEAM, line, currentRunStarted: true, at: NOW },
     said(body, Voice.person(by)),
     task.stationId,
-    { person: by, team: ACTING },
+    { person: by, team: ACTING, actors: everybodyActs },
   );
 
 const settled = (asked: Task): Task => {
@@ -175,7 +187,7 @@ const settled = (asked: Task): Task => {
   }
 
   return asked.resolveAs(
-    { person: LEON, team: ACTING },
+    { person: LEON, team: ACTING, actors: everybodyActs },
     from,
     said('Thanks.', Voice.person(LEON)),
   );
@@ -292,6 +304,54 @@ describe('a task a person puts on hold', () => {
 
     expect(back.stationId.equals(BUILD)).toBe(true);
     expect(lastOf(back)?.deferredMove?.to.equals(SHIP)).toBe(true);
+    expect(lastOf(back)?.at).toEqual(LATER);
+  });
+
+  it('drops the move it held where the line no longer has that station', () => {
+    const held = onHold().deferMove(
+      line,
+      SHIP,
+      said('The pull request was approved.', Voice.world()),
+    );
+    const back = held.resumeLine({
+      by: LEON,
+      line: lineMapOf({
+        id: line.id,
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        key: line.key,
+        name: line.name,
+        stations: line.stations.filter((each) => !each.id.equals(SHIP)),
+      }),
+      next: 'continue',
+      to: null,
+      rank: null,
+      verdict: null,
+      summary: null,
+      turnHeads: [],
+      at: LATER,
+    });
+
+    expect(back.onHold).toBe(false);
+    expect(lastOf(back)?.form).toBe('resumed');
+    expect(back.deferredMoveTo).toBeNull();
+  });
+
+  it('holds what a hook reports aside, and hands it to the agent once the line resumes (R11-I-20)', () => {
+    const reported = driving().notedByStation({
+      ...said('Deployed.', Voice.station()),
+      form: 'reported',
+    });
+    const pendingIn = (task: Task) =>
+      task.unacknowledged.filter((each) => each.body.value === 'Deployed.');
+
+    expect(pendingIn(reported)).toEqual([]);
+    expect(
+      reported.briefedOn(line).notes.map((each) => each.body),
+    ).not.toContain('Deployed.');
+    expect(pendingIn(resumption(turnDone(reported), 'continue'))).toHaveLength(
+      1,
+    );
   });
 
   describe('keeps the happening of a move it holds until the line resumes (R11-P3-49)', () => {
@@ -376,6 +436,44 @@ describe('a task a person puts on hold', () => {
       expect(move?.happening).toEqual(merged);
     });
 
+    it('drops the move of a closed pull request when the line resumes while the task has an open one', () => {
+      const WIDGETS = PullRequestUrl.of(
+        'https://github.com/acme/widgets/pull/7',
+      );
+      const closed = Happening.of('github.pull_request.closed-unmerged');
+      const heldWith = (to: StationId, ...open: PullRequestUrl[]) =>
+        Task.rehydrate({
+          ...onHold().deferMove(
+            line,
+            to,
+            said('The pull request was closed.', Voice.world()),
+            { why: 'The pull request was closed.', happening: closed },
+          ),
+          ownedPullRequests: open.map((each) => OwnedPullRequest.of(each, NOW)),
+        });
+
+      expect(lastOf(heldWith(SHIP))?.body.value).toContain(
+        'when the line resumes if it has no open pull request then',
+      );
+
+      const back = resumption(heldWith(SHIP), 'continue');
+      expect(back.deferredMoveTo).toEqual(SHIP);
+      expect(lastOf(back)?.body.value).toContain(
+        'and the task has no open pull request when that run ends, the task moves to ship.',
+      );
+      expect(
+        resumption(heldWith(SHIP, WIDGETS), 'continue').notes.some(
+          (each) => each.deferredMove !== null,
+        ),
+      ).toBe(false);
+      expect(
+        heldWith(COMPLETED).resumeDestination(line, 'continue', null)?.id,
+      ).toEqual(COMPLETED);
+      expect(
+        heldWith(COMPLETED, WIDGETS).resumeDestination(line, 'continue', null),
+      ).toBeNull();
+    });
+
     it('and names none on a held move no happening made', () => {
       const back = resumption(
         onHold().deferMove(line, SHIP, said('Move it.', Voice.world())),
@@ -408,6 +506,11 @@ describe('a task a person puts on hold', () => {
       happenedOn(onHold(), 'The checks passed.'),
       MAYA,
       'Ship it as it is.',
+    );
+
+    // No chat holds it, so no chat hears of it.
+    expect(task.pullEvents().map((each) => each.kind)).not.toContain(
+      'task.noted-for-chat',
     );
 
     expect(task.notes.slice(-2).map((note) => note.unacknowledged)).toEqual([
@@ -451,6 +554,7 @@ describe('a task a person drives', () => {
         actsOnTeam: actsOnTasks,
         memberOfTeam: actsOnTasks,
       }),
+      actors: everybodyActs,
     });
 
     expect(task.conversantOf(viewer(true))).toEqual({
@@ -468,6 +572,7 @@ describe('a task a person drives', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe(true);
   });
@@ -517,14 +622,14 @@ describe('a task a person drives', () => {
 
     expect(() =>
       asked.answerAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Ship it.', Voice.world()),
       ),
     ).toThrow(InvalidTaskTransitionError);
     expect(() =>
       asked.resolveAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Done.', Voice.world()),
       ),
@@ -538,6 +643,7 @@ describe('a task a person drives', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         },
         from,
         said('Done.', Voice.person(MAYA)),
@@ -552,6 +658,7 @@ describe('a task a person drives', () => {
             actsOnTeam: false,
             memberOfTeam: false,
           }),
+          actors: everybodyActs,
         },
         from,
         said('Done.', Voice.person(MAYA)),
@@ -671,21 +778,21 @@ describe('a task a person drives', () => {
     }
 
     const resolved = asked.resolveAs(
-      { person: LEON, team: ACTING },
+      { person: LEON, team: ACTING, actors: everybodyActs },
       from,
       said('Done.', Voice.person(LEON)),
     );
 
     expect(
       resolved.reopenAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Not yet.', Voice.person(MAYA)),
       ).pendingConversation,
     ).not.toBeNull();
     expect(() =>
       resolved.reopenAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Not yet.', Voice.world()),
       ),
@@ -712,6 +819,18 @@ describe('a task a person drives', () => {
     expect(task.briefedOn(line).notes.map((note) => note.body)).not.toContain(
       'The checks failed.',
     );
+  });
+
+  it('is not passed on by a run while it is on hold', () => {
+    expect(() =>
+      driving().passedOn(
+        TURN,
+        line,
+        REVIEW,
+        TaskRank.of('m'),
+        said('Passing it on.', Voice.station(TURN)),
+      ),
+    ).toThrow('on hold');
   });
 
   it('is not finished by a run while it is on hold', () => {
@@ -751,6 +870,8 @@ describe('a task whose line resumes', () => {
     expect(event?.turns.map((each) => each.value)).toEqual(['run_turn_1']);
     expect(event?.from?.equals(LINE_RUN)).toBe(true);
     expect(event?.toHeads.map((each) => each.commit)).toEqual(['b'.repeat(40)]);
+    expect(event?.startedAt).toEqual(NOW);
+    expect(event?.endedAt).toEqual(LATER);
   });
 
   it('counts against the line run it was taken from when the line got it wrong', () => {
@@ -828,6 +949,7 @@ describe('a task whose line resumes', () => {
     });
 
     expect(back.finished).toBe(true);
+    expect(lastOf(back)?.body.value).toContain('The task is finished.');
     expect(lastOf(back)?.body.value).toContain(
       'An event asked for this move while the task was on hold.',
     );
@@ -988,7 +1110,7 @@ describe('a task whose line resumes', () => {
 
     const second = waiting
       .answerAs(
-        { person: LEON, team: ACTING },
+        { person: LEON, team: ACTING, actors: everybodyActs },
         from,
         said('The retry queue.', Voice.person(LEON)),
       )
@@ -1184,7 +1306,7 @@ describe('a message to a station run', () => {
       start,
       said('Use a bounded queue.', Voice.person(MAYA)),
       BUILD,
-      { person: MAYA, team: ACTING },
+      { person: MAYA, team: ACTING, actors: everybodyActs },
     );
 
     expect(held.openHold?.by).toEqual(MAYA);
@@ -1198,7 +1320,7 @@ describe('a message to a station run', () => {
         start,
         said('Use a bounded queue.', Voice.person(ADMIN)),
         BUILD,
-        { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+        { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
       ),
     ).toThrow(NotOnTheTeamAskedError);
   });
@@ -1209,7 +1331,7 @@ describe('a message to a station run', () => {
         LINE_RUN,
         said('Use a bounded queue.', Voice.person(MAYA)),
         BUILD,
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
       ),
     ).toThrow(InvalidTaskTransitionError);
     expect(() =>
@@ -1217,7 +1339,7 @@ describe('a message to a station run', () => {
         LINE_RUN,
         said('Use a bounded queue.', Voice.person(ADMIN)),
         BUILD,
-        { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+        { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
       ),
     ).toThrow(NotOnTheTeamAskedError);
   });
@@ -1229,15 +1351,15 @@ describe('a message to a station run', () => {
         start,
         said('Use a bounded queue.', Voice.person(MAYA)),
         REVIEW,
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
       ),
     ).toThrow(InvalidTaskTransitionError);
   });
 
   it('adds a message to the task itself and puts nothing on hold, from a member and from an admin off the team', () => {
     for (const sender of [
-      { person: MAYA, team: ACTING },
-      { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+      { person: MAYA, team: ACTING, actors: everybodyActs },
+      { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
     ]) {
       const words_ = said(
         'Try with the new image.',
@@ -1266,7 +1388,7 @@ describe('a message to a station run', () => {
       said('Which queue should I drain?', Voice.station(LINE_RUN)),
     );
     const words = said('Use a bounded queue.', Voice.person(MAYA));
-    const maya = { person: MAYA, team: ACTING };
+    const maya = { person: MAYA, team: ACTING, actors: everybodyActs };
 
     expect(
       asking.holdsOnMessage(OLDER_RUN, Voice.person(MAYA), BUILD, line),
@@ -1297,6 +1419,7 @@ describe('a message to a station run', () => {
     const sent = asking.receiveMessage(null, words, null, {
       person: LEON,
       team: ACTING,
+      actors: everybodyActs,
     });
 
     expect(sent.openHold).toBeNull();

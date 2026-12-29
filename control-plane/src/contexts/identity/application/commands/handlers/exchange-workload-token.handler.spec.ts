@@ -11,6 +11,7 @@ import { OidcTrustKey } from '@identity/domain/value-objects/oidc-trust-key.vo';
 import { TokenLifetime } from '@identity/domain/value-objects/token-lifetime.vo';
 import { TokenScopes } from '@identity/domain/value-objects/token-scopes.vo';
 import { WorkloadRule } from '@identity/domain/value-objects/workload-rule.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
 import type { WorkloadTokensPort } from '@shared-kernel/application/ports/workload-tokens.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -43,6 +44,18 @@ const SPEC = {
 
 const TRUST = OidcTrust.rehydrate({ ...SPEC, version: 0, grantVersion: 0 });
 
+const OWNERLESS = OidcTrust.rehydrate({
+  ...SPEC,
+  workload: WorkloadRule.stored({
+    issuer: ISSUER,
+    audience: 'spotlight',
+    subject: 'https://*',
+    claims: {},
+  }),
+  version: 0,
+  grantVersion: 0,
+});
+
 const CLAIMS: WorkloadClaims = {
   issuer: ISSUER,
   subject: MAIN,
@@ -63,6 +76,7 @@ const exchanging = (
       throw over.adding;
     }
   });
+  const warn = vi.fn();
   const recorder = scopeRecorder();
   const verifiedIn: (string | null)[] = [];
   const verify = vi.fn(async () => {
@@ -85,11 +99,13 @@ const exchanging = (
     }),
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
+    partial<LoggerPort>({ warn }),
   );
 
   return {
     add,
     verify,
+    warn,
     verifiedIn,
     exchange: (token = 'oidc-token') =>
       handler.execute(
@@ -145,6 +161,35 @@ describe('ExchangeWorkloadTokenHandler', () => {
 
     expect(await exchange()).toBeNull();
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it('issues nothing through an older trust whose subject names no owner, and logs why', async () => {
+    const { exchange, add, warn } = exchanging({
+      trust: OWNERLESS,
+      claims: { ...CLAIMS, subject: 'https://acme.example/ci' },
+    });
+
+    expect(await exchange()).toBeNull();
+    expect(add).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { trustId: 'trust_1', workspaceId: 'ws_1' },
+      'OIDC trust github-main issues no tokens, because its subject names no owner before the *.',
+    );
+  });
+
+  it('logs nothing about such a trust for a token its issuer did not sign', async () => {
+    const { exchange, warn } = exchanging({ trust: OWNERLESS, claims: null });
+
+    expect(await exchange()).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs nothing for a trust that names an owner', async () => {
+    const { exchange, warn } = exchanging();
+
+    await exchange();
+
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('issues nothing through a trust deleted, or changed to deny the workload, while it was verified', async () => {

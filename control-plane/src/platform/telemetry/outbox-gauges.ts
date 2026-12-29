@@ -4,6 +4,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { UnknownEventTypeError } from '@platform/events/event-codec';
 import {
   DELIVERY_LANES,
   EventSubscribers,
@@ -32,6 +33,7 @@ import {
   count,
   eq,
   isNull,
+  like,
   lte,
   not,
   or,
@@ -42,7 +44,8 @@ import {
 type OutboxGauge =
   | 'spotlight.outbox.due'
   | 'spotlight.outbox.oldest_due_age_seconds'
-  | 'spotlight.outbox.dead_lettered';
+  | 'spotlight.outbox.dead_lettered'
+  | 'spotlight.outbox.awaiting_newer';
 
 @Injectable()
 export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
@@ -66,6 +69,10 @@ export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
         },
         'spotlight.outbox.dead_lettered': {
           description: 'Event deliveries that Spotlight stopped trying',
+        },
+        'spotlight.outbox.awaiting_newer': {
+          description:
+            'Event deliveries that wait for an instance that knows the types in the event',
         },
       },
       () => this.read(),
@@ -112,6 +119,7 @@ export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
         ageInSeconds(row.oldestDue, now),
       ),
       'spotlight.outbox.dead_lettered': gauge((row) => row.deadLettered),
+      'spotlight.outbox.awaiting_newer': gauge((row) => row.awaitingNewer),
     };
   }
 
@@ -119,6 +127,10 @@ export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
     const due = and(
       isNull(eventDelivery.deadLetteredAt),
       lte(eventDelivery.dueAt, now),
+    );
+    const awaitingNewer = and(
+      isNull(eventDelivery.deadLetteredAt),
+      like(eventDelivery.lastError, `${UnknownEventTypeError.REASON} %`),
     );
     const row = firstOf(
       await this.db
@@ -129,6 +141,10 @@ export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
               eventDelivery.dueAt,
             ),
           deadLettered: count(eventDelivery.deadLetteredAt),
+          awaitingNewer:
+            sql<number>`count(*) filter (where ${awaitingNewer})`.mapWith(
+              Number,
+            ),
         })
         .from(eventDelivery)
         .innerJoin(eventOutbox, eq(eventOutbox.id, eventDelivery.eventId))
@@ -139,6 +155,7 @@ export class OutboxGauges implements OnModuleInit, OnModuleDestroy {
       due: row?.due ?? 0,
       oldestDue: row?.oldestDue ?? null,
       deadLettered: row?.deadLettered ?? 0,
+      awaitingNewer: row?.awaitingNewer ?? 0,
     };
   }
 }

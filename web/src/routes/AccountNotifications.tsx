@@ -1,30 +1,27 @@
-import { AppWindow, Bell } from 'lucide-react';
 import { useState } from 'react';
 
 import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { RowIcon } from '@/components/shared/RowIcon';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifications } from '@/hooks/useBrowserNotifications';
 import { desktopApp, opensInDesktop, storeOpensInDesktop } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import type { BrowserNotificationState } from '@/lib/notifications';
 
 const DESCRIPTIONS: Record<
   Exclude<BrowserNotificationState, 'desktop'>,
-  string
+  string | null
 > = {
-  unsupported: 'This browser cannot show notifications.',
-  blocked:
-    'The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.',
-  off: 'Off.',
-  'on-while-open':
-    'On. This browser shows new items while Spotlight is open. To turn them off, block notifications for this site in the browser settings.',
-  on: 'On. This browser shows new items, also when Spotlight is closed.',
+  unsupported: t('pages.accountNotifications.browserState.unsupported'),
+  blocked: t('pages.accountNotifications.browserState.blocked'),
+  off: null,
+  'on-while-open': t('pages.accountNotifications.browserState.onWhileOpen'),
+  on: t('pages.accountNotifications.browserState.on'),
 };
 
 const FIXED: ReadonlySet<BrowserNotificationState> = new Set([
@@ -45,71 +42,38 @@ export function AccountNotifications() {
   const changing = turnOn.isPending || turnOff.isPending;
 
   return (
-    <SettingsPage
-      title="Notifications"
-      description="Spotlight tells you when a new item comes into your inbox. Each browser has its own setting."
-    >
-      {state !== 'desktop' && notifications.key.isError && (
-        <SettingsSection>
-          <CouldNotLoad
-            what="Your notification settings"
-            retrying={notifications.key.isFetching}
-            onRetry={() => void notifications.key.refetch()}
-            className="px-4 py-6 text-center"
-          />
-        </SettingsSection>
-      )}
-
-      {!desktopApp() && (
-        <SettingsSection title="Links">
-          <SettingsRow
-            label="Open links in the desktop app"
-            htmlFor="opens-in-desktop"
-            leading={<RowIcon icon={AppWindow} />}
-            description="A Spotlight link opened in this browser goes to the Spotlight desktop app. The browser asks once before it opens the app."
-          >
-            <Switch
-              id="opens-in-desktop"
-              checked={opensDesktop}
-              onCheckedChange={(checked) => {
-                storeOpensInDesktop(checked);
-                setOpensDesktop(checked);
-              }}
-            />
-          </SettingsRow>
-        </SettingsSection>
-      )}
-
-      {state === null && !notifications.key.isError && (
-        <SettingsSection title={desktopApp() ? 'This app' : 'This browser'}>
-          <LoadingStatus label="Loading your notification settings">
-            <IconRowSkeleton nameWidth="w-32" aboutWidth="w-64" />
-          </LoadingStatus>
-        </SettingsSection>
-      )}
-
-      {state === 'desktop' && (
-        <SettingsSection title="This app">
-          <SettingsRow
-            label="New inbox items"
-            leading={<RowIcon icon={Bell} />}
-          >
+    <SettingsPage title={t('pages.accountNotifications.title')}>
+      <SettingsSection
+        title={
+          desktopApp()
+            ? t('pages.accountNotifications.thisApp')
+            : t('pages.accountNotifications.thisBrowser')
+        }
+      >
+        {state === 'desktop' ? (
+          <SettingsRow label={t('pages.accountNotifications.newInboxItems')}>
             <Button
               variant="outline"
               onClick={() => desktopApp()?.openNotificationSettings?.()}
             >
-              Open macOS Settings
+              {t('pages.accountNotifications.openMacosSettings')}
             </Button>
           </SettingsRow>
-        </SettingsSection>
-      )}
-
-      {state !== null && state !== 'desktop' && !notifications.key.isError && (
-        <SettingsSection title="This browser">
+        ) : notifications.key.isError ? (
+          <CouldNotLoad
+            what={t('pages.accountNotifications.loadErrorSubject')}
+            retrying={notifications.key.isFetching}
+            onRetry={() => void notifications.key.refetch()}
+            className="px-4 py-6 text-center"
+          />
+        ) : state === null ? (
+          <LoadingStatus label={t('pages.accountNotifications.loading')}>
+            <IconRowSkeleton icon={false} nameWidth="w-32" />
+          </LoadingStatus>
+        ) : (
           <SettingsRow
-            label="New inbox items"
+            label={t('pages.accountNotifications.newInboxItems')}
             htmlFor="browser-notifications"
-            leading={<RowIcon icon={Bell} />}
             description={DESCRIPTIONS[state]}
           >
             <Switch
@@ -121,8 +85,27 @@ export function AccountNotifications() {
               }
             />
           </SettingsRow>
-        </SettingsSection>
-      )}
+        )}
+
+        {!desktopApp() && (
+          <SettingsRow
+            label={t('pages.accountNotifications.openInDesktopLabel')}
+            htmlFor="opens-in-desktop"
+            description={t(
+              'pages.accountNotifications.openInDesktopDescription',
+            )}
+          >
+            <Switch
+              id="opens-in-desktop"
+              checked={opensDesktop}
+              onCheckedChange={(checked) => {
+                storeOpensInDesktop(checked);
+                setOpensDesktop(checked);
+              }}
+            />
+          </SettingsRow>
+        )}
+      </SettingsSection>
     </SettingsPage>
   );
 }

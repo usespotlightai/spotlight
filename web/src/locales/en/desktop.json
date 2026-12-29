@@ -1,0 +1,11 @@
+{
+  "openDesktopApp": {
+    "errorDescription": "Sign in again from the Spotlight app.",
+    "openingDescription": "Signed in as {{email}}.",
+    "openedDescription": "Signed in as {{email}}. You can close this tab.",
+    "openAgain": "Open the app again",
+    "errorTitle": "Sign-in incomplete",
+    "openingTitle": "Opening the Spotlight app…",
+    "openedTitle": "Opened the Spotlight app"
+  }
+}

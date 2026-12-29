@@ -3,7 +3,7 @@ import type { ForbiddenText } from '@platform/http/resources/forbidden-acts';
 
 const changing: ForbiddenText = (kind) => [
   `Not allowed to change the ${kind}`,
-  `You can read this ${kind} but not change it. Your workspace role or token scopes do not allow it.`,
+  `You can view this ${kind}. Your workspace role or token doesn’t allow changes.`,
 ];
 
 export const FORBIDDEN_TEXTS: Readonly<
@@ -15,14 +15,14 @@ export const FORBIDDEN_TEXTS: Readonly<
   trusts: changing,
   administer: (kind) => [
     `Not allowed to administer the ${kind}`,
-    `Only workspace admins can do this. A token can never administer a ${kind}.`,
+    `Only workspace admins can do this. Tokens can’t administer this ${kind}.`,
   ],
   'create-workspaces': () => [
     'Not allowed to create a workspace',
-    'A workspace token cannot create a workspace. Only a person can create one.',
+    'Workspace tokens can’t create workspaces. Sign in with your account to create one.',
   ],
   plan: () => [
     'Not allowed to plan',
-    'Planning needs a person or a token with the plan scope.',
+    'Sign in with your account or use a token with the plan scope.',
   ],
 };

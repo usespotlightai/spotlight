@@ -5,9 +5,9 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { runNotesKeys } from '@/hooks/api/useRunNotes';
-import { taskKeys } from '@/hooks/api/useTasks';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
 import {
   type HoldEnd,

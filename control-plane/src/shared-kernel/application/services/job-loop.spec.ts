@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const MAX_TRIES = 3;
 
+const STALE = new Error('Another server saved it.');
+
 class Item implements HasPendingJob<Item> {
   constructor(
     readonly attempts: number,
@@ -56,10 +58,13 @@ class Item implements HasPendingJob<Item> {
 
 const looping = (
   start: Item,
-  processed: (item: Item, save: (item: Item) => void) => Promise<Item>,
+  processed: (item: Item, save: (item: Item) => void) => Promise<Item | null>,
   leased: () => Promise<void> = async () => {},
+  lastLook?: (item: Item) => Promise<Item | null>,
+  saving: (item: Item) => void = () => {},
 ) => {
   let stored = start;
+  let transacting = false;
   const save = (item: Item) => {
     stored = item;
   };
@@ -80,19 +85,26 @@ const looping = (
       due: async () => (stored.state === 'pending' ? stored : null),
       find: async () => stored,
       save: async (item) => {
+        saving(item);
         stored = item;
       },
       keyOf: () => 'item',
       ids: () => ({ workspaceId: 'workspace-1', runId: 'run-1' }),
       about: (item) => ({ attempts: item.attempts }),
       process: (item) => processed(item, save),
-      stale: () => false,
+      stale: (thrown) => thrown === STALE,
+      ...(lastLook && { lastLook }),
     },
     {
       inTransaction: async <T>(work: () => Promise<T>) => {
-        const done = await work();
-        await leased();
-        return done;
+        transacting = true;
+        try {
+          const done = await work();
+          await leased();
+          return done;
+        } finally {
+          transacting = false;
+        }
       },
     },
     { now: () => new Date(0), sleep: async () => {} },
@@ -111,6 +123,10 @@ const looping = (
     error,
     telemetry,
     stored: () => stored,
+    transacting: () => transacting,
+    settledElsewhere: () => {
+      stored = new Item(MAX_TRIES, 'done', false, 7);
+    },
   };
 };
 
@@ -124,6 +140,19 @@ describe('JobLoop', () => {
     await loop.processOnce();
 
     expect(loop.stored()).toMatchObject({ state: 'pending', spent: 5 });
+  });
+
+  it('leaves the job as it is when the process saved it itself', async () => {
+    const loop = looping(new Item(0, 'pending', false), async (item, save) => {
+      save(item.spending(5));
+
+      return null;
+    });
+
+    await loop.processOnce();
+
+    expect(loop.stored()).toMatchObject({ state: 'leased', spent: 5 });
+    expect(loop.error).not.toHaveBeenCalled();
   });
 
   it('waits until idle for a job another caller is still leasing', async () => {
@@ -195,6 +224,88 @@ describe('JobLoop', () => {
         runId: 'run-1',
       },
     );
+  });
+
+  it('keeps what settles a job at the last look, and gives it up when nothing does', async () => {
+    const settled = async (item: Item) =>
+      new Item(item.attempts, 'done', false);
+    const failing = async () => {
+      throw new Error('The database did not answer.');
+    };
+    const interrupted = new Item(MAX_TRIES, 'pending', false);
+    const onItsLast = new Item(0, 'pending', true);
+
+    for (const [start, last, state, outcome, looksFailed] of [
+      [interrupted, settled, 'done', 'processed', 0],
+      [interrupted, async () => null, 'dead-lettered', 'dead_lettered', 0],
+      [interrupted, failing, 'dead-lettered', 'dead_lettered', 1],
+      [onItsLast, settled, 'done', 'processed', 0],
+      [onItsLast, async () => null, 'dead-lettered', 'dead_lettered', 0],
+      [onItsLast, failing, 'dead-lettered', 'dead_lettered', 1],
+    ] as const) {
+      const looped = looping(start, failing, async () => {}, last);
+
+      await looped.processOnce();
+
+      expect(looped.stored().state).toBe(state);
+      expect(looped.report).toHaveBeenCalledTimes(state === 'done' ? 0 : 1);
+      expect(
+        looped.telemetry.counted.map(
+          (each) => each.attributes?.['spotlight.job.outcome'],
+        ),
+      ).toEqual([outcome]);
+      expect(
+        looped.error.mock.calls.filter(
+          ([, message]) =>
+            message === 'Judging runs: looking at a job for the last time',
+        ),
+      ).toHaveLength(looksFailed);
+    }
+  });
+
+  it('looks for the last time while no transaction is open, so a failed query ends none', async () => {
+    const seen: boolean[] = [];
+    const looped = looping(
+      new Item(MAX_TRIES, 'pending', false),
+      async (item) => item,
+      async () => {},
+      async () => {
+        seen.push(looped.transacting());
+        return null;
+      },
+    );
+
+    await looped.processOnce();
+
+    expect(seen).toEqual([false]);
+  });
+
+  it('leaves a job alone that another server settled during the last look', async () => {
+    const start = new Item(MAX_TRIES, 'pending', false);
+
+    for (const last of [
+      async () => null,
+      async (item: Item) => new Item(item.attempts, 'done', false),
+    ]) {
+      const looped = looping(
+        start,
+        async (item) => item,
+        async () => {},
+        last,
+        () => {
+          looped.settledElsewhere();
+          throw STALE;
+        },
+      );
+
+      await looped.processOnce();
+
+      expect(looped.stored().spent).toBe(7);
+      expect(looped.report).not.toHaveBeenCalled();
+      expect(looped.telemetry.counted).toMatchObject([
+        { attributes: { 'spotlight.job.outcome': 'stale' } },
+      ]);
+    }
   });
 
   it('counts each outcome by source, without ids', async () => {

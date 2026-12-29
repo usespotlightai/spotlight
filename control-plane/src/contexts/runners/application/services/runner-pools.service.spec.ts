@@ -5,6 +5,7 @@ import type {
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
@@ -29,6 +30,7 @@ import { EgressId } from '@runners/domain/value-objects/egress-id.vo';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -62,6 +64,7 @@ const pooling = (
   const inWorkspaces = vi.fn(async () => stored.provisioning ?? []);
 
   const fullPools = new FullPools();
+  const unreadyImages = new UnreadyImages();
   const pools = new RunnerPools(
     partial<RunnerPoolRepository>({ find, inWorkspaces }),
     partial<RunnerTrustRepository>({
@@ -82,9 +85,10 @@ const pooling = (
     storedHosts(...(stored.hosts ?? [])).hosts,
     { now: () => stored.now ?? NOW, sleep: async () => {} },
     fullPools,
+    unreadyImages,
   );
 
-  return { pools, authenticate, find, inWorkspaces, fullPools };
+  return { pools, authenticate, find, inWorkspaces, fullPools, unreadyImages };
 };
 
 const THROUGH_POOL: AuthenticatedHost = {
@@ -196,7 +200,7 @@ describe('RunnerPools', () => {
       ]);
     });
 
-    it('marks the platform pool, which has no run limit', async () => {
+    it('marks the platform pool, and says what work the operator allows it', async () => {
       const { pools } = pooling(null, {
         provisioning: [
           aPushPool(),
@@ -271,6 +275,25 @@ describe('RunnerPools', () => {
       expect(offers.hostOffers.every((each) => !('poolId' in each))).toBe(true);
     });
 
+    it('offers the hosts of a workspace for work with secrets and for review work', async () => {
+      const { pools } = pooling(null, {
+        provisioning: [aPullPool()],
+        trusts: [aTrust()],
+      });
+
+      const offers = await pools.offersIn([WORKSPACE]);
+
+      expect(
+        offers.hostOffers.map(({ allowsSecrets, allowsReviewWork }) => ({
+          allowsSecrets,
+          allowsReviewWork,
+        })),
+      ).toEqual([
+        { allowsSecrets: true, allowsReviewWork: true },
+        { allowsSecrets: true, allowsReviewWork: true },
+      ]);
+    });
+
     it('says which host offers have no host that reports in, naming their hosts and when they were last heard from', async () => {
       const trust = aTrust();
       const { pools } = pooling(null, {
@@ -290,6 +313,32 @@ describe('RunnerPools', () => {
       ).toEqual([{ hosts: ['dev-host'], since: minutesAfter(0) }, null]);
     });
 
+    it('says the default image of each online host, and nothing of one that is offline', async () => {
+      const trust = aTrust();
+      const { pools } = pooling(null, {
+        provisioning: [aPullPool()],
+        trusts: [trust],
+        hosts: [
+          aNamedHost('dev-host'),
+          aNamedHost('gh-host', { through: trust, lastAt: 30 }),
+          aNamedHost('ci-host', { through: trust, lastAt: 30, images: [] }),
+        ],
+        now: minutesAfter(30),
+      });
+
+      expect(
+        (await pools.offersIn([WORKSPACE])).hostOffers.map(
+          (each) => each.defaultImages,
+        ),
+      ).toEqual([
+        [],
+        [
+          { state: 'ready', harnesses: [HarnessId.of('claude-code')] },
+          { state: 'unknown' },
+        ],
+      ]);
+    });
+
     it('counts a pull pool with no host as quiet, as nothing can take its work', async () => {
       const { pools } = pooling(null, { provisioning: [aPullPool()] });
 
@@ -300,12 +349,43 @@ describe('RunnerPools', () => {
       ).toEqual([{ hosts: [], since: null }]);
     });
 
-    it('leaves out a disabled platform pool', async () => {
+    it('keeps a disabled platform pool apart from the pools it can ask, without its id, with what it could take', async () => {
+      const images = [RunnerImage.of('ghcr.io/acme/runner:main')];
       const { pools } = pooling(null, {
-        provisioning: [aPlatformPool({ disabled: true })],
+        provisioning: [
+          aPushPool(),
+          aPlatformPool({ disabled: true, egress: PLATFORM, labels: ['gpu'] }),
+        ],
+        platformImages: images,
       });
 
-      expect((await pools.offersIn([WORKSPACE])).pools).toEqual([]);
+      const offers = await pools.offersIn([WORKSPACE]);
+
+      expect(offers.pools.map((each) => each.key)).toEqual(['sandboxes']);
+      expect(offers.disabledPlatformPools).toEqual([
+        {
+          workspaceId: WORKSPACE,
+          labels: RunnerOffer.of(['gpu']),
+          egress: true,
+          images,
+          allowsSecrets: false,
+          allowsReviewWork: false,
+        },
+      ]);
+    });
+
+    it('names no disabled platform pool while it is enabled, or while the deployment sets no platform provisioner', async () => {
+      const enabled = pooling(null, { provisioning: [aPlatformPool()] });
+      const unset = pooling(null, {
+        provisioning: [aPlatformPool({ disabled: true })],
+        platformPool: false,
+      });
+
+      for (const { pools } of [enabled, unset]) {
+        expect(
+          (await pools.offersIn([WORKSPACE])).disabledPlatformPools,
+        ).toEqual([]);
+      }
     });
 
     it('leaves out the platform pool while the deployment sets no platform provisioner', async () => {
@@ -358,12 +438,31 @@ describe('RunnerPools', () => {
 
     it('is none while the pool waits out a 429, and back after', async () => {
       const { pools, fullPools } = pooling(null, { pool: aPushPool() });
-      fullPools.noteFull(POOL_ID.value, NOW, 10_000);
+      fullPools.noteFull(POOL_ID.value, {
+        calledAt: NOW,
+        answeredAt: NOW,
+        retryAfterMs: 10_000,
+      });
 
       await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBe(0);
       await expect(
         pools.roomIn(POOL_ID.value, new Date(NOW.getTime() + 10_000)),
       ).resolves.toBeNull();
+    });
+
+    it('is there while the pool is not ready for one image, with none for that image', async () => {
+      const { pools, unreadyImages } = pooling(null, { pool: aPushPool() });
+      const image = RunnerImage.of('ghcr.io/acme/widgets:1');
+      unreadyImages.noteNotReady(POOL_ID.value, image, {
+        calledAt: NOW,
+        answeredAt: NOW,
+        retryAfterMs: 10_000,
+      });
+
+      await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBeNull();
+      expect(pools.imageRoomsIn(POOL_ID.value, NOW)).toEqual([
+        { image, left: 0 },
+      ]);
     });
 
     it('is none for a pool that is gone or deleted', async () => {

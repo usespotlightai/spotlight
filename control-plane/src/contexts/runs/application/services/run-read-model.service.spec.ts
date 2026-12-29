@@ -18,6 +18,7 @@ import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -134,6 +135,21 @@ describe('RunReadModel.of', () => {
       }),
     });
 
+  it('names the time-out a cancelled run waited to retry, as its end did, and no failure of one that never worked', async () => {
+    const failureOf = async (run: Run) =>
+      (await reading({ run }).of([run.id])).map((each) => each.failure);
+    const waiting = queued('run_1')
+      .claim(claimer(RUNNER), NOW)
+      .timedOut(RUNNER, NOW);
+
+    await expect(
+      failureOf(waiting.cancel('The task moved on.', NOW).run),
+    ).resolves.toEqual(['timed-out']);
+    await expect(
+      failureOf(queued('run_1').cancel('The task moved on.', NOW).run),
+    ).resolves.toEqual([null]);
+  });
+
   it('says a queued run waits for the usage limit on its harness to reset (R11-P3-4)', async () => {
     const hold = HarnessHold.placed({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -160,6 +176,69 @@ describe('RunReadModel.of', () => {
       image: null,
       since: NOW,
       until: new Date('2026-11-01T02:20:00.000Z'),
+      harness: HarnessId.of('dev'),
+    });
+  });
+
+  it('says that a hold keeps a harness until runs may start again, also after it let one run through to see', async () => {
+    const reset = new Date(NOW.getTime() + 60_000);
+    const over = new Date(reset.getTime() + 1000);
+    const placed = HarnessHold.placed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      harness: HarnessId.of('dev'),
+      cause: 'usage-limit',
+      resetsAt: reset,
+      now: NOW,
+    });
+    const heldAt = (hold: HarnessHold, now: Date) =>
+      new RunReadModel(
+        partial<RunFactsReaderPort>({ runs: async () => [queued('run_held')] }),
+        partial<HarnessHoldRepository>({ in: async () => [hold] }),
+        partial<ClockPort>({ now: () => now }),
+      ).heldFor([RunId.of('run_held')]);
+    const tried = present(placed.letThrough(RunId.of('run_seen'), over, null));
+
+    expect((await heldAt(placed, NOW)).get('run_held')).toEqual({
+      cause: 'usage-limit',
+      until: reset,
+    });
+    expect(await heldAt(placed, over)).toEqual(new Map());
+    expect(tried.opensAt).not.toEqual(tried.until);
+    expect((await heldAt(tried, over)).get('run_held')).toEqual({
+      cause: 'usage-limit',
+      until: tried.opensAt,
+    });
+  });
+
+  it('names the harness of a queued run that no online host has', async () => {
+    const run = queued('run_lacking');
+    const model = new RunReadModel(
+      partial<RunFactsReaderPort>({
+        runs: async () => [run],
+        waits: async () => [
+          {
+            runId: run.id,
+            reason: 'harness-unavailable',
+            quiet: null,
+            image: null,
+            since: NOW,
+            queuedAt: run.queuedAt,
+          },
+        ],
+        archives: async () => [],
+      }),
+      partial<HarnessHoldRepository>({ in: async () => [] }),
+      partial<ClockPort>({ now: () => NOW }),
+    );
+
+    const [facts] = await model.of([run.id]);
+
+    expect(facts.waiting).toEqual({
+      reason: 'harness-unavailable',
+      quiet: null,
+      image: null,
+      since: NOW,
+      until: null,
       harness: HarnessId.of('dev'),
     });
   });

@@ -61,7 +61,7 @@ export class VapidWebPush implements WebPushPort {
 
     const response = await this.guard.fetch(request.endpoint, {
       method: request.method,
-      headers: request.headers as Record<string, string>,
+      headers: request.headers,
       body: new Uint8Array(request.body),
       redirect: 'error',
     });

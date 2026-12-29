@@ -1,0 +1,373 @@
+{
+  "alertChart": {
+    "runEndedAt": "Run ended {{endedAt}}",
+    "alert": "Alert",
+    "firedHere": "Fired here"
+  },
+  "alertChartEmpty": {
+    "runsDeleted": "The runs associated with this alert have been deleted.",
+    "noReadings": "No readings available for the runs associated with this alert."
+  },
+  "approval": {
+    "approvedWithChanges": "Request approved with changes",
+    "approved": "Request approved",
+    "approveQuestion": "Approve this request?",
+    "unnamedApprover": "the assigned approver"
+  },
+  "approvalAction": {
+    "inputReference": "this {{input}}",
+    "use": "Use <tool/>.",
+    "useWith": "Use <tool/> with <inputs/>.",
+    "useWithBelow": "Use <tool/> with <inputs/>:"
+  },
+  "approvalApproveButton": {
+    "approve": "Approve",
+    "approveLabel": "Approve {{name}}"
+  },
+  "approvalDecision": {
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss {{name}}",
+    "approverOnly": "Only {{onlyFor}} can approve this"
+  },
+  "approvalEditControls": {
+    "inputsRequired": "Complete all fields to approve"
+  },
+  "approvalHeader": {
+    "copy": "Copy {{name}}",
+    "edit": "Edit {{name}}"
+  },
+  "approvalStatus": {
+    "waitingForYou": "Waiting for you",
+    "noLongerApplies": "No longer applies",
+    "dismissed": "Dismissed"
+  },
+  "closeTaskSuggestion": {
+    "title": "Close the task?",
+    "label": "Close the task",
+    "pending": "Closing…",
+    "close": "Close",
+    "description": "<station/> marked the work as ready to close. Closing the task moves it to <completed/>."
+  },
+  "connectionCard": {
+    "connectedTitle": "Connected {{name}}",
+    "connectTitle": "Connect {{name}}?",
+    "label": "Connect {{integrationName}}",
+    "connect": "Connect",
+    "reconnectTitle": "Reconnect {{name}}?",
+    "reconnect": "Connect again"
+  },
+  "conversationSkeleton": {
+    "replyPlaceholder": "Reply…"
+  },
+  "foldedVisitNotes": {
+    "loadErrorSubject": "Couldn’t load notes for this visit."
+  },
+  "foldedVisitRow": {
+    "passedBack": "Sent back."
+  },
+  "foldedVisits": {
+    "label": "Other station visits"
+  },
+  "holdMarker": {
+    "heldBy": "{{who}} put this task on hold. Resume the line to continue.",
+    "resumedBy": "{{who}} resumed the line.",
+    "ended": "The hold ended.",
+    "outcome": {
+      "continue": "Running again at {{station}}.",
+      "moveOn": "Task moved to {{station}}.",
+      "finish": "Task completed."
+    },
+    "unknownAuthor": "Someone"
+  },
+  "inbox": {
+    "todayAt": "Today {{time}}",
+    "activity": {
+      "needsAction": "{{station}} needs permission…",
+      "waitingForBackground": "{{station}} is waiting for background work to finish…",
+      "working": "{{station}} is working…",
+      "queued": "{{station}} is waiting for an available runner.",
+      "finishing": "Agent stopped. Finishing the run…",
+      "stopping": "Stopping…"
+    },
+    "openProposals_one": "{{count}} task proposal waiting for you.",
+    "openProposals_other": "{{count}} task proposals waiting for you.",
+    "waitingAt": "Waiting at {{station}}",
+    "stationStopped": "{{station}} stopped: {{body}}",
+    "stationAsks": "{{station}} asks: {{body}}",
+    "noAgentToAnswer": "{{station}} has no agent to process your reply. Move the task to a station with an agent to continue.",
+    "agentReadsAnswer": "{{station}} is reviewing your reply…",
+    "unknownTool": "Another tool",
+    "unknownAuthor": "Someone",
+    "briefing": "Briefing",
+    "agent": "Agent",
+    "chatResolved": "Chat resolved.",
+    "waitingForYou": "Waiting for you.",
+    "details": "Details",
+    "noLongerWaiting": "No action needed.",
+    "decided": {
+      "memories": "Memory proposals reviewed.",
+      "alert": "Station alert resolved.",
+      "proposals": "Task proposals reviewed."
+    },
+    "dayAt": "{{day}} {{time}}",
+    "opened": {
+      "memories_one": "A run proposed memories for the team.",
+      "memories_other": "{{count}} runs proposed memories",
+      "alert_one": "Station alert fired.",
+      "alert_other": "{{count}} station alerts fired",
+      "proposals_one": "A run proposed a task.",
+      "proposals_other": "{{count}} tasks proposed"
+    }
+  },
+  "inboxAsked": {
+    "descriptionLabel": "Description"
+  },
+  "inboxComposer": {
+    "label": "Answer {{station}}"
+  },
+  "inboxEmpty": {
+    "description": "Questions from stations appear here. Create a task to get started.",
+    "title": "Inbox empty"
+  },
+  "inboxItemConversation": {
+    "suggestion": "Suggestion",
+    "closeTask": "Close the task",
+    "suggestions": "Suggestions"
+  },
+  "inboxItemFooter": {
+    "label": "Answer {{station}}",
+    "movedTo": "The task moved to {{name}}. No reply needed.",
+    "followerReadOnly": "You’re following this task. Only the assignee can reply here.",
+    "assigneeOnly": "Only the assignee can reply here.",
+    "teamOnly": "Only team members can reply here.",
+    "viewerReadOnly": "You have view-only access to this team’s tasks.",
+    "conversationClosed": "This conversation is closed."
+  },
+  "inboxItemSkeleton": {
+    "loading": "Loading conversation"
+  },
+  "inboxListSkeleton": {
+    "loading": "Loading inbox",
+    "open": "Open",
+    "running": "Running",
+    "resolved": "Resolved"
+  },
+  "inboxNote": {
+    "bodyLabel": "Message from {{station}}"
+  },
+  "inboxRowFrame": {
+    "unread": "Unread",
+    "newCount_one": "{{count}} new",
+    "newCount_other": "{{count}} new"
+  },
+  "inboxStep": {
+    "agentMessage": "Agent message"
+  },
+  "inboxTaskParts": {
+    "unread": "New",
+    "resolved": "Resolved",
+    "title": {
+      "memories": "Proposed memories",
+      "alert": "Station alert",
+      "taskProposals": "Proposed tasks"
+    },
+    "label": "Also waiting on this task"
+  },
+  "inboxWork": {
+    "workedFor": "Worked for {{ms}}",
+    "contextTokens": "Tokens in context: {{used}} of {{size}}",
+    "worked": "Worked",
+    "stepsOverAttempts_one": "{{steps}} over {{count}} attempt",
+    "stepsOverAttempts_other": "{{steps}} over {{count}} attempts"
+  },
+  "inboxWorking": {
+    "backgroundWork": "Background work"
+  },
+  "journalStep": {
+    "done": {
+      "read": "Read",
+      "edit": "Edited",
+      "write": "Wrote",
+      "create": "Created",
+      "execute": "Ran",
+      "search": "Searched",
+      "grep": "Grepped",
+      "fetch": "Fetched",
+      "mcp": "Called",
+      "thought": "Thought",
+      "planned": "Planned",
+      "subagent": "Delegated",
+      "waited": "Waited for",
+      "lost": "Stopped",
+      "reminded": "Reminded",
+      "turn": "Continued automatically",
+      "fallback": "Used"
+    },
+    "doing": {
+      "read": "Reading",
+      "edit": "Editing",
+      "write": "Writing",
+      "create": "Creating",
+      "execute": "Running",
+      "search": "Searching",
+      "fetch": "Fetching",
+      "mcp": "Calling",
+      "planned": "Planning",
+      "subagent": "Delegating",
+      "waited": "Waiting for",
+      "reminded": "Reminding",
+      "thought": "Thinking",
+      "fallback": "Using",
+      "unnamedCommand": "Running a command"
+    },
+    "phase": {
+      "restore": "Restore the workspace",
+      "prepare": "Prepare the workspace",
+      "setup": "Run setup",
+      "archive": "Save the workspace"
+    },
+    "phaseDoing": {
+      "restore": "Restoring the workspace",
+      "prepare": "Preparing the workspace",
+      "setup": "Running setup",
+      "archive": "Saving the workspace"
+    },
+    "asked": "Asked: {{input}}",
+    "answered": "Answered: {{output}}",
+    "withDetail": "{{verb}} {{detail}}"
+  },
+  "modified": {
+    "label": "(modified)"
+  },
+  "movedByPerson": {
+    "movedBy": "{{name}} moved the task."
+  },
+  "noteDecisions": {
+    "connectionLabel": "Connect {{integrationName}}",
+    "approval": "Approval",
+    "approvals": "Approvals",
+    "connection": "Connection",
+    "connections": "Connections"
+  },
+  "noticeSkeleton": {
+    "loading": "Loading notice"
+  },
+  "promptDisclosure": {
+    "label": "Prompt"
+  },
+  "proposedMemories": {
+    "loadErrorSubject": "Couldn’t load proposed memories."
+  },
+  "proposedMemoriesSkeleton": {
+    "loading": "Loading proposed memories"
+  },
+  "proposedMemoryCard": {
+    "copy": "Copy memory {{position}}",
+    "memory": "memory {{position}}"
+  },
+  "proposedMemoryControls": {
+    "dismiss": "Dismiss",
+    "copyHcl": "Copy as HCL",
+    "copy": "Copy",
+    "dismissLabel": "Dismiss memory {{position}}",
+    "copyHclLabel": "Copy memory {{position}} as HCL",
+    "copyLabel": "Copy file for memory {{position}}",
+    "forget": "Forget",
+    "remember": "Remember",
+    "forgetLabel": "Forget memory {{position}}",
+    "rememberLabel": "Remember memory {{position}}",
+    "mayNotDecide": "Only members of the team and workspace admins can decide on its memories."
+  },
+  "proposedMemoryFacts": {
+    "copyRequired": "Spotlight can’t write to the memory folder. Copy this memory into your configuration.",
+    "writingPullRequest": "Adding this change to the memory pull request.",
+    "forget": "Proposed in <run/>. Forget <memory/>?",
+    "remember": "Save <memory/> for <scope/> based on <run/>.",
+    "rememberInRepository": "Save <memory/> for <scope/> in <repository/> based on <run/>.",
+    "rememberInFiles": "Save <memory/> for <scope/> in <files/> in <repository/> based on <run/>.",
+    "file": "File: <file>{{path}}</file>",
+    "forgottenBy": "{{name}} chose to forget it.",
+    "rememberedBy": "{{name}} chose to remember it.",
+    "forgottenByUnknown": "Marked for removal.",
+    "rememberedByUnknown": "Marked to remember."
+  },
+  "runProposedTasks": {
+    "loadErrorSubject": "Couldn’t load proposed tasks."
+  },
+  "runProposedTasksSkeleton": {
+    "loading": "Loading proposed tasks"
+  },
+  "runThread": {
+    "loadErrorSubject": "Couldn’t load the run’s conversation."
+  },
+  "stationAlert": {
+    "recentRuns": "Recent runs",
+    "openInInsights": "Open in Insights",
+    "title": "Alert fired at {{station}}",
+    "membersOnlyTitle": "Only team members can see this alert",
+    "loadErrorSubject": "Couldn’t load the alert."
+  },
+  "stationAlertSkeleton": {
+    "loading": "Loading alert"
+  },
+  "stepsWork": {
+    "working": "Working",
+    "worked": "Worked",
+    "loading": "Loading",
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps"
+  },
+  "unsentMessage": {
+    "conversationChanged": "Couldn’t send your message because the conversation changed.",
+    "copySuccess": "Message copied",
+    "copyError": "Couldn’t copy message",
+    "title": "Your message was not sent",
+    "copy": "Copy message",
+    "attachAgain": "Attach again: {{files}}."
+  },
+  "useDockedMemories": {
+    "label": "Memory {{number}}",
+    "kind": "Memory proposal",
+    "group": "Memories proposed"
+  },
+  "useDockedTaskProposals": {
+    "kind": "Task proposal",
+    "group": "Tasks proposed"
+  },
+  "worldMessage": {
+    "deferredTo": "Received during a run. If the run doesn’t move the task, it will move to {{deferredTo}} when the run ends.",
+    "bodyLabel": "Update from {{from}}",
+    "authorsIn": "{{authors}} in {{from}}",
+    "bodyLabelUnknownSource": "What came in"
+  },
+  "connectionSentence": {
+    "youConnected": "You connected <integration/>. The run resumed.",
+    "personConnected": "<person/> connected <integration/>. The run resumed.",
+    "askedYou": "The run asked you to connect <integration/>.",
+    "askedPerson": "The run asked <person/> to connect <integration/>.",
+    "ifYouConnect": "Connect your <integration/> account to resume the run.",
+    "waitsForPerson": "The run is waiting for <person/> to connect <integration/>.",
+    "unnamedPerson": "the person who started this task",
+    "newHostYouConnect": "<integration/> now includes <host/>. Reconnect to resume the run.",
+    "newHostAwaitsPerson": "<integration/> now includes <host/>. Waiting for <person/> to reconnect."
+  },
+  "failureCount": {
+    "failedTimes_one": "Failed {{count}} time",
+    "failedTimes_other": "Failed {{count}} times"
+  },
+  "nameAgentActions": {
+    "dismiss": "Dismiss",
+    "dismissError": "Couldn’t dismiss the notice. Try again."
+  },
+  "agentNote": {
+    "answered": "<agent>{{name}}</agent> answered {{station}}",
+    "toTeam": "<agent>{{name}}</agent> to the team",
+    "working": "<agent>{{name}}</agent> is working on this",
+    "bodyLabel": "{{name}}’s message"
+  },
+  "correctAnswer": {
+    "correct": "Correct",
+    "label": "Correct {{name}}’s answer",
+    "placeholder": "What is the right answer?"
+  }
+}

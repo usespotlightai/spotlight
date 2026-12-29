@@ -8,9 +8,11 @@ import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { startChat, type ChatResponseDto } from '@/lib/api';
+import { forgetOnDevice, uploadFromDevice } from '@/lib/device-files';
 import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { nonEmpty } from '@/lib/non-empty';
+import { timeZone } from '@/lib/time-zone';
 
 type StartChatInput = {
   teamId: string;
@@ -22,6 +24,8 @@ type StartChatInput = {
   attachments: string[];
   traces: string[];
   targetStation?: string;
+  // The agent to talk to, which brings its own model.
+  agentId: string;
 };
 
 export function useStartChat(): UseMutationResult<
@@ -33,11 +37,14 @@ export function useStartChat(): UseMutationResult<
 
   return useMutation({
     mutationFn: async ({ teamId, ...body }: StartChatInput) => {
+      await uploadFromDevice(body.attachments);
+
       const { data, response } = await startChat({
         path: { teamId },
-        body,
+        body: { ...body, timeZone: timeZone() },
         throwOnError: true,
       });
+      void forgetOnDevice(body.attachments);
       queryClient.setQueryData(chatKeys.one(data.id), data);
       if (nonEmpty(data.runId)) {
         const fresh = { updatedAt: 0 };

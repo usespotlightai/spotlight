@@ -30,6 +30,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
@@ -383,7 +384,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
 
     await block(web, [api]);
     await context.inTransaction(async () =>
-      tasks.remove((await found(api.id)).deleted()),
+      tasks.remove((await found(api.id)).deleted(line, new Date())),
     );
 
     for (const each of committed) {
@@ -399,7 +400,8 @@ describe('what blocks what, against Postgres (e2e)', () => {
       isAdmin: false,
       teamsSeen: new Set([line.teamId.value]),
       teamsActedOn: new Set([line.teamId.value]),
-      teamsJoined: new Set([line.teamId.value]),
+      teamsJoined: new Map([[line.teamId.value, new Date(0)]]),
+      teamActors: new Map([[line.teamId.value, TeamActors.of([owner])]]),
     });
 
     expect(asked.blocked).toBe(false);
@@ -411,6 +413,30 @@ describe('what blocks what, against Postgres (e2e)', () => {
     expect(
       open.some((each) => each.kind === 'task' && each.taskId === web.id.value),
     ).toBe(true);
+  });
+
+  it('starts a task whose blocker was completed and then deleted, though it hears of the deletion first', async () => {
+    const api = await inBacklog('Add the API');
+    const web = await inBacklog('Show it on the web');
+
+    await block(web, [api]);
+    await completing(api);
+    await context.inTransaction(async () =>
+      tasks.remove((await found(api.id)).deleted(line, new Date())),
+    );
+
+    for (const each of committed) {
+      if (each instanceof TaskDeleted && each.taskId.equals(api.id)) {
+        await release().onDeleted(each);
+      }
+    }
+    const started = await found(web.id);
+    await releasedFor(api);
+
+    expect(started.stationId).toEqual(line.entry?.id);
+    expect(started.awaitingReview).toBe(false);
+    expect(started.currentRunId).not.toBeNull();
+    expect((await found(web.id)).currentRunId).toEqual(started.currentRunId);
   });
 
   it('starts one run for a released task whose save first lost to another write', async () => {

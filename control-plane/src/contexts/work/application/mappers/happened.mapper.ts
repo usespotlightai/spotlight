@@ -2,8 +2,10 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type {
+  AsksAgentPayload,
   Happened,
   InboundAttachment,
   ReviewPayload,
@@ -29,6 +31,7 @@ export interface ReceivedHappening {
   readonly ourOwn: boolean;
   readonly opens: OpensWith | null;
   readonly chat: StartsChat | null;
+  readonly asksAgent: AsksAgent | null;
   readonly continuesChat: boolean;
   readonly attachments: readonly InboundAttachment[];
 }
@@ -36,7 +39,17 @@ export interface ReceivedHappening {
 export interface StartsChat {
   readonly email: string | null;
   readonly harness: string | null;
+  readonly surroundings: string | null;
   readonly marks: readonly ChatMark[];
+}
+
+export interface AsksAgent {
+  readonly gitHubAccount: string | null;
+  readonly marks: readonly ChatMark[];
+  readonly surroundings: string | null;
+  readonly role: AsksAgentPayload['role'];
+  readonly unnamed: AsksAgentPayload['unnamed'];
+  readonly repository: Repository | null;
 }
 
 const reviewOf = (
@@ -85,11 +98,14 @@ export const HappenedMapper = {
         summary: happened.summary,
         answers: happened.answers,
         spotlightAuthored: happened.message?.spotlightAuthored === true,
+        fromRepository: happened.message?.fromRepository === true,
         state: happened.state,
         closedPullRequest: nonEmpty(happened.closedPullRequest)
           ? PullRequestUrl.of(happened.closedPullRequest)
           : null,
         closedUnmerged: happened.closedUnmerged ?? false,
+        closedByBot: happened.closedByBot ?? false,
+        closedAt: happened.closedAt ?? null,
       },
       correlationKeys,
       anchor: happened.message ? Anchor.of(happened.message) : null,
@@ -112,7 +128,23 @@ export const HappenedMapper = {
         ? {
             email: (happened.chat.email?.trim() ?? '') || null,
             harness: happened.chat.harness,
+            surroundings: (happened.chat.surroundings?.trim() ?? '') || null,
             marks: happened.chat.marks.map((each) =>
+              ChatMark.of(HappenedMapper.markOf(each), each.finds),
+            ),
+          }
+        : null,
+      asksAgent: happened.asksAgent
+        ? {
+            gitHubAccount: happened.asksAgent.gitHubAccount,
+            surroundings:
+              (happened.asksAgent.surroundings?.trim() ?? '') || null,
+            role: happened.asksAgent.role,
+            unnamed: happened.asksAgent.unnamed,
+            repository: nonEmpty(happened.asksAgent.repository)
+              ? Repository.of(happened.asksAgent.repository)
+              : null,
+            marks: happened.asksAgent.marks.map((each) =>
               ChatMark.of(HappenedMapper.markOf(each), each.finds),
             ),
           }

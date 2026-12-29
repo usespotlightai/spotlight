@@ -4,6 +4,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
@@ -17,6 +18,7 @@ import {
 import type { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
 import type { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 export type InboxRequestAccess = 'seesTasks' | 'actsOnTasks';
@@ -26,6 +28,7 @@ export interface InboxRequestVisibility {
   readonly viewer: UserId;
   readonly assignee: UserId | null;
   readonly team: TeamStanding;
+  readonly actors: TeamActors;
 }
 
 export interface InboxRequestAudience {
@@ -33,6 +36,10 @@ export interface InboxRequestAudience {
   readonly unassigned: boolean;
   readonly formsForTeamActors: readonly InboxRequestForm[];
 }
+
+// Each server has its own clock, so one that is behind can say a time before the one that the next change has to follow.
+const notBefore = (earliest: Date, at: Date): Date =>
+  at < earliest ? earliest : at;
 
 export class InboxRequest extends EventRecorder {
   private constructor(
@@ -59,8 +66,11 @@ export class InboxRequest extends EventRecorder {
     form: InboxRequestForm;
     about: InboxRequestSubject;
     asks?: InboxRequestAsks;
+    /** When the newest question was made, where that is known. */
+    newestAt?: Date;
     now: Date;
   }): InboxRequest {
+    const openedAt = notBefore(input.newestAt ?? input.now, input.now);
     const created = new InboxRequest(
       input.id,
       input.workspaceId,
@@ -69,7 +79,7 @@ export class InboxRequest extends EventRecorder {
       input.about,
       input.asks ?? InboxRequestAsks.ONE,
       input.now,
-      input.now,
+      openedAt,
       [],
       null,
       false,
@@ -80,7 +90,7 @@ export class InboxRequest extends EventRecorder {
         created.id,
         created.workspaceId,
         created.taskId,
-        input.now,
+        openedAt,
       ),
     );
 
@@ -214,15 +224,19 @@ export class InboxRequest extends EventRecorder {
       return visibility.team.actsOnTasks;
     }
 
-    return visibility.assignee
-      ? visibility.assignee.equals(audience.assignee)
+    const assignee = visibility.actors.assigneeWhoCounts(visibility.assignee);
+
+    return assignee
+      ? assignee.equals(audience.assignee)
       : audience.unassigned && visibility.team.seesTasks;
   }
 
   static standingOf(
     visibility: InboxRequestVisibility,
   ): ConversationStanding | null {
-    if (visibility.assignee?.equals(visibility.viewer)) {
+    const assignee = visibility.actors.assigneeWhoCounts(visibility.assignee);
+
+    if (assignee?.equals(visibility.viewer)) {
       return 'assignee';
     }
 
@@ -231,7 +245,26 @@ export class InboxRequest extends EventRecorder {
         ? visibility.team.actsOnTasks
         : visibility.team.takesTasks;
 
-    return visibility.assignee === null && forTheTeam ? 'team' : null;
+    return assignee === null && forTheTeam ? 'team' : null;
+  }
+
+  // Whoever can settle an open request is told of it. Others only find it in their inbox.
+  static waitsFor(
+    visibility: InboxRequestVisibility,
+    resolvedAt: Date | null,
+  ): boolean {
+    return (
+      InboxRequest.visibleTo(visibility) &&
+      InboxRequest.resolvableBy(visibility.team, resolvedAt)
+    );
+  }
+
+  // It is shown to the viewer only because the assignee of its task cannot act.
+  static standsIn(visibility: InboxRequestVisibility): boolean {
+    return (
+      InboxRequest.requiredAccess(visibility.form) !== 'actsOnTasks' &&
+      visibility.actors.standInFor(visibility.assignee)
+    );
   }
 
   static unread(seen: {
@@ -252,13 +285,15 @@ export class InboxRequest extends EventRecorder {
     });
   }
 
+  // Who reads it has seen the question that opened it, so the read is not before that one.
   readBy(viewer: UserId, now: Date): InboxRequest {
     if (!this.unreadBy(viewer)) {
       return this;
     }
 
+    const at = notBefore(this.openedAt, now);
     const read = this.with({
-      reads: [...this.reads, InboxRequestRead.of({ by: viewer, at: now })],
+      reads: [...this.reads, InboxRequestRead.of({ by: viewer, at })],
     });
 
     read.record(
@@ -276,19 +311,56 @@ export class InboxRequest extends EventRecorder {
   // While it is open, the asker can say how many questions are left; an
   // answered one does not count as new again.
   stillAsks(asks: InboxRequestAsks): InboxRequest {
-    return !this.open || this.asks.equals(asks) ? this : this.with({ asks });
-  }
-
-  asksAgain(asks: InboxRequestAsks, now: Date): InboxRequest {
-    if (this.open) {
-      return this.stillAsks(asks);
-    }
-
-    if (this.resolvedByAPerson && !asks.exceeds(this.asks)) {
+    if (!this.open || this.asks.equals(asks)) {
       return this;
     }
 
-    return this.reopen(now).stillAsks(asks);
+    const changed = this.with({ asks });
+
+    changed.record(
+      new InboxRequestAsksChanged(this.id, this.workspaceId, this.taskId),
+    );
+
+    return changed;
+  }
+
+  // What a person closed comes back for a question they have not seen: one made after they closed it, or more questions than it showed. An open one becomes unread for whoever read it before the newest question was made.
+  asksAgain(asks: InboxRequestAsks, newestAt: Date, now: Date): InboxRequest {
+    if (!this.resolvedAt) {
+      return this.dropsReadsBefore(newestAt).stillAsks(asks);
+    }
+
+    if (
+      this.resolvedByAPerson &&
+      newestAt <= this.resolvedAt &&
+      !asks.exceeds(this.asks)
+    ) {
+      return this;
+    }
+
+    return this.reopen(notBefore(newestAt, now)).stillAsks(asks);
+  }
+
+  // It counts as opened when the question that made it unread was made, so that the inbox announces it again.
+  private dropsReadsBefore(newestAt: Date): InboxRequest {
+    const reads = this.reads.filter((each) => each.at >= newestAt);
+
+    if (reads.length === this.reads.length) {
+      return this;
+    }
+
+    const reopened = this.with({ reads, openedAt: newestAt });
+
+    reopened.record(
+      new InboxRequestReopened(
+        this.id,
+        this.workspaceId,
+        this.taskId,
+        newestAt,
+      ),
+    );
+
+    return reopened;
   }
 
   settled(now: Date): InboxRequest {
@@ -306,8 +378,9 @@ export class InboxRequest extends EventRecorder {
       return this;
     }
 
+    const resolvedAt = notBefore(this.openedAt, now);
     const resolved = this.with(
-      { resolvedAt: now, resolvedByAPerson: byAPerson },
+      { resolvedAt, resolvedByAPerson: byAPerson },
       (event) =>
         !(
           event instanceof InboxRequestOpened ||
@@ -316,17 +389,23 @@ export class InboxRequest extends EventRecorder {
     );
 
     resolved.record(
-      new InboxRequestResolved(this.id, this.workspaceId, this.taskId, now),
+      new InboxRequestResolved(
+        this.id,
+        this.workspaceId,
+        this.taskId,
+        resolvedAt,
+      ),
     );
 
     return resolved;
   }
 
   reopen(now: Date): InboxRequest {
-    if (!InboxRequest.reopenable(this.resolvedAt)) {
+    if (!this.resolvedAt) {
       return this;
     }
 
+    const openedAt = notBefore(this.resolvedAt, now);
     const reopened = new InboxRequest(
       this.id,
       this.workspaceId,
@@ -335,7 +414,7 @@ export class InboxRequest extends EventRecorder {
       this.about,
       this.asks,
       this.createdAt,
-      now,
+      openedAt,
       [],
       null,
       false,
@@ -347,7 +426,7 @@ export class InboxRequest extends EventRecorder {
         reopened.id,
         reopened.workspaceId,
         reopened.taskId,
-        now,
+        openedAt,
       ),
     );
 
@@ -357,6 +436,7 @@ export class InboxRequest extends EventRecorder {
   private with(
     change: {
       asks?: InboxRequestAsks;
+      openedAt?: Date;
       reads?: readonly InboxRequestRead[];
       resolvedAt?: Date;
       resolvedByAPerson?: boolean;
@@ -371,7 +451,7 @@ export class InboxRequest extends EventRecorder {
       this.about,
       change.asks ?? this.asks,
       this.createdAt,
-      this.openedAt,
+      change.openedAt ?? this.openedAt,
       change.reads ?? this.reads,
       change.resolvedAt ?? this.resolvedAt,
       change.resolvedByAPerson ?? this.resolvedByAPerson,

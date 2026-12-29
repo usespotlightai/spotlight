@@ -4,6 +4,7 @@ import { PatternReview } from '@/components/features/maintenance/PatternReview';
 import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
 import { SidePaneHeader } from '@/components/shared/SidePaneHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 import { PATTERN_PANEL_SLOT } from '@/lib/maintenance';
 
 const PATTERN_PANE: PaneConfig = {
@@ -11,7 +12,7 @@ const PATTERN_PANE: PaneConfig = {
   min: 320,
   max: 720,
   initial: 480,
-  label: 'Resize the pattern',
+  label: t('maintenance.patternPanel.resize'),
 };
 
 type PatternPanelProps = {
@@ -33,14 +34,14 @@ export function PatternPanel({
     <SidePane pane={PATTERN_PANE} open={open}>
       <div
         role="region"
-        aria-label="Pattern"
+        aria-label={t('maintenance.patternPanel.title')}
         data-slot={PATTERN_PANEL_SLOT}
         className="flex min-h-0 flex-1 flex-col"
       >
         <SidePaneHeader
           icon={Repeat}
-          title="Pattern"
-          closeLabel="Close the pattern"
+          title={t('maintenance.patternPanel.title')}
+          closeLabel={t('maintenance.patternPanel.close')}
           onClose={onClose}
         />
 

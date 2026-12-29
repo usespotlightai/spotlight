@@ -20,9 +20,12 @@ type RunArgs = {
   readonly waiting:
     | 'none'
     | 'hosts-pull'
+    | 'harness-unavailable'
+    | 'no-default-image'
     | 'no-pool-has-room'
     | 'no-pool-keeps-its-working-copies'
-    | 'no-pool-matches';
+    | 'no-pool-matches'
+    | 'platform-pool-disabled';
 };
 
 const meta = {
@@ -51,9 +54,12 @@ const meta = {
       waiting: choice('Why the working run waits', {
         none: 'It does not wait',
         'hosts-pull': 'For the hosts of a pull pool',
+        'harness-unavailable': 'For a host that has its agent',
+        'no-default-image': 'For a host with a default image',
         'no-pool-has-room': 'For a full pool',
         'no-pool-keeps-its-working-copies': 'For a pool that keeps its store',
         'no-pool-matches': 'For a pool that fits',
+        'platform-pool-disabled': 'For the platform pool, which is off',
       }),
     },
     world: ({ hold, waiting }) => {
@@ -178,29 +184,48 @@ export const Held: Story = {
 export const Waiting: Story = {
   name: 'Waiting for a pool',
   args: { run: 'run_retries_3', waiting: 'no-pool-has-room' },
-  play: waitsBecause(/The pools that can take this run are full/),
+  play: waitsBecause(/All compatible pools are busy/),
 };
 
 export const WaitingForTheHostsOfAPullPool: Story = {
   args: { run: 'run_retries_3', waiting: 'hosts-pull' },
-  play: waitsBecause(/Only the hosts of a pull pool or a trust/),
+  play: waitsBecause(
+    /Waiting for a host in a pull pool or trust to pick up this run/,
+  ),
+};
+
+export const WaitingForAHostWithADefaultImage: Story = {
+  args: { run: 'run_retries_3', waiting: 'no-default-image' },
+  play: waitsBecause(/Waiting for an online host’s default image/),
+};
+
+export const WaitingForAHostThatHasItsAgent: Story = {
+  args: { run: 'run_retries_3', waiting: 'harness-unavailable' },
+  play: waitsBecause(/No online host has Codex in the required image/),
 };
 
 export const WaitingForAPoolThatKeepsItsStore: Story = {
   args: { run: 'run_retries_3', waiting: 'no-pool-keeps-its-working-copies' },
-  play: waitsBecause(/No pool or trust keeps its working copies/),
+  play: waitsBecause(/No pool or trust can access the working copy/),
 };
 
 export const WaitingForAPoolThatFits: Story = {
   args: { run: 'run_retries_3', waiting: 'no-pool-matches' },
-  play: waitsBecause(/No pool can take this run/),
+  play: waitsBecause(/No pool matches this run/),
+};
+
+export const WaitingForThePlatformPoolToBeOn: Story = {
+  args: { run: 'run_retries_3', waiting: 'platform-pool-disabled' },
+  play: waitsBecause(
+    /Only the platform pool supports this run, but it’s disabled for this workspace/,
+  ),
 };
 
 export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the run' }),
+      await canvas.findByRole('status', { name: 'Loading run' }),
     ).toBeVisible();
   },
 };
@@ -210,7 +235,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The run could not be loaded.'),
+      await canvas.findByText('Couldn’t load the run.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

@@ -109,8 +109,10 @@ import {
   SIGNUP_SURVEYS,
   type SignupSurveysPort,
 } from '@identity/application/ports/signup-surveys.port';
+import { SUSPENDED_MEMBERS } from '@identity/application/ports/suspended-members.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
+import { TEAM_JOIN_DATES } from '@identity/application/ports/team-join-dates.port';
 import {
   USER_EMAIL_MAIL,
   type UserEmailMailPort,
@@ -232,6 +234,8 @@ import { DrizzleMemberDirectory } from '@identity/infrastructure/persistence/dri
 import { DrizzleMemberReader } from '@identity/infrastructure/persistence/drizzle/readers/member.reader';
 import { DrizzleOidcTrustReader } from '@identity/infrastructure/persistence/drizzle/readers/oidc-trust.reader';
 import { DrizzlePersonReader } from '@identity/infrastructure/persistence/drizzle/readers/person.reader';
+import { DrizzleSuspendedMembers } from '@identity/infrastructure/persistence/drizzle/readers/suspended-members.reader';
+import { DrizzleTeamJoinDatesReader } from '@identity/infrastructure/persistence/drizzle/readers/team-join-dates.reader';
 import { DrizzleUserEmailReader } from '@identity/infrastructure/persistence/drizzle/readers/user-email.reader';
 import { DrizzleWorkspaceDirectory } from '@identity/infrastructure/persistence/drizzle/readers/workspace-directory.reader';
 import { DrizzleWorkspaceRecords } from '@identity/infrastructure/persistence/drizzle/readers/workspace-records.reader';
@@ -307,6 +311,10 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import { WORKLOAD_TOKENS } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -374,10 +382,12 @@ const adapters: Provider[] = [
   },
   { provide: PERSON_READER, useClass: DrizzlePersonReader },
   { provide: MEMBER_READER, useClass: DrizzleMemberReader },
+  { provide: TEAM_JOIN_DATES, useClass: DrizzleTeamJoinDatesReader },
   { provide: WORKSPACE_DIRECTORY, useClass: DrizzleWorkspaceDirectory },
   { provide: OIDC_TRUST_READER, useClass: DrizzleOidcTrustReader },
   { provide: MEMBER_DIRECTORY, useClass: DrizzleMemberDirectory },
   { provide: MEMBER_LOOKUP, useExisting: MEMBER_DIRECTORY },
+  { provide: SUSPENDED_MEMBERS, useClass: DrizzleSuspendedMembers },
   { provide: INVITE_READER, useClass: DrizzleInviteReader },
   { provide: USER_EMAIL_READER, useClass: DrizzleUserEmailReader },
   { provide: EMAIL_OWNERS, useClass: DrizzleEmailOwners },
@@ -472,12 +482,18 @@ const services: Provider[] = [
   },
   {
     provide: IssuedTokens,
-    inject: [DrizzleWorkspaceTokenRepository, CLOCK, TRANSACTION],
+    inject: [
+      DrizzleWorkspaceTokenRepository,
+      CLOCK,
+      TRANSACTION,
+      ENTRIES_APART,
+    ],
     useFactory: (
       tokens: DrizzleWorkspaceTokenRepository,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new IssuedTokens(tokens, clock, transaction),
+      apart: EntriesApartOf,
+    ) => new IssuedTokens(tokens, clock, transaction, apart),
   },
   {
     provide: ExpiredTokensWorker,
@@ -706,6 +722,7 @@ const handlers: Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
   ),
   ...bindQueryHandler(

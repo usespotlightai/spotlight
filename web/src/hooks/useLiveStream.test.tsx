@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { useInboxNotifier } from '@/hooks/useInboxNotifier';
 import {
   GAP_WAIT_MS,
@@ -14,6 +15,7 @@ import {
 import { isLive, LIVE_BATCH_MS, liveStaleTime, STALE_MS } from '@/lib/live';
 import { REOPEN_MS } from '@/lib/live-connection-machine';
 import { LIVE_SEQUENCES_KEY } from '@/lib/live-sequences';
+import { syncedListKeys } from '@/lib/synced-list';
 
 type Listener = (event: { data: string }) => void;
 
@@ -147,6 +149,8 @@ describe('useLiveStream', () => {
       [{ queryKey: ['tasks'] }],
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
+      [{ queryKey: ['artifacts'] }],
+      [{ queryKey: ['agents'] }],
     ]);
   });
 
@@ -167,6 +171,7 @@ describe('useLiveStream', () => {
       { queryKey: ['chat', 'chat_1'] },
       { queryKey: ['chats'] },
       { queryKey: ['journal-runs', 'chat', 'chat_1'] },
+      { queryKey: ['agents', 'presence'] },
     ]);
   });
 
@@ -483,6 +488,36 @@ describe('useLiveStream', () => {
     expect(invalidated.mock.calls).toEqual([[]]);
   });
 
+  it('drops the board of a lost team at once, and reads the rest again on the new stream', () => {
+    const { client, invalidated, stream } = watching();
+    act(() => stream.send('ready', READY));
+    client.setQueryData(syncedListKeys.one('board', 'team_1'), {
+      position: '4',
+    });
+    client.setQueryData(taskKeys.forTeam('team_1'), []);
+    invalidated.mockClear();
+
+    act(() =>
+      stream.send('changed', {
+        topic: 'workspaces',
+        ids: { workspaceId: 'ws_1' },
+      }),
+    );
+
+    expect(
+      client.getQueryData(syncedListKeys.one('board', 'team_1')),
+    ).toBeUndefined();
+    expect(client.getQueryData(taskKeys.forTeam('team_1'))).toBeUndefined();
+
+    act(() => streams[1].send('ready', CAUGHT_UP));
+    expect(invalidated.mock.calls).toEqual([[]]);
+
+    act(() => streams[1].send('reopen'));
+    invalidated.mockClear();
+    act(() => streams[2].send('ready', CAUGHT_UP));
+    expect(invalidated).not.toHaveBeenCalled();
+  });
+
   it('falls back to the new stream when the old one ends before the handover', () => {
     const { invalidated, stream } = watching();
     act(() => stream.send('ready', READY));
@@ -522,6 +557,12 @@ describe('useLiveStream', () => {
 });
 
 describe('queriesTouchedBy', () => {
+  it('refreshes an open chat with the inbox, which knows whom its questions wait for', () => {
+    expect(queriesTouchedBy({ topic: 'inbox', ids: {} })).toContainEqual([
+      'chat',
+    ]);
+  });
+
   it('refreshes the board, inbox and that task’s runs, moves and proposals for a task change', () => {
     expect(
       queriesTouchedBy({ topic: 'task', ids: { taskId: 'task_1' } }),
@@ -529,12 +570,27 @@ describe('queriesTouchedBy', () => {
       ['tasks'],
       ['inbox'],
       ['runs'],
+      ['agents', 'presence'],
       ['runs', 'task', 'task_1'],
       ['task-moves', 'task_1'],
       ['task-proposals', 'task_1'],
+      ['agent-notes', 'task_1'],
       ['trace', 'task', 'task_1'],
       ['journal-runs', 'task', 'task_1'],
     ]);
+  });
+
+  it('refreshes the artifacts for an artifact change, not what is open', () => {
+    expect(
+      queriesTouchedBy({
+        topic: 'artifact',
+        ids: { artifactId: 'artifact_1' },
+      }),
+    ).toEqual([['artifacts']]);
+  });
+
+  it('refreshes the agents for an agent change', () => {
+    expect(queriesTouchedBy({ topic: 'agent', ids: {} })).toEqual([['agents']]);
   });
 
   it('refreshes run lists, the board and the chats for a run change', () => {
@@ -545,6 +601,7 @@ describe('queriesTouchedBy', () => {
         ['chats'],
         ['chat'],
         ['inbox'],
+        ['agents', 'presence'],
         ['journal', 'run_1'],
       ],
     );

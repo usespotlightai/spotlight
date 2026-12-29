@@ -26,7 +26,7 @@ const modeOf = (code: string): string => {
   }
 };
 
-// The tasks of the pattern at its searched station the search saw, and the new ones since it ended.
+// The tasks of the pattern the search saw at its station, and the new ones since it ended at the station another search would run at.
 const tasksAround = (
   pattern: Pattern,
   end: PatternSearchEnd,
@@ -39,15 +39,16 @@ const tasksAround = (
       : { seen: end.seenTasks, since: evidence.finding.tasks - end.seenTasks };
   }
 
-  const station = pattern.searchedStation;
   const before = new Set<string>();
   const after = new Set<string>();
 
-  for (const member of pattern.members) {
-    if (member.stationId.equals(station)) {
-      (member.at.getTime() <= end.at.getTime() ? before : after).add(
-        member.taskId.value,
-      );
+  for (const { at, stationId, taskId } of pattern.members) {
+    if (at.getTime() <= end.at.getTime()) {
+      if (stationId.equals(pattern.searchedStation)) {
+        before.add(taskId.value);
+      }
+    } else if (stationId.equals(pattern.mainStation)) {
+      after.add(taskId.value);
     }
   }
 

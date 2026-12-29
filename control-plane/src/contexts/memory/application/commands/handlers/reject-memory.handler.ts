@@ -28,7 +28,7 @@ export class RejectMemoryHandler implements CommandHandlerPort<
 
   async execute(command: RejectMemoryCommand): Promise<void> {
     try {
-      const reviewing = await this.access.ofTask(
+      const reviewing = await this.access.toDecide(
         TeamId.of(command.teamId),
         TaskId.of(command.taskId),
         UserId.of(command.viewerId),
@@ -41,7 +41,7 @@ export class RejectMemoryHandler implements CommandHandlerPort<
       const runId = RunId.of(command.runId);
       const id = MemoryProposalId.of(command.proposalId);
 
-      await this.heldNoted(reviewing.task.id, runId, id);
+      await this.lookedUp(reviewing.task.id, runId, id);
       await this.transaction.inTransaction(async () => {
         const set = await this.sets.forTaskLocked(reviewing.task.id);
 
@@ -64,10 +64,11 @@ export class RejectMemoryHandler implements CommandHandlerPort<
   }
 
   /**
-   * Asks the code host whether a person pushed to the open pull request that holds the proposal, which no drafting
-   * may have seen yet, and notes it so the reject is refused: Spotlight could not take the memory out.
+   * Asks the code host whether a person merged or closed the open pull request that holds the proposal, or pushed to
+   * it, which Spotlight may not have heard of yet. Notes it so the reject is refused: the team decided already, or
+   * Spotlight could not take the memory out.
    */
-  private async heldNoted(
+  private async lookedUp(
     taskId: TaskId,
     runId: RunId,
     id: MemoryProposalId,
@@ -80,19 +81,26 @@ export class RejectMemoryHandler implements CommandHandlerPort<
     const pullRequest =
       written &&
       set?.pullRequests.all.find(
-        (each) =>
-          each.url.equals(written.pullRequest) &&
-          each.state === 'open' &&
-          !each.held,
+        (each) => each.url.equals(written.pullRequest) && each.state === 'open',
       );
 
+    if (!set || !pullRequest) {
+      return;
+    }
+
+    const { url, repository, branch, number } = pullRequest;
+    const state = await this.pullRequests.stateOf(
+      set.workspaceId,
+      repository,
+      number,
+    );
+
     if (
-      !set ||
-      !pullRequest ||
+      state === 'open' &&
       !(await this.pullRequests.heldByAPerson(
         set.workspaceId,
-        pullRequest.repository,
-        pullRequest.branch,
+        repository,
+        branch,
         memoryProposalsMark(set.id),
       ))
     ) {
@@ -103,7 +111,15 @@ export class RejectMemoryHandler implements CommandHandlerPort<
       const locked = await this.sets.forTaskLocked(taskId);
 
       if (locked) {
-        await this.sets.save(locked.pullRequestHeld(pullRequest.url));
+        await this.sets.save(
+          state === 'open'
+            ? locked.pullRequestHeld(url)
+            : locked.pullRequestSettled({
+                url,
+                merged: state === 'merged',
+                at: this.clock.now(),
+              }),
+        );
       }
     });
   }

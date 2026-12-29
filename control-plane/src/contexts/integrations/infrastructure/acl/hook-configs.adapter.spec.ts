@@ -30,6 +30,7 @@ const configsOf = (definition: Readonly<Record<string, unknown>>) =>
         teamId: TEAM,
         key: 'dba',
         version: 1,
+        definition: definition,
         written: writtenHookDocumentOf('dba', definition),
       }),
       at: async () => null,
@@ -149,6 +150,7 @@ describe('HookConfigs', () => {
 
 describe('HookConfigs.mayFireAt', () => {
   const recordOf = (key: string, match: Record<string, unknown>) => ({
+    definition: { match },
     id: `hook_${key}`,
     teamId: TEAM,
     key,
@@ -230,6 +232,7 @@ describe('HookConfigs.startingAt and readPlanned', () => {
             teamId: TEAM,
             key: 'brief',
             version: 1,
+            definition: storedOf(BRIEF),
             written: writtenHookDocumentOf('brief', storedOf(BRIEF)),
           },
         ],

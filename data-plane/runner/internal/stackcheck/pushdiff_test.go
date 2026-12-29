@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -111,8 +112,8 @@ func TestPerformDiffDiffsAPushFromWhereItBranchedOff(t *testing.T) {
 	if strings.Contains(diff, "main.txt") {
 		t.Errorf("diff contains what landed on the base branch:\n%s", diff)
 	}
-	if diff != strings.TrimSpace(diff) {
-		t.Errorf("diff is not trimmed: %q", diff)
+	if !strings.HasSuffix(diff, " line t\n") {
+		t.Errorf("diff lost its end: %q", diff)
 	}
 
 	if entries, err := os.ReadDir(p.options().Dir); err != nil || len(entries) != 0 {
@@ -158,6 +159,7 @@ func TestPerformDiffStopsAPushDiffItNoLongerLeases(t *testing.T) {
 	reported := &differ{stop: true}
 	options := stackcheck.Options{
 		Dir:    t.TempDir(),
+		As:     account.OwnerOf(nil),
 		Remote: stalled.URL,
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Renew:  20 * time.Millisecond,

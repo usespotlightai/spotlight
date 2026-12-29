@@ -1,6 +1,13 @@
 import { InvalidNoticeError } from '@work/domain/exceptions/invalid-notice.error';
 
-export const NOTICE_FORMS = ['ended', 'advice', 'pattern'] as const;
+// Asked: an agent waits for an answer in its chat. Name-agent: a team has no agent yet.
+export const NOTICE_FORMS = [
+  'ended',
+  'advice',
+  'pattern',
+  'asked',
+  'name-agent',
+] as const;
 
 export type NoticeForm = (typeof NOTICE_FORMS)[number];
 

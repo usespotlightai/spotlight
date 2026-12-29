@@ -7,6 +7,7 @@ import {
 import { myEmailKeys } from '@/hooks/api/useMyEmails';
 import { addMyEmail, type UserEmailResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 export function useAddMyEmail(): UseMutationResult<
   UserEmailResponseDto,
@@ -20,9 +21,7 @@ export function useAddMyEmail(): UseMutationResult<
       const { data, error } = await addMyEmail({ body: { email } });
 
       if (!data) {
-        throw new Error(
-          messageOf(error, 'Sorry, the email couldn’t be added.'),
-        );
+        throw new Error(messageOf(error, t('common.useAddMyEmail.error')));
       }
       return data;
     },

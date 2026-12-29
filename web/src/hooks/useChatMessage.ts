@@ -27,6 +27,7 @@ import type { SharedDraft } from '@/hooks/useSharedDraft';
 import {
   allowFileDrop,
   dropFiles,
+  filesOf,
   hasImage,
   type PendingAttachment,
   pasteFiles,
@@ -45,6 +46,7 @@ import {
   targetStationIdIn,
   type Written,
 } from '@/lib/chat-input';
+import type { SharedAttachment } from '@/lib/shared-draft';
 
 // Keeps the first paragraph and empties it, so writers who clear at the same time delete the same nodes and add none.
 const $clearDraft = () => {
@@ -66,6 +68,7 @@ const $clearDraft = () => {
 export type Unsent = {
   readonly blocks: readonly SerializedLexicalNode[];
   readonly attachments: readonly PendingAttachment[];
+  readonly shared: readonly SharedAttachment[];
 };
 
 type ChatMessageResult = {
@@ -216,6 +219,7 @@ export function useChatMessage(
                 size: each.size,
                 image: each.imageSource !== null,
                 uploadedAt: each.uploadedAt,
+                onDevice: each.onDevice,
               },
             ]
           : [],
@@ -228,18 +232,7 @@ export function useChatMessage(
     attachments: included.flatMap((each) =>
       each.state === 'ready' ? [each.id] : [],
     ),
-    files: included.flatMap((each) =>
-      each.state === 'ready'
-        ? [
-            {
-              id: each.id,
-              name: each.name,
-              size: each.size,
-              contentType: each.contentType ?? '',
-            },
-          ]
-        : [],
-    ),
+    files: filesOf(included),
     traces: traced.map((each) => each.key),
     targetStation: targetStationIdIn(written.references),
   };
@@ -271,10 +264,15 @@ export function useChatMessage(
   };
 
   const restoreFiles = files.restore;
+  const share = shared?.share;
 
   const restore = useCallback(
     (back: Unsent) => {
       restoreFiles(back.attachments);
+
+      for (const each of back.shared) {
+        share?.(each);
+      }
 
       if (!editor.current) {
         captureException(new Error('Refused message could not be put back'));
@@ -297,7 +295,7 @@ export function useChatMessage(
         root.selectEnd();
       });
     },
-    [restoreFiles],
+    [restoreFiles, share],
   );
 
   const clear = () => {
@@ -312,13 +310,24 @@ export function useChatMessage(
   };
 
   const release = (): Unsent => {
+    // A message that waits for a file goes late, and a late message does not clear the shared draft.
+    const waits = included.some(
+      (each) => each.state === 'ready' && each.onDevice === 'waiting',
+    );
+    const taken = new Set(waits ? outgoing.attachments : []);
     const unsent: Unsent = {
       blocks: editor.current?.getEditorState().toJSON().root.children ?? [],
       attachments: files.attachments.filter((each) => each.state === 'ready'),
+      shared: (sharedAttachments ?? []).filter((each) => taken.has(each.id)),
     };
 
     if (shared) {
       clearSent(outgoing.body);
+      files.releaseKept();
+
+      for (const each of unsent.shared) {
+        shared.unshare(each.key);
+      }
     } else {
       clear();
     }

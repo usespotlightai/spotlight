@@ -28,6 +28,8 @@ export interface CanaryVariant {
 
 export type CanaryVariantOpened =
   | { readonly outcome: 'opened' }
+  // The station already runs a variant of something else.
+  | { readonly outcome: 'taken' }
   | { readonly outcome: 'refused'; readonly reason: string };
 
 export interface CanaryStationsPort {

@@ -1,9 +1,10 @@
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export const BOARD_VIEWS = [
-  { id: 'backlog', label: 'Backlog' },
-  { id: 'active', label: 'Active' },
-  { id: 'completed', label: 'Completed' },
+  { id: 'backlog', label: t('board.board.backlog') },
+  { id: 'active', label: t('board.board.active') },
+  { id: 'completed', label: t('board.board.completed') },
 ] as const;
 
 export type BoardView = (typeof BOARD_VIEWS)[number]['id'];

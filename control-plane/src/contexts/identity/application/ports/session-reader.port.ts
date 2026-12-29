@@ -10,7 +10,18 @@ export interface SessionUser {
   readonly name: string;
 }
 
+export interface SessionReading {
+  // Whether a session that is used lasts longer for it. It does, unless it is said here.
+  readonly extend: boolean;
+}
+
 export interface SessionReaderPort {
-  read(headers: SessionHeaders): Promise<SessionUser | null>;
-  readBearer(token: string): Promise<SessionUser | null>;
+  read(
+    headers: SessionHeaders,
+    reading?: SessionReading,
+  ): Promise<SessionUser | null>;
+  readBearer(
+    token: string,
+    reading?: SessionReading,
+  ): Promise<SessionUser | null>;
 }

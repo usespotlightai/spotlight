@@ -11,6 +11,12 @@ export interface RecordsOwner {
   readonly teamId: TeamId | null;
 }
 
+export interface EndedRun {
+  readonly runId: RunId;
+  readonly taskId: TaskId | null;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface RunRecordRepository extends ScopedRemoval<RunRecord> {
   add(record: RunRecord): Promise<void>;
 
@@ -30,9 +36,13 @@ export interface RunRecordRepository extends ScopedRemoval<RunRecord> {
     max: number,
   ): Promise<readonly RunId[]>;
 
+  // Which they are and not what they hold, so that one that cannot be read holds up no other.
   endedSince(
     since: Date,
     after: RunId | null,
     max: number,
-  ): Promise<readonly RunRecord[]>;
+  ): Promise<readonly EndedRun[]>;
+
+  // Those of these runs that ended, told without reading what they hold.
+  endedAmong(runIds: readonly RunId[]): Promise<readonly RunId[]>;
 }

@@ -12,6 +12,7 @@ import {
   shownProgress,
   underway,
   waitReason,
+  waitWordsOf,
   waitsOnPerson,
 } from '@/lib/run';
 import { partial } from '@/test/partial';
@@ -185,7 +186,7 @@ describe('runStatus', () => {
   });
 
   it('reads a cancelled run as cancelled', () => {
-    expect(runStatus(run('cancelled'))).toBe('Cancelled');
+    expect(runStatus(run('cancelled'))).toBe('Canceled');
   });
 
   it('says nothing of a run that has ended, however it ended', () => {
@@ -281,7 +282,7 @@ describe('waitReason', () => {
 
   it('says why a queued run waits', () => {
     expect(waitReason({ state: 'queued', waiting })).toBe(
-      'The pools that can take this run are full. It starts when one of them has space.',
+      'All compatible pools are busy or waiting for the image. This run will start when a pool is ready.',
     );
   });
 
@@ -291,7 +292,23 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'platform-pool-not-allowed' },
       }),
-    ).toMatch(/operator of this deployment/);
+    ).toBe(
+      'Only the platform pool supports this run, but it doesn’t allow secrets. Add a runner pool or host, or ask the deployment operator to allow secrets.',
+    );
+  });
+
+  it('says that the only pool that can take the work is off, and whom to ask, for each kind of work', () => {
+    const off = { ...waiting, reason: 'platform-pool-disabled' } as const;
+
+    expect(waitReason({ state: 'queued', waiting: off })).toBe(
+      'Only the platform pool supports this run, but it’s disabled for this workspace. Add a runner pool or host, or ask the deployment operator to enable the platform pool and allow secrets if this run needs them.',
+    );
+
+    for (const what of ['chat', 'judging run', 'replay run'] as const) {
+      expect(waitWordsOf(off, what)).toBe(
+        `Only the platform pool supports this ${what}, but it’s disabled for this workspace. Add a runner pool or host, or ask the deployment operator to enable the platform pool and allow secrets if this ${what} needs them.`,
+      );
+    }
   });
 
   it('says a run waits for a pool or trust that keeps its working copies', () => {
@@ -300,7 +317,18 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'no-pool-keeps-its-working-copies' },
       }),
-    ).toMatch(/store that the run’s working copy is in/);
+    ).toMatch(/store containing the working copy/);
+  });
+
+  it('names an egress among what a pool can lack when no pool can take the run', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-pool-matches' },
+      }),
+    ).toBe(
+      'No pool matches this run. Add a pool with the required labels and image. If the run uses secrets, configure egress too.',
+    );
   });
 
   it('names the image that no online host can start (R11-P2-54)', () => {
@@ -314,14 +342,63 @@ describe('waitReason', () => {
         },
       }),
     ).toBe(
-      "No online host can start this run's image spotlight-runner:local. Runners shows why.",
+      'No online host can start image spotlight-runner:local for this run. Open Runners for details.',
     );
     expect(
       waitReason({
         state: 'queued',
         waiting: { ...waiting, reason: 'image-unavailable' },
       }),
-    ).toMatch(/Only the hosts of a pull pool or a trust/);
+    ).toBe('Waiting for a host in a pull pool or trust to pick up this run.');
+  });
+
+  it('says that no online host has a default image ready, and what to do if it stays so', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-default-image' },
+      }),
+    ).toBe(
+      'Waiting for an online host’s default image. This run will start when the image is ready. If this takes more than a few minutes, restart the host.',
+    );
+  });
+
+  it('names the agent that no online host has in the image, and what to do', () => {
+    const lacking = {
+      state: 'queued',
+      waiting: { ...waiting, reason: 'harness-unavailable', harness: 'codex' },
+    } as const;
+
+    expect(waitReason(lacking, [{ id: 'codex', name: 'Codex' }])).toBe(
+      'No online host has Codex in the required image. Add it to the image, start a compatible host or change the station’s agent and restart the run.',
+    );
+    expect(waitReason(lacking)).toBe(
+      'No online host has codex in the required image. Add it to the image, start a compatible host or change the station’s agent and restart the run.',
+    );
+  });
+
+  it('leaves the station’s agent out for work that cannot start over', () => {
+    const lacking = {
+      reason: 'harness-unavailable',
+      image: null,
+      harness: 'codex',
+    } as const;
+
+    expect(waitWordsOf(lacking, 'chat')).toBe(
+      'No online host has codex in the image for this chat. Add it to the image or start a compatible host.',
+    );
+    expect(waitWordsOf(lacking, 'judging run')).toBe(
+      'No online host has codex in the image for this judging run. Add it to the image or start a compatible host.',
+    );
+  });
+
+  it('says nothing for a reason that a newer control plane gives', () => {
+    const newer = Object.assign(
+      { reason: 'hosts-pull', image: null, harness: null } as const,
+      { reason: 'a-newer-reason' },
+    );
+
+    expect(waitWordsOf(newer, 'run')).toBeNull();
   });
 
   it('leaves a run that waits for offline hosts to the line that names them', () => {

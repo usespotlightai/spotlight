@@ -165,6 +165,9 @@ describe('Task connection asks', () => {
     expect(() =>
       working().askToConnect(RunId.of('run_2'), asking, ask()),
     ).toThrow(InvalidTaskTransitionError);
+    expect(() =>
+      asked().askToConnect(RunId.of('run_2'), asking, ask()),
+    ).toThrow(InvalidTaskTransitionError);
   });
 
   it('is answered once the asked person connects that integration in that team, and the run is taken up', () => {
@@ -220,6 +223,18 @@ describe('Task connection asks', () => {
 
     expect(note?.voice.author).toEqual(ALICE);
     expect(note?.body.value).toBe('Connected Linear.');
+    expect(note?.at).toEqual(NOW);
+  });
+
+  it('leaves alone a task that waits on nobody, or on the answer to a question', () => {
+    const linear = IntegrationName.of('linear');
+
+    expect(working().connectionMade(TEAM, linear, ALICE, CONNECTED)).toBeNull();
+    expect(
+      working()
+        .putToAPerson(RUN, { ...asking, body: TaskNoteBody.of('Which one?') })
+        .connectionMade(TEAM, linear, ALICE, CONNECTED),
+    ).toBeNull();
   });
 
   it('is not answered twice', () => {

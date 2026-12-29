@@ -1,0 +1,343 @@
+{
+  "action": {
+    "cancel": "Cancel",
+    "copied": "Copied",
+    "close": "Close",
+    "tryAgain": "Try again"
+  },
+  "agentChoice": {
+    "defaultModel": "Default model",
+    "noAgent": "No agent"
+  },
+  "appTabs": {
+    "newTab": "New tab"
+  },
+  "attachment": {
+    "tooLarge": "The file is too large. Maximum size: {{maxAttachmentBytes}}",
+    "bytes": "{{size}} B",
+    "kilobytes": "{{size}} KB",
+    "megabytes": "{{size}} MB",
+    "gigabytes": "{{size}} GB"
+  },
+  "chat": {
+    "proposalReplacedBy": "Replaced by “{{replacement}}”",
+    "keepsRepositories": "Start a new chat to use different repositories.",
+    "proposalTitle": {
+      "open": "Create this task?",
+      "accepted": "Creating task…",
+      "created": "Task created",
+      "dismissed": "Dismissed",
+      "replaced": "Replaced by a newer proposal"
+    },
+    "pullRequestTitle": {
+      "held": "Send this task to the line?",
+      "line": "Sent to line",
+      "completed": "Task completed",
+      "gone": "Task deleted"
+    }
+  },
+  "chatInput": {
+    "stationOnLine": "{{stationName}} on {{lineName}}"
+  },
+  "copyLink": {
+    "error": "Couldn’t copy link",
+    "success": "Link copied"
+  },
+  "detail": {
+    "message": "Message",
+    "reasoning": "Reasoning",
+    "input": "Input",
+    "output": "Output",
+    "kind": {
+      "message": "Messages",
+      "thought": "Thoughts",
+      "tool": "Tools",
+      "planned": "Plans",
+      "hook": "Hooks",
+      "reported": "Reported"
+    }
+  },
+  "device": {
+    "tooManyAttempts": "Too many attempts. Wait a few minutes and try again."
+  },
+  "editor": {
+    "addSettings": "Add to {{editor}} settings",
+    "installCli": "Install the Spotlight CLI",
+    "logIn": "Sign in",
+    "configureSsh": "Configure SSH",
+    "slowStartHint": "A stopped sandbox can take several minutes to start. Use {{command}} to set the timeout."
+  },
+  "emails": {
+    "status": {
+      "verified": "Verified",
+      "pending": "Verification link sent",
+      "expired": "Verification link expired"
+    }
+  },
+  "error": {
+    "requestFailed": "Request failed."
+  },
+  "person": {
+    "you": "You"
+  },
+  "savedInboxWrites": {
+    "conversationChanged": "A new message arrived before yours was sent.",
+    "notResolved": "Couldn’t resolve an inbox item"
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "integrations": "Integrations",
+    "skills": "Skills"
+  },
+  "settledPart": {
+    "notDecided": "Not decided"
+  },
+  "signupSurvey": {
+    "jobFunction": {
+      "marketing": "Marketing",
+      "leadership": "Leadership",
+      "productManagement": "Product Management",
+      "data": "Data",
+      "student": "Student",
+      "engineering": "Engineering",
+      "founder": "Founder",
+      "other": "Other",
+      "salesSuccess": "Sales / Success"
+    }
+  },
+  "team": {
+    "chats": "Chats",
+    "runs": "Runs",
+    "insights": "Insights",
+    "memory": "Memory"
+  },
+  "useAcceptInvite": {
+    "error": "Couldn’t accept invitation."
+  },
+  "useAddMyEmail": {
+    "error": "Couldn’t add email address."
+  },
+  "useAddTeamMember": {
+    "error": "Couldn’t add member."
+  },
+  "useAgentChatTrail": {
+    "chat": "Chat",
+    "chats": "Chats"
+  },
+  "useAttachments": {
+    "uploadError": "Upload failed",
+    "missingError": "No longer on this device"
+  },
+  "useAvatar": {
+    "uploadError": "Couldn’t upload avatar.",
+    "removeError": "Couldn’t remove avatar."
+  },
+  "useChangeMemberRole": {
+    "error": "Couldn’t change role."
+  },
+  "useChangeStackTrail": {
+    "run": "Run",
+    "changeStack": "Change stack"
+  },
+  "useChatDraft": {
+    "attachmentsExpired": "Some attachments expired and were removed"
+  },
+  "useCommandSections": {
+    "navigation": "Navigation",
+    "lines": "Lines",
+    "stations": "Stations",
+    "tasks": "Tasks",
+    "completedTasks": "Completed tasks",
+    "settings": "Settings"
+  },
+  "useConnectIntegration": {
+    "error": "Couldn’t connect account. Try again."
+  },
+  "useConnectionOffer": {
+    "loadError": "Couldn’t load your access permissions. Try again."
+  },
+  "useCreateRunnerPool": {
+    "error": "Couldn’t create pool.",
+    "poolExists": "A pool named {{key}} already exists. Choose another name."
+  },
+  "useCreateWorkspace": {
+    "urlTaken": "This workspace URL is taken. Go back and choose another.",
+    "error": "Couldn’t create workspace."
+  },
+  "useCreateWorkspaceToken": {
+    "error": "Couldn’t create token.",
+    "tokenExists": "A token named {{name}} already exists. Choose another name."
+  },
+  "useDecideDevice": {
+    "openedByOtherAccount": "Another account opened this code. Run {{command}} again.",
+    "saveError": "Couldn’t save your decision. Try again."
+  },
+  "useForwardingServer": {
+    "error": "Couldn’t open port {{port}}",
+    "errorDescription": "The server or its sandbox stopped. Try again."
+  },
+  "useInviteToWorkspace": {
+    "notAllowed": "You no longer have permission to invite people to this workspace.",
+    "error": "Couldn’t send invitations."
+  },
+  "useLeaveWorkspace": {
+    "error": "Couldn’t leave workspace."
+  },
+  "useMaintenance": {
+    "saveError": "Couldn’t save changes."
+  },
+  "usePaneWidth": {
+    "resizeSidebar": "Resize sidebar"
+  },
+  "useProposalOutcome": {
+    "createError": "Couldn’t create task",
+    "stationNotOnLine": "This station isn’t on the line. Try again.",
+    "taskCreated": "Task created",
+    "openTask": "Open task"
+  },
+  "useRemoveMyEmail": {
+    "error": "Couldn’t remove email address."
+  },
+  "useResendInvite": {
+    "error": "Couldn’t resend invitation."
+  },
+  "useResendMyEmailVerification": {
+    "error": "Couldn’t send verification link."
+  },
+  "useResolveAction": {
+    "resolve": "Resolve",
+    "unresolve": "Unresolve"
+  },
+  "useRevokeInvite": {
+    "error": "Couldn’t revoke invitation."
+  },
+  "useRunTrail": {
+    "run": "Run"
+  },
+  "useSearchedSections": {
+    "chats": "Chats",
+    "memories": "Memories",
+    "patterns": "Patterns",
+    "runs": "Runs"
+  },
+  "useSession": {
+    "loadError": "Couldn’t load your session."
+  },
+  "useSignIn": {
+    "error": "Sign-in failed. Try again."
+  },
+  "useSignOut": {
+    "error": "Sign-out failed. Try again.",
+    "unsentChanges_one": "{{count}} unsent change. Sign out again to discard it.",
+    "unsentChanges_other": "{{count}} unsent changes. Sign out again to discard them."
+  },
+  "useStartingServer": {
+    "startError": "Couldn’t start the server on port {{port}}",
+    "sandboxError": "Couldn’t open the sandbox for port {{port}}",
+    "portError": "Couldn’t open port {{port}}",
+    "portErrorDescription": "The server stopped or is listening on another port. Ask the agent to check {{log}}.",
+    "sandboxErrorDescription": "The task’s sandbox wasn’t ready in time. Try again."
+  },
+  "useStationAgent": {
+    "defaultEffort": "Default"
+  },
+  "useStationTrail": {
+    "removedStation": "Removed station"
+  },
+  "useStopRunAction": {
+    "stopRun": "Stop run"
+  },
+  "useUnsuspendMember": {
+    "error": "Couldn’t restore member access."
+  },
+  "useVerifyMyEmail": {
+    "error": "Couldn’t verify email address.",
+    "invalidLink": "Invalid verification link. Send a new one from Settings."
+  },
+  "useWorkspaceCommands": {
+    "goTo": "Go to {{name}}"
+  },
+  "duration": {
+    "milliseconds": "{{milliseconds}}ms",
+    "seconds": "{{seconds}}s",
+    "minutes": "{{minutes}}m",
+    "minutesSeconds": "{{minutes}}m {{seconds}}s",
+    "hours": "{{hours}}h",
+    "hoursMinutes": "{{hours}}h {{minutes}}m",
+    "days": "{{days}}d",
+    "daysHours": "{{days}}d {{hours}}h"
+  },
+  "since": {
+    "justNow": "just now",
+    "minutesAgo": "{{minutes}}m ago",
+    "hoursAgo": "{{hours}}h ago"
+  },
+  "apiSpec": {
+    "kind": {
+      "openapi": "OpenAPI spec",
+      "graphql": "GraphQL schema",
+      "mcp": "MCP server"
+    },
+    "problem": "{{spec}} {{problem}}.",
+    "toolsRead_one": "{{count}} tool from {{spec}}, last read {{readAt}}",
+    "toolsRead_other": "{{count}} tools from {{spec}}, last read {{readAt}}"
+  },
+  "useDesktopSignInCode": {
+    "error": "Couldn’t sign in to Spotlight. Try signing in again from the app."
+  },
+  "useDeviceCode": {
+    "error": "Couldn’t verify the code."
+  },
+  "useInvite": {
+    "loadError": "Couldn’t load invitation."
+  },
+  "usePublicChangeStacks": {
+    "loadError": "Couldn’t load change stack."
+  },
+  "useWorkspace": {
+    "loadError": "Couldn’t load workspace."
+  },
+  "useBrowserNotifications": {
+    "turnOffError": "Couldn’t turn off notifications."
+  },
+  "apiClient": {
+    "unreadableAnswer": "Invalid response from the control plane. Try again shortly."
+  },
+  "avatarImage": {
+    "prepareError": "Couldn’t prepare image.",
+    "notImage": "This browser can’t display the file as an image."
+  },
+  "serverOutage": {
+    "unreachable": "Spotlight can’t reach its server."
+  },
+  "requestFailure": {
+    "unanswered": "Network error. The control plane didn’t respond."
+  },
+  "uploadAttachment": {
+    "error": "Upload failed with status {{status}}."
+  },
+  "writeQueue": {
+    "loggedOut": "Sign in to edit a task.",
+    "waitingForFilesError": "Can’t save this change. Files from an earlier edit haven’t uploaded yet."
+  },
+  "stackRepository": {
+    "unnamedRepository": "the repository"
+  },
+  "useEndMemberAccess": {
+    "suspendError": "Couldn’t suspend member.",
+    "changeRoleError": "Couldn’t change role."
+  },
+  "useAddAgent": {
+    "error": "Couldn’t create the agent. Try again."
+  },
+  "useCorrectAnswer": {
+    "error": "Couldn’t send the correction. Try again."
+  },
+  "dismissalForm": {
+    "dismiss": "Dismiss",
+    "reasonLabel": "Reason for dismissing {{name}}",
+    "dismissLabel": "Dismiss {{name}}",
+    "reasonPlaceholder": "Tell the agent why (optional)"
+  }
+}

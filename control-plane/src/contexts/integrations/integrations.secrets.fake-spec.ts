@@ -12,6 +12,7 @@ import {
   SpotlightCredentials,
   SpotlightSigningSecrets,
 } from '@integrations/infrastructure/acl/spotlight-credentials.adapter';
+import { agreedAsStored } from '@integrations/integrations.tokens.fake-spec';
 import { injectedSecretsOf } from '@secrets/application/contracts/injected-secrets.fake-spec';
 import { VerifyingSecret } from '@secrets/application/contracts/verifying-secret.contract';
 import type {
@@ -21,6 +22,7 @@ import type {
   SpotlightRequest,
   VerifyingRequest,
 } from '@secrets/application/ports/secret-injection.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -67,11 +69,11 @@ export const injecting = (
         injectedSecretsOf(
           request.secrets.map((name) => {
             const secret = bound[name];
-            const host = new URL(request.url).hostname;
+            const { hostname: host, port } = new URL(request.url);
 
             if (secret === undefined) {
               throw Object.assign(
-                new Error(`Secret ${name} not found. Please create it first.`),
+                new Error(`Secret ${name} not found. Create it first.`),
                 { kind: 'conflict' as const },
               );
             }
@@ -80,8 +82,14 @@ export const injecting = (
               throw denied(`The ${name} secret is not bound to ${host}`);
             }
 
+            if (port !== '') {
+              throw denied(
+                `The ${name} secret goes only to port 443 of ${host}`,
+              );
+            }
+
             if (run !== null && !granted.has(`${run}:${name}`)) {
-              throw denied(`This run was not granted the ${name} secret`);
+              throw denied(`This run doesn’t have access to secret ${name}`);
             }
 
             const bare = standIns ? `spotlight-egress:${name}` : secret.value;
@@ -100,7 +108,7 @@ export const injecting = (
   const grant = vi.fn<Port['grant']>(async (runGrant: RunGrant) => {
     for (const name of runGrant.secrets) {
       if (bound[name] === undefined) {
-        throw new Error(`Secret ${name} not found. Please create it first.`);
+        throw new Error(`Secret ${name} not found. Create it first.`);
       }
 
       granted.add(`${runGrant.runId}:${name}`);
@@ -126,9 +134,7 @@ export const injecting = (
 
       if (secret === undefined) {
         throw Object.assign(
-          new Error(
-            `Secret ${request.secret} not found. Please create it first.`,
-          ),
+          new Error(`Secret ${request.secret} not found. Create it first.`),
           { kind: 'conflict' as const },
         );
       }
@@ -204,4 +210,6 @@ export const callAuthFor = (
     partial<ConnectionRefresh>({
       afterUnauthorized: async () => null,
     }),
+    agreedAsStored,
+    partial<ClockPort>({ now: () => new Date() }),
   );

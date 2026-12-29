@@ -2,6 +2,8 @@ import { Button } from '@/components/ui/button';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useTriedToStartRun } from '@/hooks/api/useSendMessage';
 import { useStartTaskRun } from '@/hooks/api/useStartTaskRun';
+import { formatHarness } from '@/lib/harness-name';
+import { t } from '@/lib/i18n';
 
 type RunNotStartedNoticeProps = {
   teamId: string;
@@ -18,20 +20,28 @@ export function RunNotStartedNotice({
 }: RunNotStartedNoticeProps) {
   const start = useStartTaskRun();
   const { data: harnesses } = useHarnesses();
-  const agent = harnesses?.find((each) => each.id === harness)?.name ?? harness;
+  const agent = formatHarness(harnesses, harness);
   const still = useTriedToStartRun(taskId);
 
   return (
     <div
       role="status"
-      aria-label="The run did not start"
+      aria-label={t('runs.runNotStartedNotice.label')}
       data-slot="run-not-started"
       className="flex items-center justify-between gap-3 px-3 pb-2"
     >
       <p className="text-muted-foreground text-xs">
         {start.isError
-          ? 'Sorry, Spotlight could not try again. Please try again later.'
-          : `Spotlight ${still ? 'still ' : ''}cannot start ${agent} at ${station}. Change the station’s agent, then try again.`}
+          ? t('runs.runNotStartedNotice.retryError')
+          : still
+            ? t('runs.runNotStartedNotice.stillCannotStart', {
+                agent,
+                station,
+              })
+            : t('runs.runNotStartedNotice.cannotStart', {
+                agent,
+                station,
+              })}
       </p>
 
       <Button
@@ -41,7 +51,7 @@ export function RunNotStartedNotice({
         disabled={start.isPending}
         onClick={() => start.mutate({ teamId, taskId })}
       >
-        Try again
+        {t('common.action.tryAgain')}
       </Button>
     </div>
   );

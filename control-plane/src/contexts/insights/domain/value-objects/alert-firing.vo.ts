@@ -16,8 +16,12 @@ interface FiringState {
   readonly firedAt: Date;
   readonly resolvedAt: Date | null;
   readonly clearRuns: number;
-  readonly lastSeen: RunId | null;
+  // The runs read since it fired, the newest last. Only a run not among them counts towards resolving it: one that crossed and was corrected since says nothing new, nor does one that is the newest again after a later run no longer counts.
+  readonly seen: readonly RunId[];
 }
+
+// A run this many runs back does not become the newest again.
+const REMEMBERED_RUNS = 200;
 
 export class AlertFiring {
   private constructor(
@@ -29,12 +33,12 @@ export class AlertFiring {
     readonly firedAt: Date,
     readonly resolvedAt: Date | null,
     readonly clearRuns: number,
-    readonly lastSeen: RunId | null,
+    readonly seen: readonly RunId[],
   ) {}
 
   static of(
-    input: Omit<FiringState, 'clearRuns' | 'lastSeen'> &
-      Partial<Pick<FiringState, 'clearRuns' | 'lastSeen'>>,
+    input: Omit<FiringState, 'clearRuns' | 'seen'> &
+      Partial<Pick<FiringState, 'clearRuns' | 'seen'>>,
   ): AlertFiring {
     const clearRuns = input.clearRuns ?? 0;
 
@@ -62,7 +66,7 @@ export class AlertFiring {
       input.firedAt,
       input.resolvedAt,
       clearRuns,
-      input.lastSeen ?? null,
+      input.seen ?? [],
     );
   }
 
@@ -79,7 +83,7 @@ export class AlertFiring {
   }
 
   seenClear(through: RunId, at: Date): AlertFiring {
-    if (!(this.open || this.cooling) || this.lastSeen?.equals(through)) {
+    if (!(this.open || this.cooling) || this.hasSeen(through)) {
       return this;
     }
 
@@ -88,18 +92,22 @@ export class AlertFiring {
     return AlertFiring.of({
       ...this.state,
       clearRuns,
-      lastSeen: through,
+      seen: this.seenWith(through),
       resolvedAt:
         this.open && clearRuns >= this.rule.over ? at : this.resolvedAt,
     });
   }
 
   seenCrossed(through: RunId): AlertFiring {
-    if (!this.open || this.clearRuns === 0) {
+    if (!this.open || (this.clearRuns === 0 && this.hasSeen(through))) {
       return this;
     }
 
-    return AlertFiring.of({ ...this.state, clearRuns: 0, lastSeen: through });
+    return AlertFiring.of({
+      ...this.state,
+      clearRuns: 0,
+      seen: this.seenWith(through),
+    });
   }
 
   reopened(
@@ -119,7 +127,7 @@ export class AlertFiring {
       reading,
       resolvedAt: null,
       clearRuns: 0,
-      lastSeen: through,
+      seen: this.seenWith(through),
     });
   }
 
@@ -133,6 +141,16 @@ export class AlertFiring {
       : this;
   }
 
+  private hasSeen(run: RunId): boolean {
+    return this.seen.some((each) => each.equals(run));
+  }
+
+  private seenWith(run: RunId): readonly RunId[] {
+    return this.hasSeen(run)
+      ? this.seen
+      : [...this.seen, run].slice(-REMEMBERED_RUNS);
+  }
+
   private get state(): FiringState {
     return {
       id: this.id,
@@ -143,7 +161,7 @@ export class AlertFiring {
       firedAt: this.firedAt,
       resolvedAt: this.resolvedAt,
       clearRuns: this.clearRuns,
-      lastSeen: this.lastSeen,
+      seen: this.seen,
     };
   }
 }

@@ -10,6 +10,7 @@ export interface ConnectionToolRuleDto {
 }
 
 export interface MyConnectionDto extends OwnConnectionDto {
+  readonly newHosts: readonly string[];
   readonly tools: readonly ConnectionToolRuleDto[];
 }
 

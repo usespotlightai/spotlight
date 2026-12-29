@@ -39,6 +39,7 @@ import {
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import type { SpentReading } from '@runs/domain/value-objects/run-usage.vo';
+import { SessionTotals } from '@runs/domain/value-objects/session-totals.vo';
 import type { StepKind } from '@runs/domain/value-objects/step-kind';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
 import {
@@ -87,6 +88,7 @@ import {
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
 import { workingCopyDiffOf } from '@runs/infrastructure/journal/working-copy-diff';
+import { startOf } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -136,10 +138,13 @@ const USAGE_EVENTS: ReadonlySet<string> = new Set([
 
 const DETAIL_LIMIT = 4_000;
 
+const cutOrNone = (text: string | null | undefined): string | null =>
+  text === null || text === undefined ? null : startOf(text, DETAIL_LIMIT);
+
 const DETAIL_CUT: OutputCut = { limit: DETAIL_LIMIT, head: 1_000, tail: 2_900 };
 
 const trailInput = (text: string | null): string | null =>
-  text === null ? null : text.slice(0, TRAIL_CUT.limit);
+  text === null ? null : startOf(text, TRAIL_CUT.limit);
 
 export interface JournalTrailCall extends Omit<TrailCall, 'journalStep'> {
   readonly position: number;
@@ -156,7 +161,8 @@ const inTimeOrder = <T extends { readonly at: Date }>(
   readings: readonly T[],
 ): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
-const priced = (cost: ContextChanged['cost']): Money | null =>
+// A guessed cost is the price of another model, so the run has no price rather than a wrong one.
+const moneyOf = (cost: ContextChanged['cost']): Money | null =>
   cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
     ? Money.maybe(cost.amount, cost.currency)
     : null;
@@ -184,8 +190,8 @@ const changed = (
   return file
     ? {
         path: file.path,
-        before: (file.before ?? '').slice(0, DETAIL_LIMIT),
-        after: (file.after ?? '').slice(0, DETAIL_LIMIT),
+        before: startOf(file.before ?? '', DETAIL_LIMIT),
+        after: startOf(file.after ?? '', DETAIL_LIMIT),
       }
     : null;
 };
@@ -215,8 +221,7 @@ const textOf = (raw: unknown): string | null => {
   }
 };
 
-const written = (raw: unknown): string | null =>
-  textOf(raw)?.slice(0, DETAIL_LIMIT) ?? null;
+const written = (raw: unknown): string | null => cutOrNone(textOf(raw));
 
 const trailOutputIn = (raw: unknown): TrailOutput | null => {
   const text = textOf(raw);
@@ -383,15 +388,17 @@ const NOTIFIED = new Set<HarnessEvent['type']>([
 ]);
 
 const transcriptOf = (steps: readonly JournalStep[]): string | null =>
-  steps
-    .flatMap((step) => {
-      if (step.kind === 'tool') {
-        return [`- ${step.text}`];
-      }
-      return step.kind === 'message' && step.text ? [step.text] : [];
-    })
-    .join('\n')
-    .slice(0, DETAIL_LIMIT) || null;
+  startOf(
+    steps
+      .flatMap((step) => {
+        if (step.kind === 'tool') {
+          return [`- ${step.text}`];
+        }
+        return step.kind === 'message' && step.text ? [step.text] : [];
+      })
+      .join('\n'),
+    DETAIL_LIMIT,
+  ) || null;
 
 export class JournalBuilder {
   #steps: Building[] = [];
@@ -408,6 +415,7 @@ export class JournalBuilder {
   #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
+  readonly #sessionTotals = new Map<string, Money | null>();
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
@@ -431,7 +439,10 @@ export class JournalBuilder {
   #status: SessionStateName | null = null;
   #background: readonly BackgroundItem[] = [];
 
-  constructor(began: Date | null = null) {
+  constructor(
+    began: Date | null = null,
+    private readonly before: SessionTotals = SessionTotals.NONE,
+  ) {
     this.#opened = began;
   }
 
@@ -724,7 +735,7 @@ export class JournalBuilder {
       status: 'ok',
       tool: null,
       detail:
-        facts.type === HOOK_BRIEFED ? facts.text.slice(0, DETAIL_LIMIT) : null,
+        facts.type === HOOK_BRIEFED ? startOf(facts.text, DETAIL_LIMIT) : null,
       ms: 0,
       startedAt: event.at,
       locations: [],
@@ -756,7 +767,7 @@ export class JournalBuilder {
     step.status = 'failed';
     step.detail =
       facts.type === 'provision.failed'
-        ? facts.detail.slice(0, DETAIL_LIMIT)
+        ? startOf(facts.detail, DETAIL_LIMIT)
         : null;
 
     this.#steps.push(step);
@@ -1015,6 +1026,16 @@ export class JournalBuilder {
     ]);
   }
 
+  /** The running total of each session as the harness last reported it, also a guessed one; null where it then named no cost. */
+  sessionTotals(): ReadonlyMap<string, Money | null> {
+    return new Map([
+      ...this.#sessionTotals,
+      ...[...this.#subagents.values()].flatMap(({ journal }) => [
+        ...journal.sessionTotals(),
+      ]),
+    ]);
+  }
+
   tokens(): Tokens {
     return this.#tokens;
   }
@@ -1032,7 +1053,13 @@ export class JournalBuilder {
   }
 
   private cost(changed: ContextChanged, session: string, at: Date): void {
-    const cost = priced(changed.cost);
+    const total = moneyOf(changed.cost);
+    const cost =
+      total && changed.cost?.guessed !== true
+        ? this.before.spentSince(session, total)
+        : null;
+
+    this.#sessionTotals.set(session, total);
 
     this.#spent = { used: changed.used, size: changed.size, cost };
     this.#spentBySession.set(session, this.#spent);
@@ -1180,7 +1207,7 @@ export class JournalBuilder {
     this.#steps.push(started);
     this.#subagents.set(id, {
       at: this.#steps.length - 1,
-      journal: new JournalBuilder(at),
+      journal: new JournalBuilder(at, this.before),
     });
   }
 
@@ -1200,10 +1227,10 @@ export class JournalBuilder {
     const fromStep = from ? itemAt(this.#steps, from.at) : undefined;
 
     if (toStep && toStep.input === null) {
-      toStep.input = text.slice(0, DETAIL_LIMIT);
+      toStep.input = startOf(text, DETAIL_LIMIT);
     }
     if (fromStep && !to) {
-      fromStep.output = text.slice(0, DETAIL_LIMIT);
+      fromStep.output = startOf(text, DETAIL_LIMIT);
     }
   }
 

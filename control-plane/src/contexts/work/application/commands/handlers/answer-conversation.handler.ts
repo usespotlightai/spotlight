@@ -5,12 +5,15 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
+import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
 import { ApprovalAnswered } from '@work/application/rendering/approval-answered';
+import type { AgentTags } from '@work/application/services/agent-tags.service';
 import type { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import type { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
+import { messageKey } from '@work/application/services/message-key';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
@@ -32,6 +35,8 @@ export class AnswerConversationHandler implements CommandHandlerPort<
     private readonly clock: ClockPort,
     private readonly files: FilesLoader,
     private readonly drafts: DraftSending,
+    private readonly processed: ProcessedEventsPort,
+    private readonly tags: AgentTags,
   ) {}
 
   async execute(command: AnswerConversationCommand): Promise<void> {
@@ -70,6 +75,23 @@ export class AnswerConversationHandler implements CommandHandlerPort<
     );
 
     const answeredBy = UserId.of(command.answeredBy);
+    const at = this.clock.now();
+
+    if (
+      command.messageId !== null &&
+      !(await this.processed.markProcessed(
+        task.workspaceId,
+        messageKey(command.answeredBy, command.messageId),
+        at,
+      ))
+    ) {
+      return { taskId: task.id, next: null };
+    }
+
+    if (command.after !== null) {
+      task.assertNothingNewSince(command.after, answeredBy);
+    }
+
     const attachments = await this.files.handedOver(
       task.workspaceId,
       command.attachments,
@@ -84,23 +106,30 @@ export class AnswerConversationHandler implements CommandHandlerPort<
     const drafted = task.sendDraft(sent);
 
     const changed = task.changesAt(item.from, command.decision, command.edits);
-    const answered = drafted.answerAs(
-      viewer,
-      item.from,
-      {
-        line,
-        body: TaskNoteBody.fromInput(
-          ApprovalAnswered.words(command.body, command.decision, changed),
-          attachments,
-        ),
-        at: this.clock.now(),
-        voice: Voice.person(answeredBy, coAuthors),
+    const newNote = {
+      line,
+      body: TaskNoteBody.fromInput(
+        ApprovalAnswered.words(command.body, command.decision, changed),
         attachments,
-      },
-      command.decision,
-      command.edits,
-      command.ask === null ? null : NotePosition.of(command.ask),
-    );
+      ),
+      at,
+      voice: Voice.person(answeredBy, coAuthors),
+      attachments,
+    };
+    const tagged =
+      command.decision === null
+        ? await this.tags.tagged(drafted, line, newNote, viewer)
+        : null;
+    const answered =
+      tagged ??
+      drafted.answerAs(
+        viewer,
+        item.from,
+        newNote,
+        command.decision,
+        command.edits,
+        command.ask === null ? null : NotePosition.of(command.ask),
+      );
 
     await this.tasks.save(await handedToRun(this.dispatch, answered, line));
     await this.files.takenIn(task.workspaceId, attachments);

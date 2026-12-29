@@ -31,6 +31,9 @@ type update struct {
 	State              *state          `json:"state"`
 	SenderSessionID    string          `json:"senderSessionId"`
 	RecipientSessionID string          `json:"recipientSessionId"`
+	Meta               struct {
+		Model string `json:"_claude/model"`
+	} `json:"_meta"`
 }
 
 type encoded struct {
@@ -48,6 +51,21 @@ type state struct {
 	Error      *failure        `json:"error"`
 	Usage      json.RawMessage `json:"usage"`
 	Background *[]background   `json:"background"`
+	Meta       struct {
+		Quota struct {
+			ModelUsage []struct {
+				Model string `json:"model"`
+			} `json:"model_usage"`
+		} `json:"quota"`
+	} `json:"_meta"`
+}
+
+func (s state) models() []string {
+	named := make([]string, 0, len(s.Meta.Quota.ModelUsage))
+	for _, each := range s.Meta.Quota.ModelUsage {
+		named = append(named, each.Model)
+	}
+	return named
 }
 
 type failure struct {
@@ -113,6 +131,8 @@ type translator struct {
 	tools     map[string]*protocol.ToolChanged
 	terminals map[string]*terminal
 	children  map[string]*child
+	models    acp.Models
+	context   *protocol.ContextChanged
 	last      said
 	held      said
 }
@@ -127,6 +147,7 @@ func newTranslator() *translator {
 		tools:     map[string]*protocol.ToolChanged{},
 		terminals: map[string]*terminal{},
 		children:  map[string]*child{},
+		models:    acp.Models{},
 	}
 }
 
@@ -188,9 +209,14 @@ func (t *translator) translate(sessionID string, raw json.RawMessage) []protocol
 		if u.Used == nil || u.Size == nil {
 			return nil
 		}
-		return []protocol.Event{protocol.HarnessEvent(protocol.EventContextChanged, protocol.ContextChanged{
-			Session: session, Used: *u.Used, Size: *u.Size, Cost: u.Cost,
-		})}
+		t.models.Used(session, u.Meta.Model)
+		changed := protocol.ContextChanged{
+			Session: session, Used: *u.Used, Size: *u.Size, Cost: u.Cost, Models: t.models.Of(session),
+		}
+		if session == "" {
+			t.context = &changed
+		}
+		return []protocol.Event{protocol.HarnessEvent(protocol.EventContextChanged, changed)}
 	case "subagent_update":
 		return t.subagent(session, u)
 	case "session_message":
@@ -210,6 +236,16 @@ func (t *translator) translate(sessionID string, raw json.RawMessage) []protocol
 	default:
 		return nil
 	}
+}
+
+// spentOn takes the models of a turn that ended. Only here does the harness name the models of subagents, after the cost
+// that covers them, so the cost is said again with all its models.
+func (t *translator) spentOn(models []string) []protocol.Event {
+	if !t.models.Used("", models...) || t.context == nil || t.context.Cost == nil {
+		return nil
+	}
+	t.context.Models = t.models.Of("")
+	return []protocol.Event{protocol.HarnessEvent(protocol.EventContextChanged, *t.context)}
 }
 
 func (t *translator) remember(session, id, text string, replace bool) {

@@ -40,6 +40,8 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   at: asked,
   author: null,
   coAuthors: [],
+  agent: null,
+  tagged: [],
   source: null,
   deferredTo: null,
   readAt: null,
@@ -96,14 +98,19 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
       about: null,
       open: true,
       waits: true,
+      waitsForViewer: true,
+      seenByViewer: false,
+      openedAt: null,
       unread: true,
       asks: 1,
       unreadSince: asked,
       arrivedAt: asked,
+      toldAt: asked,
       interactedAt: asked,
       resolvedAt: null,
       resolvable: true,
       reopenable: false,
+      standsIn: false,
     },
   ],
   firstUnread: { partId: 'task_1:0', position: 0 },
@@ -114,9 +121,11 @@ const reader = (
   resolved: InboxEntrySummary[] = [],
 ): InboxReaderPort => ({
   open: vi.fn().mockResolvedValue(open),
+  openAbout: vi.fn(),
   resolved: vi.fn().mockResolvedValue({ items: resolved, next: 'cursor' }),
   item: vi.fn().mockResolvedValue(null),
   notice: vi.fn().mockResolvedValue(null),
+  openWith: vi.fn().mockResolvedValue(null),
 });
 
 const SCOPE: InboxScope = {
@@ -124,8 +133,9 @@ const SCOPE: InboxScope = {
   viewer: UserId.of('user_1'),
   teamsSeen: new Set(['team_1']),
   teamsActedOn: new Set(),
-  teamsJoined: new Set(),
+  teamsJoined: new Map(),
   isAdmin: false,
+  teamActors: new Map(),
 };
 
 const access = (scope: InboxScope | null = SCOPE): WorkAccess =>
@@ -196,6 +206,7 @@ describe('ListInboxHandler', () => {
               section: 'open',
               resolvable: true,
               reopenable: false,
+              ongoing: false,
             },
           ]),
         )
@@ -221,6 +232,7 @@ describe('ListInboxHandler', () => {
       section: 'open',
       resolvable: true,
       reopenable: false,
+      ongoing: false,
     });
   });
 

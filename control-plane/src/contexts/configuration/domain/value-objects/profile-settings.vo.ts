@@ -195,6 +195,11 @@ export class ProfileSettings {
     );
   }
 
+  // Its runs get the real value of a secret.
+  get putsSecretsInSandbox(): boolean {
+    return this.sandboxEnv.length > 0;
+  }
+
   get env(): Record<string, string> {
     return Object.fromEntries(
       this.sandboxEnv.map((each) => [each.variable, each.secret.value]),

@@ -1,11 +1,10 @@
 import { PULL_REQUEST_STATES } from '@github/domain/value-objects/pull-request-state.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -53,11 +52,18 @@ export interface StoredCheckSuite {
   readonly failed?: readonly string[];
 }
 
-export interface StoredHeadChecks {
+export interface StoredCommitChecks {
   readonly head: string;
-  readonly pushed: boolean;
   readonly suites: readonly StoredCheckSuite[];
   readonly reruns?: readonly StoredSuiteRerun[];
+}
+
+export interface StoredHeadChecks extends StoredCommitChecks {
+  readonly pushed: boolean;
+  // Set once a push names the head.
+  readonly pushedAt?: string;
+  // The checks of other commits, whose push may still arrive.
+  readonly elsewhere?: readonly StoredCommitChecks[];
 }
 
 export interface StoredSuiteRerun {
@@ -99,6 +105,7 @@ export const githubPullRequest = pgTable(
     state: githubPullRequestState('state').notNull(),
     closedAt: timestamptz('closed_at'),
     updatedAt: timestamptz('updated_at').notNull(),
+    stateAt: timestamptz('state_at'),
     reverts: jsonb('reverts').$type<StoredRevertTarget>(),
     // Why a revert reverts, as its description says.
     revertReason: text('revert_reason'),

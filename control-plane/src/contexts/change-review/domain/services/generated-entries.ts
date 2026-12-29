@@ -32,9 +32,8 @@ export const generatedEntries = (
     return seen;
   };
 
-  const generated = diff.files.filter(
-    (file) =>
-      !file.binary && file.hunks.some((hunk) => facts.isGenerated(hunk.id)),
+  const generated = diff.files.filter((file) =>
+    file.hunks.some((hunk) => facts.isGenerated(hunk.id)),
   );
 
   return cohorts

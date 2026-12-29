@@ -18,6 +18,7 @@ export interface TeamIntegrationDto {
   readonly path: string;
   readonly connectionStatus: IntegrationConnectionStatus;
   readonly connectionProblem: ConnectionProblem | null;
+  readonly newHosts: readonly string[];
   readonly actsAs: ActsAsKind;
   readonly linkedAccount: string | null;
   readonly spec: TeamIntegrationSpecDto | null;

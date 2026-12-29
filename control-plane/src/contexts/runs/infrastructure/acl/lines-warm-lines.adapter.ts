@@ -72,6 +72,14 @@ export class LinesWarmLines implements WarmLinesPort {
     return warmLineOf(view, () => workspace);
   }
 
+  async askingForWarmSandboxes(
+    lineIds: readonly LineId[],
+  ): Promise<readonly LineId[]> {
+    return (await this.lines.stored(lineIds))
+      .filter((each) => each.warmSandboxes > 0)
+      .map((each) => each.id);
+  }
+
   async keepingWarmSandboxes(): Promise<readonly WarmLine[]> {
     const views = await this.lines.keepingWarmSandboxes();
     const workspaces = new Map(

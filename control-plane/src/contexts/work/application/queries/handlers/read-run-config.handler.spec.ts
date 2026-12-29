@@ -43,6 +43,7 @@ const reading = (found: RunConfigSummary | null) =>
     {
       listForTask: vi.fn(),
       listForTeam: vi.fn(),
+      listForTeamTasks: vi.fn(),
       findForTeam: vi.fn(),
       notesFor: vi.fn(),
       taskNotesBetween: vi.fn(),

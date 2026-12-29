@@ -47,6 +47,8 @@ export interface RunCommand {
   readonly protocol?: HarnessProtocol;
   readonly env?: Readonly<Record<string, string>>;
   readonly sessionOptions?: readonly SessionOption[];
+  // Takes a model id as its last argument, and prints "known" when the harness knows its price.
+  readonly priceProbe?: readonly string[];
 }
 
 interface RunHandover {
@@ -274,6 +276,10 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
             }),
           ),
         }
+      : {}),
+    ...(parts.command.priceProbe !== undefined &&
+    parts.command.priceProbe.length > 0
+      ? { priceProbe: [...parts.command.priceProbe] }
       : {}),
   },
   briefing: parts.briefing,
@@ -821,6 +827,11 @@ export class RunSpec {
         ...(this.parts.harnessKeys ?? []),
       ].map((each) => SecretName.of(each)),
     );
+  }
+
+  /** It uses secrets: egress injects them, or its sandbox gets their real values. */
+  get usesSecrets(): boolean {
+    return this.injectedSecrets.length > 0 || this.sandboxEnv.length > 0;
   }
 
   get sandboxEnv(): readonly RunSandboxVariable[] {

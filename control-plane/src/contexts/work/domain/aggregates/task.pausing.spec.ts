@@ -30,6 +30,7 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -43,6 +44,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const ACTING = TeamStanding.of({
@@ -115,7 +117,7 @@ const paused = () =>
 
 const answer = (task: Task) =>
   task.answerAs(
-    { person: UserId.of('user_1'), team: ACTING },
+    { person: UserId.of('user_1'), team: ACTING, actors: everybodyActs },
     NotePosition.of(0),
     newNote('The default one.', Voice.person(UserId.of('user_1'))),
   );
@@ -291,6 +293,7 @@ describe('a task put to a person by its current run', () => {
         {
           at: new Date(NOW.getTime() + 60_000),
           voice,
+          fromOutside: false,
           attachments: [],
           ranksAtDestination: [],
           members: TeamMembers.of([]),
@@ -368,6 +371,16 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(task.hasCurrentRun(RUN)).toBe(true);
   });
 
+  it('is stored awaiting only a turn of its own run', () => {
+    expect(() => Task.rehydrate({ ...awaiting() })).not.toThrow();
+    expect(() =>
+      Task.rehydrate({
+        ...awaiting(),
+        awaitedTurn: AwaitedTurn.of(RunId.of('run_9'), 1),
+      }),
+    ).toThrow('awaits the turn of a run it does not hold');
+  });
+
   it('says whether the run itself asked when it puts the task to a person', () => {
     const askedOf = (runAsked: boolean) =>
       assigned()
@@ -430,6 +443,19 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(said.awaitedTurn?.equals(TURN)).toBe(true);
     expect(answered.awaitedTurn).toBeNull();
     expect(answered.answeredTurnAt).toEqual(NOW);
+  });
+
+  it('forgets the answer to the last turn once it awaits the next one', () => {
+    const next = answer(awaiting()).awaitTurn({
+      turn: AwaitedTurn.of(RUN, 2),
+      note: newNote('And which region?', Voice.station(RUN)),
+      session: null,
+      runner: null,
+      runAsked: true,
+    });
+
+    expect(next.awaitingReview).toBe(true);
+    expect(next.answeredTurnAt).toBeNull();
   });
 
   it('says an answer to an approval was to no turn (R7b)', () => {

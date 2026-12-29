@@ -385,9 +385,13 @@ const services: Provider[] = [
   },
   {
     provide: MemoryReviews,
-    inject: [WORK, PEOPLE, MemoryDrafts],
-    useFactory: (work: WorkPort, people: PeoplePort, drafts: MemoryDrafts) =>
-      new MemoryReviews(work, people, drafts),
+    inject: [WORK, PEOPLE, MemoryDrafts, STANDING_MEMORIES],
+    useFactory: (
+      work: WorkPort,
+      people: PeoplePort,
+      drafts: MemoryDrafts,
+      standing: StandingMemoriesPort,
+    ) => new MemoryReviews(work, people, drafts, standing),
   },
   {
     provide: MemoryViews,
@@ -406,6 +410,7 @@ const services: Provider[] = [
     inject: [
       REVIEWS,
       MEMORY_PROPOSAL_SETS,
+      MEMORY_SETS,
       MEMORY_RETIREMENTS,
       TRANSACTION,
       CLOCK,
@@ -413,10 +418,19 @@ const services: Provider[] = [
     useFactory: (
       reviews: ReviewsPort,
       sets: MemoryProposalSetRepository,
+      memorySets: MemorySetRepository,
       retirements: MemoryRetirementRepository,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new MemoryReactions(reviews, sets, retirements, transaction, clock),
+    ) =>
+      new MemoryReactions(
+        reviews,
+        sets,
+        memorySets,
+        retirements,
+        transaction,
+        clock,
+      ),
   },
   {
     provide: RecordMemoryUses,
@@ -538,6 +552,7 @@ const jobs: Provider[] = [
     provide: DraftMemoryRetirements,
     inject: [
       MEMORY_RETIREMENTS,
+      MEMORY_SETS,
       MEMORY_PULL_REQUESTS,
       CLOCK,
       TRANSACTION,
@@ -547,6 +562,7 @@ const jobs: Provider[] = [
     ],
     useFactory: (
       retirements: MemoryRetirementRepository,
+      sets: MemorySetRepository,
       pullRequests: MemoryPullRequestsPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -556,6 +572,7 @@ const jobs: Provider[] = [
     ) =>
       new DraftMemoryRetirements(
         retirements,
+        sets,
         pullRequests,
         clock,
         transaction,
@@ -578,25 +595,34 @@ const jobs: Provider[] = [
     inject: [
       MEMORY_PROPOSAL_SETS,
       MEMORY_RETIREMENTS,
+      MEMORY_SETS,
+      STANDING_MEMORIES,
       MEMORY_PULL_REQUESTS,
       MemoryReactions,
       TRANSACTION,
+      CLOCK,
       LOGGER,
     ],
     useFactory: (
       sets: MemoryProposalSetRepository,
       retirements: MemoryRetirementRepository,
+      memorySets: MemorySetRepository,
+      memories: StandingMemoriesPort,
       pullRequests: MemoryPullRequestsPort,
       reactions: MemoryReactions,
       transaction: TransactionPort,
+      clock: ClockPort,
       logger: LoggerPort,
     ) =>
       new CheckMemoryPullRequests(
         sets,
         retirements,
+        memorySets,
+        memories,
         pullRequests,
         reactions,
         transaction,
+        clock,
         logger,
       ),
   },

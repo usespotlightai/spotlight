@@ -43,6 +43,10 @@ export const changedFor = (
   ids: Readonly<Record<string, string>>,
 ): ChangeNotice => ({ channel: personChannel(personId), topic, ids });
 
+export interface HeldNotice extends ChangeNotice {
+  readonly id: number;
+}
+
 export interface SequencedNotice extends ChangeNotice {
   readonly sequence: number | null;
 }

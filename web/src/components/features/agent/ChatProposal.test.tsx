@@ -20,7 +20,7 @@ vi.mock('@/hooks/api/useAcceptProposal', () => ({
   useAcceptProposal: () => ({ mutateAsync: created, isPending: false }),
 }));
 vi.mock('@/hooks/api/useDismissProposal', () => ({
-  useDismissProposal: () => ({ mutate: dismissed, isPending: false }),
+  useDismissProposal: () => ({ mutateAsync: dismissed, isPending: false }),
 }));
 vi.mock('@/hooks/api/useRestoreProposal', () => ({
   useRestoreProposal: () => ({ mutate: restored, isPending: false }),
@@ -41,6 +41,7 @@ const OPEN: Proposal = {
   blockedBy: [],
   blockedByTasks: [],
   replacedBy: null,
+  dismissedBecause: null,
 };
 
 const MOCKUP: Attachment = {
@@ -106,6 +107,7 @@ beforeEach(() => {
       }),
   );
   dismissed.mockReset();
+  dismissed.mockResolvedValue(undefined);
   restored.mockReset();
   vi.restoreAllMocks();
 });
@@ -168,12 +170,84 @@ describe('ChatProposal', () => {
     showing();
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Dismiss Back off exponentially' }),
+    );
 
     expect(dismissed).toHaveBeenCalledWith({
       teamId: 'team_1',
       chatId: 'chat_1',
       position: 3,
+      because: '',
     });
+  });
+
+  it('takes a reason with it, and keeps the proposal when the person cancels', async () => {
+    showing();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(dismissed).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+      'Too risky{Enter}',
+    );
+
+    expect(dismissed).toHaveBeenCalledWith(
+      expect.objectContaining({ because: 'Too risky' }),
+    );
+  });
+
+  const dismissingWith = async (reason: string) => {
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+      `${reason}{Enter}`,
+    );
+  };
+
+  it('keeps the reason when the dismissal fails, also where the card went away meanwhile', async () => {
+    dismissed.mockRejectedValue(new Error('Refused'));
+    const docked = showing();
+
+    await dismissingWith('Too risky');
+    docked.unmount();
+    showing();
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Reason for dismissing Back off exponentially',
+      }),
+    ).toHaveValue('Too risky');
+  });
+
+  it('asks anew once a dismissed proposal is open again, whoever restored it', async () => {
+    const shown = showing();
+
+    await dismissingWith('Too risky');
+    shown.rerender(proposing({ ...OPEN, state: 'dismissed' }));
+    shown.rerender(proposing(OPEN));
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  });
+
+  it('shows why it was dismissed, until it is open again', () => {
+    const reasoned = { ...OPEN, dismissedBecause: 'Too risky' };
+    const shown = showing({ ...reasoned, state: 'dismissed' });
+
+    expect(screen.getByText('Reason: Too risky')).toBeInTheDocument();
+
+    shown.rerender(proposing(reasoned));
+
+    expect(screen.queryByText('Reason: Too risky')).not.toBeInTheDocument();
   });
 
   it('links to the task once it is created, offering nothing more to do', () => {
@@ -209,7 +283,7 @@ describe('ChatProposal', () => {
   it('says the task is being created while it is, offering nothing more to do', () => {
     showing({ ...OPEN, state: 'accepted' });
 
-    expect(screen.getByText('Creating the task')).toBeInTheDocument();
+    expect(screen.getByText('Creating task…')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Create task' }),
     ).not.toBeInTheDocument();
@@ -283,6 +357,7 @@ describe('ChatProposal', () => {
     const shown = showing();
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.keyboard('{Enter}');
     shown.rerender(proposing({ ...OPEN, state: 'dismissed' }));
 
     expect(
@@ -304,7 +379,7 @@ describe('ChatProposal', () => {
   it('says only once that the task is being created', () => {
     showing({ ...OPEN, state: 'accepted' });
 
-    expect(screen.getAllByText(/Creating the task/)).toHaveLength(1);
+    expect(screen.getAllByText(/Creating task…/)).toHaveLength(1);
   });
 
   it('offers no restore while the proposal is open', () => {
@@ -354,7 +429,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });
@@ -369,7 +444,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });
@@ -409,7 +484,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });

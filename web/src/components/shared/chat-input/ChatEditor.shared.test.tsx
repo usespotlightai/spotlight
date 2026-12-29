@@ -16,6 +16,7 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import type { DraftHandle } from '@/hooks/useChatDraft';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
 import type { Outgoing } from '@/lib/chat-input';
+import { toast } from '@/lib/toast';
 import { htmlElement } from '@/test/elements';
 import { textOf as textIn, write } from '@/test/lexical';
 
@@ -247,14 +248,24 @@ describe('ChatEditor on a shared draft', () => {
       await waitFor(() => expect(textIn(beas)).toBe('Cap the retries at 500.'));
     });
 
-    it('gives nothing back when a teammate sent the draft first', async () => {
+    it.each([
+      [
+        'says nothing when a teammate sent the same words',
+        0,
+        'Cap the retries at 500.',
+      ],
+      ['offers the words when a teammate sent other words', 1, 'Raise them.'],
+    ])('%s', async (_name, notices, sentText) => {
+      const tell = vi.spyOn(toast, 'add').mockReturnValue('toast_1');
       const { ada, adas, beas, sent, view, inputFor } = await writers();
 
-      view.rerender(inputFor({ ...ada, generation: 1 }));
+      view.rerender(inputFor({ ...ada, generation: 1, sentText }));
       act(() => sent[0]?.restore(new Error('already sent')));
 
       expect(textIn(adas)).toBe('');
       expect(textIn(beas)).toBe('');
+      expect(tell).toHaveBeenCalledTimes(notices);
+      tell.mockRestore();
     });
   });
 });

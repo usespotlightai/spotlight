@@ -1,4 +1,7 @@
-import type { StationRunningReplaysResponseDto } from '@/lib/api';
+import type {
+  RunningCalibrationResponseDto,
+  StationRunningReplaysResponseDto,
+} from '@/lib/api';
 import { hoursAgo } from '@/mocks/clock';
 import { perWorld } from '@/mocks/world';
 
@@ -74,6 +77,45 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
 });
 
 const running = perWorld((kind) => (kind === 'empty' ? {} : seed()));
+
+// A calibration that has replayed its tasks, and whose judging no pool can take.
+export const CALIBRATION_WAITING: RunningCalibrationResponseDto = {
+  replayId: 'replay_calibration_waiting',
+  startedAt: hoursAgo(7),
+  spent: { amount: 3.2, currency: 'USD' },
+  ceiling: { amount: 21, currency: 'USD' },
+  pausedAt: null,
+  waiting: {
+    work: 'judging',
+    reason: 'no-pool-matches',
+    since: hoursAgo(6),
+    quiet: null,
+    image: null,
+    until: null,
+    harness: null,
+  },
+};
+
+// A calibration that stopped at its ceiling and waits for a higher one.
+export const CALIBRATION_PAUSED: RunningCalibrationResponseDto = {
+  replayId: 'replay_calibration_paused',
+  startedAt: hoursAgo(9),
+  spent: { amount: 9.1, currency: 'USD' },
+  ceiling: { amount: 9, currency: 'USD' },
+  pausedAt: hoursAgo(8),
+  waiting: null,
+};
+
+// The station runs only this calibration, so none ended after it.
+export const calibrateAt = (
+  stationId: string,
+  calibration: RunningCalibrationResponseDto,
+): void => {
+  running()[stationId] = {
+    ...NOTHING,
+    calibration: structuredClone(calibration),
+  };
+};
 
 export const stationRunningReplaysOf = (
   stationId: string,

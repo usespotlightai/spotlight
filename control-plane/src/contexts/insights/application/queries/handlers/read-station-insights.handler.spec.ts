@@ -92,8 +92,8 @@ const reading = async (member = true) => {
                   part: 'model',
                   name: null,
                   kind: 'changed',
-                  was: CONFIGS[known[index - 1] ?? '']?.model ?? null,
-                  now: CONFIGS[fingerprint]?.model ?? null,
+                  was: CONFIGS[known[index - 1]].model,
+                  now: CONFIGS[fingerprint].model,
                 },
               ],
       }));

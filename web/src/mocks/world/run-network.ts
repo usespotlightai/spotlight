@@ -25,9 +25,11 @@ const connection = (
   ...over,
 });
 
-const NETWORKS: Record<
-  string,
-  Pick<RunNetworkResponseDto, 'egressEnforcement' | 'connections'>
+const NETWORKS: Partial<
+  Record<
+    string,
+    Pick<RunNetworkResponseDto, 'egressEnforcement' | 'connections'>
+  >
 > = {
   run_retries_3: {
     egressEnforcement: 'enforced',

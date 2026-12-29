@@ -5,6 +5,7 @@ import type { DecisionId } from '@change-review/domain/value-objects/decision-id
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -52,6 +53,8 @@ const text = (
   return trimmed;
 };
 
+const secondOf = (at: Date): number => Math.floor(at.getTime() / 1000);
+
 const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
 export class Decision {
@@ -70,6 +73,10 @@ export class Decision {
      */
     readonly journalSteps: readonly number[],
     readonly disputes: readonly DecisionDispute[],
+    /** When a run last recorded it, which can be a later run than `recordedIn`. Null for one recorded before Spotlight kept that. */
+    readonly recordedAt: Date | null,
+    /** The pull requests its task had when the last one it is about closed unmerged. None while it stands. */
+    readonly withdrawnWith: readonly PullRequestUrl[],
   ) {}
 
   /** A decision the agent of `recordedIn` recorded itself. */
@@ -77,6 +84,7 @@ export class Decision {
     id: DecisionId,
     recordedIn: RunId,
     proposed: ProposedDecision,
+    at: Date,
   ): Decision {
     if (!isOneOf(DECISION_KINDS, proposed.kind)) {
       throw InvalidDecisionError.at(
@@ -119,6 +127,8 @@ export class Decision {
       recordedIn,
       [],
       [],
+      at,
+      [],
     );
   }
 
@@ -132,6 +142,8 @@ export class Decision {
     recordedIn: RunId;
     journalSteps: readonly number[];
     disputes: readonly DecisionDispute[];
+    recordedAt: Date | null;
+    withdrawnWith: readonly PullRequestUrl[];
   }): Decision {
     const decision = new Decision(
       input.id,
@@ -143,6 +155,8 @@ export class Decision {
       input.recordedIn,
       input.journalSteps,
       input.disputes,
+      input.recordedAt,
+      input.withdrawnWith,
     );
 
     if (input.disputes.some((each) => !decision.covers(each.path))) {
@@ -187,6 +201,59 @@ export class Decision {
       );
     }
 
+    return this.with({ disputes: [...this.disputes, dispute] });
+  }
+
+  get withdrawn(): boolean {
+    return this.withdrawnWith.length > 0;
+  }
+
+  withdraw(pullRequests: readonly PullRequestUrl[]): Decision {
+    if (pullRequests.length === 0) {
+      throw new InvalidDecisionError(
+        'can only be withdrawn with a pull request',
+      );
+    }
+
+    return this.with({ withdrawnWith: pullRequests });
+  }
+
+  restore(): Decision {
+    return this.withdrawn ? this.with({ withdrawnWith: [] }) : this;
+  }
+
+  /** The same choice, recorded by a run once more. It stands again if it was withdrawn. */
+  recordedAgain(again: Decision): Decision {
+    const later =
+      again.recordedAt !== null &&
+      (this.recordedAt === null ||
+        again.recordedAt.getTime() > this.recordedAt.getTime());
+
+    return later
+      ? this.restore().with({ recordedAt: again.recordedAt })
+      : this.restore();
+  }
+
+  // A pull request that closed before it was last recorded never carried it. GitHub tells a close in whole seconds, so one in the same second counts as after it: the decision goes with that pull request.
+  isNewerThan(closedAt: Date | null): boolean {
+    return (
+      closedAt !== null &&
+      this.recordedAt !== null &&
+      secondOf(this.recordedAt) > secondOf(closedAt)
+    );
+  }
+
+  isAbout(pullRequest: PullRequestUrl): boolean {
+    return (
+      pullRequest.repository !== null && this.isWithin(pullRequest.repository)
+    );
+  }
+
+  private with(change: {
+    readonly disputes?: readonly DecisionDispute[];
+    readonly recordedAt?: Date | null;
+    readonly withdrawnWith?: readonly PullRequestUrl[];
+  }): Decision {
     return new Decision(
       this.id,
       this.kind,
@@ -196,7 +263,9 @@ export class Decision {
       this.paths,
       this.recordedIn,
       this.journalSteps,
-      [...this.disputes, dispute],
+      change.disputes ?? this.disputes,
+      change.recordedAt ?? this.recordedAt,
+      change.withdrawnWith ?? this.withdrawnWith,
     );
   }
 }

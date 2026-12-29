@@ -173,6 +173,66 @@ describe('suspending and leaving a workspace (e2e)', () => {
     });
   });
 
+  it('adds a suspended member to no other team, and says why', async () => {
+    const teamId = `${workspaceId}-second`;
+    await db.insert(schema.team).values({
+      id: teamId,
+      workspaceId,
+      key: 'second',
+      name: 'Second',
+      origin: 'configuration',
+    });
+    await db
+      .insert(schema.teamMember)
+      .values({ workspaceId, teamId, userId: seat.owner });
+
+    const answer = await as(seat.owner)
+      .post(`/api/teams/${teamId}/members`, { userId: seat.member })
+      .expect(422);
+
+    expect(answer.body).toMatchObject({
+      message:
+        'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
+    });
+  });
+
+  it('says on the team that they are suspended, and gives them no task', async () => {
+    const roster = bodyOf<Member[]>(
+      await as(seat.owner).get(`/api/teams/${workspaceId}/members`).expect(200),
+    );
+
+    expect(
+      roster.map(({ id, suspendedAt }) => [id, suspendedAt !== null]),
+    ).toContainEqual([seat.member, true]);
+    expect(
+      roster.map(({ id, suspendedAt }) => [id, suspendedAt !== null]),
+    ).toContainEqual([seat.owner, false]);
+
+    const taskId = randomUUID();
+    const station = `${lineId}-backlog`;
+
+    await db.insert(schema.task).values({
+      id: taskId,
+      branch: `feat/test-${taskId}`,
+      openedFrom: 'person',
+      workspaceId,
+      stationId: station,
+      title: 'Drain the queue',
+      originStationId: station,
+      createdById: seat.owner,
+    });
+
+    const answer = await as(seat.owner)
+      .put(`/api/teams/${workspaceId}/tasks/${taskId}/assignee`)
+      .send({ assigneeId: seat.member })
+      .expect(422);
+
+    expect(answer.body).toMatchObject({
+      message:
+        'This person no longer has access to the workspace. Choose another team member.',
+    });
+  });
+
   it('gives back the access and the role at unsuspension, and emails them', async () => {
     await as(seat.member).delete(suspension(seat.member)).expect(404);
     await as(seat.owner).delete(suspension(seat.member)).expect(204);

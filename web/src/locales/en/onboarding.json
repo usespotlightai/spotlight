@@ -1,0 +1,32 @@
+{
+  "installGitHubLink": {
+    "configure": "Configure on GitHub"
+  },
+  "settingUpWorkspace": {
+    "description": "Spotlight is creating your team’s lines and adding a setup task to your inbox.",
+    "title": "Setting up your workspace…"
+  },
+  "setupAbout": {
+    "description": "Description"
+  },
+  "setupSkillCommand": {
+    "hint": "Run this command in your Terraform repository. Then ask your agent to run /spotlight-setup. A workspace owner or admin must apply the configuration for the first time.",
+    "copyCommand": "Copy command"
+  },
+  "setupSteps": {
+    "goToRunners": "Go to runners",
+    "loadErrorSubject": "Couldn’t load the setup steps."
+  },
+  "setupStepsSkeleton": {
+    "loading": "Loading setup steps"
+  },
+  "nameAgentStep": {
+    "title": "Name your first agent",
+    "description": "It works with everyone on your team, and you can rename it later."
+  },
+  "meetAgentStep": {
+    "title": "Meet {{name}}",
+    "description": "{{name}} asks what your team is working on. Reply in the chat.",
+    "openChat": "Open chat"
+  }
+}

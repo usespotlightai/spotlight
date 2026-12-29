@@ -32,6 +32,7 @@ import { MOVE_MAKER_NAMES } from '@work/application/dto/task-move.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 
 export class InboxAuthorResponseDto {
   @ApiProperty({ example: 'b7f3c1d9-2a48-4e6b-9c05-7d1e3f8a2b64' })
@@ -329,12 +330,22 @@ export class InboxConnectionResponseDto {
   @ApiProperty({ description: 'Whether they have connected since' })
   readonly met: boolean;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'files.example.com',
+    description:
+      'The host that the integration now also uses, where they are asked to connect again to allow it',
+  })
+  readonly newHost: string | null;
+
   constructor(connection: InboxConnectionDto) {
     this.integration = connection.integration;
     this.integrationName = connection.integrationName;
     this.personId = connection.personId;
     this.personName = connection.personName;
     this.met = connection.met;
+    this.newHost = connection.newHost;
   }
 }
 
@@ -415,6 +426,19 @@ export class NoteMoveResponseDto {
   }
 }
 
+export class NoteAgentResponseDto {
+  @ApiProperty({ example: 'agent_4f1c' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Juno' })
+  readonly name: string;
+
+  constructor(id: string, name: string) {
+    this.id = id;
+    this.name = name;
+  }
+}
+
 export class NoteResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -435,7 +459,8 @@ export class NoteResponseDto {
   @ApiProperty({
     example: 'station',
     enum: [...NOTE_VOICES],
-    description: 'Who wrote it: the station, a person, or the world outside it',
+    description:
+      'Who wrote it: the station, a person, a named agent, or the world outside it',
   })
   readonly voice: string;
 
@@ -546,6 +571,21 @@ export class NoteResponseDto {
   })
   readonly suggestsClosing: boolean;
 
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    nullable: true,
+    description: 'The named agent that wrote it, when an agent did',
+  })
+  readonly agent: NoteAgentResponseDto | null;
+
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    isArray: true,
+    description:
+      'The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer',
+  })
+  readonly tagged: readonly NoteAgentResponseDto[];
+
   constructor(
     position: number,
     kind: string,
@@ -560,6 +600,8 @@ export class NoteResponseDto {
     at: string,
     author: InboxAuthorResponseDto | null,
     coAuthors: readonly InboxAuthorResponseDto[],
+    agent: NoteAgentResponseDto | null,
+    tagged: readonly NoteAgentResponseDto[],
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -582,6 +624,8 @@ export class NoteResponseDto {
     this.at = at;
     this.author = author;
     this.coAuthors = coAuthors;
+    this.agent = agent;
+    this.tagged = tagged;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;
@@ -773,7 +817,7 @@ export class InboxItemResponseDto {
     type: String,
     example: 'assignee',
     description:
-      'How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on',
+      'How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team',
   })
   readonly standing: InboxStanding | null;
 
@@ -1077,6 +1121,13 @@ export class InboxNoticeResponseDto {
   })
   readonly reopenable: boolean;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing',
+  })
+  readonly ongoing: boolean;
+
   constructor(notice: InboxNoticeDto) {
     this.id = notice.id;
     this.teamId = notice.teamId;
@@ -1095,6 +1146,7 @@ export class InboxNoticeResponseDto {
     this.section = notice.section;
     this.resolvable = notice.resolvable;
     this.reopenable = notice.reopenable;
+    this.ongoing = notice.ongoing;
   }
 }
 
@@ -1338,3 +1390,33 @@ export type InboxEntryResponseDto =
   | InboxNoticeResponseDto
   | InboxRunResponseDto
   | InboxChatResponseDto;
+
+export class OpenInboxEntryResponseDto {
+  @ApiProperty({
+    description:
+      'What the entry is about. The inbox holds at most one open entry about each subject',
+    example: 'task:0d9c1f0e-52a1-4a57-8c1e-6f0b8b1c2d3e',
+  })
+  readonly subject: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    description: 'The open entries are in this order, latest first',
+  })
+  readonly at: string;
+
+  @ApiProperty(INBOX_ENTRY)
+  readonly entry: InboxEntryResponseDto;
+
+  constructor(subject: string, at: string, entry: InboxEntryResponseDto) {
+    this.subject = subject;
+    this.at = at;
+    this.entry = entry;
+  }
+}
+
+export const InboxChangesResponseDto = listChangesResponseOf(
+  'InboxChangesResponseDto',
+  OpenInboxEntryResponseDto,
+);

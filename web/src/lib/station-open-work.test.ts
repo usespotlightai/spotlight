@@ -4,6 +4,7 @@ import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   calibrationTitleOf,
+  calibrationWaitOf,
   capsOpenWork,
   endedCalibrationDetailOf,
   endedCalibrationTitleOf,
@@ -147,6 +148,17 @@ const CALIBRATION: RunningCalibration = {
   spent: { amount: 4.53, currency: 'USD' },
   ceiling: { amount: 6, currency: 'USD' },
   pausedAt: null,
+  waiting: null,
+};
+
+const WAITING: NonNullable<RunningCalibration['waiting']> = {
+  work: 'judging',
+  reason: 'no-pool-matches',
+  since: '2026-12-03T00:20:00.000Z',
+  quiet: null,
+  image: null,
+  until: null,
+  harness: null,
 };
 
 describe('a running calibration', () => {
@@ -163,7 +175,101 @@ describe('a running calibration', () => {
         ...CALIBRATION,
         pausedAt: '2026-12-03T00:30:00.000Z',
       }),
-    ).toBe('Calibration paused at its ceiling');
+    ).toBe('Calibration paused at the spending limit');
+  });
+
+  it('says why its queued judging cannot start, and since when', () => {
+    expect(calibrationWaitOf({ ...CALIBRATION, waiting: WAITING })).toMatch(
+      /^Waiting since .+\. Connect a compatible pool or host to start this judging run\./,
+    );
+  });
+
+  it('names the replay runs when those cannot start', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          work: 'replay',
+          reason: 'image-unavailable',
+          image: 'spotlight-runner:local',
+        },
+      }),
+    ).toMatch(
+      /No online host can start image spotlight-runner:local for this replay run\./,
+    );
+  });
+
+  it('names the offline hosts its judging waits for', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'hosts-offline',
+          quiet: { hosts: ['dev-host'], since: null },
+        },
+      }),
+    ).toBe(
+      'Queued. dev-host is the only compatible host for this judging run and is offline.',
+    );
+  });
+
+  it('says that no online host has a default image ready for its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'no-default-image' },
+      }),
+    ).toMatch(/^Waiting since .+\. Waiting for an online host’s default image/);
+  });
+
+  it('names the agent that no online host has for its judging or its replays', () => {
+    const lacking = {
+      ...WAITING,
+      reason: 'harness-unavailable',
+      harness: 'codex',
+    } as const;
+    const agents = [{ id: 'codex', name: 'Codex' }];
+
+    expect(
+      calibrationWaitOf({ ...CALIBRATION, waiting: lacking }, agents),
+    ).toMatch(
+      /^Waiting since .+\. No online host has Codex in the image for this judging run\. Add it to the image or start a compatible host\.$/,
+    );
+    expect(
+      calibrationWaitOf(
+        { ...CALIBRATION, waiting: { ...lacking, work: 'replay' } },
+        agents,
+      ),
+    ).toMatch(
+      /in the image for this replay run\. Add it to the image or start a compatible host\.$/,
+    );
+  });
+
+  it('says that a usage limit or a rejected credential pauses its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'rejected-credential' },
+      }),
+    ).toBe(
+      'Paused: the model provider rejected the runner’s credential. Judging runs won’t start until it resumes.',
+    );
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'usage-limit',
+          until: '2026-12-03T05:00:00.000Z',
+        },
+      }),
+    ).toMatch(/^Paused until /);
+  });
+
+  it('says nothing while its work goes on', () => {
+    expect(calibrationWaitOf(CALIBRATION)).toBeNull();
   });
 });
 
@@ -279,7 +385,7 @@ describe('a running search', () => {
 
   it('says what it plans to replay and what that is expected to cost (R7-5)', () => {
     expect(searchPlanOf(SEARCH)).toBe(
-      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, judging not priced yet',
+      '10 tasks, 1 repeat, up to 1 candidate. Estimated cost for 42 runs: $2.10. Judging cost unknown.',
     );
     expect(
       searchPlanOf({
@@ -293,7 +399,7 @@ describe('a running search', () => {
         },
       }),
     ).toBe(
-      'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 42 runs, about $2.10, judging not priced yet',
+      '4 pattern tasks and 10 others, 2 repeats, up to 4 candidates. Estimated cost for 42 runs: $2.10. Judging cost unknown.',
     );
   });
 
@@ -304,10 +410,10 @@ describe('a running search', () => {
         plan: { ...SEARCH.plan, judging: { amount: 9.66, currency: 'USD' } },
       }),
     ).toBe(
-      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, plus $9.66 to judge',
+      '10 tasks, 1 repeat, up to 1 candidate. Estimated cost for 42 runs: $2.10 plus $9.66 for judging',
     );
     expect(searchPlanOf(SEARCH)).toBe(
-      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, judging not priced yet',
+      '10 tasks, 1 repeat, up to 1 candidate. Estimated cost for 42 runs: $2.10. Judging cost unknown.',
     );
   });
 
@@ -322,7 +428,9 @@ describe('a running search', () => {
       searchPatternOf(
         aimed({ proof: 'replay', reproduction: null, failureKind: null }),
       ),
-    ).toBe('Checking that the live config shows the pattern on its tasks.');
+    ).toBe(
+      'Checking whether the live configuration reproduces the pattern on affected tasks.',
+    );
     expect(
       searchPatternOf(
         aimed({
@@ -338,13 +446,15 @@ describe('a running search', () => {
         }),
       ),
     ).toBe(
-      'The live config showed the pattern in 6 of 8 replays of its tasks, and 1 of 20 on the others.',
+      'With the live configuration, the pattern appeared in 6 of 8 replays of affected tasks and 1 of 20 other replays.',
     );
     expect(
       searchPatternOf(
         aimed({ proof: 'canary', reproduction: null, failureKind: null }),
       ),
-    ).toBe('A replay can’t show this pattern, so one change goes to a canary.');
+    ).toBe(
+      'Replays can’t reproduce this pattern. One change will go to a canary test.',
+    );
   });
 
   it('says a scheduled search looks for a better config', () => {
@@ -431,6 +541,6 @@ describe('an ended calibration', () => {
         outcome: 'judge-changed',
         rates: null,
       }),
-    ).toBe("Calibration stopped with no reading: the team's judge changed");
+    ).toBe('Calibration stopped because the team’s judge changed');
   });
 });

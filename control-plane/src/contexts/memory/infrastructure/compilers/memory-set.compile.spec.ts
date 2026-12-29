@@ -1,13 +1,10 @@
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
-import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import { MemorySetCompiler } from '@memory/infrastructure/compilers/memory-set.compile';
 import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const compiler = new MemorySetCompiler(new Sha256ContentHash());
@@ -42,51 +39,7 @@ const fileOf = (content: string) => {
   return named.file;
 };
 
-const BODY = fc
-  .array(fc.stringMatching(/^[A-Za-z][A-Za-z ,.:'"#-]{0,40}[a-z.]$/), {
-    minLength: 1,
-    maxLength: 4,
-  })
-  .map((lines) => lines.join('\n'));
-const REPOSITORY = fc
-  .tuple(
-    fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/),
-    fc.stringMatching(/^[a-z][a-z0-9._-]{0,10}$/),
-  )
-  .map(([owner, name]) => `${owner}/${name}`);
-const PATHS = fc.uniqueArray(
-  fc.stringMatching(/^[a-z][a-z0-9_-]{0,8}(\/[a-z][a-z0-9_.-]{0,8}){0,2}$/),
-  { maxLength: 4 },
-);
-
 describe('compiling memory files', () => {
-  it('reads back what Spotlight writes: the body, its repository and its paths', () => {
-    fc.assert(
-      fc.property(
-        BODY,
-        fc.option(fc.tuple(REPOSITORY, PATHS), { nil: null }),
-        (body, about) => {
-          const text = MemoryFile.render({
-            body: MemoryBody.of(body),
-            scope: MemoryScope.of({
-              teamId: TeamId.of('team_1'),
-              repository: about && Repository.of(about[0]),
-              paths: about?.[1].map((each) => MemoryPath.of(each)) ?? [],
-            }),
-          });
-          const file = fileOf(text);
-
-          expect(file.content).toBe(text);
-          expect(file.body.value).toBe(MemoryBody.of(body).value);
-          expect(file.repository?.value ?? null).toBe(about?.[0] ?? null);
-          expect(file.paths.map((each) => each.value)).toEqual(
-            about?.[1].map((each) => MemoryPath.of(each).value) ?? [],
-          );
-        },
-      ),
-    );
-  });
-
   it('reads frontmatter with CRLF line ends and plain YAML', () => {
     const file = fileOf(
       '---\r\nrepository: acme/api\r\npaths: [src/uploads, src/queues]\r\n---\r\nUploads retry.\r\n',

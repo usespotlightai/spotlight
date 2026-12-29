@@ -27,14 +27,17 @@ export class StackCheckReactions {
 
   async onLayersFailed(stackId: ChangeStackId): Promise<void> {
     const stack = await this.stacks.find(stackId);
+    const check = await this.checks.find(StackCheckId.first(stackId));
 
-    if (!stack) {
+    // Heard of again once the redraft ended, it would ask for the same redraft a second time.
+    if (!stack || !check?.redrafting) {
       return;
     }
 
     if (
-      stack.taskId &&
-      supersededIn(stack, await this.stacks.ofTask(stack.taskId))
+      !stack.mayLeadToSessions ||
+      (stack.taskId &&
+        supersededIn(stack, await this.stacks.ofTask(stack.taskId)))
     ) {
       await this.onRedraftingEnded(stackId);
       return;

@@ -11,7 +11,10 @@ export type SandboxRevision =
 export const reviseOrRemoveSandbox = async (
   sandboxes: SandboxRepository,
   loaded: Sandbox,
-  change: (sandbox: Sandbox) => Sandbox | 'removed',
+  change: (
+    sandbox: Sandbox,
+  ) => Sandbox | 'removed' | Promise<Sandbox | 'removed'>,
+  attempts = ATTEMPTS,
 ): Promise<SandboxRevision> => {
   let found: Sandbox | null = loaded;
 
@@ -20,7 +23,7 @@ export const reviseOrRemoveSandbox = async (
       return { kind: 'gone' };
     }
 
-    const changed = change(found);
+    const changed = await change(found);
 
     if (changed === found) {
       return { kind: 'unchanged', sandbox: found };
@@ -37,7 +40,7 @@ export const reviseOrRemoveSandbox = async (
     } catch (error) {
       if (
         !(error instanceof SandboxVersionConflictError) ||
-        attempt >= ATTEMPTS
+        attempt >= attempts
       ) {
         throw error;
       }
@@ -50,9 +53,15 @@ export const reviseOrRemoveSandbox = async (
 export const reviseSandbox = async (
   sandboxes: SandboxRepository,
   loaded: Sandbox,
-  change: (sandbox: Sandbox) => Sandbox,
+  change: (sandbox: Sandbox) => Sandbox | Promise<Sandbox>,
+  attempts = ATTEMPTS,
 ): Promise<Sandbox | null> => {
-  const revised = await reviseOrRemoveSandbox(sandboxes, loaded, change);
+  const revised = await reviseOrRemoveSandbox(
+    sandboxes,
+    loaded,
+    change,
+    attempts,
+  );
 
   return revised.kind === 'saved' || revised.kind === 'unchanged'
     ? revised.sandbox

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatGain,
   formatState,
+  gainSignificanceNote,
   healthReadingsOf,
   type SetHealth,
   stateNote,
@@ -20,18 +21,84 @@ describe('replay words', () => {
   it('names a reached ceiling as such, and says what it means', () => {
     expect(formatState('ceiling-reached')).toBe('Ceiling reached');
     expect(stateNote('ceiling-reached')).toBe(
-      'The replay reached its ceiling. No more runs start.',
+      'Replay spending limit reached. No more runs will start.',
     );
     expect(stateNote('finished')).toBeNull();
     expect(stateNote('stopped', 'judge-changed')).toBe(
-      "The team's judge changed. No more runs start.",
+      'The team’s judge changed. No more runs will start.',
     );
   });
 
   it('shows a gain in points', () => {
-    expect(formatGain({ gain: 0.12 })).toBe('+12 pts');
-    expect(formatGain({ gain: -0.031 })).toBe('−3 pts');
-    expect(formatGain({ gain: 0 })).toBe('0 pts');
+    const pointsOf = (gain: number, minGain = 0.05) =>
+      formatGain({ gain, minGain });
+
+    expect(pointsOf(0.12)).toBe('+12 pts');
+    expect(pointsOf(-0.031)).toBe('−3 pts');
+    expect(pointsOf(0)).toBe('0 pts');
+  });
+
+  it('shows a gain on its side of the minimum it is read against', () => {
+    const near = {
+      gain: 0.048,
+      low: 0.01,
+      high: 0.08,
+      significance: 'within-noise',
+      minGain: 0.05,
+      tasks: 12,
+    } as const;
+
+    expect(formatGain(near)).toBe('+4.8 pts');
+    expect(formatGain({ gain: -0.048, minGain: 0.05 })).toBe('−4.8 pts');
+    expect(formatGain({ gain: 0.05, minGain: 0.05 })).toBe('+5 pts');
+    expect(
+      gainSignificanceNote({ ...near, minGain: 0.075 }).rows,
+    ).toContainEqual(['Minimum real gain', '+7.5 pts']);
+  });
+
+  it('shows how far success moved on its side of the minimum gain', () => {
+    const [noise] = healthReadingsOf(
+      {
+        ...NEVER_READ,
+        noise: {
+          replayId: 'r',
+          fingerprint: 'f',
+          repeats: 3,
+          perRepeat: [0.5, 0.553],
+          spread: 0.053,
+          flippedTasks: [],
+          measuredAt: '2026-10-02T09:00:00.000Z',
+          noisyInOneRepeat: true,
+        },
+      },
+      0.05,
+    );
+
+    expect(noise.text).toBe('5.3 pts');
+  });
+
+  it('shows how often the judge agrees with itself on its side of the bar, as the refusal of a search does', () => {
+    const textOf = (agreed: number, compared: number) =>
+      healthReadingsOf(
+        {
+          ...NEVER_READ,
+          judge: {
+            replayId: 'r',
+            compared,
+            agreed,
+            pending: 0,
+            agreement: agreed / compared,
+            unstable: agreed / compared < 0.8,
+            unread: false,
+            unstableBelow: 0.8,
+          },
+        },
+        0.05,
+      ).find((each) => each.key === 'judge')?.text;
+
+    expect(textOf(35, 44)).toBe('Same verdict on 79.5% of 44 changes');
+    expect(textOf(4, 5)).toBe('Same verdict on 80% of 5 changes');
+    expect(textOf(2, 3)).toBe('Same verdict on 67% of 3 changes');
   });
 
   it('says plainly that a set’s health was never read, and how to read it', () => {
@@ -44,7 +111,7 @@ describe('replay words', () => {
       ['Flaky checks', 'Not checked', 'unknown'],
     ]);
     expect(readings[2]?.advice).toMatch(
-      /^The first baseline of the live config judges each change twice/,
+      /^The first baseline scores each change twice/,
     );
   });
 
@@ -68,7 +135,7 @@ describe('replay words', () => {
 
     expect(noise.tone).toBe('good');
     expect(noise.advice).toBe(
-      'The live config replayed each run 3 times, unchanged. Its success moved 6 pts between repeats. If a search replays each run once, it can tell a +5 pts gain from chance.',
+      'Each run was replayed 3 times with the same live configuration. Success rates varied by 6 pts. One replay per run can distinguish a +5 pts gain from chance.',
     );
   });
 
@@ -99,6 +166,8 @@ describe('replay words', () => {
           pending: 2,
           agreement: 0.7,
           unstable: true,
+          unread: false,
+          unstableBelow: 0.8,
         },
         checks: {
           replayId: 'r',
@@ -145,7 +214,7 @@ describe('replay words', () => {
       ['1 of 12 changes flipped', 'bad'],
     ]);
     expect(readings[0]?.advice).toBe(
-      'The live config replayed each run 3 times, unchanged. Its success moved 20 pts between repeats. If a search replays each run once, it can’t tell a +5 pts gain from chance. Search with more repeats per run, or raise the line’s minimum real gain.',
+      'Each run was replayed 3 times with the same live configuration. Success rates varied by 20 pts. One replay per run can’t distinguish a +5 pts gain from chance. Increase the repeats per run or raise the line’s minimum real gain.',
     );
     expect(readings[0]?.rows).toEqual([
       ['Repeats', '3'],
@@ -154,11 +223,38 @@ describe('replay words', () => {
       ['Minimum real gain', '+5 pts'],
     ]);
     expect(readings[1]?.advice).toMatch(
-      /^Live config: 95% on 6 runs\. With the answer: 97%\. Even the answer barely helps\./,
+      /^Live config: 95% on 6 runs\. With the answer: 97%\. Providing the answer made little difference\./,
     );
-    expect(readings[2]?.advice).toMatch(
-      /2 second judgings are still to come\.$/,
+    expect(readings[2]?.advice).toBe(
+      'Verdicts vary so far. Wait for all repeat evaluations to finish before editing the claims. 2 repeat evaluations pending.',
     );
+  });
+
+  it('says what to do once no second judging can still read the judge, and that it judges again while one can', () => {
+    const judge = {
+      replayId: 'r',
+      compared: 0,
+      agreed: 0,
+      pending: 0,
+      agreement: null,
+      unstable: false,
+      unread: true,
+      unstableBelow: 0.8,
+    };
+    const judgeOf = (read: Partial<typeof judge>) =>
+      healthReadingsOf(
+        { ...NEVER_READ, judge: { ...judge, ...read } },
+        0.05,
+      ).find((each) => each.key === 'judge');
+
+    expect(judgeOf({})).toMatchObject({ text: 'Couldn’t read', tone: 'bad' });
+    expect(judgeOf({})?.advice).toMatch(
+      /Start a calibration of the station to measure this again\.$/,
+    );
+    expect(judgeOf({ pending: 3, unread: false })).toMatchObject({
+      text: 'Judging again',
+      tone: 'pending',
+    });
   });
 
   it('reads the room a set leaves from the live config handed each run’s answer', () => {

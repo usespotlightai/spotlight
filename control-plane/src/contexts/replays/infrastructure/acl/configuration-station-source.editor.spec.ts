@@ -3,21 +3,24 @@ import type {
   StationSourceEditRequest,
   StationSourceEditsPort,
 } from '@configuration/application/ports/station-source-edits.port';
-import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { ConfigurationStationSourceEditor } from '@replays/infrastructure/acl/configuration-station-source.editor';
+import { SEARCHABLE_FIELDS } from '@shared-kernel/domain/value-objects/searchable-field';
 import { describe, expect, it } from 'vitest';
 
 const edit = {
   file: { path: 'main.tf', content: '' },
+  teamId: 'team-core',
   teamKey: 'core',
   lineKey: 'delivery',
   stationKey: 'build',
   seed: StationBlock.of({ key: 'build', model: 'sonnet' }),
   candidate: StationBlock.of({ key: 'build', model: 'opus' }),
   configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+  repositoryPaths: null,
+  madeFiles: ['prompts/build-2.md'],
 };
 
 describe('ConfigurationStationSourceEditor', () => {
@@ -29,7 +32,15 @@ describe('ConfigurationStationSourceEditor', () => {
       },
       edited: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+          leftFiles: [],
+          movedComments: [],
+        };
       },
     };
 
@@ -68,7 +79,15 @@ describe('ConfigurationStationSourceEditor', () => {
     const edits: StationSourceEditsPort = {
       raised: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [], drifted: [] };
+        return {
+          ok: true,
+          files: [],
+          unchecked: [],
+          drifted: [],
+          cautions: [],
+          leftFiles: [],
+          movedComments: [],
+        };
       },
       edited: async () => {
         throw new Error('unused');
@@ -88,11 +107,13 @@ describe('ConfigurationStationSourceEditor', () => {
       }
       await editor.raised({
         file: edit.file,
+        teamId: 'team-core',
         teamKey: 'core',
         lineKey: 'delivery',
         stationKey: null,
         raise,
         configFiles: [],
+        repositoryPaths: null,
       });
     };
 

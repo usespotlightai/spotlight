@@ -1,6 +1,11 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import { check, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+
+export interface ProbeRunnerRecord {
+  readonly runnerId: string;
+  readonly probedAt: string;
+}
 
 export const harnessHold = pgTable(
   'harness_hold',
@@ -12,6 +17,8 @@ export const harnessHold = pgTable(
     until: timestamptz('until').notNull(),
     strikes: integer('strikes').notNull(),
     probeRunId: text('probe_run_id'),
+    // With the time of that probe: a server from before this column lets a run through anew and leaves the runner of the last one here.
+    probeRunner: jsonb('probe_runner').$type<ProbeRunnerRecord>(),
     probedAt: timestamptz('probed_at'),
     probePassedAt: timestamptz('probe_passed_at'),
     // Why the run was let through; read only while probe_run_id is set (R11-P3-91).

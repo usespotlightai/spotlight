@@ -5,6 +5,7 @@ import {
 } from '@integrations/infrastructure/integrations/templating';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 const MAX_OUTPUT_CHARS = 500;
@@ -26,7 +27,7 @@ const parsedOr = (text: string): ToolOutput => {
 };
 
 const outputOf = (result: CallToolResult): string =>
-  (textOf(result) ?? asJson(result.content)).slice(0, MAX_OUTPUT_CHARS);
+  startOf(textOf(result) ?? asJson(result.content), MAX_OUTPUT_CHARS);
 
 export const mcpOutput = (result: CallToolResult, tool: string): ToolOutput => {
   if (result.isError) {

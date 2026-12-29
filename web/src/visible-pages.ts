@@ -7,6 +7,7 @@ import {
 } from 'react-router';
 
 import { nonEmpty } from '@/lib/non-empty';
+import { whenIdle } from '@/lib/when-idle';
 
 import { APP_TABS_KEY, panesOf, placeAt, storedTabs } from './lib/app-tabs.ts';
 import { isLazyPage, type LazyPage } from './lib/lazy-page.ts';
@@ -68,11 +69,6 @@ const everyPage = (routes: RouteObject[]): unknown[] =>
     route.element,
     ...everyPage(route.children ?? []),
   ]);
-
-const whenIdle = (work: () => void) =>
-  typeof requestIdleCallback === 'function'
-    ? requestIdleCallback(work, { timeout: 2000 })
-    : setTimeout(work, 200);
 
 export const preloadEveryPage = (
   routes: RouteObject[] = workspaceRoutes(),

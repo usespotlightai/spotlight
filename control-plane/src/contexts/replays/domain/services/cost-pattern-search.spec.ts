@@ -114,6 +114,8 @@ const scoredOf = (heldOut: boolean): SearchScores => {
     heldOutScore: null,
     heldOutInterval: null,
     costPerRun: 0.33,
+    costAgainstSeed: null,
+    comparableCost: 0.33,
     spent: Money.none('USD'),
   });
 

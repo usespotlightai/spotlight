@@ -96,10 +96,13 @@ const scheduling = (
   lines: MaintainedLine[],
   linesDown = false,
   conflicts = { left: 0 },
+  {
+    schedules = new Schedules(),
+    unread = [],
+  }: { schedules?: Schedules; unread?: MaintainedLine[] } = {},
 ) => {
   const reported: unknown[] = [];
   const clock = { at: NOW };
-  const schedules = new Schedules();
   const looked: { lineId: string; scope: UsageDetectionScope }[] = [];
   const service = new UsageDetectionSchedules(
     schedules,
@@ -123,6 +126,12 @@ const scheduling = (
       line: async (lineId) =>
         lines.find((each) => each.id.equals(lineId)) ?? null,
     }),
+    {
+      among: async (lineIds) =>
+        lineIds.filter((lineId) =>
+          [...lines, ...unread].some((each) => each.id.equals(lineId)),
+        ),
+    },
     partial<RunTrailsPort>({
       recordedAttemptOf: async (runId, attempt) =>
         runId.value === 'run_task'
@@ -143,6 +152,7 @@ const scheduling = (
         teamId: TeamId.of('team_1'),
         lineId: LineId.of('line_1'),
         title: 'A task',
+        finishedAt: null,
         pullRequests: [],
       }),
     }),
@@ -222,6 +232,35 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
     expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
   });
 
+  it('sweeps the line once when a person asks while Spotlight writes its schedule', async () => {
+    const { service, schedules, looked, clock, ticked } = scheduling([
+      lineOf('line_1'),
+    ]);
+    const line = LineId.of('line_1');
+
+    await ticked(NOW);
+    clock.at = at(60 * 60 * 1000);
+
+    const read = schedules.ofLine.bind(schedules);
+    let written = false;
+    schedules.ofLine = async (lineId) => {
+      const found = await read(lineId);
+
+      if (found && !written) {
+        written = true;
+        await schedules.save(found);
+      }
+
+      return found;
+    };
+
+    expect((await service.sweepAsked(line)).isDue(clock.at)).toBe(true);
+    await ticked(clock.at);
+    await ticked(at(60 * 60 * 1000 + 60_000));
+
+    expect(looked.map((each) => each.scope)).toEqual(['sweep', 'sweep']);
+  });
+
   it('does not mark a sweep a person asked for as looked at while a station of it lost a race, and sweeps the line again', async () => {
     const conflicts = { left: 0 };
     const { service, schedules, looked, ticked } = scheduling(
@@ -277,5 +316,29 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
     await ticked(NOW);
 
     expect([...schedules.stored.keys()]).toEqual(['line_1']);
+  });
+
+  it('keeps the schedule of a line that one server can read and another cannot, and sweeps the line no more often', async () => {
+    const schedules = new Schedules();
+    const both = [lineOf('line_1'), lineOf('line_2')];
+    const reads = scheduling(both, false, undefined, { schedules });
+    const cannot = scheduling([lineOf('line_1')], false, undefined, {
+      schedules,
+      unread: [lineOf('line_2')],
+    });
+
+    await reads.ticked(NOW);
+    await reads.ticked(NOW);
+    const first = schedules.stored.get('line_2');
+
+    for (const minutes of [10, 20, 30]) {
+      await cannot.ticked(at(minutes * 60_000));
+      await reads.ticked(at(minutes * 60_000));
+    }
+
+    expect(first).toBeDefined();
+    expect(schedules.stored.get('line_2')).toBe(first);
+    expect(reads.looked).toHaveLength(2);
+    expect(cannot.looked).toEqual([]);
   });
 });

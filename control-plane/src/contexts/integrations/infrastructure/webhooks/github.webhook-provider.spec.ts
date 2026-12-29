@@ -1,13 +1,21 @@
+import type { GitHubComment } from '@github/application/dto/github-comment.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   PULL_REQUEST_MARK,
   REVIEW_MARK,
 } from '@work/application/contracts/happenings.contract';
 import { describe, expect, it, vi } from 'vitest';
+
+// A busy machine can need long to start a thread.
+const UNHURRIED = { withinMs: 30_000, workingMs: 30_000 };
 
 const DELIVERED = { headers: {}, body: {}, raw: null };
 
@@ -19,6 +27,7 @@ const MERGED: PullRequestActivity = {
   labelledWithOpening: false,
   details: null,
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -42,6 +51,7 @@ const OPENED: PullRequestActivity = {
     merged: false,
   },
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -50,7 +60,10 @@ const OPENED: PullRequestActivity = {
   closedAt: null,
 };
 
-const providerOver = (activity: readonly PullRequestActivity[]) => {
+const providerOver = (
+  activity: readonly PullRequestActivity[],
+  mention: GitHubComment | null = null,
+) => {
   const order: string[] = [];
   const github = {
     verifies: vi.fn(() => true),
@@ -65,13 +78,99 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
     }),
   } satisfies GitHubWebhooksPort;
 
-  return { provider: new GitHubWebhookProvider(github), github, order };
+  const markdown = new ThreadedGitHubMarkdown(
+    partial<LoggerPort>({ warn: vi.fn() }),
+    UNHURRIED,
+  );
+
+  return {
+    provider: new GitHubWebhookProvider(github, markdown, {
+      mentionIn: async () => mention,
+    }),
+    github,
+    markdown,
+    order,
+  };
 };
 
 const readOne = async (activity: PullRequestActivity) =>
   (await providerOver([activity]).provider.read(DELIVERED)).happenings[0];
 
 describe('GitHubWebhookProvider', () => {
+  it.each([
+    ['a member', { outside: false, repositoryIsPrivate: false }, true],
+    [
+      'anyone on a private repository',
+      { outside: true, repositoryIsPrivate: true },
+      true,
+    ],
+    [
+      'an outsider on a public repository',
+      { outside: true, repositoryIsPrivate: false },
+      undefined,
+    ],
+  ])(
+    'says whether %s belongs to the repository',
+    async (_who, who, belongs) => {
+      const raised = await readOne({
+        ...MERGED,
+        activity: 'commented',
+        reviewComment: {
+          body: 'Look',
+          path: null,
+          from: null,
+          to: null,
+          id: null,
+        },
+        speaker: { login: 'maya', ...who },
+      });
+
+      expect(raised.message?.fromRepository).toBe(belongs);
+    },
+  );
+
+  it('asks an agent first, and marks what else the same comment is as a repeat', async () => {
+    const { provider } = providerOver([MERGED], {
+      on: 'issue',
+      url: 'https://github.com/acme/api/issues/3',
+      repository: 'acme/api',
+      title: 'Retries fail',
+      description: 'Since noon.',
+      body: 'ask Juno why',
+      path: null,
+      from: null,
+      to: null,
+      accountId: '42',
+      byBot: false,
+    });
+    const { happenings } = await provider.read(DELIVERED);
+
+    expect(
+      happenings.map((each) => [each.happening, each.asksAgent?.role]),
+    ).toEqual([
+      ['github.agent.asked', 'asks'],
+      ['github.pull_request.merged', 'repeats'],
+      ['github.pull_request.merged', 'repeats'],
+    ]);
+    expect(happenings[0]).toMatchObject({
+      message: { body: 'ask Juno why' },
+      asksAgent: {
+        gitHubAccount: '42',
+        unnamed: 'oldest',
+        repository: 'acme/api',
+        marks: [
+          {
+            kind: 'github.thread',
+            value: 'https://github.com/acme/api/issues/3',
+            finds: true,
+          },
+        ],
+        surroundings:
+          'Issue: Retries fail\nhttps://github.com/acme/api/issues/3\n\nSince noon.',
+      },
+    });
+  });
+
   it('reads a merged pull request by its branch and pull request', async () => {
     expect(await readOne(MERGED)).toEqual({
       happening: 'github.pull_request.merged',
@@ -86,6 +185,11 @@ describe('GitHubWebhookProvider', () => {
             value: 'https://github.com/acme/api/pull/7',
           },
         ],
+      },
+      facts: {
+        repository: 'acme/api',
+        branch: 'spotlight/task_1',
+        pull_request: 'https://github.com/acme/api/pull/7',
       },
       message: null,
       ourOwn: false,
@@ -103,6 +207,30 @@ describe('GitHubWebhookProvider', () => {
       closedPullRequest: MERGED.pullRequest,
       closedUnmerged: true,
     });
+  });
+
+  it('says when a pull request closed, only of a close that says it', async () => {
+    const closedAt = new Date('2026-09-29T12:00:00.000Z');
+
+    expect(await readOne({ ...MERGED, closedAt })).toMatchObject({ closedAt });
+    expect(await readOne(MERGED)).not.toHaveProperty('closedAt');
+    expect(
+      providerOver([]).provider.reconciledClose({
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        merged: false,
+        closedAt,
+      })[0],
+    ).toMatchObject({ closedAt });
+  });
+
+  it('says that a bot closed a pull request, only of a close that a bot sent', async () => {
+    const closed = { ...MERGED, activity: 'closed-unmerged' } as const;
+
+    expect(await readOne({ ...closed, sentByBot: true })).toMatchObject({
+      closedUnmerged: true,
+      closedByBot: true,
+    });
+    expect(await readOne(closed)).not.toHaveProperty('closedByBot');
   });
 
   it('names each kind of activity by its word', async () => {
@@ -241,7 +369,7 @@ describe('GitHubWebhookProvider', () => {
     );
   });
 
-  it('names no close it does not know the time of, nor anything but a close', async () => {
+  it('names no close it does not know the time of, nor a review', async () => {
     const occurrencesOf = async (activity: PullRequestActivity) =>
       (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
         (each) => each.occurrence,
@@ -255,6 +383,71 @@ describe('GitHubWebhookProvider', () => {
         closedAt: null,
       }),
     ).not.toContainEqual(expect.any(String));
+  });
+
+  it('names one failure of a check suite the same whatever GitHub answers about it, and its next failure apart', async () => {
+    const failing = (
+      completedAt: string,
+      log: string,
+    ): PullRequestActivity => ({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'failure',
+        completedAt: new Date(completedAt),
+      },
+      failedChecks: [
+        {
+          name: 'api / test',
+          step: 'Test',
+          summary: null,
+          log,
+          tests: [],
+          failures: [],
+          tested: 'head',
+          cause: 'code',
+        },
+      ],
+    });
+    const occurrencesOf = async (activity: PullRequestActivity) =>
+      (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
+        (each) => each.occurrence,
+      );
+    const first = await occurrencesOf(failing('2026-11-30T22:59:00Z', 'one'));
+
+    expect(first).toEqual([
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-task',
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-review',
+    ]);
+    expect(await occurrencesOf(failing('2026-11-30T22:59:00Z', 'two'))).toEqual(
+      first,
+    );
+    expect(
+      await occurrencesOf(failing('2026-11-30T23:10:00Z', 'one')),
+    ).not.toEqual(first);
+  });
+
+  it('says that GitHub could not start the workflow when it lists no check of the suite', async () => {
+    const happened = await readOne({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'startup_failure',
+        completedAt: null,
+      },
+    });
+
+    expect(happened.message?.body).toContain(
+      'GitHub could not start the workflow.',
+    );
   });
 
   it('raises a close without a merge whose webhook never came', () => {
@@ -301,6 +494,7 @@ describe('GitHubWebhookProvider', () => {
         })
       ).message,
     ).toEqual({
+      fromRepository: true,
       body: [
         'Failed: web / build, gitleaks / secret scan.',
         '**web / build** failed at the step "React Doctor". It ran on the head of this branch.',
@@ -317,7 +511,14 @@ describe('GitHubWebhookProvider', () => {
         await readOne({
           ...MERGED,
           activity: 'checks-failed',
-          checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+          checkSuite: {
+            id: 42,
+            repository: 'acme/api',
+            base: 'main',
+            head: null,
+            conclusion: 'failure',
+            completedAt: null,
+          },
           failedChecks: [
             {
               name: 'check',
@@ -423,9 +624,9 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('marks what a bot did as Spotlight’s own', async () => {
-    expect(await readOne({ ...MERGED, ignoredAsBot: true })).toMatchObject({
-      ourOwn: true,
-    });
+    expect(
+      await readOne({ ...MERGED, activity: 'commented', ignoredAsBot: true }),
+    ).toMatchObject({ ourOwn: true });
   });
 
   it('fails on activity it should have understood and could not', async () => {
@@ -447,6 +648,12 @@ describe('GitHubWebhookProvider', () => {
         marks: [
           { kind: REVIEW_MARK, value: 'https://github.com/acme/api/pull/7' },
         ],
+      },
+      facts: {
+        repository: 'acme/api',
+        branch: 'fix-uploads',
+        pull_request: 'https://github.com/acme/api/pull/7',
+        author: 'octocat',
       },
       message: null,
       ourOwn: false,
@@ -567,7 +774,7 @@ describe('GitHubWebhookProvider', () => {
       await providerOver([
         { ...OPENED, activity: 'labelled', label: null },
       ]).provider.read(DELIVERED),
-    ).toEqual({ happenings: [], unread: 0 });
+    ).toEqual({ happenings: [], unread: 0, unanswered: [] });
   });
 
   it('reads a comment naming somebody as a comment and as a mention', async () => {
@@ -656,6 +863,7 @@ describe('GitHubWebhookProvider', () => {
     expect(await providerOver([]).provider.read(DELIVERED)).toEqual({
       happenings: [],
       unread: 0,
+      unanswered: [],
     });
   });
 
@@ -672,11 +880,116 @@ describe('GitHubWebhookProvider', () => {
   it('leaves verifying, naming and routing the delivery to GitHub', async () => {
     const { provider, github } = providerOver([]);
 
-    expect(await provider.verifies(DELIVERED)).toBe(true);
+    const delivery = unverified(DELIVERED);
+
+    expect(await provider.verifies(delivery)).toBe(true);
     expect(provider.delivery(DELIVERED)).toBe('d_1');
     expect(await provider.routes(DELIVERED)).toEqual(WorkspaceId.of('ws_1'));
-    expect(github.verifies).toHaveBeenCalledWith(DELIVERED);
+    expect(github.verifies).toHaveBeenCalledWith(delivery);
     expect(github.idOf).toHaveBeenCalledWith(DELIVERED);
     expect(github.workspaceOf).toHaveBeenCalledWith(DELIVERED);
   });
+
+  it('converts a text once, however many labels a pull request opened with', async () => {
+    const body = '<p>Faster <em>retries</em>.</p>';
+    const details = OPENED.details && { ...OPENED.details, body };
+    const { provider, markdown } = providerOver([
+      { ...OPENED, details },
+      { ...OPENED, details, activity: 'labelled', label: 'spotlight' },
+      { ...OPENED, details, activity: 'labelled', label: 'uploads' },
+    ]);
+    const read = vi.spyOn(markdown, 'read');
+
+    const { happenings } = await provider.read(DELIVERED);
+
+    expect(happenings.map((each) => each.opens?.description)).toEqual(
+      Array.from(
+        { length: 3 },
+        () => 'Review https://github.com/acme/api/pull/7\n\nFaster _retries_.',
+      ),
+    );
+    expect(read.mock.calls.filter(([text]) => text === body)).toHaveLength(1);
+  });
+
+  it('says what a converted text was as it was written, and nothing of another', async () => {
+    const reviewComment = {
+      path: null,
+      from: null,
+      to: null,
+      id: 'IC_2',
+    };
+    const activity = {
+      ...MERGED,
+      activity: 'commented' as const,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: '<p>Faster <em>retries</em>.</p>',
+      },
+    };
+    const [commented, , mentioned] = (
+      await providerOver([
+        {
+          ...activity,
+          reviewComment: { ...reviewComment, body: '@spotlight <b>look</b>' },
+        },
+      ]).provider.read(DELIVERED)
+    ).happenings;
+
+    expect(commented.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description: null,
+    });
+    expect(mentioned.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description:
+        'Review https://github.com/acme/api/pull/7\n\n<p>Faster <em>retries</em>.</p>',
+    });
+    expect(
+      await readOne({
+        ...activity,
+        reviewComment: { ...reviewComment, body: 'Look' },
+      }),
+    ).not.toHaveProperty('written');
+  });
+
+  it('asks for a review with the text as written where it cannot be converted', async () => {
+    const reviewRequest = await readOne({
+      ...OPENED,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: 'See <table></table> there',
+      },
+    });
+
+    expect(reviewRequest.opens?.description).toBe(
+      'Review https://github.com/acme/api/pull/7\n\nSee <table></table> there',
+    );
+  });
+
+  it.each([
+    ['converted', '<b>Done</b>'],
+    ['left as written', 'Done <table></table>'],
+  ])(
+    'finds no mention in a hidden comment of a text that is %s',
+    async (_, shown) => {
+      const { happenings } = await providerOver([
+        {
+          ...OPENED,
+          activity: 'commented',
+          reviewComment: {
+            body: `${shown} <!-- for @spotlight -->`,
+            path: null,
+            from: null,
+            to: null,
+            id: 'IC_3',
+          },
+        },
+      ]).provider.read(DELIVERED);
+
+      expect(happenings.map((each) => each.happening)).toEqual([
+        'github.pull_request.commented',
+        'github.pull_request.commented',
+      ]);
+    },
+  );
 });

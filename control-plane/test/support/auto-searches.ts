@@ -4,6 +4,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { autoSearched } from './app';
+import { allDelivered } from './event-deliveries';
 import { eventually } from './eventually';
 import * as schema from './schema';
 
@@ -87,6 +88,24 @@ export const dueNow = async (
         ? {}
         : { lastStartedAt: over.lastStartedAt }),
     })
+    .where(eq(schema.stationSearchSchedule.stationId, stationId));
+};
+
+const REJECTION_SUBSCRIBERS = [
+  'replays.remember-config-rejected-by-person',
+  'replays.remember-reverted-config-rejected',
+];
+
+// Lifts the cooldown a rejected or reverted config starts at the station.
+// The rejection reaches the schedule by an event of its own, maybe after others heard of the closed pull request, so this first waits until each such event is delivered.
+export const cooldownLifted = async ({
+  db,
+  stationId,
+}: Pick<SearchedStation, 'db' | 'stationId'>): Promise<void> => {
+  await eventually(() => allDelivered(db, REJECTION_SUBSCRIBERS), 60_000);
+  await db
+    .update(schema.stationSearchSchedule)
+    .set({ lastRejectedAt: null })
     .where(eq(schema.stationSearchSchedule.stationId, stationId));
 };
 

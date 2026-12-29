@@ -12,6 +12,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import {
   aChatDispatch,
   aTaskDispatch,
@@ -29,6 +30,7 @@ import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { trialOrderOf } from '@work/domain/value-objects/dispatch-order.fake-spec';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -130,7 +132,7 @@ const works = (over: {
       find: async () =>
         over.chat === undefined || over.chat === null
           ? null
-          : partial<Chat>(over.chat),
+          : partial<Chat>({ scope: ChatScope.private(), ...over.chat }),
     }),
     partial<LineMapsPort>({
       findByStation: async () => null,
@@ -138,6 +140,7 @@ const works = (over: {
     over.dispatches ?? dispatchesOf(),
     partial<RepositorySettingsPort>({}),
     { now: () => NOW, sleep: async () => {} },
+    namedAgentsOf(),
   );
 
 describe('RunWorks, handing a runner the messages sent to its run', () => {
@@ -146,6 +149,7 @@ describe('RunWorks, handing a runner the messages sent to its run', () => {
       dispatches: dispatchesOf(aTaskDispatch(RUN, TASK, BUILD)),
       task: {
         pendingFor: () => [note(2, 'Use the staging queue.', [SCREENSHOT])],
+        tells: (each) => each.body,
       },
     }).pendingFor('run_1', 'runner_1');
 
@@ -175,6 +179,7 @@ describe('RunWorks, handing a runner the messages sent to its run', () => {
         dispatches: dispatchesOf(aChatDispatch(RUN, ChatId.of('chat_1'))),
         chat: {
           pendingFor: () => [chatMessage(1, 'And the retries?')],
+          othersWaitingBeside: () => [],
         },
       }).pendingFor('run_1', 'runner_1'),
     ).toEqual([{ position: 1, body: 'And the retries?', attachments: [] }]);

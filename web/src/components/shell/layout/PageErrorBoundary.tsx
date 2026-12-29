@@ -4,6 +4,7 @@ import { type ReactNode, useContext, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { t } from '@/lib/i18n';
 import { startOver } from '@/lib/start-over';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +15,7 @@ type PageErrorBoundaryProps = {
 };
 
 export function PageErrorBoundary({
-  what = 'This page',
+  what = t('shell.pageErrorBoundary.page'),
   centered = false,
   children,
 }: PageErrorBoundaryProps) {

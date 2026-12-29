@@ -93,6 +93,17 @@ describe('the usage detection schedule of a line', () => {
     ).toEqual(at(3_000));
   });
 
+  it('keeps a sweep a person asked for while the sweep that was due runs', () => {
+    const sweeping = UsageDetectionSchedule.first(LINE, NOW).leaseJob(NOW);
+    const looked = sweeping
+      .sweepAsked(at(1_000))
+      .looked('sweep', NOW, at(2_000));
+
+    expect(looked.sweepDueAt).toEqual(at(1_000));
+    expect(looked.isDue(at(2_000))).toBe(true);
+    expect(looked.scopeAt(at(2_000))).toBe('sweep');
+  });
+
   it('leases a due look once, and waits for the next sweep after it kept failing', () => {
     const leased = UsageDetectionSchedule.first(LINE, NOW).leaseJob(NOW);
 

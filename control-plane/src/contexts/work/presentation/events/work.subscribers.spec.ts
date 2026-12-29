@@ -1,7 +1,17 @@
+import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import {
+  AGENT_REST_ENDED,
+  type AgentRestEndedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-rest-ended.integration-event';
 import {
   CONFIGURATION_CHANGED_AS_CODE,
   type ConfigurationChangedAsCodeIntegrationEvent,
 } from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
+import {
+  PULL_REQUEST_REOPENED,
+  type PullRequestReopenedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
 import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
@@ -13,17 +23,31 @@ import {
 } from '@shared-kernel/application/integration-events/run-suspended.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { requestedBy } from '@work/application/ports/runs.fake-spec';
+import { AgentChats } from '@work/application/services/agent-chats.service';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
+import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -50,7 +74,25 @@ describe('workSubscribers', () => {
     expect(forWorkspace).toHaveBeenCalledWith(WorkspaceId.of('ws_1'));
   });
 
-  it('retires the sandbox of a chat when it is resolved, when its run ends and when it is deleted', async () => {
+  it('hears of a task that finished and one that reopened with the same handler', async () => {
+    const taskSandbox = { onFinishedOrReopened: vi.fn(async () => {}) };
+    const retiring = workSubscribers(
+      partial<Reactions>({
+        taskSandbox: partial<Reactions['taskSandbox']>(taskSandbox),
+      }),
+    ).find((each) => each.name === 'work.retire-sandbox-of-finished-task');
+    const reopened = new TaskReopened(
+      TaskId.of('task_1'),
+      WorkspaceId.of('ws_1'),
+    );
+
+    await retiring?.handle(reopened, anOutboxRecord());
+
+    expect(retiring?.kinds).toEqual(['task.finished', 'task.reopened']);
+    expect(taskSandbox.onFinishedOrReopened).toHaveBeenCalledWith(reopened);
+  });
+
+  it('settles the sandbox of a chat when it is resolved or reopened, when its run ends and when it is deleted', async () => {
     const chatSandbox = { on: vi.fn(async () => {}) };
     const retiring = workSubscribers(
       partial<Reactions>({
@@ -68,10 +110,129 @@ describe('workSubscribers', () => {
 
     expect(retiring?.kinds).toEqual([
       'chat.resolved',
+      'chat.reopened',
       'chat.run-ended',
+      'chat.run-not-started',
       'chat.deleted',
     ]);
     expect(chatSandbox.on).toHaveBeenCalledWith(resolved);
+  });
+
+  it('tells the channel of a chat when its run ends or could not start', async () => {
+    const onChatRunEnded = vi.fn(async () => undefined);
+    const telling = workSubscribers(
+      partial<Reactions>({
+        channel: partial<Reactions['channel']>({ onChatRunEnded }),
+      }),
+    ).find((each) => each.name === 'work.notify-channel.run-ended');
+    const ended = new ChatRunEnded(
+      ChatId.of('chat_1'),
+      WorkspaceId.of('ws_1'),
+      UserId.of('user_1'),
+      RunId.of('run_1'),
+      false,
+    );
+
+    await telling?.handle(ended, anOutboxRecord());
+
+    expect(telling?.kinds).toEqual(['chat.run-ended', 'chat.run-not-started']);
+    expect(onChatRunEnded).toHaveBeenCalledWith(ended);
+  });
+
+  it('wakes an agent once for what ended while it rested, when somebody raises its ceiling', async () => {
+    const at = new Date('2026-12-27T09:00:00.000Z');
+    const run = RunId.of('run_hello');
+    const main = Chat.openMain({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: AgentId.of('agent_juno'),
+      title: ChatTitle.of('Juno'),
+      now: at,
+      newId: () => 'chat_1',
+    })
+      .assignRun(
+        run,
+        at,
+        ChatSetup.of({
+          harness: HarnessId.of('claude-code'),
+          model: null,
+          effort: null,
+          repositories: [],
+        }),
+      )
+      .runEnded(run, {
+        session: HarnessSession.of('session_1'),
+        claimedBy: null,
+        lastWordsAt: at,
+        endedAt: at,
+      })
+      .chat.heardEnding(
+        TaskEnding.of({
+          task: TaskId.of('task_1'),
+          title: TaskTitle.of('Fix the icons'),
+          state: 'completed',
+          pullRequests: [],
+        }),
+        at,
+      );
+    const request = vi.fn<WakeUpsPort['request']>(async () => 'waiting');
+    const raised: AgentRestEndedIntegrationEvent = {
+      kind: AGENT_REST_ENDED,
+      agentId: 'agent_juno',
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      at: at.toISOString(),
+    };
+    const hearing = workSubscribers(
+      partial<Reactions>({
+        agentChats: new AgentChats(
+          partial<ChatRepository>({
+            idsOwedWakeUpBy: async () => [],
+            mainOf: async () => main,
+          }),
+          partial<ConstructorParameters<typeof AgentChats>[1]>({}),
+          { generate: () => 'chat_2' },
+          { now: () => at, sleep: async () => {} },
+          { inTransaction: (work) => work() },
+          { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+          { exists: async () => true, isPaused: async () => false },
+          partial<PersonReaderPort>({}),
+          partial<WakeUpsPort>({ request }),
+        ),
+        agentInbox: partial<Reactions['agentInbox']>({
+          restsNoMore: async () => {},
+        }),
+      }),
+    ).filter((each) => each.kinds.includes(raised.kind));
+
+    for (const each of hearing) {
+      await each.handle(raised, anOutboxRecord());
+    }
+
+    expect(request.mock.calls.map(([asked]) => asked.cause.kind)).toEqual([
+      'resumed',
+    ]);
+  });
+
+  it('asks again for a wake-up that an agent missed, outside the transaction', async () => {
+    const missedWakeUp = vi.fn(async () => {});
+    const missed = new ChatWakeUpMissed(
+      ChatId.of('chat_1'),
+      WorkspaceId.of('ws_1'),
+      new Date('2026-12-27T09:00:00.000Z'),
+    );
+    const hearing = workSubscribers(
+      partial<Reactions>({
+        agentChats: partial<Reactions['agentChats']>({ missedWakeUp }),
+      }),
+    ).filter((each) => each.kinds.includes(missed.kind));
+
+    for (const each of hearing) {
+      await each.handle(missed, anOutboxRecord());
+    }
+
+    expect(missedWakeUp).toHaveBeenCalledExactlyOnceWith(missed);
+    expect(hearing.map((each) => each.callsOut)).toEqual([true]);
   });
 
   it('starts the tasks blocked by a task when it is completed, and not when it only finished at the end of its line', async () => {
@@ -204,6 +365,38 @@ describe('workSubscribers', () => {
         'feat/retry-uploads-1a2b3c4d',
       ],
       [WorkspaceId.of('ws_1'), { url, open: true }, null],
+    ]);
+  });
+
+  it('hands on when a pull request reopened, or that nobody said when', async () => {
+    const reopened = vi.fn(async () => {});
+    const reopening = workSubscribers(
+      partial<Reactions>({
+        taskPullRequests: partial<Reactions['taskPullRequests']>({ reopened }),
+      }),
+    ).find((each) => each.name === 'work.reopen-task-pull-request');
+    const reopenedOn = (
+      reopenedAt: string | null,
+    ): PullRequestReopenedIntegrationEvent => ({
+      kind: PULL_REQUEST_REOPENED,
+      workspaceId: 'ws_1',
+      pullRequest: 'https://github.com/acme/api/pull/8',
+      repository: 'acme/api',
+      gitHubId: 8,
+      reopenedAt,
+    });
+
+    await reopening?.handle(
+      reopenedOn('2026-11-11T11:00:00.000Z'),
+      anOutboxRecord(),
+    );
+    await reopening?.handle(reopenedOn(null), anOutboxRecord());
+
+    const url = PullRequestUrl.of('https://github.com/acme/api/pull/8');
+
+    expect(reopened.mock.calls).toEqual([
+      [WorkspaceId.of('ws_1'), url, new Date('2026-11-11T11:00:00.000Z')],
+      [WorkspaceId.of('ws_1'), url, null],
     ]);
   });
 });

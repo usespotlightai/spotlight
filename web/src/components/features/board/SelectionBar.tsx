@@ -8,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 
 type SelectionBarProps = {
   count: number;
@@ -26,7 +27,7 @@ export function SelectionBar({ count, onActions, onClear }: SelectionBarProps) {
       className="-translate-x-1/2 absolute bottom-4 left-1/2 z-20 flex w-max max-w-[calc(100%-2rem)] animate-in items-center gap-1 rounded-full border-[0.5px] border-border bg-popover py-1.5 px-2 shadow-overlay duration-150 fade-in slide-in-from-bottom-2 ease-out-quad"
     >
       <span className="whitespace-nowrap px-2 text-muted-foreground text-xs tabular-nums">
-        {count} selected
+        {t('shared.selection.selected', { count })}
       </span>
 
       <Tooltip>
@@ -34,10 +35,12 @@ export function SelectionBar({ count, onActions, onClear }: SelectionBarProps) {
           render={<Button variant="outline" onClick={onActions} />}
         >
           <Command className="text-muted-foreground" />
-          Actions
+          {t('board.selectionBar.actions')}
         </TooltipTrigger>
         <TooltipContent side="top">
-          <ShortcutHint id="palette.open">Actions</ShortcutHint>
+          <ShortcutHint id="palette.open">
+            {t('board.selectionBar.actions')}
+          </ShortcutHint>
         </TooltipContent>
       </Tooltip>
 

@@ -5,7 +5,7 @@ export class JudgeStatusResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    example: 'Judged by claude-opus-5-5 (high) on profile careful.',
+    example: 'claude-opus-5-5 (high) on profile careful',
     description: "Who judges the team's readings; null while judging is held",
   })
   readonly judgedBy: string | null;

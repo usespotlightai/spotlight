@@ -1,5 +1,6 @@
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { TEXT_LINK } from '@/components/shared/text-link';
+import { t } from '@/lib/i18n';
 
 export type SeeLink = {
   key: string;
@@ -20,7 +21,7 @@ export function SeeLinks({ links }: { links: readonly SeeLink[] }) {
       data-slot="see-links"
       className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-sm leading-5"
     >
-      <span>See</span>
+      <span>{t('shared.seeLinks.label')}</span>
       {links.map((link) =>
         link.unavailable !== undefined ? (
           <DisabledReasonTooltip key={link.key} reason={link.unavailable}>

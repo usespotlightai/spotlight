@@ -243,7 +243,7 @@ export class RunnerPoolResourceController {
 
   @RunnerPoolResource.Delete(
     'runner-pools/:id',
-    'Delete a runner pool. Runs that its runners already have a lease on continue until they end',
+    'Delete a runner pool. Runs that its runners already have a lease on continue until they end, except on its hosts: a host stops the runs on it, and each gets a next attempt if it has one left',
   )
   @ID
   async delete(

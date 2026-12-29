@@ -1,5 +1,6 @@
 import { CircleCheck, CircleDot, CircleX, type LucideIcon } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 import { checksNameOf, type PullRequestChecks } from '@/lib/pull-request-state';
 import { cn } from '@/lib/utils';
 
@@ -37,7 +38,9 @@ export function TaskPullRequestChecks({
       <Icon aria-hidden className="mt-px size-3 shrink-0" />
       <span>
         {failing && checks.failed.length > 0
-          ? `${named}: ${checks.failed.join(', ')}`
+          ? t('board.taskPullRequestChecks.failingChecks', {
+              checks: checks.failed.join(', '),
+            })
           : named}
       </span>
     </p>

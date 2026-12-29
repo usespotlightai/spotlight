@@ -16,7 +16,7 @@ describe('ceiling raise', () => {
 
   it('says in one sentence what searches need', () => {
     expect(searchRaiseNote(RAISE)).toBe(
-      'Searches need a search ceiling of $21.',
+      'Searches require a spending limit of $21.',
     );
   });
 });

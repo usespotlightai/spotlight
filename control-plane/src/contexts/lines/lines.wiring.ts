@@ -67,6 +67,10 @@ import {
   STATION_DELETION_GUARD,
   type StationDeletionGuardPort,
 } from '@lines/application/ports/station-deletion-guard.port';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import { STATION_VARIANTS } from '@lines/application/ports/station-variants.port';
 import { ImportLineHandler } from '@lines/application/queries/handlers/import-line.handler';
 import { ListLineResourcesHandler } from '@lines/application/queries/handlers/list-line-resources.handler';
@@ -93,6 +97,7 @@ import { DrizzleLineReader } from '@lines/infrastructure/persistence/drizzle/rea
 import { DrizzlePublishedLineViews } from '@lines/infrastructure/persistence/drizzle/readers/published-line-views.reader';
 import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
 import { DrizzleStationVariantRepository } from '@lines/infrastructure/persistence/drizzle/repositories/station-variant.repository';
+import { DrizzleStationReferenceLocks } from '@lines/infrastructure/persistence/drizzle/station-reference-locks';
 import { linesProjections } from '@lines/presentation/events/lines.projections';
 import { linesSubscribers } from '@lines/presentation/events/lines.subscribers';
 import { LineResourceController } from '@lines/presentation/http/controllers/line-resource.controller';
@@ -152,6 +157,10 @@ export const LINES_PROVIDERS: readonly Provider[] = [
   },
   DrizzleLineDependents,
   { provide: ENABLED_AT_STATIONS, useClass: DrizzleEnabledAtStations },
+  {
+    provide: STATION_REFERENCE_LOCKS,
+    useClass: DrizzleStationReferenceLocks,
+  },
   { provide: LINE_READER, useClass: DrizzleLineReader },
   { provide: LINE_IMAGES, useClass: DrizzleLineImages },
   {
@@ -183,12 +192,18 @@ export const LINES_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ApplyLines,
-    inject: [DrizzleLineRepository, STATION_DELETION_GUARD, ID_GENERATOR],
+    inject: [
+      DrizzleLineRepository,
+      STATION_DELETION_GUARD,
+      STATION_REFERENCE_LOCKS,
+      ID_GENERATOR,
+    ],
     useFactory: (
       lines: DrizzleLineRepository,
       guard: StationDeletionGuardPort,
+      references: StationReferenceLocksPort,
       ids: IdGeneratorPort,
-    ) => new ApplyLines(lines, guard, ids),
+    ) => new ApplyLines(lines, guard, references, ids),
   },
 
   {
@@ -262,6 +277,7 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       LINES_CONTENT_HASH,
       MEMBER_LOOKUP,
       DrizzleAppliedCommits,
+      TEAM_DIRECTORY,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -276,12 +292,19 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       hash: ContentHashPort,
       directory: MemberLookupPort,
       ledger: DrizzleAppliedCommits,
+      teams: TeamDirectoryPort,
     ) => {
       types.register('lines', LINES_PAYLOAD_TYPES);
       mappers.register(linesEventMappers(hash));
       subscribers.register(
         linesSubscribers({
-          seeding: new SeedLines(lines, ids, seedingHarness.harness),
+          seeding: new SeedLines(
+            lines,
+            teams,
+            ids,
+            seedingHarness.harness,
+            logger,
+          ),
           deleting: new DeleteTeamLines(lines, applying, transaction, logger),
           clearing: new ClearDefaultAssignees(lines, directory, logger),
           ledger,

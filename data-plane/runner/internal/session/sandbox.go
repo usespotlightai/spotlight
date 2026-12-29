@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -81,16 +82,29 @@ func (s *Sandbox) Open(ctx context.Context, opts SandboxOptions) error {
 	return nil
 }
 
+// DiskFailed returns the error of a disk that failed under the workspace, or nil. No later run can use that workspace.
+func (s *Sandbox) DiskFailed() error {
+	if s.space == nil {
+		return nil
+	}
+	return s.space.DiskFailed()
+}
+
 // Call Archive only between runs. During a run, the run archives the workspace with its own lease.
 func (s *Sandbox) Archive(ctx context.Context, opts SandboxOptions) {
 	if s.space == nil || s.kept == nil || !s.kept.archives {
 		return
 	}
 
-	ctx, cancel := settling(ctx, settlesFor(opts.WorkingCopy))
+	// The control plane can assign the next run while this archives, so it always has a time limit.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settlesFor(opts.WorkingCopy))
 	defer cancel()
 
 	now, err := archive.Fingerprint(s.space.Dir, s.kept.leftOut)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		opts.Log.Warn("could not read the workspace, so the last archive stays the newest", "error", err)
+		return
+	}
 	if err != nil {
 		opts.Log.Warn("could not take the workspace's fingerprint", "error", err)
 	}

@@ -1,5 +1,6 @@
 import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -133,11 +134,13 @@ describe('a webhook within the workspace’s outbound hosts', () => {
       'base64url',
     );
 
-    await runtime.verifies({
-      headers: { authorization: `Bearer ${head}.e30.c2ln` },
-      body: {},
-      raw: Buffer.from('{}'),
-    });
+    await runtime.verifies(
+      unverified({
+        headers: { authorization: `Bearer ${head}.e30.c2ln` },
+        body: {},
+        raw: Buffer.from('{}'),
+      }),
+    );
 
     expect(keysWithin).toEqual([false]);
   });

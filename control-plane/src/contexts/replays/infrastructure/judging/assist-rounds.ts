@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
-import { isJudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
+import {
+  isJudgingAttempt,
+  type JudgingAttempt,
+} from '@replays/domain/value-objects/judging-attempt';
 import {
   PAIR_ORDERS,
   type PairOrder,
@@ -17,6 +20,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export const CHANGE_JUDGE_PURPOSE = 'replays.change-judge';
+
+const CHANGE_JUDGING = 'change-judging';
 
 export const SIDE_BY_SIDE_JUDGE_PURPOSE = 'replays.side-by-side-judge';
 
@@ -88,7 +93,7 @@ export const changeSessionOf = (
 ): RoundSession => ({
   purpose: CHANGE_JUDGE_PURPOSE,
   key: keyOf(
-    'change-judging',
+    CHANGE_JUDGING,
     round.runId.value,
     round.judging,
     round.attempt,
@@ -104,7 +109,7 @@ export const changeRoundOf = (
   session.purpose === CHANGE_JUDGE_PURPOSE
     ? readable(() => {
         const [run, judging, attempt] =
-          partsOf(session.key, 'change-judging', 3) ?? [];
+          partsOf(session.key, CHANGE_JUDGING, 3) ?? [];
         const judged = attemptOf(judging);
         const tried = attemptOf(attempt);
 
@@ -120,6 +125,14 @@ export const changeRoundOf = (
           : null;
       })
     : null;
+
+// The sessions of one judging of any run, for a query: their purpose, and a regular expression their keys match, as changeSessionOf writes them and changeRoundOf reads them.
+export const sessionsOfJudging = (
+  judging: JudgingAttempt,
+): { readonly purpose: string; readonly keys: string } => ({
+  purpose: CHANGE_JUDGE_PURPOSE,
+  keys: `^${CHANGE_JUDGING}:[^:]+:${judging}:`,
+});
 
 export const pairSessionOf = (
   round: SideBySideJudgingRound,

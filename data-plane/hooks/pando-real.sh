@@ -115,7 +115,7 @@ in_volume spotlight-runner_1 'grep -qx base /workspace/from-base && echo run1 >/
 expect snapshot '{"version":1,"store":"hooktest","name":"runner_1","snapshot":"spotlight-archive_1"}' '{}'
 hook snapshot '{"version":1,"store":"hooktest","name":"runner_1","snapshot":"spotlight-archive_1"}' &&
 	fail "a second snapshot with the same name was taken"
-[[ ${answer} == *"already holds the checkpoint spotlight-archive_1"* ]] || fail "a second snapshot said ${answer}"
+[[ ${answer} == *"Checkpoint spotlight-archive_1 already exists"* ]] || fail "a second snapshot said ${answer}"
 expect close '{"version":1,"store":"hooktest","name":"runner_1"}' '{}'
 gone spotlight-runner_1 || fail "close left the volume spotlight-runner_1"
 say "run 1: opened from the base, wrote, snapshotted, closed"

@@ -4,8 +4,10 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { readOfPart } from '@/hooks/api/inboxReads';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { markInboxItemRead } from '@/lib/api';
+import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
 
 type MarkInboxItemReadInput = {
   slug: string;
@@ -13,16 +15,26 @@ type MarkInboxItemReadInput = {
 };
 
 export function useMarkInboxItemRead(): UseMutationResult<
-  void,
+  SendResult,
   Error,
   MarkInboxItemReadInput
 > {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ slug, itemId }: MarkInboxItemReadInput) => {
-      await markInboxItemRead({ path: { slug, itemId }, throwOnError: true });
-    },
+    meta: { quiet: true },
+    mutationFn: ({ slug, itemId }: MarkInboxItemReadInput) =>
+      sentOrKept(
+        queryClient,
+        readOfPart(queryClient, slug, { id: itemId, request: false }),
+        async (sender) => {
+          await markInboxItemRead({
+            ...sender,
+            path: { slug, itemId },
+            throwOnError: true,
+          });
+        },
+      ),
 
     onSuccess: (_read, { slug }) =>
       queryClient.invalidateQueries({

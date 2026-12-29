@@ -3,6 +3,7 @@ import { type SubmitEvent, useId, useState } from 'react';
 import { TokenAccessField } from '@/components/features/tokens/TokenAccessField';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { FieldInput } from '@/components/shared/form/FieldInput';
+import { Translated } from '@/components/shared/Translated';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,6 +19,7 @@ import {
   useCreateWorkspaceToken,
 } from '@/hooks/api/useCreateWorkspaceToken';
 import { FieldRefusal, messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { LONGEST_SLUG, sanitizeSlug, slugify } from '@/lib/slug';
 import {
@@ -115,10 +117,9 @@ export function CreateTokenDialog({
     >
       <DialogContent className="flex flex-col sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Create a token</DialogTitle>
+          <DialogTitle>{t('tokens.createTokenDialog.title')}</DialogTitle>
           <DialogDescription>
-            A token lets Terraform or a script act in this workspace. Its name,
-            access and expiry are permanent.
+            {t('tokens.createTokenDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -126,7 +127,7 @@ export function CreateTokenDialog({
           <div className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
             <div className="flex flex-col gap-1.5">
               <label htmlFor={nameId} className={LABEL}>
-                Name
+                {t('tokens.createTokenDialog.nameLabel')}
               </label>
               <FieldInput
                 id={nameId}
@@ -135,7 +136,7 @@ export function CreateTokenDialog({
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="terraform"
+                placeholder={'terraform'}
                 maxLength={LONGEST_SLUG}
                 disabled={busy}
                 value={name}
@@ -161,16 +162,22 @@ export function CreateTokenDialog({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor={descriptionId} className={LABEL}>
-                What it is for{' '}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
+                <Translated
+                  message="tokens.createTokenDialog.descriptionLabel"
+                  parts={{
+                    optional: (
+                      <span className="font-normal text-muted-foreground" />
+                    ),
+                  }}
+                />
               </label>
               <FieldInput
                 id={descriptionId}
                 name="description"
                 autoComplete="off"
-                placeholder="Applies the platform repository from CI"
+                placeholder={t(
+                  'tokens.createTokenDialog.descriptionPlaceholder',
+                )}
                 maxLength={LONGEST_DESCRIPTION}
                 disabled={busy}
                 value={description}
@@ -187,12 +194,14 @@ export function CreateTokenDialog({
             />
 
             <div className="flex items-center justify-between gap-3">
-              <span className={LABEL}>Expires after</span>
+              <span className={LABEL}>
+                {t('tokens.createTokenDialog.lifetimeLabel')}
+              </span>
               <ChoiceSelect
-                label="Expires after"
+                label={t('tokens.createTokenDialog.lifetimeLabel')}
                 choices={LIFETIMES}
                 value={lifetime}
-                placeholder="Never"
+                placeholder={t('tokens.createTokenDialog.lifetimePlaceholder')}
                 onChange={setLifetime}
                 disabled={busy}
                 className="w-32"
@@ -208,10 +217,12 @@ export function CreateTokenDialog({
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              Cancel
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!named || busy}>
-              {busy ? 'Creating…' : 'Create token'}
+              {busy
+                ? t('tokens.createTokenDialog.pending')
+                : t('tokens.createTokenDialog.confirm')}
             </Button>
           </DialogFooter>
         </form>

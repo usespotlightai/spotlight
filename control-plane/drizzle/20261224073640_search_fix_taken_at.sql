@@ -1,0 +1,1 @@
+ALTER TABLE "pattern" ADD COLUMN "search_fix_taken_at" timestamp (3) with time zone;

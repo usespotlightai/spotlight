@@ -1,5 +1,6 @@
 import { ChevronRight, MessageSquarePlus } from 'lucide-react';
 
+import { LayerFilePath } from '@/components/features/changes/LayerFilePath';
 import { DiffStat } from '@/components/shared/DiffStat';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,13 +9,14 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { LayerFile } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
 const STATUS: Record<LayerFile['file']['status'], string | null> = {
-  added: 'Added',
-  deleted: 'Deleted',
-  renamed: 'Renamed',
+  added: t('changes.layerFileHeader.status.added'),
+  deleted: t('changes.layerFileHeader.status.deleted'),
+  renamed: t('changes.layerFileHeader.status.renamed'),
   modified: null,
 };
 
@@ -55,17 +57,21 @@ export function LayerFileHeader({
             open && 'rotate-90',
           )}
         />
-        <span className="min-w-0 truncate font-medium text-foreground">
-          {nonEmpty(file.previousPath) && (
-            <span className="text-muted-foreground">
-              {file.previousPath} →{' '}
-            </span>
-          )}
-          {file.path}
-        </span>
+        <LayerFilePath path={file.path} />
 
-        {nonEmpty(status) && (
-          <span className="shrink-0 text-faint">{status}</span>
+        {nonEmpty(file.previousPath) ? (
+          <span
+            title={file.previousPath}
+            className="min-w-20 flex-1 truncate text-faint"
+          >
+            {t('changes.layerFileHeader.status.renamedFrom', {
+              path: file.previousPath,
+            })}
+          </span>
+        ) : (
+          nonEmpty(status) && (
+            <span className="shrink-0 text-faint">{status}</span>
+          )
         )}
       </button>
 
@@ -78,7 +84,7 @@ export function LayerFileHeader({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Comment on this file"
+                  aria-label={t('changes.layerFileHeader.comment')}
                   className="relative text-muted-foreground"
                   onClick={onComment}
                 />
@@ -86,7 +92,9 @@ export function LayerFileHeader({
             >
               <MessageSquarePlus aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>Comment on this file</TooltipContent>
+            <TooltipContent>
+              {t('changes.layerFileHeader.comment')}
+            </TooltipContent>
           </Tooltip>
         )}
 

@@ -1,4 +1,5 @@
 import type {
+  CausesStuckNotice,
   CausesUnreadableNotice,
   GroupingHeldNotice,
   GroupingNoticesPort,
@@ -51,25 +52,25 @@ export class GroupingNotices implements GroupingNoticesPort {
       linkLabel: 'Open the patterns',
       externalLink: null,
       headline:
-        'GitHub refuses Spotlight the team’s pushes, so send-backs after the base moved count against the agent.',
+        'Spotlight can’t read some of the team’s repositories on GitHub, so send-backs after the base moved count against the agent.',
       points: [
-        'Check that the Spotlight GitHub App is installed with access to the team’s repositories.',
+        'Check that the Spotlight GitHub App is installed with access to all of the team’s repositories. This notice resolves once Spotlight has read each of them again. Resolve it yourself if one no longer exists.',
       ],
-      autoResolve: true,
-      cameBackAt: null,
+      autoResolve: false,
+      cameBackAt: notice.refusedAt,
     });
   }
 
-  causesReadable(teamId: TeamId): Promise<void> {
+  causesReadable(teamId: TeamId, at: Date | null): Promise<void> {
     return this.notices.resolve({
       teamId,
       form: 'advice',
       subject: CAUSES_UNREADABLE,
-      endedAt: null,
+      endedAt: at,
     });
   }
 
-  causesStuck(notice: CausesUnreadableNotice): Promise<void> {
+  causesStuck(notice: CausesStuckNotice): Promise<void> {
     return this.notices.create({
       workspaceId: notice.workspaceId,
       teamId: notice.teamId,
@@ -81,7 +82,9 @@ export class GroupingNotices implements GroupingNoticesPort {
       externalLink: null,
       headline:
         'Spotlight can’t read some send-backs, because a pattern stored for them is inconsistent.',
-      points: [],
+      points: [
+        'Spotlight tries again every ten minutes. This notice resolves once it can read them.',
+      ],
       autoResolve: true,
       cameBackAt: null,
     });

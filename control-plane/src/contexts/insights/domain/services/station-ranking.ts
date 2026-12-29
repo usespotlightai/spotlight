@@ -1,6 +1,10 @@
 import type { LocatedFailure } from '@insights/domain/services/failure-summaries';
 import { rateOf } from '@insights/domain/services/measures';
-import type { TallyCounts } from '@insights/domain/services/run-tally';
+import {
+  costPerRunOf,
+  pricedRunsOf,
+  type TallyCounts,
+} from '@insights/domain/services/run-tally';
 import type { TeamCounts } from '@insights/domain/services/station-reports';
 import {
   LEFT_OUT_CAUSES,
@@ -44,6 +48,8 @@ export interface StationWorthImproving extends StationLocation {
 const MIN_RUNS = 3;
 const WORSE_BY = 1.25;
 const RATE_MARGIN = 0.05;
+// So a share exactly at the line, such as 6% against 1%, is not lost to rounding.
+const LEEWAY = 1e-9;
 
 interface Rates {
   readonly 'sent-back': number | null;
@@ -61,7 +67,7 @@ const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   ),
   'run-failures': rateOf(tally.failed, tally.runs),
   'task-failures': rateOf(taskFailures, tally.runs),
-  cost: tally.cost ? rateOf(tally.cost.amount, tally.runs) : null,
+  cost: costPerRunOf(tally),
 });
 
 const worseLineOf = (signal: StationSignal, than: number): number =>
@@ -74,7 +80,9 @@ const worse = (
   now: number,
   than: number | null,
 ): boolean =>
-  than !== null && now > than * WORSE_BY && now >= worseLineOf(signal, than);
+  than !== null &&
+  now > than * WORSE_BY + LEEWAY &&
+  now >= worseLineOf(signal, than) - LEEWAY;
 
 const MAX_WORSE = 10;
 
@@ -135,7 +143,10 @@ export const stationsWorthImprovingFrom = (
         failingBefore,
         station.stationId,
       );
-      const now = tallyNow.rates;
+      const enoughPriced = pricedRunsOf(station.current) >= MIN_RUNS;
+      const now = enoughPriced
+        ? tallyNow.rates
+        : { ...tallyNow.rates, cost: null };
       const before = comparable(tallyBefore, tallyNow.currency);
       const team = comparable(teamTally, tallyNow.currency);
       const signals = STATION_SIGNALS.flatMap((signal): SignalReading[] => {

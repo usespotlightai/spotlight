@@ -1,13 +1,10 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
-import type { JsonValue } from '@shared-kernel/domain/json-value';
 import {
-  boolean,
-  index,
-  integer,
+  json,
   jsonb,
-  pgTable,
-  text,
-} from 'drizzle-orm/pg-core';
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
+import type { JsonValue } from '@shared-kernel/domain/json-value';
+import { boolean, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
 
 export interface ToolUseActingAs {
   readonly personId: string | null;
@@ -21,7 +18,7 @@ export const toolUse = pgTable(
     runId: text('run_id').notNull(),
     attempt: integer('attempt').notNull(),
     tool: text('tool').notNull(),
-    inputs: jsonb('inputs')
+    inputs: json('inputs')
       .$type<Readonly<Record<string, JsonValue>>>()
       .notNull(),
     output: text('output').notNull(),

@@ -38,6 +38,7 @@ import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import {
   roomIn,
@@ -49,6 +50,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { ReviewWorkId } from '@shared-kernel/domain/value-objects/review-work-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -62,11 +64,14 @@ const SETUP_OF_LINE_1 = WarmFingerprint.ofSetup({
 }).value;
 const IMAGE = 'ghcr.io/acme/runner:main';
 
-const queued = (harness = 'claude-code') =>
+const queued = (harness = 'claude-code', image: string | null = null) =>
   Run.enqueue({
     id: RunId.of('run_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     harness: HarnessId.of(harness),
+    placement: RunnerPlacement.anywhere().in(
+      image === null ? null : RunnerImage.of(image),
+    ),
     ...orderedFor.holdingTurn('task_1', 0),
     spec: RunSpec.of({
       command: { executable: 'claude-agent-acp', args: [] },
@@ -78,6 +83,11 @@ const queued = (harness = 'claude-code') =>
 
 const taken = () => queued().claim(claimer(POOLED), NOW);
 
+const takenAgain = () =>
+  taken()
+    .timedOut(POOLED, new Date(NOW.getTime() - 60 * 60_000))
+    .claim(claimer(POOLED), NOW);
+
 const aCheck: ClaimedCheck = {
   kind: 'check',
   checkId: ReviewWorkId.of('stack_1'),
@@ -86,7 +96,7 @@ const aCheck: ClaimedCheck = {
   base: null,
   setup: null,
   command: 'npm test',
-  steps: [],
+  change: { files: [], steps: [] },
 };
 
 const pulling = (
@@ -113,6 +123,7 @@ const pulling = (
     waits?: boolean;
     roomForWarm?: boolean;
     updated?: boolean;
+    lostItsImage?: boolean;
   } = {},
 ) => {
   let now = NOW;
@@ -168,6 +179,7 @@ const pulling = (
     ),
   };
   const heartbeats = {
+    mayUseSecrets: async () => true,
     claimantOf: async () => null,
     registeredClaimantOf: vi.fn(async () => ({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -212,7 +224,7 @@ const pulling = (
     waitingPlacements: vi.fn(async () => []),
   };
   const sandboxes = {
-    holdForRun: vi.fn(async (): Promise<StartedSandbox> => ({
+    holdForRun: vi.fn(async (): Promise<StartedSandbox | null> => ({
       id: 'sandbox_1',
       token: 'sandbox-token',
       workingCopies: { store: 'pando-qa', base: 'base-v1' },
@@ -220,6 +232,7 @@ const pulling = (
     takingRuns: vi.fn(async () => over.taking ?? null),
     holdInSandbox: vi.fn(async () => over.holds ?? true),
     imageUpdatedSince: vi.fn(async () => over.updated ?? false),
+    lostItsImage: vi.fn(async () => over.lostItsImage ?? false),
     liveKeysIn: vi.fn(async () => over.liveKeys ?? []),
     releaseRun: vi.fn(async () => {}),
     retireRun: vi.fn(async () => {}),
@@ -281,12 +294,20 @@ const pulling = (
     checks,
     clock,
     partial<ClaimGate>({ mayStart: mayStart }),
-    new ClaimsTaken(runs, checks, partial<RunnersPort>(runners), clock, {
-      debug: () => {},
-      info: () => {},
-      warn: () => {},
-      error: () => {},
-    }),
+    new ClaimsTaken(
+      runs,
+      checks,
+      partial<RunnersPort>(runners),
+      clock,
+      {
+        debug: () => {},
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+      },
+      partial<RunGrantsPort>({ handedBack: async () => {} }),
+      { inTransaction: (work) => work() },
+    ),
     new LongPoll(clock, telemetryInMemory(), signals),
     sandboxes,
     { hosts: () => ['archives.example.com'] },
@@ -512,7 +533,19 @@ describe('ClaimHostWorkHandler', () => {
         lineFingerprint: null,
         hostId: HOST,
         runId: 'run_1',
+        attempt: 1,
       },
+      NOW,
+    );
+  });
+
+  it('holds the sandbox for the attempt it claimed, so that late word of the one before does not free it', async () => {
+    const { handler, sandboxes } = pulling({ run: takenAgain() });
+
+    await handler.execute(pull());
+
+    expect(sandboxes.holdForRun).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run_1', attempt: 2 }),
       NOW,
     );
   });
@@ -522,6 +555,17 @@ describe('ClaimHostWorkHandler', () => {
     sandboxes.holdForRun.mockRejectedValueOnce(new Error('sandboxes down'));
 
     await expect(handler.execute(pull())).rejects.toThrow('sandboxes down');
+    expect(saved[saved.length - 1]?.state).toBe('queued');
+    expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
+  });
+
+  it('puts the run back, releases the runner and answers nothing while another run works in the sandbox of its key', async () => {
+    const { handler, runners, sandboxes, saved } = pulling({ run: taken() });
+    sandboxes.holdForRun.mockResolvedValueOnce(null);
+
+    await expect(handler.execute(pull())).resolves.toEqual({
+      outcome: 'nothing',
+    });
     expect(saved[saved.length - 1]?.state).toBe('queued');
     expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
   });
@@ -598,6 +642,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );
@@ -716,6 +761,79 @@ describe('ClaimHostWorkHandler', () => {
         );
         expect(sandboxes.drain).not.toHaveBeenCalled();
         expect(marked).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('in an image its host names no more', () => {
+      const dropped = {
+        started: { outcome: 'image-unreported' },
+        taking: live,
+        lostItsImage: true,
+      } as const;
+
+      it('drains once a run of its key waits, and marks that run as moved', async () => {
+        const waiting = queued();
+        const { handler, sandboxes, marked } = pulling({
+          ...dropped,
+          queuedForKey: [waiting],
+        });
+
+        expect(await handler.execute(into())).toEqual({ outcome: 'nothing' });
+        expect(sandboxes.lostItsImage).toHaveBeenCalledWith(
+          'sandbox_7',
+          HOST,
+          IMAGE,
+        );
+        expect(sandboxes.drain).toHaveBeenCalledWith('sandbox_7');
+        expect(marked).toHaveBeenCalledWith(
+          waiting.attempt,
+          { type: 'runner.updated', at: NOW },
+          'runner.updated:sandbox_7',
+        );
+      });
+
+      it('stays while no run of its key waits', async () => {
+        const { handler, sandboxes, marked } = pulling(dropped);
+
+        expect(await handler.execute(into())).toEqual({ outcome: 'nothing' });
+        expect(sandboxes.drain).not.toHaveBeenCalled();
+        expect(marked).not.toHaveBeenCalled();
+      });
+
+      it('stays for a run whose line names that image, which its host has still to report', async () => {
+        const { handler, sandboxes } = pulling({
+          ...dropped,
+          queuedForKey: [queued('claude-code', IMAGE)],
+        });
+
+        expect(await handler.execute(into())).toEqual({ outcome: 'nothing' });
+        expect(sandboxes.drain).not.toHaveBeenCalled();
+      });
+
+      it('answers that the image is not reported while its host has no other default image', async () => {
+        const { handler, sandboxes } = pulling({
+          ...dropped,
+          lostItsImage: false,
+          queuedForKey: [queued()],
+        });
+
+        expect(await handler.execute(into())).toEqual({
+          outcome: 'image-unreported',
+        });
+        expect(sandboxes.drain).not.toHaveBeenCalled();
+      });
+
+      it('drains no sandbox of another workspace', async () => {
+        const { handler, sandboxes } = pulling({
+          ...dropped,
+          taking: { ...live, workspaceId: 'ws_2' },
+          queuedForKey: [queued()],
+        });
+
+        expect(await handler.execute(into())).toEqual({
+          outcome: 'image-unreported',
+        });
+        expect(sandboxes.drain).not.toHaveBeenCalled();
       });
     });
 
@@ -1149,6 +1267,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );
@@ -1256,6 +1375,31 @@ describe('ClaimHostWorkHandler', () => {
       expect(claimNext).not.toHaveBeenCalled();
       expect(sandboxes.adoptForRun).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['no longer reports', { outcome: 'image-unreported' }],
+      ['still reports for a line', undefined],
+    ] as const)(
+      'is drained before it takes a first run when its host has another default image and %s its own',
+      async (_, started) => {
+        const { handler, claimNext, sandboxes } = pulling({
+          started,
+          run: taken(),
+          taking: keeping,
+          lostItsImage: true,
+        });
+
+        expect(await handler.execute(into())).toEqual({ outcome: 'nothing' });
+        expect(sandboxes.lostItsImage).toHaveBeenCalledWith(
+          'sandbox_w',
+          HOST,
+          IMAGE,
+        );
+        expect(sandboxes.drain).toHaveBeenCalledWith('sandbox_w');
+        expect(claimNext).not.toHaveBeenCalled();
+        expect(sandboxes.adoptForRun).not.toHaveBeenCalled();
+      },
+    );
 
     it('puts the run back and releases the runner when adopting the warm sandbox fails', async () => {
       const { handler, runners, saved, sandboxes } = pulling({

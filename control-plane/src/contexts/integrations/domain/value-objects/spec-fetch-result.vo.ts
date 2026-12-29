@@ -61,6 +61,7 @@ export class SpecFetchResult {
   }): SpecFetchResult {
     return input.kept
       ? input.kept.earlier
+          .carriedTo(input.spec)
           .stillAfter(input.problem)
           .withSkipped(input.kept.skipped)
       : SpecFetchResult.failed(input);
@@ -111,6 +112,17 @@ export class SpecFetchResult {
       this.hash,
       this.readAt,
       trimmed,
+      this.skipped,
+    );
+  }
+
+  // The same document, for a spec that moved to where it cannot be read yet.
+  private carriedTo(spec: ApiSpec): SpecFetchResult {
+    return new SpecFetchResult(
+      spec.fingerprint,
+      this.hash,
+      this.readAt,
+      this.problem,
       this.skipped,
     );
   }

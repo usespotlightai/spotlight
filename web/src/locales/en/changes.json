@@ -1,0 +1,172 @@
+{
+  "changeStack": {
+    "verdict": {
+      "right": "Right",
+      "partlyRight": "Partly right",
+      "missed": "Missed"
+    },
+    "modifiedLabel": "Changed",
+    "modifiedDescription": "This layer has changed since the previous stack. Review it again.",
+    "addedLabel": "New",
+    "addedDescription": "This layer is new in this stack.",
+    "resize": "Resize the change stack"
+  },
+  "changeStackNotice": {
+    "emptyDescription": "Change stacks appear here after a run finishes at a station that generates them.",
+    "onHold": "Change stack on hold",
+    "waiting": "Change stack waiting",
+    "generatingTitle": "Generating the change stack",
+    "takesLonger": "This is taking longer than usual. Spotlight waits up to a day for the current session to finish without starting another one.",
+    "errorTitle": "Couldn’t generate the change stack",
+    "errorDescription": "Generation stopped early.",
+    "generateAgain": "Generate again",
+    "emptyTitle": "No change stack yet",
+    "generatingDescription": "Organizing {{hunks}} across {{files}} for review."
+  },
+  "changeStackPage": {
+    "title": "Change stack"
+  },
+  "changeStackSkeleton": {
+    "loading": "Loading change stack"
+  },
+  "changeStackView": {
+    "navLabel": "Change stack"
+  },
+  "changesRow": {
+    "changes": "Changes"
+  },
+  "fileDiffSkeleton": {
+    "loading": "Loading changes"
+  },
+  "fileThread": {
+    "commentsLabel": "Comments on {{path}}",
+    "commentLabel": "Comment on {{path}}",
+    "replyToSummary": "Reply to the summary"
+  },
+  "largeDiffNotice": {
+    "description": "Diff too large to display. Lines changed: {{lines}}",
+    "loadDiff": "Load diff"
+  },
+  "layerDetail": {
+    "files": "Files in this layer",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "layers": "Layers"
+  },
+  "layerFileDiff": {
+    "binary": "Git shows no lines for this file.",
+    "empty": "This file is empty.",
+    "noLinesChanged": "No lines changed."
+  },
+  "layerFileHeader": {
+    "comment": "Comment on this file",
+    "status": {
+      "added": "Added",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "renamedFrom": "Renamed from {{path}}"
+    }
+  },
+  "layerQuestionThread": {
+    "grading": "Grading",
+    "notGraded": "Not graded",
+    "question": "Question",
+    "dontKnow": "I don’t know.",
+    "changed": "Changed",
+    "changedDescription": "The code has changed since you answered. Answer again.",
+    "gradingAnswer": "Grading your answer…",
+    "gradingError": "Spotlight couldn’t grade your answer. Compare it with the expected answer.",
+    "expectedAnswer": "Expected answer: {{expected}}",
+    "questionLabel": "Question: {{question}}"
+  },
+  "layerQuestions": {
+    "title": "Check your understanding"
+  },
+  "newerStackNotice": {
+    "title": "A newer change is here.",
+    "generating": "Its change stack is being generated.",
+    "failed": "Its change stack couldn’t be generated. {{reason}}",
+    "ready": "You see the change you opened.",
+    "commenting": "Add or cancel your comment to see it.",
+    "show": "Show it"
+  },
+  "stackWait": {
+    "sharedDraft": "Waiting for another change stack of the same change, so Spotlight can reuse its layers.",
+    "usageLimitStopsToday": "Paused due to a usage limit. Spotlight stops waiting at {{time}}.",
+    "usageLimitStopsLater": "Paused due to a usage limit. Spotlight stops waiting on {{day}} at {{time}}.",
+    "nextTry": "Spotlight didn’t get a usable draft and will try again at {{until}}.",
+    "other": "Waiting for Spotlight to generate the change stack."
+  },
+  "pullRequestState": {
+    "state": {
+      "draft": "Draft",
+      "open": "Open",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "checks": {
+      "passing": "Checks passing",
+      "pending": "Checks pending",
+      "failing": "Checks failing",
+      "cancelled": "Checks canceled"
+    },
+    "stateInSentence": {
+      "draft": "draft",
+      "open": "open",
+      "merged": "merged",
+      "closed": "closed"
+    }
+  },
+  "questionAnswerForm": {
+    "dontKnow": "I don’t know",
+    "saveError": "Couldn’t save your answer. Try again.",
+    "label": "Answer “{{question}}”",
+    "placeholder": "Your answer…",
+    "check": "Check"
+  },
+  "review": {
+    "line": "line {{line}}",
+    "lines": "lines {{startLine}}–{{line}}",
+    "verdict": {
+      "comment": "Comment",
+      "approve": "Approve",
+      "requestChanges": "Request changes"
+    },
+    "verdictDescription": {
+      "comment": "Feedback without a verdict",
+      "approve": "Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.",
+      "requestChanges": "Needs another pass before merging"
+    },
+    "you": "You"
+  },
+  "stackNavLayer": {
+    "readAgainTooltip": "One of your answers about this layer is incorrect. Review the layer again.",
+    "readAgain": "Read again"
+  },
+  "stackNavRemoved": {
+    "title": "Removed since the previous stack"
+  },
+  "stackNavToggle": {
+    "position": "{{at}} of {{total}}"
+  },
+  "stackPushOrigin": {
+    "commit": "Commit {{head}}",
+    "pushedBy": "Pushed by {{pushedBy}}",
+    "pushedByUnknown": "Pushed to the pull request"
+  },
+  "files": {
+    "count_one": "{{count}} file",
+    "count_other": "{{count}} files"
+  },
+  "hunks": {
+    "count_one": "{{count}} hunk",
+    "count_other": "{{count}} hunks"
+  },
+  "stackNavCohort": {
+    "incidental": "Incidental · {{intent}}"
+  },
+  "signInToAnswer": {
+    "membersOnly": "Only team members can answer this question.",
+    "login": "<login>Sign in</login> or <signup>create an account</signup> to answer this question."
+  }
+}

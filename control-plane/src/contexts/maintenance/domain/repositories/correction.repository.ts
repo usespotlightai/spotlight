@@ -9,11 +9,22 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const CORRECTIONS = Symbol('CORRECTIONS');
 
+// Which correction it is and not what it holds, so that one that cannot be read holds up no other.
+export type QueuedCorrection = Pick<
+  Correction,
+  'id' | 'at' | 'workspaceId' | 'teamId' | 'lineId' | 'taskId' | 'source'
+>;
+
 // A correction whose outside cause is unread, with the cause once found while a pattern held it, and how many times GitHub could not say.
 export interface UnreadCause {
-  readonly correction: Correction;
+  readonly correction: QueuedCorrection;
   readonly found: OutsideCause | null;
   readonly unknownReads: number;
+}
+
+export interface RestingCauses {
+  readonly corrections: readonly string[];
+  readonly workspaces: readonly string[];
 }
 
 export interface CorrectionRepository {
@@ -33,29 +44,35 @@ export interface CorrectionRepository {
   ofTeam(teamId: TeamId): Promise<Correction[]>;
   ofWorkspace(workspaceId: WorkspaceId): Promise<Correction[]>;
   remove(correction: Correction): Promise<void>;
-  // Corrections recorded before they went to the run that wrote what they are about, the oldest first, from after the given one.
+  // Corrections recorded before they went to the run that wrote what they are about, the oldest first, from after the given one, but none of the lines left out.
   unattributed(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
-  ): Promise<Correction[]>;
+    exceptLines: readonly string[],
+  ): Promise<QueuedCorrection[]>;
   attributed(ids: readonly CorrectionId[]): Promise<void>;
   // Queues corrections that went to another run, so their patterns follow them.
   attributeAgain(ids: readonly CorrectionId[]): Promise<void>;
-  // Corrections whose outside cause is unread by commit order and due by `now`, the oldest first, from after the given one. One whose cause Spotlight stopped asking for is not.
+  // Corrections whose outside cause is unread by commit order and due by `now`, the oldest first, from after the given one. One whose cause Spotlight stopped asking for is not, nor is one that rests: a correction, or a workspace whose GitHub would have to be asked.
   causeUnread(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
     now: Date,
+    resting: RestingCauses,
   ): Promise<UnreadCause[]>;
   // Of these corrections, those whose cause is being read, not put off until GitHub can say.
   causeBeingRead(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
   causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
   // GitHub could not say: the cause stays unread, and is read again at `at`.
   causeUnreadUntil(id: CorrectionId, at: Date): Promise<void>;
-  // GitHub could not say whether the base moved under its run: counted, and read again at `at`.
-  causeUnknownUntil(id: CorrectionId, at: Date): Promise<void>;
-  // GitHub could not say often enough that Spotlight stops asking: the cause is unknown from `at`.
-  causeUnknown(id: CorrectionId, at: Date): Promise<void>;
+  // GitHub could not say whether the base moved under its run: counted, and read again at `at`. Nothing changes when another pass counted since this one saw `readsBefore`, as both read at the same time.
+  causeUnknownUntil(
+    id: CorrectionId,
+    readsBefore: number,
+    at: Date,
+  ): Promise<void>;
+  // GitHub could not say often enough that Spotlight stops asking: the cause is unknown from `at`. Nothing changes when another pass counted since this one saw `readsBefore`.
+  causeUnknown(id: CorrectionId, readsBefore: number, at: Date): Promise<void>;
   // Of these corrections, those whose cause Spotlight stopped asking GitHub for.
   causeUnknownOf(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;

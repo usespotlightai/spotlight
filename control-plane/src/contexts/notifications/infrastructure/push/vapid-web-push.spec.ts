@@ -45,7 +45,7 @@ describe('VapidWebPush', () => {
     if (!(body instanceof Uint8Array)) {
       throw new Error('expected an encrypted binary body');
     }
-    expect(new TextDecoder().decode(body)).not.toContain('Hi');
+    expect(new TextDecoder().decode(body)).not.toContain('"title"');
   });
 
   it.each([404, 410])('says the subscription is gone on %i', async (status) => {

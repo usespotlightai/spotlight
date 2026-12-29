@@ -20,6 +20,10 @@ import {
   signingFor,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -124,7 +128,7 @@ const delivered = {
 const failing = (attempt: LookupAttempt) =>
   runtimeCalling(answeringWith(attempt).calling).read(delivered);
 
-const NOTHING_READ = { happenings: [], unread: 0 };
+const NOTHING_READ = { happenings: [], unread: 0, unanswered: [] };
 
 describe('an event that reads each item of a list', () => {
   it('reads items that hold integers CEL counted', async () => {
@@ -139,6 +143,46 @@ describe('an event that reads each item of a list', () => {
         each.correlationKeys.marks.map((mark) => mark.value),
       ),
     ).toEqual([['bug'], ['bug'], ['ui']]);
+  });
+});
+
+describe('an event whose lookup has an expression without an answer', () => {
+  it('raises nothing without what the lookup should have added', async () => {
+    const { calling, called } = answering({ label: 'bug', title: 'Crash' });
+    const { happenings, unanswered } = await runtimeCalling(
+      calling,
+      ROUTED.replace(
+        '{{ body.issue.title }}',
+        `{{ body.issue.title.matches("${LINE_OF_WORDS}") ? "a" : "b" }}`,
+      ).replace('{{ lookup.label == "bug" }}', '{{ body.issue.url != "" }}'),
+    ).read({
+      ...delivered,
+      body: { issue: { title: LONG_LINE, url: 'https://github.com/o/r/1' } },
+    });
+
+    expect(called).toEqual([]);
+    expect(happenings).toEqual([]);
+    expect(unanswered).toHaveLength(1);
+  });
+
+  it('leaves out only the event that had none, of those read at once', async () => {
+    const { happenings, unanswered } = await runtimeCalling(
+      answering({}).calling,
+      COUNTED.replace(
+        '        marks:',
+        `        message: '\${{ item.label.matches("${LINE_OF_WORDS}") ? "a" : "b" }}'
+        marks:`,
+      ),
+    ).read({
+      headers: {},
+      body: { labels: ['bug', LONG_LINE, 'ui'] },
+      raw: null,
+    });
+
+    expect(
+      happenings.map((each) => each.correlationKeys.marks[0]?.value),
+    ).toEqual(['bug', 'ui']);
+    expect(unanswered).toHaveLength(1);
   });
 });
 
@@ -198,7 +242,7 @@ describe('an event whose lookup calls a tool', () => {
   it('leaves the event unread where the read reached its limit of lookup calls', async () => {
     await expect(
       failing({ kind: 'limit-reached', limit: 20 }),
-    ).resolves.toEqual({ happenings: [], unread: 1 });
+    ).resolves.toEqual({ happenings: [], unread: 1, unanswered: [] });
   });
 
   it('stops reading the delivery where the workspace is over its outbound limit', async () => {
@@ -221,6 +265,30 @@ describe('an event whose lookup sends a request', () => {
 
     await expect(
       runtimeCalling(atLimit, REQUESTED).read(delivered),
-    ).resolves.toEqual({ happenings: [], unread: 1 });
+    ).resolves.toEqual({ happenings: [], unread: 1, unanswered: [] });
+  });
+
+  it('leaves out only the event whose lookup answered with too much', async () => {
+    const many = Array.from({ length: 600 }, () => 'a');
+    const { happenings, unanswered } = await runtimeCalling(
+      answering({ label: 'bug', title: 'Crash', many }).calling,
+      `${ROUTED.trimEnd()}
+    - when: '\${{ true }}'
+      raise:
+        happening: github.seen
+        marks:
+          - kind: github.issue
+            value: '\${{ body.issue.url }}'
+`,
+    ).read(delivered);
+
+    expect(happenings.map((each) => each.happening)).toEqual(['github.seen']);
+    expect(unanswered).toEqual([
+      {
+        location: 'webhook.events[0].when',
+        reason:
+          'reads something of which the list lookup.many: has 600 items, and the most that can be read is 512',
+      },
+    ]);
   });
 });

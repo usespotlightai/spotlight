@@ -17,3 +17,7 @@ export interface RunEndingContract {
 export const runEndingCauseOf = (
   ending: RunEndingContract,
 ): RunEndingCauseContract | null => RunFailure.causeOfEnding(ending);
+
+/** Whether a cancellation is all that ended a run: one that waited to try again after its last attempt timed out ended by the time-out. It says nothing of whether the agent worked. */
+export const endedOnlyByCancel = (ending: RunEndingContract): boolean =>
+  runEndingCauseOf(ending) === 'cancelled';

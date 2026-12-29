@@ -57,6 +57,7 @@ const browserWith = (permission: NotificationPermission) => {
     value: {
       register: async () => registration,
       getRegistration: async () => registration,
+      ready: Promise.resolve(registration),
     },
   });
 
@@ -75,14 +76,20 @@ describe('AccountNotifications on the mock API', () => {
     const browser = browserWith('default');
     render(<MockApplication at={notificationsPath(SLUG)} />);
 
-    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('switch', { name: 'New inbox items' }),
+        ).not.toBeChecked(),
+      WAIT,
+    );
     await userEvent.click(
       screen.getByRole('switch', { name: 'New inbox items' }),
     );
 
     expect(
       await screen.findByText(
-        'On. This browser shows new items, also when Spotlight is closed.',
+        'Works even when Spotlight is closed.',
         undefined,
         WAIT,
       ),
@@ -106,7 +113,13 @@ describe('AccountNotifications on the mock API', () => {
     await waitFor(() =>
       expect(browser.pushManager.subscribe).toHaveBeenCalledOnce(),
     );
-    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('switch', { name: 'New inbox items' }),
+        ).not.toBeChecked(),
+      WAIT,
+    );
     expect(browser.state.endpoint).toBeNull();
   });
 
@@ -126,7 +139,7 @@ describe('AccountNotifications on the mock API', () => {
 
     expect(
       await screen.findByText(
-        'On. This browser shows new items, also when Spotlight is closed.',
+        'Works even when Spotlight is closed.',
         undefined,
         WAIT,
       ),
@@ -148,7 +161,13 @@ describe('AccountNotifications on the mock API', () => {
       await screen.findByRole('switch', { name: 'New inbox items' }, WAIT),
     );
 
-    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('switch', { name: 'New inbox items' }),
+        ).not.toBeChecked(),
+      WAIT,
+    );
     expect(browser.state.endpoint).toBeNull();
   });
 
@@ -161,7 +180,13 @@ describe('AccountNotifications on the mock API', () => {
       await screen.findByRole('switch', { name: 'New inbox items' }, WAIT),
     );
 
-    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('switch', { name: 'New inbox items' }),
+        ).not.toBeChecked(),
+      WAIT,
+    );
     expect(browser.state.endpoint).toBeNull();
   });
 
@@ -202,7 +227,7 @@ describe('AccountNotifications on the mock API', () => {
 
     expect(
       await screen.findByText(
-        'The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.',
+        'Your browser blocks Spotlight notifications. Allow notifications for this site in your browser settings.',
         undefined,
         WAIT,
       ),

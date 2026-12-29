@@ -24,8 +24,12 @@ type Story = StoryObj<typeof meta>;
 export const People: Story = {
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Who is using Spotlight' }),
+      await canvas.findByRole('heading', { name: 'Active users' }),
     ).toBeVisible();
+    await expect(
+      await canvas.findByText(/^\d+ passed on, \d+ corrected$/),
+    ).toBeVisible();
+    await expect(canvas.getByText('Answered by agents')).toBeVisible();
   },
 };
 
@@ -33,7 +37,7 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^Load on people shows here once/),
+      await canvas.findByText(/^Team workload appears when/),
     ).toBeVisible();
   },
 };
@@ -42,7 +46,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the people' }),
+      await canvas.findByRole('status', { name: 'Loading people' }),
     ).toBeVisible();
   },
 };
@@ -52,7 +56,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The people could not be loaded.'),
+      await canvas.findByText('Couldn’t load team activity.'),
     ).toBeVisible();
   },
 };

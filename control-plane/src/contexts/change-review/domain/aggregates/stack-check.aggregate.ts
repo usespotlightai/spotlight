@@ -1,6 +1,7 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckRedrafted } from '@change-review/domain/events/stack-check-redrafted.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
@@ -10,6 +11,7 @@ import { InvalidStackCheckError } from '@change-review/domain/exceptions/invalid
 import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack-check-not-leased.error';
 import { STACK_CHECK_LIFECYCLE } from '@change-review/domain/lifecycles/stack-check.lifecycle';
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
+import { uncheckedFilesIn } from '@change-review/domain/services/unchecked-files';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
@@ -30,11 +32,14 @@ import type {
 } from '@change-review/domain/value-objects/stack-check.vo';
 import {
   checkStatusAt,
+  contentLeftOut,
   provisionFailed,
   queueTimeout,
+  secretRedacted,
   WHOLE_STEP,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import type { LayerId } from '@change-review/domain/value-objects/stack-ids';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -68,6 +73,8 @@ type Waiting = Extract<StackCheckStage, { kind: 'waiting' }>;
 export interface PlannedCheck {
   readonly steps: readonly CheckStep[];
   readonly layers: readonly LayerId[];
+  /** The files whose content the runner could not send, so the check runs without it. */
+  readonly leftOut: readonly string[];
 }
 
 const RUNLESS_OUTSIDE_TASK = 'comes from no run, yet belongs to no task';
@@ -76,6 +83,17 @@ const runlessOutsideTask = (owner: {
   readonly runId: RunId | null;
   readonly taskId: TaskId | null;
 }): boolean => owner.runId === null && owner.taskId === null;
+
+interface BegunCheck {
+  readonly runId: RunId | null;
+  readonly taskId: TaskId | null;
+  readonly teamId: TeamId | null;
+  readonly trial: boolean;
+  readonly workspaceId: WorkspaceId;
+  readonly request: CheckRequest;
+  readonly stack: RepositoryStack;
+  readonly entries: readonly CheckEntry[];
+}
 
 export class StackCheck extends EventRecorder {
   private constructor(
@@ -96,29 +114,17 @@ export class StackCheck extends EventRecorder {
     super();
   }
 
-  static begin(input: {
-    stackId: ChangeStackId;
-    runId: RunId | null;
-    taskId: TaskId | null;
-    teamId: TeamId | null;
-    trial: boolean;
-    workspaceId: WorkspaceId;
-    request: CheckRequest;
-    stack: RepositoryStack;
-    entries: readonly CheckEntry[];
-    now: Date;
-  }): StackCheck {
-    assertOneOwner('change stack check', input);
-
-    if (runlessOutsideTask(input)) {
-      throw new InvalidStackCheckError(RUNLESS_OUTSIDE_TASK);
-    }
-
-    return StackCheck.waitingFor(
+  static begin(
+    input: BegunCheck & {
+      readonly stackId: ChangeStackId;
+      readonly now: Date;
+    },
+  ): StackCheck {
+    return StackCheck.unqueued(
       StackCheckId.first(input.stackId),
       input,
       input.now,
-    );
+    ).queued();
   }
 
   static beginFor(stack: ChangeStack, now: Date): StackCheck | null {
@@ -126,18 +132,22 @@ export class StackCheck extends EventRecorder {
       return null;
     }
 
-    return StackCheck.begin({
-      stackId: stack.id,
-      runId: stack.runId,
-      taskId: stack.taskId,
-      teamId: stack.teamId,
-      trial: stack.trial,
-      workspaceId: stack.workspaceId,
-      request: stack.request,
-      stack: RepositoryStack.of(stack),
-      entries: stack.entries(),
+    const begun = StackCheck.unqueued(
+      StackCheckId.first(stack.id),
+      {
+        runId: stack.runId,
+        taskId: stack.taskId,
+        teamId: stack.teamId,
+        trial: stack.trial,
+        workspaceId: stack.workspaceId,
+        request: stack.request,
+        stack: RepositoryStack.of(stack),
+        entries: stack.entries(),
+      },
       now,
-    });
+    );
+
+    return stack.diff.redacted ? begun.skippedAsRedacted(now) : begun.queued();
   }
 
   static rehydrate(input: {
@@ -193,21 +203,18 @@ export class StackCheck extends EventRecorder {
     );
   }
 
-  private static waitingFor(
+  private static unqueued(
     id: StackCheckId,
-    of: {
-      readonly runId: RunId | null;
-      readonly taskId: TaskId | null;
-      readonly teamId: TeamId | null;
-      readonly trial: boolean;
-      readonly workspaceId: WorkspaceId;
-      readonly request: CheckRequest;
-      readonly stack: RepositoryStack;
-      readonly entries: readonly CheckEntry[];
-    },
+    of: BegunCheck,
     now: Date,
   ): StackCheck {
-    const waiting = new StackCheck(
+    assertOneOwner('change stack check', of);
+
+    if (runlessOutsideTask(of)) {
+      throw new InvalidStackCheckError(RUNLESS_OUTSIDE_TASK);
+    }
+
+    return new StackCheck(
       id,
       of.runId,
       of.taskId,
@@ -222,9 +229,12 @@ export class StackCheck extends EventRecorder {
       now,
       0,
     );
-    waiting.record(new StackCheckQueued(id, of.workspaceId));
+  }
 
-    return waiting;
+  private queued(): StackCheck {
+    this.record(new StackCheckQueued(this.id, this.workspaceId));
+
+    return this;
   }
 
   static latestOf(checks: readonly StackCheck[]): StackCheck | null {
@@ -280,11 +290,11 @@ export class StackCheck extends EventRecorder {
       );
     }
 
-    return StackCheck.waitingFor(
+    return StackCheck.unqueued(
       StackCheckId.recheckOf(this.stackId),
       this,
       now,
-    );
+    ).queued();
   }
 
   get hasWholeResult(): boolean {
@@ -360,6 +370,13 @@ export class StackCheck extends EventRecorder {
 
     if (!stage.assignment.isReservedFor(runner)) {
       claimed.recordReservationDropped(stage.assignment.reservation);
+    }
+
+    // The lease it had before ran out. A runner that takes the work again works on.
+    const { claimedBy } = stage.assignment.claim;
+
+    if (claimedBy && !claimedBy.equals(runner)) {
+      claimed.record(new StackCheckLeaseReleased(this.id, claimedBy));
     }
 
     return claimed;
@@ -461,6 +478,7 @@ export class StackCheck extends EventRecorder {
 
     return failed.skipped(
       'skip',
+      assignment.claim.claimedBy,
       {
         status: 'skipped',
         skip: provisionFailed(failure, provisioning.attempts),
@@ -488,6 +506,7 @@ export class StackCheck extends EventRecorder {
 
     return this.droppingReservation(stage).skipped(
       'expire',
+      stage.assignment.claim.claimedBy,
       {
         status: 'skipped',
         skip: queueTimeout(),
@@ -500,7 +519,7 @@ export class StackCheck extends EventRecorder {
     );
   }
 
-  delete(now: Date): StackCheck {
+  delete(): StackCheck {
     const { stage } = this;
 
     if (stage.kind !== 'waiting') {
@@ -508,8 +527,9 @@ export class StackCheck extends EventRecorder {
     }
 
     const deleted = this.droppingReservation(stage);
+    const { claimedBy } = stage.assignment.claim;
 
-    if (!stage.assignment.isLeasedAt(now)) {
+    if (!claimedBy) {
       return deleted;
     }
 
@@ -519,7 +539,7 @@ export class StackCheck extends EventRecorder {
         assignment: stage.assignment.withoutReservation().released(),
       },
     });
-    released.record(new LeasedStackCheckDeleted(this.id));
+    released.record(new LeasedStackCheckDeleted(this.id, claimedBy));
 
     return released;
   }
@@ -532,6 +552,7 @@ export class StackCheck extends EventRecorder {
     return {
       steps: stack.checkSteps(this.entries),
       layers: stack.layers(),
+      leftOut: uncheckedFilesIn(stack.diff).contents,
     };
   }
 
@@ -557,9 +578,13 @@ export class StackCheck extends EventRecorder {
       throw new InvalidStackCheckError(problems.join('; '));
     }
 
+    if (!whole.passed && planned.leftOut.length > 0) {
+      return this.skip(by, contentLeftOut(planned.leftOut), now);
+    }
+
     const trimmed = (step: CheckedStep): CheckedStep => ({
       ...step,
-      output: step.output.slice(-MAX_CHECK_OUTPUT),
+      output: endOf(step.output, MAX_CHECK_OUTPUT),
       durationMs: Math.max(0, Math.round(step.durationMs)),
     });
     const reported = new Map(steps.map((step) => [step.step, trimmed(step)]));
@@ -573,6 +598,7 @@ export class StackCheck extends EventRecorder {
       : [];
 
     return this.checked(
+      by,
       {
         status: 'checked',
         skip: null,
@@ -591,6 +617,7 @@ export class StackCheck extends EventRecorder {
 
     return this.skipped(
       'skip',
+      by,
       {
         status: 'skipped',
         skip: reason,
@@ -599,6 +626,22 @@ export class StackCheck extends EventRecorder {
         checkedAt: now,
       },
       stage.assignment.history,
+      now,
+    );
+  }
+
+  private skippedAsRedacted(now: Date): StackCheck {
+    return this.skipped(
+      'skip',
+      null,
+      {
+        status: 'skipped',
+        skip: secretRedacted(),
+        whole: null,
+        layers: [],
+        checkedAt: now,
+      },
+      this.assignment.history,
       now,
     );
   }
@@ -650,6 +693,7 @@ export class StackCheck extends EventRecorder {
         this.trial,
         this.stack,
         now,
+        null,
       ),
     );
 
@@ -686,6 +730,7 @@ export class StackCheck extends EventRecorder {
   }
 
   private checked(
+    by: RunnerId,
     outcome: CheckOutcome<'checked'>,
     history: RunnerHistory,
     now: Date,
@@ -711,8 +756,8 @@ export class StackCheck extends EventRecorder {
 
     completed.record(
       redraft
-        ? new StackCheckLayersFailed(this.id, this.runId)
-        : this.checkedEvent(outcome.whole?.passed ?? null, now),
+        ? new StackCheckLayersFailed(this.id, this.runId, by)
+        : this.checkedEvent(outcome.whole?.passed ?? null, by, now),
     );
 
     return completed;
@@ -720,6 +765,7 @@ export class StackCheck extends EventRecorder {
 
   private skipped(
     event: 'skip' | 'expire',
+    by: RunnerId | null,
     outcome: CheckOutcome<'skipped'>,
     history: RunnerHistory,
     now: Date,
@@ -733,12 +779,16 @@ export class StackCheck extends EventRecorder {
       waitingSince: now,
     });
 
-    completed.record(this.checkedEvent(null, now));
+    completed.record(this.checkedEvent(null, by, now));
 
     return completed;
   }
 
-  private checkedEvent(passed: boolean | null, now: Date): StackChecked {
+  private checkedEvent(
+    passed: boolean | null,
+    by: RunnerId | null,
+    now: Date,
+  ): StackChecked {
     return new StackChecked(
       this.id,
       this.runId,
@@ -748,6 +798,7 @@ export class StackCheck extends EventRecorder {
       this.trial,
       this.stack,
       now,
+      by,
     );
   }
 

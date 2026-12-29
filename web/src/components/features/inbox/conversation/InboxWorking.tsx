@@ -10,6 +10,7 @@ import { useParams } from 'react-router';
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOfflineHosts';
 import { HoldFix } from '@/components/features/runs/HoldFix';
+import { t } from '@/lib/i18n';
 import { ARRIVING, type RunJournal, workingWordsOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import type { ShownProgress } from '@/lib/run';
@@ -83,7 +84,10 @@ export function InboxWorking({
       </div>
 
       {background.length > 0 && (
-        <ul aria-label="Background work" className="pl-5 text-muted-foreground">
+        <ul
+          aria-label={t('inbox.inboxWorking.backgroundWork')}
+          className="pl-5 text-muted-foreground"
+        >
           {background.map((task) => {
             const Icon = BACKGROUND_ICONS[task.kind];
 

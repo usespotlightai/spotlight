@@ -137,10 +137,11 @@ const sideOf = (
   return denominator > 0 ? numerator / denominator : null;
 };
 
+// Without runs after the change there is one stratum, so what came before still shows.
 const sharesOf = (strata: readonly Stratum[]): readonly number[] => {
   const runs = strata.reduce((sum, each) => sum + each.after.length, 0);
 
-  return strata.map((each) => each.after.length / runs);
+  return strata.map((each) => (runs === 0 ? 1 : each.after.length / runs));
 };
 
 const sidesOf = (samples: Samples<MeasuredRun>) => ({

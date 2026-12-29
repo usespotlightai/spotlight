@@ -3,6 +3,7 @@ import {
   hookAt,
 } from '@integrations/application/rendering/hook-problems';
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
+import { readsChangedPaths } from '@integrations/domain/services/changed-path-reads';
 import { readsASecret } from '@integrations/domain/services/secret-reads';
 import { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import {
@@ -32,11 +33,12 @@ import {
   written,
 } from '@integrations/infrastructure/integrations/integration.schema';
 import {
-  PIECE,
+  piecesIn,
   type Structured,
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
 import type {
+  ConditionParts,
   Expression,
   ExpressionEnginePort,
   ExpressionSpan,
@@ -94,6 +96,8 @@ export interface HookIR {
   readonly hook: Hook;
   readonly on: HookEventName;
   readonly when: Expression | null;
+  // Of a condition that reads the changed paths.
+  readonly whenParts: ConditionParts | null;
   readonly vars: Readonly<Record<string, string>>;
   readonly steps: readonly HookStepIR[];
   readonly brief: Templated | null;
@@ -162,7 +166,7 @@ const signingOf = (file: HookFile): HookSigningIR | null => {
     : { kind: 'hmac' };
 };
 
-class HookCompiler {
+class HookReading {
   readonly problems: ConfigurationProblem[] = [];
   readonly places = new Map<string, HookPlace>();
 
@@ -221,19 +225,19 @@ class HookCompiler {
     const parts: (string | Expression)[] = [];
     let from = 0;
 
-    for (const found of raw.matchAll(PIECE)) {
-      const start = found.index;
+    for (const found of piecesIn(raw)) {
+      const start = found.at;
 
       if (start > from) {
         parts.push(raw.slice(from, start));
       }
 
-      const piece = this.expression(found[0], at, scope, null);
+      const piece = this.expression(found.written, at, scope, null);
       if (piece) {
         parts.push(piece);
       }
 
-      from = start + found[0].length;
+      from = start + found.written.length;
     }
 
     if (from < raw.length || parts.length === 0) {
@@ -407,7 +411,7 @@ export const compileHook = (
   const file = read.data;
   const on = file.on;
   const event = HookEvent.of(on);
-  const compiler = new HookCompiler(expressions, path);
+  const reading = new HookReading(expressions, path);
   let hook: Hook | null = null;
 
   try {
@@ -424,6 +428,7 @@ export const compileHook = (
         },
         event,
       ),
+      when: file.when ?? null,
       steps: file.steps.map(domainStep),
       signing: signingKind(file),
       failure: file.failure,
@@ -435,16 +440,16 @@ export const compileHook = (
       throw error;
     }
 
-    compiler.problem(error.at, error.because);
+    reading.problem(error.at, error.because);
   }
 
   const scope = firingScope(on);
   const when =
     file.when === undefined
       ? null
-      : compiler.expression(file.when, FieldPath.of(['when']), scope, 'bool');
+      : reading.expression(file.when, FieldPath.of(['when']), scope, 'bool');
   const steps = file.steps.map((step, index) =>
-    compiler.step(
+    reading.step(
       step,
       index,
       on,
@@ -455,7 +460,7 @@ export const compileHook = (
   const brief =
     file.brief === undefined
       ? null
-      : compiler.templated(
+      : reading.templated(
           file.brief,
           FieldPath.of(['brief']),
           steppingScope(
@@ -464,8 +469,8 @@ export const compileHook = (
           ),
         );
 
-  if (!hook || compiler.problems.length > 0) {
-    return { ok: false, problems: compiler.problems };
+  if (!hook || reading.problems.length > 0) {
+    return { ok: false, problems: reading.problems };
   }
 
   return {
@@ -474,13 +479,17 @@ export const compileHook = (
       hook,
       on,
       when,
+      whenParts:
+        when && readsChangedPaths(when.source)
+          ? expressions.partsOf(when.source)
+          : null,
       vars: file.vars,
       steps,
       brief,
       signing: signingOf(file),
     },
     document: documented(file, raw),
-    places: compiler.places,
+    places: reading.places,
   };
 };
 

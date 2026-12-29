@@ -520,6 +520,25 @@ describe('JournalBuilder', () => {
     }
   });
 
+  it('gives no price to a cost the harness guessed, and still reads its usage', () => {
+    const builder = read(
+      event('context.changed', {
+        used: 12_173,
+        size: 200_000,
+        cost: { amount: 0.6, currency: 'USD', guessed: true },
+        models: ['claude-opus-9'],
+      }),
+    );
+
+    expect(builder.spent()).toEqual({
+      used: 12_173,
+      size: 200_000,
+      cost: null,
+    });
+    expect(builder.trail().spending).toMatchObject([{ cost: null }]);
+    expect(builder.usageUnreadable()).toBe(false);
+  });
+
   it('reads usage as readable where every turn and context change reports it as it should, or reports none', () => {
     const builder = read(
       event('turn.ended', { turn: 1, stop: 'ended' }),

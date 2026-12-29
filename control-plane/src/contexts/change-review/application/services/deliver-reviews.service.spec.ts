@@ -12,6 +12,7 @@ import { ReviewCommentVersionConflictError } from '@change-review/domain/excepti
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import { commitSha } from '@change-review/domain/value-objects/commit-sha.fake-spec';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
@@ -19,7 +20,10 @@ import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewDeliveryId } from '@change-review/domain/value-objects/review-delivery-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { GitHubReviewPosting } from '@change-review/infrastructure/acl/review-posting.adapter';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
+import type { PullRequestReviewsPort } from '@github/application/ports/pull-request-reviews.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -119,11 +123,13 @@ const delivering = (over: {
     reviewedPullRequest: null,
     reviewing: false,
     currentRunId: null,
+    working: false,
   };
 
   const conflicts = new Set<string>();
 
   const github: ReviewPostingPort = {
+    headOf: async () => commitSha('a'),
     submit: vi.fn<ReviewPostingPort['submit']>(async (input) => ({
       githubId: 900,
       verdict: input.verdict,
@@ -177,6 +183,7 @@ const delivering = (over: {
     }),
     {
       run: async () => null,
+      commitsOfTurn: async () => null,
       teamOfRun: async () => null,
       repositoriesOfRun: async () => [],
       task: async () => task,
@@ -208,6 +215,7 @@ const submitted = () => {
     author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
     verdict: 'request-changes',
     body: 'A few things',
+    reviewedCommit: null,
     drafts: [draft('comment_1', 3), draft('comment_2', 9)],
     now: NOW,
   });
@@ -277,6 +285,7 @@ describe('DeliverReviews', () => {
       author: agent,
       verdict: 'comment',
       body: 'One thing',
+      reviewedCommit: null,
       drafts: [
         ReviewComment.draft({
           id: ReviewCommentId.of('comment_1'),
@@ -317,6 +326,7 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'comment',
       body: 'Again',
+      reviewedCommit: null,
       comments: review.comments,
       stage: { kind: 'submitted' },
       submittedAt: NOW,
@@ -507,6 +517,32 @@ describe('DeliverReviews', () => {
     );
   });
 
+  it('tries a review again when GitHub gave no answer for the token, as it was never sent', async () => {
+    const { review, comments } = submitted();
+    const posting = new GitHubReviewPosting(
+      partial<PullRequestReviewsPort>({
+        submit: () =>
+          Promise.reject(
+            new GitHubTokenUnansweredError(
+              'POST /app/installations/42/access_tokens',
+              new TypeError('fetch failed'),
+            ),
+          ),
+      }),
+    );
+    const unsent = delivering({
+      delivery: { kind: 'review', subjectId: 'review_1', attempts: 0 },
+      reviews: [review],
+      comments,
+      github: { submit: (input) => posting.submit(input) },
+    });
+
+    await unsent.service.deliverDue();
+
+    expect(unsent.recorded).toMatchObject([{ how: 'retry' }]);
+    expect(unsent.reviews.get('review_1')?.failure).toBeNull();
+  });
+
   it('settles a delivery whose review no longer exists, with nothing to mark', async () => {
     const delivered = delivering({
       delivery: { kind: 'review', subjectId: 'review_gone', attempts: 0 },
@@ -534,6 +570,7 @@ describe('DeliverReviews', () => {
           author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
           verdict: 'comment',
           body: '',
+          reviewedCommit: null,
           drafts: [draft('comment_1', 3), draft('comment_2', 9)],
           now: NOW,
         }).review,
@@ -551,6 +588,38 @@ describe('DeliverReviews', () => {
     expect(delivered.recorded).toEqual([
       { how: 'delivered', args: ['delivery_1'] },
     ]);
+  });
+
+  it('fails, and does not discard, a review that may be on GitHub when its every comment is deleted since', async () => {
+    const { review, claimed } = Review.submit({
+      id: ReviewId.of('review_1'),
+      workspaceId: WORKSPACE,
+      taskId: TASK,
+      repository: null,
+      author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
+      verdict: 'comment',
+      body: '',
+      reviewedCommit: null,
+      drafts: [draft('comment_1', 3)],
+      now: NOW,
+    });
+    const delivered = delivering({
+      delivery: {
+        kind: 'review',
+        subjectId: 'review_1',
+        attempts: 0,
+        sendingSince: NOW,
+      },
+      comments: claimed.map((each) => each.deleted(ADA)),
+      reviews: [review],
+    });
+
+    await delivered.service.deliverDue();
+
+    const stored = delivered.reviews.get('review_1');
+    expect(stored?.state).toBe('failed');
+    expect(stored?.failure?.code).toBe('not-recorded');
+    expect(delivered.github.submit).not.toHaveBeenCalled();
   });
 
   it('fails a reply to a comment whose review was never posted to GitHub', async () => {
@@ -633,6 +702,7 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'request-changes',
       body: 'Two things',
+      reviewedCommit: null,
       drafts: [draft('comment_1', 3), onFile],
       now: NOW,
     });
@@ -689,6 +759,28 @@ describe('DeliverReviews', () => {
     await delivered.service.deliverDue();
 
     expect(delivered.github.commentOnFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells that a comment on a file is known on GitHub, so answers heard of before join its thread', async () => {
+    const onFile = ReviewComment.draft({
+      id: ReviewCommentId.of('comment_3'),
+      workspaceId: WORKSPACE,
+      taskId: TASK,
+      anchor: ReviewAnchor.onFile('src/a.ts'),
+      body: 'About the file',
+      author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
+      now: NOW,
+    }).submittedIn(ReviewId.of('review_1'));
+    const delivered = delivering({
+      delivery: { kind: 'file', subjectId: 'comment_3', attempts: 0 },
+      comments: [onFile],
+    });
+
+    await delivered.service.deliverDue();
+
+    expect(delivered.comments.get('comment_3')?.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'review-comment.known-on-github' }),
+    ]);
   });
 
   it('replies in the thread once the comment it answers is on GitHub', async () => {
@@ -864,7 +956,7 @@ describe('DeliverReviews', () => {
     const stored = delivered.comments.get('comment_1');
     expect(stored?.body).toBe('Second');
     expect(stored?.editPending).toBe(true);
-    expect(stored?.pendingOwnEdits).toEqual(['First']);
+    expect(stored?.pendingOwnEdits.sent).toEqual(['First']);
   });
 
   it('drops a pending edit GitHub would never take', async () => {
@@ -923,6 +1015,7 @@ describe('DeliverReviews, on a task with a pull request per repository', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'comment',
       body: 'Docs read well',
+      reviewedCommit: null,
       drafts: [
         inDocs(
           'comment_1',

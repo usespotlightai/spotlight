@@ -72,6 +72,7 @@
         ]
       }
     ],
+    "no-unused-private-class-members": "off",
     "no-unused-vars": [
       "error",
       {
@@ -114,8 +115,7 @@
                   "**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The shared kernel’s domain contains identifiers and event plumbing, and depends on nothing else."
               }
@@ -132,13 +132,7 @@
           {
             "patterns": [
               {
-                "group": [
-                  "**",
-                  "!@shared-kernel/**",
-                  "!./**",
-                  "!vitest",
-                  "!fast-check"
-                ],
+                "group": ["**", "!@shared-kernel/**", "!./**", "!vitest"],
                 "message": "The shared kernel’s application layer contains the ports and faults every context shares, and depends only on the shared kernel."
               }
             ]
@@ -170,7 +164,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@agents/**"
                 ],
                 "message": "The platform is technical plumbing shared by every context; it knows no bounded context."
               },
@@ -225,7 +220,9 @@
                   "@maintenance/**",
                   "!@maintenance/maintenance.module",
                   "@notifications/**",
-                  "!@notifications/notifications.module"
+                  "!@notifications/notifications.module",
+                  "@agents/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "The application root composes the context modules: it imports their module classes and nothing else."
               },
@@ -263,6 +260,7 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
+                  "@agents/**",
                   "@/**",
                   "!@/context-map",
                   "../**"
@@ -298,7 +296,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -334,7 +333,8 @@
                   "@secrets/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -379,7 +379,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -424,7 +425,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -468,7 +470,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -514,7 +517,8 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -570,7 +574,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -615,7 +620,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -646,7 +651,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -677,7 +686,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -712,7 +721,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -743,7 +756,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -778,7 +791,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -809,7 +826,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -822,6 +839,71 @@
                   "!@github/application/ports/**",
                   "!@github/application/contracts/**",
                   "!@github/github.module",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@secrets/**",
+                  "!@secrets/application/ports/**",
+                  "!@secrets/application/contracts/**",
+                  "!@secrets/secrets.module",
+                  "@catalog/**",
+                  "!@catalog/application/ports/**",
+                  "!@catalog/application/contracts/**",
+                  "!@catalog/catalog.module",
+                  "@runners/**",
+                  "!@runners/application/ports/**",
+                  "!@runners/application/contracts/**",
+                  "!@runners/runners.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@runs/**",
+                  "!@runs/application/ports/**",
+                  "!@runs/application/contracts/**",
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/agents/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@work/**",
+                  "@github/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@maintenance/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: 'agents' may depend on identity, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
                   "!@identity/application/ports/**",
                   "!@identity/application/contracts/**",
                   "!@identity/identity.module",
@@ -874,7 +956,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -911,7 +993,11 @@
                   "@runners/**",
                   "!@runners/application/ports/**",
                   "!@runners/application/contracts/**",
-                  "!@runners/runners.module"
+                  "!@runners/runners.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -942,7 +1028,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -977,7 +1063,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1007,7 +1097,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1046,7 +1136,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1073,7 +1167,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1120,7 +1214,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1150,7 +1248,7 @@
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1189,7 +1287,11 @@
                   "@assist/**",
                   "!@assist/application/ports/**",
                   "!@assist/application/contracts/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1220,7 +1322,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1255,7 +1357,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1281,8 +1387,7 @@
                   "!@identity/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'identity' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1304,8 +1409,7 @@
                   "!@github/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'github' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1327,8 +1431,7 @@
                   "!@secrets/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'secrets' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1350,8 +1453,7 @@
                   "!@catalog/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'catalog' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1373,8 +1475,7 @@
                   "!@lines/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'lines' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1396,8 +1497,7 @@
                   "!@runs/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'runs' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1419,8 +1519,7 @@
                   "!@runners/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'runners' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1453,8 +1552,7 @@
                   "!@work/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'work' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1476,8 +1574,7 @@
                   "!@configuration/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'configuration' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1499,8 +1596,7 @@
                   "!@notifications/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'notifications' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1522,10 +1618,31 @@
                   "!@assist/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'assist' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/agents/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**",
+                  "!@agents/domain/**",
+                  "!@shared-kernel/domain/**",
+                  "!./**",
+                  "!vitest"
+                ],
+                "message": "The domain layer contains the model: 'agents' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
             ]
           }
@@ -1545,8 +1662,7 @@
                   "!@change-review/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'change-review' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1568,8 +1684,7 @@
                   "!@memory/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'memory' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1591,8 +1706,7 @@
                   "!@insights/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'insights' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1614,8 +1728,7 @@
                   "!@replays/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'replays' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1637,8 +1750,7 @@
                   "!@maintenance/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'maintenance' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1660,8 +1772,7 @@
                   "!@integrations/domain/**",
                   "!@shared-kernel/domain/**",
                   "!./**",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "The domain layer contains the model: 'integrations' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
               }
@@ -1694,7 +1805,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1739,7 +1851,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1779,7 +1892,8 @@
                   "@secrets/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1832,7 +1946,8 @@
                   "@secrets/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1881,7 +1996,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1934,7 +2050,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1983,7 +2100,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2036,7 +2154,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2084,7 +2203,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2138,7 +2258,8 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2202,7 +2323,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2252,7 +2374,8 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2312,7 +2435,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2368,7 +2492,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2417,7 +2542,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2448,7 +2573,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2488,7 +2617,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2519,7 +2648,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2554,7 +2687,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2589,7 +2722,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2628,7 +2765,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2663,7 +2800,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2702,7 +2843,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2737,12 +2878,85 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
               {
                 "group": ["@assist/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@platform/**"],
+                "message": "The application layer depends on ports, never on platform plumbing: declare the port here and bind a platform adapter in the context wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/agents/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@work/**",
+                  "@github/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@maintenance/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: 'agents' may depend on identity, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@secrets/**",
+                  "!@secrets/application/ports/**",
+                  "!@secrets/application/contracts/**",
+                  "!@secrets/secrets.module",
+                  "@catalog/**",
+                  "!@catalog/application/ports/**",
+                  "!@catalog/application/contracts/**",
+                  "!@catalog/catalog.module",
+                  "@runners/**",
+                  "!@runners/application/ports/**",
+                  "!@runners/application/contracts/**",
+                  "!@runners/runners.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@runs/**",
+                  "!@runs/application/ports/**",
+                  "!@runs/application/contracts/**",
+                  "!@runs/runs.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@agents/infrastructure/**"],
                 "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
               },
               {
@@ -2776,7 +2990,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2811,7 +3025,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2846,7 +3064,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2881,7 +3099,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -2916,7 +3138,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -2951,12 +3173,81 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
               {
                 "group": ["@assist/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/agents/presentation/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@work/**",
+                  "@github/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@maintenance/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: 'agents' may depend on identity, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@secrets/**",
+                  "!@secrets/application/ports/**",
+                  "!@secrets/application/contracts/**",
+                  "!@secrets/secrets.module",
+                  "@catalog/**",
+                  "!@catalog/application/ports/**",
+                  "!@catalog/application/contracts/**",
+                  "!@catalog/catalog.module",
+                  "@runners/**",
+                  "!@runners/application/ports/**",
+                  "!@runners/application/contracts/**",
+                  "!@runners/runners.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@runs/**",
+                  "!@runs/application/ports/**",
+                  "!@runs/application/contracts/**",
+                  "!@runs/runs.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@agents/infrastructure/**"],
                 "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
               },
               {
@@ -2986,7 +3277,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3019,7 +3310,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3058,7 +3353,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3091,7 +3386,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3126,7 +3425,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3161,7 +3460,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3200,7 +3503,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3235,7 +3538,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3269,7 +3576,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3308,7 +3615,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3346,7 +3657,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3385,7 +3696,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3417,7 +3732,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3464,7 +3779,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3502,7 +3821,7 @@
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3541,7 +3860,11 @@
                   "@assist/**",
                   "!@assist/application/ports/**",
                   "!@assist/application/contracts/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3577,7 +3900,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3624,7 +3947,11 @@
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3658,7 +3985,7 @@
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3697,7 +4024,11 @@
                   "@assist/**",
                   "!@assist/application/ports/**",
                   "!@assist/application/contracts/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3732,7 +4063,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3767,7 +4098,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3806,7 +4141,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3841,7 +4176,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3886,7 +4225,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3926,7 +4266,8 @@
                   "@secrets/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3977,7 +4318,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4028,7 +4370,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4078,7 +4421,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4132,7 +4476,8 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4200,7 +4545,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4253,7 +4599,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4298,7 +4644,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4333,7 +4685,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4384,7 +4736,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4419,7 +4777,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4470,7 +4828,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4505,7 +4869,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4522,6 +4886,89 @@
                   "!@github/application/dto/**",
                   "!@github/application/errors/**",
                   "!@github/github.module",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/application/dto/**",
+                  "!@identity/application/errors/**",
+                  "!@identity/identity.module",
+                  "@secrets/**",
+                  "!@secrets/application/ports/**",
+                  "!@secrets/application/contracts/**",
+                  "!@secrets/application/dto/**",
+                  "!@secrets/application/errors/**",
+                  "!@secrets/secrets.module",
+                  "@catalog/**",
+                  "!@catalog/application/ports/**",
+                  "!@catalog/application/contracts/**",
+                  "!@catalog/application/dto/**",
+                  "!@catalog/application/errors/**",
+                  "!@catalog/catalog.module",
+                  "@runners/**",
+                  "!@runners/application/ports/**",
+                  "!@runners/application/contracts/**",
+                  "!@runners/application/dto/**",
+                  "!@runners/application/errors/**",
+                  "!@runners/runners.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/application/dto/**",
+                  "!@lines/application/errors/**",
+                  "!@lines/lines.module",
+                  "@runs/**",
+                  "!@runs/application/ports/**",
+                  "!@runs/application/contracts/**",
+                  "!@runs/application/dto/**",
+                  "!@runs/application/errors/**",
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
+                ],
+                "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/contexts/agents/infrastructure/**",
+        "src/contexts/agents/**/*.spec.ts",
+        "src/contexts/agents/**/*.fake-spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@work/**",
+                  "@github/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@maintenance/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: 'agents' may depend on identity, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
                   "!@identity/application/ports/**",
                   "!@identity/application/contracts/**",
                   "!@identity/application/dto/**",
@@ -4590,7 +5037,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4643,7 +5090,13 @@
                   "!@runners/application/contracts/**",
                   "!@runners/application/dto/**",
                   "!@runners/application/errors/**",
-                  "!@runners/runners.module"
+                  "!@runners/runners.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4678,7 +5131,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4729,7 +5182,13 @@
                   "!@configuration/application/contracts/**",
                   "!@configuration/application/dto/**",
                   "!@configuration/application/errors/**",
-                  "!@configuration/configuration.module"
+                  "!@configuration/configuration.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4763,7 +5222,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4820,7 +5279,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4851,7 +5316,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4914,7 +5379,13 @@
                   "!@assist/application/contracts/**",
                   "!@assist/application/dto/**",
                   "!@assist/application/errors/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4948,7 +5419,7 @@
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -5005,7 +5476,13 @@
                   "!@assist/application/contracts/**",
                   "!@assist/application/dto/**",
                   "!@assist/application/errors/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -5040,7 +5517,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs, agents. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -5091,7 +5568,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/application/dto/**",
+                  "!@agents/application/errors/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -5124,8 +5607,7 @@
                   "!@identity/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'identity' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5158,8 +5640,7 @@
                   "!@github/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'github' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5192,8 +5673,7 @@
                   "!@secrets/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'secrets' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5226,8 +5706,7 @@
                   "!@catalog/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'catalog' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5260,8 +5739,7 @@
                   "!@lines/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'lines' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5294,8 +5772,7 @@
                   "!@runs/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'runs' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5328,8 +5805,7 @@
                   "!@runners/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'runners' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5362,8 +5838,7 @@
                   "!@work/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'work' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5396,8 +5871,7 @@
                   "!@configuration/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'configuration' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5430,8 +5904,7 @@
                   "!@notifications/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'notifications' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5464,10 +5937,42 @@
                   "!@assist/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'assist' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/contexts/agents/domain/**/*.spec.ts",
+        "src/contexts/agents/domain/**/*.fake-spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**",
+                  "!@agents/domain/**",
+                  "!@shared-kernel/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/testing/**",
+                  "!@agents/*.fake-spec",
+                  "!./**",
+                  "!node:*",
+                  "!vitest"
+                ],
+                "message": "A domain spec tests the model: 'agents' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
               {
                 "group": ["@/**", "../**"],
@@ -5498,8 +6003,7 @@
                   "!@change-review/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'change-review' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5532,8 +6036,7 @@
                   "!@memory/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'memory' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5566,8 +6069,7 @@
                   "!@insights/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'insights' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5600,8 +6102,7 @@
                   "!@replays/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'replays' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5634,8 +6135,7 @@
                   "!@maintenance/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'maintenance' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5668,8 +6168,7 @@
                   "!@integrations/*.fake-spec",
                   "!./**",
                   "!node:*",
-                  "!vitest",
-                  "!fast-check"
+                  "!vitest"
                 ],
                 "message": "A domain spec tests the model: 'integrations' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
               },
@@ -5706,7 +6205,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'identity' may depend on no other context."
               },
@@ -5746,7 +6246,8 @@
                   "@secrets/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'github' may depend on identity."
               },
@@ -5795,7 +6296,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'secrets' may depend on identity."
               },
@@ -5844,7 +6346,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'catalog' may depend on identity."
               },
@@ -5892,7 +6395,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'lines' may depend on identity, catalog."
               },
@@ -5942,7 +6446,8 @@
                   "@integrations/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'runs' may depend on identity, secrets, runners, lines."
               },
@@ -6002,7 +6507,8 @@
                   "@runs/**",
                   "@notifications/**",
                   "@assist/**",
-                  "@maintenance/**"
+                  "@maintenance/**",
+                  "@agents/**"
                 ],
                 "message": "Context boundary: at this edge 'runners' may depend on identity, secrets."
               },
@@ -6051,7 +6557,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'work' may depend on identity, github, secrets, catalog, lines, runners, runs."
+                "message": "Context boundary: at this edge 'work' may depend on identity, github, secrets, catalog, lines, runners, runs, agents."
               },
               {
                 "group": [
@@ -6082,7 +6588,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6117,7 +6627,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
+                "message": "Context boundary: at this edge 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents."
               },
               {
                 "group": [
@@ -6152,7 +6662,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6187,7 +6701,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
+                "message": "Context boundary: at this edge 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents."
               },
               {
                 "group": [
@@ -6222,7 +6736,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6257,7 +6775,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
+                "message": "Context boundary: at this edge 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs, agents."
               },
               {
                 "group": [
@@ -6292,12 +6810,81 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
               {
                 "group": ["@assist/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/agents/presentation/events/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@work/**",
+                  "@github/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@maintenance/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: at this edge 'agents' may depend on identity, secrets, catalog, lines, runners, runs."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@secrets/**",
+                  "!@secrets/application/ports/**",
+                  "!@secrets/application/contracts/**",
+                  "!@secrets/secrets.module",
+                  "@catalog/**",
+                  "!@catalog/application/ports/**",
+                  "!@catalog/application/contracts/**",
+                  "!@catalog/catalog.module",
+                  "@runners/**",
+                  "!@runners/application/ports/**",
+                  "!@runners/application/contracts/**",
+                  "!@runners/runners.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@runs/**",
+                  "!@runs/application/ports/**",
+                  "!@runs/application/contracts/**",
+                  "!@runs/runs.module"
+                ],
+                "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
+              },
+              {
+                "group": ["@agents/infrastructure/**"],
                 "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
               },
               {
@@ -6328,7 +6915,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs."
+                "message": "Context boundary: at this edge 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, agents."
               },
               {
                 "group": [
@@ -6359,7 +6946,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6395,7 +6986,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'memory' may depend on identity, github, secrets, catalog, lines, work, runs."
+                "message": "Context boundary: at this edge 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, agents."
               },
               {
                 "group": [
@@ -6426,7 +7017,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6460,7 +7055,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs."
+                "message": "Context boundary: at this edge 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, agents."
               },
               {
                 "group": [
@@ -6499,7 +7094,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6533,7 +7132,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'replays' may depend on identity, github, secrets, catalog, lines, work, change-review, insights, runs."
+                "message": "Context boundary: at this edge 'replays' may depend on identity, github, secrets, catalog, lines, work, change-review, insights, runs, agents."
               },
               {
                 "group": [
@@ -6572,7 +7171,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
@@ -6615,10 +7218,14 @@
                   "@notifications/**",
                   "@assist/**"
                 ],
-                "message": "Context boundary: at this edge 'maintenance' may depend on no other context."
+                "message": "Context boundary: at this edge 'maintenance' may depend on no other context, agents."
               },
               {
-                "group": [],
+                "group": [
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**"
+                ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },
               {
@@ -6652,7 +7259,7 @@
                   "@assist/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: at this edge 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs."
+                "message": "Context boundary: at this edge 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs, agents."
               },
               {
                 "group": [
@@ -6687,7 +7294,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@agents/**",
+                  "!@agents/application/ports/**",
+                  "!@agents/application/contracts/**",
+                  "!@agents/agents.module"
                 ],
                 "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
               },

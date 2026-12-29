@@ -1,13 +1,24 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   CHAT_MESSAGE_KIND_NAMES,
+  CHAT_RENEWAL_REASON_NAMES,
+  CHAT_RUN_PURPOSE_NAMES,
+  LOOK_SKIPPED_REASON_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
+  CHAT_SCOPE_NAMES,
+  TASK_ENDING_STATE_NAMES,
 } from '@work/application/dto/chat.dto';
+import type { InboxApprovalDto } from '@work/application/dto/inbox.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
+import { AgentWaitsForResponseDto } from '@work/presentation/http/dto/agent-presence.response.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
-import { InboxAuthorResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
+import {
+  InboxApprovalResponseDto,
+  InboxAuthorResponseDto,
+} from '@work/presentation/http/dto/inbox.response.dto';
 import { ProposalResponseDto } from '@work/presentation/http/dto/proposal.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
 export class ChatTargetStationResponseDto {
@@ -53,8 +64,35 @@ export class ChatSummaryResponseDto {
   @ApiProperty({ example: 'Let’s plan how retries should back off.' })
   readonly title: string;
 
-  @ApiProperty({ example: 'claude-code' })
-  readonly harness: string;
+  @ApiProperty({
+    enum: CHAT_SCOPE_NAMES,
+    description:
+      'Who shares the chat: private is one person’s, main and thread are the team’s',
+  })
+  readonly scope: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The named agent in the chat, if any',
+  })
+  readonly agentId: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat',
+  })
+  readonly startedFrom: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'claude-code',
+    description: 'Null until its agent has one',
+  })
+  readonly harness: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: 'claude-opus-5' })
   readonly model: string | null;
@@ -103,10 +141,18 @@ export class ChatSummaryResponseDto {
   })
   readonly waitingForYou: boolean;
 
+  @ApiProperty({
+    example: false,
+    description: 'Whether something in it is new to the caller',
+  })
+  readonly unread: boolean;
+
   constructor(
     id: string,
     title: string,
-    harness: string,
+    scope: string,
+    agentId: string | null,
+    harness: string | null,
     model: string | null,
     effort: string | null,
     repositories: readonly string[],
@@ -116,9 +162,14 @@ export class ChatSummaryResponseDto {
     progress: string | null,
     waiting: RunWaitingResponseDto | null,
     waitingForYou: boolean,
+    unread: boolean,
+    startedFrom: number | null,
   ) {
+    this.startedFrom = startedFrom;
     this.id = id;
     this.title = title;
+    this.scope = scope;
+    this.agentId = agentId;
     this.harness = harness;
     this.model = model;
     this.effort = effort;
@@ -129,6 +180,7 @@ export class ChatSummaryResponseDto {
     this.progress = progress;
     this.waiting = waiting;
     this.waitingForYou = waitingForYou;
+    this.unread = unread;
   }
 }
 
@@ -196,6 +248,64 @@ export class ChatPullRequestResponseDto {
   }
 }
 
+export class ChatTaskEndingResponseDto {
+  @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
+  readonly taskId: string;
+
+  @ApiProperty({ example: 'Retries back off exponentially' })
+  readonly title: string;
+
+  @ApiProperty({ enum: TASK_ENDING_STATE_NAMES, example: 'completed' })
+  readonly state: string;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['https://github.com/acme/web/pull/7'],
+  })
+  readonly pullRequests: readonly string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the task said when it failed',
+  })
+  readonly reason: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Build',
+    description: 'The station where the task failed',
+  })
+  readonly station: string | null;
+
+  @ApiProperty({
+    type: InboxAuthorResponseDto,
+    nullable: true,
+    description: 'The person who completed or deleted it by hand',
+  })
+  readonly by: InboxAuthorResponseDto | null;
+
+  constructor(
+    taskId: string,
+    title: string,
+    state: string,
+    pullRequests: readonly string[],
+    reason: string | null,
+    station: string | null,
+    by: InboxAuthorResponseDto | null,
+  ) {
+    this.by = by;
+    this.taskId = taskId;
+    this.title = title;
+    this.state = state;
+    this.pullRequests = pullRequests;
+    this.reason = reason;
+    this.station = station;
+  }
+}
+
 export class ChatTraceResponseDto {
   @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
   readonly taskId: string;
@@ -209,6 +319,128 @@ export class ChatTraceResponseDto {
   }
 }
 
+export class ChatWakeUpCauseResponseDto {
+  @ApiProperty({
+    example: 'routine',
+    description:
+      'Why the agent woke up: a question of a task, an ended task, a routine, a follow-up it planned, or because a person resumed it',
+  })
+  readonly kind: string;
+
+  @ApiProperty({ example: 'Check main' })
+  readonly subject: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'Whether it was due while the agent could not start work',
+  })
+  readonly late: boolean;
+
+  constructor(kind: string, subject: string, late: boolean) {
+    this.kind = kind;
+    this.subject = subject;
+    this.late = late;
+  }
+}
+
+export class ChatWakeUpResponseDto {
+  @ApiProperty({ type: ChatWakeUpCauseResponseDto, isArray: true })
+  readonly causes: readonly ChatWakeUpCauseResponseDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'main',
+    description: 'What it checked, when it found nothing worth saying',
+  })
+  readonly quiet: string | null;
+
+  constructor(
+    causes: readonly ChatWakeUpCauseResponseDto[],
+    quiet: string | null,
+  ) {
+    this.causes = causes;
+    this.quiet = quiet;
+  }
+}
+
+export class ChatRenewalResponseDto {
+  @ApiProperty({
+    enum: CHAT_RENEWAL_REASON_NAMES,
+    example: 'size',
+    description:
+      'Why the chat went on in a new session: it was full, it was quiet, or its harness changed',
+  })
+  readonly reason: string;
+
+  @ApiProperty({
+    description: 'What the agent wrote down before it, as Markdown',
+  })
+  readonly summary: string;
+
+  constructor(reason: string, summary: string) {
+    this.reason = reason;
+    this.summary = summary;
+  }
+}
+
+export class ChatUnseenTaskResponseDto {
+  @ApiProperty({ example: 'task_1' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Remove the old login' })
+  readonly title: string;
+
+  constructor(id: string, title: string) {
+    this.id = id;
+    this.title = title;
+  }
+}
+
+export class ChatSkippedLookResponseDto {
+  @ApiProperty({
+    enum: LOOK_SKIPPED_REASON_NAMES,
+    example: 'paused',
+    description:
+      'Why the agent did not look: it was paused, or near or at its monthly ceiling',
+  })
+  readonly because: string;
+
+  @ApiProperty({ type: ChatUnseenTaskResponseDto, isArray: true })
+  readonly tasks: readonly ChatUnseenTaskResponseDto[];
+
+  constructor(because: string, tasks: readonly ChatUnseenTaskResponseDto[]) {
+    this.because = because;
+    this.tasks = tasks;
+  }
+}
+
+export class ChatApprovalResponseDto extends InboxApprovalResponseDto {
+  @ApiProperty({
+    type: InboxAuthorResponseDto,
+    nullable: true,
+    description: 'Who approved or dismissed it',
+  })
+  readonly decidedBy: InboxAuthorResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What they wrote with their decision',
+  })
+  readonly reason: string | null;
+
+  constructor(
+    asked: InboxApprovalDto,
+    decidedBy: InboxAuthorResponseDto | null,
+    reason: string | null,
+  ) {
+    super(asked);
+    this.decidedBy = decidedBy;
+    this.reason = reason;
+  }
+}
+
 export class ChatMessageResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -217,7 +449,7 @@ export class ChatMessageResponseDto {
     enum: CHAT_MESSAGE_KIND_NAMES,
     example: 'message',
     description:
-      'What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.',
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body.',
   })
   readonly kind: string;
 
@@ -264,6 +496,52 @@ export class ChatMessageResponseDto {
   })
   readonly pullRequest: ChatPullRequestResponseDto | null;
 
+  @ApiProperty({
+    type: ChatTaskEndingResponseDto,
+    nullable: true,
+    description:
+      'How a task that this chat proposed ended, on a task-ended message',
+  })
+  readonly taskEnding: ChatTaskEndingResponseDto | null;
+
+  @ApiProperty({
+    type: ChatWakeUpResponseDto,
+    nullable: true,
+    description: 'Why its agent started by itself, on a wake-up message',
+  })
+  readonly wakeUp: ChatWakeUpResponseDto | null;
+
+  @ApiProperty({
+    type: ChatRenewalResponseDto,
+    nullable: true,
+    description: 'The summary the chat went on from, on a renewed message',
+  })
+  readonly renewal: ChatRenewalResponseDto | null;
+
+  @ApiProperty({
+    type: ChatSkippedLookResponseDto,
+    nullable: true,
+    description:
+      'The completed tasks whose related work the agent did not look for, on a look-skipped message',
+  })
+  readonly skippedLook: ChatSkippedLookResponseDto | null;
+
+  @ApiProperty({
+    type: ChatApprovalResponseDto,
+    nullable: true,
+    description:
+      'The tool call the agent asked approval for, on an approval message',
+  })
+  readonly approval: ChatApprovalResponseDto | null;
+
+  @ApiProperty({
+    type: AgentWaitsForResponseDto,
+    nullable: true,
+    description:
+      'Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat',
+  })
+  readonly waitsFor: AgentWaitsForResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -276,6 +554,12 @@ export class ChatMessageResponseDto {
     traces: readonly ChatTraceResponseDto[],
     proposal: ProposalResponseDto | null,
     pullRequest: ChatPullRequestResponseDto | null,
+    taskEnding: ChatTaskEndingResponseDto | null,
+    wakeUp: ChatWakeUpResponseDto | null,
+    renewal: ChatRenewalResponseDto | null,
+    skippedLook: ChatSkippedLookResponseDto | null,
+    approval: ChatApprovalResponseDto | null,
+    waitsFor: AgentWaitsForResponseDto | null,
   ) {
     this.position = position;
     this.kind = kind;
@@ -288,6 +572,12 @@ export class ChatMessageResponseDto {
     this.traces = traces;
     this.proposal = proposal;
     this.pullRequest = pullRequest;
+    this.taskEnding = taskEnding;
+    this.wakeUp = wakeUp;
+    this.renewal = renewal;
+    this.skippedLook = skippedLook;
+    this.approval = approval;
+    this.waitsFor = waitsFor;
   }
 }
 
@@ -299,17 +589,28 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
   })
   readonly runId: string | null;
 
+  @ApiProperty({
+    enum: CHAT_RUN_PURPOSE_NAMES,
+    nullable: true,
+    description:
+      'What the run answering now does: it answers people, it works by itself, or it writes a summary',
+  })
+  readonly runPurpose: string | null;
+
   @ApiProperty({ type: ChatMessageResponseDto, isArray: true })
   readonly messages: readonly ChatMessageResponseDto[];
 
   constructor(
     summary: ChatSummaryResponseDto,
     runId: string | null,
+    runPurpose: string | null,
     messages: readonly ChatMessageResponseDto[],
   ) {
     super(
       summary.id,
       summary.title,
+      summary.scope,
+      summary.agentId,
       summary.harness,
       summary.model,
       summary.effort,
@@ -320,12 +621,20 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
       summary.progress,
       summary.waiting,
       summary.waitingForYou,
+      summary.unread,
+      summary.startedFrom,
     );
     this.runId = runId;
+    this.runPurpose = runPurpose;
     this.messages = messages;
   }
 }
 
 export const ChatSummaryPageResponseDto = pageResponseOf(
+  ChatSummaryResponseDto,
+);
+
+export const ChatChangesResponseDto = listChangesResponseOf(
+  'ChatChangesResponseDto',
   ChatSummaryResponseDto,
 );

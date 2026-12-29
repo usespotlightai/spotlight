@@ -4,6 +4,7 @@ import {
 } from '@identity/application/ports/session-reader.port';
 import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
+import { RecheckOpenAlerts } from '@insights/application/services/recheck-open-alerts.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { INestApplication } from '@nestjs/common';
@@ -62,6 +63,7 @@ const withTimedJobsPaused = (app: INestApplication): void => {
     app.get(UsageDetectionSchedules),
     app.get(PurgeRunDigests),
     app.get(PurgeExpiredTombstones),
+    app.get(RecheckOpenAlerts),
   ];
 
   for (const job of jobs) {

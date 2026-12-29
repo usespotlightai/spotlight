@@ -15,10 +15,12 @@ export class RebuildRunDigestsHandler implements CommandHandlerPort<
     command: RebuildRunDigestsCommand,
   ): Promise<RunDigestsRebuildDto> {
     try {
-      return await this.digesting.page({
+      const page = await this.digesting.page({
         after: command.after,
         limit: command.limit,
       });
+
+      return { ...page, failed: page.failed.length };
     } catch (error) {
       rethrowAsApplicationError(error);
     }

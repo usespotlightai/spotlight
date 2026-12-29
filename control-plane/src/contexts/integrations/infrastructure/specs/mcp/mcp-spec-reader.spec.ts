@@ -1,10 +1,10 @@
 import type { CallAuth } from '@integrations/application/ports/integration-runtime.port';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ApiSpec } from '@integrations/domain/value-objects/api-spec.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { McpUnauthorizedError } from '@integrations/infrastructure/mcp/mcp-failures';
 import type { McpSessions } from '@integrations/infrastructure/mcp/mcp-sessions';
 import { McpSpecReader } from '@integrations/infrastructure/specs/mcp/mcp-spec-reader';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -21,7 +21,7 @@ const SPEC = ApiSpec.of({
 const CALL_AUTH: CallAuth = {
   workspace: async () => WorkspaceId.of('ws_1'),
   connection: {
-    token: AccessToken.of('the-token'),
+    token: tokenFor('the-token'),
     owner: ConnectionOwner.team(),
     linkedAccount: null,
     unauthorized: async () => null,
@@ -53,7 +53,7 @@ describe('McpSpecReader', () => {
       skipped: [],
     });
     expect(tools).toHaveBeenCalledWith(SPEC.url, {
-      connection: 'the-token',
+      connection: tokenFor('the-token'),
       secrets: [],
       credentials: CALL_AUTH.credentials,
     });
@@ -94,7 +94,7 @@ describe('McpSpecReader', () => {
   });
 
   it('refreshes the team’s connection once when the server does not accept it, and lists with the new token', async () => {
-    const unauthorized = vi.fn(async () => AccessToken.of('fresh'));
+    const unauthorized = vi.fn(async () => tokenFor('fresh'));
     const tools = vi
       .fn<McpSessions['tools']>()
       .mockRejectedValueOnce(new McpUnauthorizedError(SPEC.url ?? ''))
@@ -106,7 +106,7 @@ describe('McpSpecReader', () => {
     ).read(SPEC, {
       ...CALL_AUTH,
       connection: {
-        token: AccessToken.of('stale'),
+        token: tokenFor('stale'),
         owner: ConnectionOwner.team(),
         linkedAccount: null,
         unauthorized,
@@ -115,7 +115,7 @@ describe('McpSpecReader', () => {
 
     expect(read.kind).toBe('read');
     expect(unauthorized).toHaveBeenCalledOnce();
-    expect(tools.mock.calls.map((call) => call[1].connection)).toEqual([
+    expect(tools.mock.calls.map((call) => call[1].connection?.value)).toEqual([
       'stale',
       'fresh',
     ]);

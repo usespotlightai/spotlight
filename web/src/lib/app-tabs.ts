@@ -2,25 +2,27 @@ import {
   ChartNoAxesColumn,
   Inbox,
   type LucideIcon,
-  MousePointer2,
+  MessagesSquare,
   Package,
   Play,
   Settings2,
+  Shapes,
   Spool,
 } from 'lucide-react';
 import { matchPath } from 'react-router';
 
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
-import { type Team, teamSectionPath } from '@/lib/team';
+import { type Team, teamPath, teamSectionPath } from '@/lib/team';
 import { isTrail } from '@/lib/trail';
 import { workspacePath } from '@/lib/workspace';
 
 export const APP_TABS_KEY = 'spotlight.tabs';
 
-export const NEW_TAB_TITLE = 'New tab';
+export const NEW_TAB_TITLE = t('common.appTabs.newTab');
 
 export const TAB_HISTORY_LIMIT = 50;
 
@@ -316,9 +318,13 @@ export const newTabPath = (
   const here = teamIdAt(from);
   const team = teams.find((each) => each.id === here) ?? teams.at(0);
 
-  return team !== undefined
-    ? teamSectionPath(slug, team.id, 'agent')
-    : inboxPath(slug);
+  if (team === undefined) {
+    return inboxPath(slug);
+  }
+
+  return team.agents?.length === 0
+    ? teamPath(slug, team.id)
+    : teamSectionPath(slug, team.id, 'agent');
 };
 
 export const tabPathOf = (
@@ -382,8 +388,11 @@ export const workspaceLinkAt = (
 
 const TAB_ICONS: readonly (readonly [string, LucideIcon])[] = [
   ['/w/:slug/inbox/*', Inbox],
+  ['/w/:slug/agents', Shapes],
   ['/w/:slug/settings/*', Settings2],
-  ['/w/:slug/team/:teamId/agent/*', MousePointer2],
+  ['/w/:slug/team/:teamId/agent/*', MessagesSquare],
+  ['/w/:slug/team/:teamId/agents/:agentId/settings', Settings2],
+  ['/w/:slug/team/:teamId/agents/*', MessagesSquare],
   ['/w/:slug/team/:teamId/runs/*', Play],
   ['/w/:slug/team/:teamId/insights/*', ChartNoAxesColumn],
   ['/w/:slug/team/:teamId/memory/*', Spool],

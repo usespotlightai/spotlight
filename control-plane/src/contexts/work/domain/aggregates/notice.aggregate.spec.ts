@@ -263,6 +263,61 @@ describe('who can resolve or reopen a notice', () => {
   });
 });
 
+describe('what an agent asks', () => {
+  const shownTo = (joined: boolean, form: 'asked' | 'advice' = 'asked') =>
+    Notice.shownTo({
+      form,
+      teamId: 'team_1',
+      addressee: null,
+      person: UserId.of('user_1'),
+      teamsSeen: new Set(['team_1']),
+      teamsJoined: new Set(joined ? ['team_1'] : []),
+      isAdmin: true,
+    });
+
+  it('is only for the team, also when an admin sees its tasks', () => {
+    expect(shownTo(true)).toBe(true);
+    expect(shownTo(false)).toBe(false);
+    expect(shownTo(false, 'advice')).toBe(true);
+  });
+});
+
+describe('what is unread', () => {
+  const JOINED = new Date('2026-12-01T09:00:00.000Z');
+  const BEFORE = new Date('2026-11-30T09:00:00.000Z');
+  const unread = (
+    raisedAt: Date,
+    addressee: UserId | null = null,
+    resolvedAt: Date | null = null,
+  ) =>
+    Notice.unread({
+      resolvedAt,
+      teamId: 'team_1',
+      addressee,
+      raisedAt,
+      teamsJoined: new Map([['team_1', JOINED]]),
+    });
+
+  it('is what came since the person joined, and what names them', () => {
+    expect(unread(JOINED)).toBe(true);
+    expect(unread(BEFORE)).toBe(false);
+    expect(unread(BEFORE, UserId.of('user_1'))).toBe(true);
+    expect(unread(JOINED, null, JOINED)).toBe(false);
+  });
+
+  it('is all that is open to an admin who is not on the team', () => {
+    expect(
+      Notice.unread({
+        resolvedAt: null,
+        teamId: 'team_1',
+        addressee: null,
+        raisedAt: BEFORE,
+        teamsJoined: new Map(),
+      }),
+    ).toBe(true);
+  });
+});
+
 describe('a notice about the whole workspace', () => {
   const aboutWorkspace = (addressee: UserId | null, autoResolve = false) =>
     Notice.create({
@@ -286,10 +341,12 @@ describe('a notice about the whole workspace', () => {
   it('goes to the owners and admins, and to nobody else, whatever teams they see', () => {
     const shown = (isAdmin: boolean) =>
       Notice.shownTo({
+        form: 'advice',
         teamId: null,
         addressee: null,
         person: UserId.of('user_1'),
         teamsSeen: new Set(['team_1']),
+        teamsJoined: new Set(),
         isAdmin,
       });
 
@@ -341,10 +398,74 @@ describe('a notice about the whole workspace', () => {
       headline: 'The hosts are offline again',
       points: ['Start a host.'],
     }),
+    autoResolve: true,
     cameBackAt: T(minutes),
     at: handledAt,
   });
   const comesBack = () => aboutWorkspace(null, true);
+
+  describe('that a person may also resolve', () => {
+    const again = (minutes: number) => ({
+      ...backAt(minutes),
+      autoResolve: false,
+    });
+    const dismissible = () => comesBack().cameBack(again(1));
+
+    it('is ongoing until it is resolved, by a person or by Spotlight', () => {
+      expect(Notice.ongoing(dismissible())).toBe(true);
+      expect(Notice.ongoing(dismissible().resolveByPerson(T(2)))).toBe(false);
+      expect(Notice.ongoing(dismissible().resolve(T(2), T(2)))).toBe(false);
+      expect(Notice.ongoing(aboutWorkspace(null, false))).toBe(false);
+    });
+
+    it('is ongoing when a person reopens it, only while its cause has not ended', () => {
+      const ended = dismissible().resolve(T(2), T(2));
+
+      expect(
+        Notice.ongoing(dismissible().resolveByPerson(T(2)).reopen(T(3))),
+      ).toBe(true);
+      expect(Notice.ongoing(ended.reopen(T(3)))).toBe(false);
+      expect(Notice.ongoing(ended.reopen(T(3)).cameBack(again(4)))).toBe(true);
+    });
+
+    it('stays open when a person reopened it after its cause ended, until the person or a later end resolves it', () => {
+      const reopened = dismissible().resolve(T(2), T(2)).reopen(T(3));
+
+      expect(reopened.resolve(T(4), null)).toBe(reopened);
+      expect(reopened.resolveByPerson(T(4)).resolvedAt).toEqual(T(4));
+      expect(
+        reopened.cameBack(again(5)).resolve(T(6), T(6)).resolvedAt,
+      ).toEqual(T(6));
+    });
+
+    it('stays resolved for what it already told, and is raised again by something later', () => {
+      const dismissed = dismissible().resolveByPerson(T(2));
+
+      expect(dismissed.cameBack(again(1))).toBe(dismissed);
+      expect(dismissed.cameBack(again(3)).resolvedAt).toBeNull();
+    });
+
+    it('stays resolved for what it already told, also after an earlier end', () => {
+      const dismissed = dismissible()
+        .resolve(T(2), T(2))
+        .cameBack(again(3))
+        .resolveByPerson(T(4));
+
+      expect(dismissed.cameBack(again(3))).toBe(dismissed);
+    });
+  });
+
+  it('is ongoing until its cause ends when it resolves itself, also when nobody knows since when', () => {
+    expect(comesBack().causeSince).toBeNull();
+    expect(Notice.ongoing(comesBack())).toBe(true);
+    expect(Notice.ongoing(comesBack().resolve(T(1), null))).toBe(false);
+  });
+
+  it('does not come back when it follows no cause', () => {
+    const resolved = aboutWorkspace(null, false).resolveByPerson(T(1));
+
+    expect(resolved.cameBack(backAt(5))).toBe(resolved);
+  });
   const kindsOf = (notice: Notice) =>
     notice.pullEvents().map((each) => each.kind);
 
@@ -370,17 +491,25 @@ describe('a notice about the whole workspace', () => {
     expect(resolved.cameBack(backAt(5, T(20)))).toBe(resolved);
   });
 
-  it('only keeps when its cause came back while it is open: no new wording, raised time or event, and the same again changes nothing', () => {
+  it('says what it is about now when its cause comes back while it is open, with its raised time as it was and no event, and the same or an earlier return changes nothing', () => {
     const open = comesBack();
     open.pullEvents();
 
-    const kept = open.cameBack(backAt(5));
+    const back = {
+      ...backAt(5),
+      externalLink: NoticeExternalLink.of({
+        url: 'https://github.com/acme/platform/pull/7',
+        label: 'Review the pull request',
+      }),
+    };
+    const kept = open.cameBack(back);
 
     expect(kept.resolvedAt).toBeNull();
     expect(kept.causeSince).toEqual(T(5));
     expect(kept.createdAt).toEqual(open.createdAt);
-    expect(kept.wording).toBe(open.wording);
-    expect(kept.link).toBe(open.link);
+    expect(kept.wording).toBe(back.wording);
+    expect(kept.link).toBe(back.link);
+    expect(kept.externalLink).toBe(back.externalLink);
     expect(kindsOf(kept)).toEqual([]);
     expect(kept.cameBack(backAt(5))).toBe(kept);
     expect(kept.cameBack(backAt(3))).toBe(kept);

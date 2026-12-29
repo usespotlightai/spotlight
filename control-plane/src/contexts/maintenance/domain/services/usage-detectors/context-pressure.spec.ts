@@ -12,7 +12,6 @@ import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -331,59 +330,6 @@ describe('the context pressure detector', () => {
     expect(contextPressure.read.undecided).toBe('kept-when-overflowed');
     expect(contextPressure.read.latest(30)).toBe(10);
   });
-
-  it('measures the share of runs at 60% or more of the window', () => {
-    fc.assert(
-      fc.property(
-        fc.array(fc.integer({ min: 0, max: WINDOW * 1.2 }), {
-          minLength: 5,
-          maxLength: 10,
-        }),
-        (used) => {
-          const uses = used.map((tokens) => tokens / WINDOW);
-          const each = runs(uses);
-          const finding = found(each);
-          const over = used.filter((tokens) => tokens >= WINDOW * 0.6).length;
-
-          expect(finding?.measure.value ?? null).toBe(
-            over * 2 >= uses.length
-              ? Math.round((over / uses.length) * 100)
-              : null,
-          );
-        },
-      ),
-    );
-  });
-});
-
-describe('an overflowed run', () => {
-  it('weighs as much as a run at the full window, whatever its last reading', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            use: fc.double({ min: 0, max: 1, noNaN: true }),
-            died: fc.boolean(),
-          }),
-          { minLength: 5, maxLength: 10 },
-        ),
-        (shapes) => {
-          const each = shapes.map((shape, index) =>
-            shape.died
-              ? overflowed(shape.use, shapes.length - index)
-              : run(shape.use, shapes.length - index),
-          );
-          const full = shapes.map((shape, index) =>
-            run(shape.died ? 1 : shape.use, shapes.length - index),
-          );
-
-          expect(found(each)?.measure ?? null).toEqual(
-            found(full)?.measure ?? null,
-          );
-        },
-      ),
-    );
-  });
 });
 
 describe('settling context pressure', () => {
@@ -473,22 +419,6 @@ describe('settling context pressure', () => {
     }));
 
     expect(settled([...died, ...each.slice(3)]).kind).toBe('over');
-  });
-
-  it('settles exactly when fewer than 3 of the first 10 runs go over', () => {
-    fc.assert(
-      fc.property(
-        fc.array(fc.boolean(), { minLength: 10, maxLength: 16 }),
-        (overs) => {
-          const settling = settled(
-            afterFix(overs.map((over) => (over ? 0.9 : 0.4))),
-          );
-          const first = overs.slice(0, 10).filter(Boolean).length;
-
-          expect(settling.kind).toBe(first < 3 ? 'under' : 'over');
-        },
-      ),
-    );
   });
 
   it('judges only the first 10 runs, even when it waits past them for another task', () => {

@@ -267,3 +267,18 @@ func TestDialsAStreamBackAgainWhenAControlPlaneDoesNotKnowIt(t *testing.T) {
 		t.Errorf("%d refusals were left", left+1)
 	}
 }
+
+func TestNamesNoIDWhenAControlPlaneCannotBeReached(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	defer server.Close()
+	tunnel, err := New(server.URL, "host_1", control.Bearer("pool-token"), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = tunnel.dial(t.Context(), "stream_1")
+
+	if want := "could not reach " + server.Listener.Addr().String() + ": EOF"; err == nil || err.Error() != want {
+		t.Errorf("failed with %v, want %q", err, want)
+	}
+}

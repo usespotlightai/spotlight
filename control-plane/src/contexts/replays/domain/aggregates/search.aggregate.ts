@@ -55,7 +55,7 @@ import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import { routedPickOf } from '@replays/domain/services/search-picks';
-import { rankedOf } from '@replays/domain/services/search-ranking';
+import { isCheaper, rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import {
   calibratingSeedOrderOf,
@@ -89,6 +89,7 @@ import type {
 } from '@replays/domain/value-objects/search-budget.vo';
 import {
   GATE_REPEATS,
+  type GateStop,
   type GateTask,
   SearchGate,
 } from '@replays/domain/value-objects/search-gate.vo';
@@ -109,6 +110,7 @@ import type { SearchRequest } from '@replays/domain/value-objects/search-request
 import { SearchStartDetail } from '@replays/domain/value-objects/search-start-detail.vo';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
 import {
+  isWantedNoMore,
   leavesSeedMeasuring,
   type SearchCourseStopReason,
   type SearchCutShort,
@@ -121,11 +123,12 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -161,9 +164,6 @@ const repickFailureOf = (
 };
 
 const REFLECTION_AND_ONE_MORE = 2;
-
-const cheaperThan = (cost: number | null, seed: number | null): boolean =>
-  cost !== null && seed !== null && cost < seed;
 
 const microsOf = (money: Money): number => Math.round(money.amount * 1_000_000);
 
@@ -243,6 +243,8 @@ interface State {
   readonly agent: SearchAgent | null;
   readonly budget: SearchBudget;
   readonly objective: SearchObjective;
+  // The fields its candidates leave as its starting config has them, fixed as it starts.
+  readonly keep: readonly SearchableField[];
   readonly aim: PatternAim | null;
   // Gate (a) on prospective tasks, for a search that proves a pattern's fix by replay.
   readonly gate: SearchGate | null;
@@ -274,6 +276,16 @@ const agentFits = (state: {
   (state.agent !== null ||
     (state.trigger === 'request' && state.budget.iterations === 1));
 
+const lastUnwritable = (
+  iterations: readonly SearchIteration[],
+): string | null => {
+  const reasons = iterations.flatMap((each) =>
+    each.unwritable === null ? [] : [each.unwritable],
+  );
+
+  return itemAt(reasons, reasons.length - 1) ?? null;
+};
+
 export class Search extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -288,6 +300,7 @@ export class Search extends EventRecorder {
     agent: SearchAgent | null;
     budget: SearchBudget;
     objective: SearchObjective;
+    keep?: readonly SearchableField[];
     split: HeldOutSplit;
     calibrates: boolean;
     seed: { candidate: SeedCandidate; replayId: ReplayId };
@@ -301,6 +314,7 @@ export class Search extends EventRecorder {
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
+    const keep = input.keep ?? [];
     // A cost ladder tries the rungs its plan funds, nearest the live model (R11-P2-75).
     const aim = input.aim?.fundedBy(input.budget.perIteration) ?? null;
     const gate = input.gate ? SearchGate.of(input.gate) : null;
@@ -332,6 +346,12 @@ export class Search extends EventRecorder {
     ) {
       throw new InvalidSearchError(
         'aims at a pattern only for an ask or a person’s requested change, before its seed is replayed',
+      );
+    }
+
+    if (aim?.stepsDownTheLadder && keep.includes('model')) {
+      throw new InvalidSearchError(
+        'steps down to cheaper models only when it may change the model',
       );
     }
 
@@ -401,6 +421,7 @@ export class Search extends EventRecorder {
       agent: input.agent,
       budget: input.budget,
       objective: input.objective,
+      keep: [...keep],
       aim,
       gate,
       split: input.split,
@@ -432,6 +453,7 @@ export class Search extends EventRecorder {
             agent: input.agent,
             budget: input.budget,
             objective: input.objective,
+            keep,
             heldOutTasks: input.split.heldOutTasks,
           }),
         ),
@@ -450,8 +472,9 @@ export class Search extends EventRecorder {
   }
 
   static rehydrate(
-    stored: Omit<State, 'gate' | 'judged'> & {
+    stored: Omit<State, 'gate' | 'judged' | 'keep'> & {
       readonly gate?: SearchGate | null;
+      readonly keep?: readonly SearchableField[];
       // What each judging session of its runs cost, as its ledger records it; only spend in the ceiling's currency counts.
       readonly judgeSpends: readonly Money[];
     },
@@ -461,6 +484,7 @@ export class Search extends EventRecorder {
     const state: State = {
       ...rest,
       gate: stored.gate ?? null,
+      keep: stored.keep ?? [],
       judged: judgeSpends
         .filter((each) => each.currency === currency)
         .reduce((sum, each) => sum.plus(each), Money.none(currency)),
@@ -561,12 +585,23 @@ export class Search extends EventRecorder {
     return this.state.objective;
   }
 
+  get keep(): readonly SearchableField[] {
+    return this.state.keep;
+  }
+
   get concurrency(): number {
     return this.state.budget.concurrency;
   }
 
   get aim(): PatternAim | null {
     return this.state.aim;
+  }
+
+  // The pattern its replays are scored on: none without an aim, or where a canary proves the change.
+  get scoredPattern(): PatternAim | null {
+    const { aim } = this.state;
+
+    return aim?.provesOnCanary === false ? aim : null;
   }
 
   get gate(): SearchGate | null {
@@ -594,7 +629,20 @@ export class Search extends EventRecorder {
 
   // It still runs replays: while it searches, or a finished search's reopened gate.
   get runsReplays(): boolean {
-    return this.isActive || this.state.gate?.isPending === true;
+    return this.isActive || this.gatesAgain;
+  }
+
+  // It finished, and its reopened gate waits for new tasks or replays them.
+  private get gatesAgain(): boolean {
+    return (
+      this.state.stage.kind === 'finished' &&
+      this.state.gate?.isPending === true
+    );
+  }
+
+  // Why the gate of this finished search was stopped before it could decide; null unless it was.
+  get gateStoppedFor(): GateStop | null {
+    return this.state.gate?.stoppedFor ?? null;
   }
 
   // What a waiting search keeps of the line's month for its gate replays, or an ended one for a seed it keeps.
@@ -617,9 +665,7 @@ export class Search extends EventRecorder {
     return (
       this.state.stage.kind === 'seeding' &&
       this.state.seed.replay.hasEnded &&
-      this.state.aim !== null &&
-      !this.state.aim.provesOnCanary &&
-      this.state.aim.reproduction === null
+      this.scoredPattern?.reproduction === null
     );
   }
 
@@ -766,12 +812,17 @@ export class Search extends EventRecorder {
     return this.state.asks;
   }
 
-  askedAs(requester: UserId | null, name: CandidateName): SearchAsk | null {
-    return (
-      this.state.asks.find(
-        (each) => each.isAskedBy(requester) && each.isNamed(name),
-      ) ?? null
-    );
+  // The same ask, sent earlier: by the same person, under the same name, and for the same pattern or for none.
+  earlierAsk(
+    requester: UserId | null,
+    name: CandidateName,
+    pattern: PatternAim | null,
+  ): SearchAsk | null {
+    return this.isFor(pattern)
+      ? (this.state.asks.find(
+          (each) => each.isAskedBy(requester) && each.isNamed(name),
+        ) ?? null)
+      : null;
   }
 
   briefed(ask: SearchAsk): boolean {
@@ -784,6 +835,18 @@ export class Search extends EventRecorder {
     return this.agentIterationsFor(ask).some((each) =>
       each.proposals.some((proposal) => proposal.requestedBy === null),
     );
+  }
+
+  // Why the station's file takes none of what the agent proposed for the ask, when Spotlight refused it for that.
+  unwritableFor(ask: SearchAsk): string | null {
+    return lastUnwritable(this.agentIterationsFor(ask));
+  }
+
+  // The same for its next agent, while such a change is still refused.
+  get unwritable(): string | null {
+    return this.somebodyAskedForIt
+      ? null
+      : lastUnwritable(this.state.iterations);
   }
 
   private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
@@ -800,7 +863,16 @@ export class Search extends EventRecorder {
       );
   }
 
-  requestedAs(requester: UserId, name: CandidateName): readonly CandidateId[] {
+  // What the same person requested earlier under the same name, and for the same pattern or for none.
+  earlierRequests(
+    requester: UserId,
+    name: CandidateName,
+    pattern: PatternAim | null,
+  ): readonly CandidateId[] {
+    if (!this.isFor(pattern)) {
+      return [];
+    }
+
     return this.requested
       .filter(
         (each) => each.requestedBy.equals(requester) && each.name.equals(name),
@@ -845,6 +917,13 @@ export class Search extends EventRecorder {
       : null;
   }
 
+  // The code is the pattern's signal; its tasks may grow while the search runs.
+  private isFor(pattern: PatternAim | null): boolean {
+    const { aim } = this.state;
+
+    return aim?.code === pattern?.code && aim?.claim === pattern?.claim;
+  }
+
   // Spotlight asked for it by itself, for a pattern it found, and no person did.
   get startedBySpotlight(): boolean {
     const opening = this.openingRequest;
@@ -857,6 +936,14 @@ export class Search extends EventRecorder {
     );
   }
 
+  // A person started it, or asked its agent for something since. Then they can make by hand what it finds, also where Spotlight can't write it.
+  get somebodyAskedForIt(): boolean {
+    return (
+      (this.state.trigger === 'request' && !this.startedBySpotlight) ||
+      this.state.asks.some((each) => !each.bySpotlight)
+    );
+  }
+
   get requestIteration(): number {
     const last = this.lastIteration;
 
@@ -865,12 +952,29 @@ export class Search extends EventRecorder {
       : this.state.iterations.length + 1;
   }
 
+  // An ask waits until an iteration of the agent took it up; all that wait share the next one.
+  private get asksWait(): boolean {
+    return this.state.asks.some(
+      (each) => this.agentIterationsFor(each).length === 0,
+    );
+  }
+
+  // While an ask waits, a request joins one planned already, or leaves the ask an iteration after its own. It counts iterations, not money: the ask may still find the ceiling reached.
+  private get leavesAsksAnIteration(): boolean {
+    return (
+      !this.asksWait ||
+      this.hasRequests ||
+      this.requestIteration < this.state.budget.iterations
+    );
+  }
+
   // A search that aims at a pattern answers only its own ask.
   get takesRequests(): boolean {
     return (
       this.state.aim === null &&
       isStillSearching(this.state.stage.kind) &&
       this.requestIteration <= this.state.budget.iterations &&
+      this.leavesAsksAnIteration &&
       this.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
@@ -893,6 +997,13 @@ export class Search extends EventRecorder {
     return this.hasRequests && !this.lastIteration?.awaitsRequests
       ? next + 1
       : next;
+  }
+
+  // The look into why it stalled that ended it: none when it went on after one, for what a person asked meanwhile.
+  get endingReflection(): SearchIteration | null {
+    const last = this.lastIteration;
+
+    return last?.reflects && last.endedSearch ? last : null;
   }
 
   get heldOut(): readonly HeldOutReplay[] {
@@ -946,6 +1057,11 @@ export class Search extends EventRecorder {
     );
   }
 
+  // Its pick of this candidate stands: it was not taken back since.
+  stillPicks(candidateId: CandidateId): boolean {
+    return this.pickedCandidate?.equals(candidateId) === true;
+  }
+
   get pickedCandidate(): CandidateId | null {
     const { pick } = this;
 
@@ -976,6 +1092,17 @@ export class Search extends EventRecorder {
     const last = this.lastIteration;
 
     return last?.ownsActiveRun ? last.runId : null;
+  }
+
+  // The agent run that the end of the search left going.
+  get runToCancel(): RunId | null {
+    return this.isActive ? null : this.activeRun;
+  }
+
+  get wantedNoMore(): boolean {
+    return [this.stopReason, this.gateStoppedFor].some(
+      (reason) => reason !== null && isWantedNoMore(reason),
+    );
   }
 
   get budgetLeft(): Money {
@@ -1468,6 +1595,20 @@ export class Search extends EventRecorder {
     return paired.length > 0 ? paired : runs;
   }
 
+  // A cost ladder replays one rung at a time: a rung waits for the one before it (R11-P2-75).
+  private get waitingRungs(): readonly SearchProposal[] {
+    return this.stepsDownTheLadder
+      ? this.proposals.filter((each) => !each.replay.hasEnded).slice(1)
+      : [];
+  }
+
+  // Those of its replays that have not started and may start now.
+  get startableReplays(): readonly ReplayId[] {
+    return this.replaysAwaitingStart.filter(
+      (replayId) => !this.waitingRungs.some((each) => each.replay.is(replayId)),
+    );
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
@@ -1623,17 +1764,19 @@ export class Search extends EventRecorder {
       ),
     );
 
-    // A cost ladder replays one rung at a time: a rung waits for the one before it, and goes untried once one passed (R11-P2-75).
-    if (this.stepsDownTheLadder) {
-      if (this.proposals.some((each) => each.improved === true)) {
-        return accepted.untried([proposal.replayId]);
-      }
-      if (this.proposals.some((each) => !each.replay.hasEnded)) {
-        return accepted;
-      }
+    // On a cost ladder, a rung goes untried once one passed (R11-P2-75).
+    if (
+      this.stepsDownTheLadder &&
+      this.proposals.some((each) => each.improved === true)
+    ) {
+      return accepted.untried([proposal.replayId]);
     }
 
-    return accepted.planning([proposal.replayId]);
+    return accepted.waitingRungs.some((each) =>
+      each.replay.is(proposal.replayId),
+    )
+      ? accepted
+      : accepted.planning([proposal.replayId]);
   }
 
   get stepsDownTheLadder(): boolean {
@@ -1855,10 +1998,11 @@ export class Search extends EventRecorder {
     return this.changingIteration(run, (each) => each.causeRecorded(cause));
   }
 
-  proposalRejected(run: RunId): Search {
+  // With the reason, when only the station's file stood in the way.
+  proposalRejected(run: RunId, unwritable: string | null = null): Search {
     const iteration = this.proposingIn(run);
 
-    return this.changingIteration(run, () => iteration.rejected());
+    return this.changingIteration(run, () => iteration.rejected(unwritable));
   }
 
   recordReplayEndState(
@@ -2078,8 +2222,7 @@ export class Search extends EventRecorder {
             frontierOf([scores.seed, ...scores.candidates], objective).filter(
               (each) =>
                 !each.seed &&
-                (objective === 'success' ||
-                  cheaperThan(each.costPerRun, scores.seed.costPerRun)) &&
+                (objective === 'success' || isCheaper(each.costAgainstSeed)) &&
                 finished(each.candidateId),
             ),
             objective,
@@ -2210,7 +2353,7 @@ export class Search extends EventRecorder {
         'replays its gate tasks only while it waits for them',
       );
     }
-    if (tasks.length < gate.needed) {
+    if (!gate.isEnough(tasks)) {
       throw new InvalidSearchError(
         `replays at least ${gate.needed} gate tasks, not ${tasks.length}`,
       );
@@ -2273,14 +2416,18 @@ export class Search extends EventRecorder {
   }
 
   // Too few gate tasks came within the wait: the search ends, or a finished one picks, saying it could not prove the fix.
-  gateTimedOut(at: Date): Search {
+  // replayable: the gate tasks the replay set holds once it was refreshed for them, and those it would take in with the refreshes to come; a task whose run is gone is none of them.
+  gateTimedOut(
+    at: Date,
+    replayable: readonly GateTask[] = this.state.gate?.tasks ?? [],
+  ): Search {
     const { stage, gate } = this.state;
 
-    if (!gate?.timedOut(at) || !this.waitsForGateTasks) {
+    if (!gate?.timedOut(at, replayable) || !this.waitsForGateTasks) {
       return this;
     }
 
-    const closed = this.with({ gate: gate.close() });
+    const closed = this.with({ gate: gate.closedWith(replayable) });
 
     return stage.kind === 'waiting'
       ? closed.endedAs('finish', stage.stopReason, at)
@@ -2295,6 +2442,7 @@ export class Search extends EventRecorder {
       this.state.stage.kind === 'finished' &&
       gate !== null &&
       gate.isClosed &&
+      gate.stoppedFor === null &&
       !gate.hasReplayed
     );
   }
@@ -2379,16 +2527,31 @@ export class Search extends EventRecorder {
     return this;
   }
 
+  // Stops it while it runs. One that finished and gates again stays finished: its gate closes and it declines, as a part of its replays proves nothing.
+  private stoppedFor(why: GateStop, at: Date): Search {
+    if (this.isActive) {
+      return this.cutShort(why, at);
+    }
+
+    const { gate } = this.state;
+
+    return gate && this.gatesAgain
+      ? this.with({ gate: gate.stopped(why) })
+          .picked({ outcome: 'declined', reason: 'inconclusive' }, at)
+          .gateSettled()
+      : this;
+  }
+
   turnOff(at: Date): Search {
-    return this.isActive ? this.cutShort('turned-off', at) : this;
+    return this.stoppedFor('turned-off', at);
   }
 
   stop(at: Date, by: ChangeActor): Search {
-    if (!this.isActive) {
+    if (!this.runsReplays) {
       throw new SearchEndedError(this.id.value);
     }
 
-    const stopped = this.cutShort('requested', at);
+    const stopped = this.stoppedFor('requested', at);
 
     stopped.record(
       new SearchStopRequested(
@@ -2427,7 +2590,7 @@ export class Search extends EventRecorder {
   withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
     const asked = [...this.requested, ...this.state.asks];
 
-    return this.isActive &&
+    return this.runsReplays &&
       this.state.trigger === 'request' &&
       asked.length > 0 &&
       asked.every((each) => names.includes(each.name.value))
@@ -2744,11 +2907,11 @@ export class Search extends EventRecorder {
 
   // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.
   judgeChanged(at: Date): Search {
-    return this.isActive ? this.cutShort('judge-changed', at) : this;
+    return this.stoppedFor('judge-changed', at);
   }
 
   stationLeft(at: Date): Search {
-    return this.isActive ? this.cutShort('station-gone', at) : this;
+    return this.stoppedFor('station-gone', at);
   }
 
   delete(): Search {
@@ -2860,6 +3023,9 @@ export class Search extends EventRecorder {
     if (this.hasRequests) {
       return this.wantingIteration(runIds, 'propose');
     }
+    if (this.asksWait && this.affordsIteration) {
+      return this.wantingIteration(runIds, 'propose');
+    }
     if (this.stalls) {
       return this.roomToReflect
         ? this.wantingIteration(runIds, 'reflect')
@@ -2915,7 +3081,7 @@ export class Search extends EventRecorder {
     const next =
       this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
-        : this.hasRequests
+        : this.hasRequests || (this.asksWait && this.affordsIteration)
           ? this.wantingIteration(runIds, 'propose')
           : stalledAs
             ? this.ranItsCourse('stalled', at)

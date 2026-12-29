@@ -509,12 +509,14 @@ describe('maintenance from checks that fail after hand-over', () => {
       teamId: team.teamId,
       lineId: team.line.id,
       title: task.title,
+      finishedAt: null,
       pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
     });
     await app.get(FollowThrough).closed({
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     const fixing = await linePattern();

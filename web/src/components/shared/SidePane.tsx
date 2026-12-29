@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 
+import { PANE_CARD } from '@/components/shared/pane-card';
 import { PaneHandle } from '@/components/shell/layout/PaneHandle';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { cn } from '@/lib/utils';
@@ -41,7 +42,9 @@ export function SidePane({
       <div
         aria-hidden
         {...openState}
-        style={{ animationDuration: `${duration}ms` }}
+        style={{
+          animationDuration: `${duration}ms`,
+        }}
         className="pointer-events-none absolute inset-0 z-30 hidden bg-background/60 @max-4xl/pane:block data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards"
       />
       <div
@@ -54,7 +57,9 @@ export function SidePane({
             ref.current = node;
           }
         }}
-        style={{ animationDuration: `${duration}ms` }}
+        style={{
+          animationDuration: `${duration}ms`,
+        }}
         {...openState}
         className={cn(
           'relative w-[var(--detail-w)] shrink-0 @4xl/pane:max-w-[calc(100cqw-24rem)]',
@@ -65,10 +70,12 @@ export function SidePane({
       >
         <aside
           {...openState}
-          style={{ animationDuration: `${duration}ms` }}
+          style={{
+            animationDuration: `${duration}ms`,
+          }}
           className={cn(
             'absolute inset-y-2 right-2 w-[calc(min(var(--detail-w),100cqw-24rem)-8px)] @max-4xl/pane:w-[calc(100%-16px)]',
-            'flex flex-col overflow-hidden rounded-lg border-[0.5px] border-border bg-card shadow-pane',
+            PANE_CARD,
             'data-open:[animation:detail-open_240ms_ease-in-out]',
             'data-closed:[animation:detail-close_240ms_ease-in-out_forwards]',
             resizing && 'select-none',

@@ -12,26 +12,34 @@ const HOUR = 60 * 60 * 1000;
 const memoryStorage = (now: () => number) => {
   const items = new Map<string, PersistedQuery>();
   const savedAt = new Map<string, number>();
+  const readAt = new Map<string, number>();
   const storage: JournalStorage = {
     getItem: (key) => items.get(key) ?? null,
     setItem: (key, value) => {
+      items.set(key, structuredClone(value));
+      savedAt.set(key, now());
+      readAt.set(key, now());
+    },
+    setUnread: async (key, value) => {
       items.set(key, structuredClone(value));
       savedAt.set(key, now());
     },
     removeItem: async (key) => {
       items.delete(key);
       savedAt.delete(key);
+      readAt.delete(key);
     },
-    savedBefore: async (time) =>
-      [...savedAt].filter(([, at]) => at < time).map(([key]) => key),
-    newest: async (count) =>
-      [...savedAt]
+    saved: async () => [...savedAt],
+    newest: async (count, prefix) =>
+      [...readAt]
+        .filter(([key]) => key.startsWith(prefix))
         .toSorted(([, a], [, b]) => b - a)
         .slice(0, count)
         .flatMap(([key]) => items.get(key) ?? []),
     clear: async () => {
       items.clear();
       savedAt.clear();
+      readAt.clear();
     },
   };
 
@@ -43,8 +51,9 @@ const brokenStorage: JournalStorage = {
     throw new ReferenceError('indexedDB is not defined');
   },
   setItem: () => Promise.reject(new Error('quota')),
+  setUnread: () => Promise.reject(new Error('quota')),
   removeItem: () => Promise.reject(new Error('quota')),
-  savedBefore: () => Promise.reject(new Error('closed')),
+  saved: () => Promise.reject(new Error('closed')),
   newest: () => Promise.reject(new Error('closed')),
   clear: () => Promise.reject(new Error('closed')),
 };
@@ -141,6 +150,62 @@ describe('stored journals', () => {
     expect(items.size).toBe(0);
   });
 
+  it('keeps the journals of another API until they are dropped', async () => {
+    const { storage, items } = memoryStorage(() => Date.now());
+    const settings = { maxAge: HOUR };
+    const before = createStoredJournals(storage, {
+      ...settings,
+      buster: 'api_1',
+    });
+    const after = createStoredJournals(storage, {
+      ...settings,
+      buster: 'api_2',
+    });
+
+    await before.keep(['journal', 'run_1'], ['before']);
+    await after.keep(['journal', 'run_1'], ['after']);
+
+    await expect(
+      readJournal(new QueryClient(), before.persister, async () => []),
+    ).resolves.toEqual(['before']);
+
+    await after.forgetOtherShapes();
+
+    expect([...items.values()].map(({ state }) => state.data)).toEqual([
+      ['after'],
+    ]);
+  });
+
+  it('removes the journals saved longest ago when there are too many, and none of another API', async () => {
+    let time = 0;
+    const now = () => time;
+    const { storage, items } = memoryStorage(now);
+    const stored = createStoredJournals(storage, {
+      buster: 'api_1',
+      maxAge: 24 * HOUR,
+      maxCount: 2,
+      now,
+    });
+
+    const before = createStoredJournals(storage, {
+      buster: 'api_0',
+      maxAge: 24 * HOUR,
+    });
+    await before.keep(['journal', 'run_0'], ['run_0']);
+
+    for (const runId of ['run_1', 'run_2', 'run_3']) {
+      time += 1;
+      await stored.keep(['journal', runId], [runId]);
+    }
+    await stored.prune();
+
+    expect([...items.values()].map(({ state }) => state.data)).toEqual([
+      ['run_0'],
+      ['run_2'],
+      ['run_3'],
+    ]);
+  });
+
   it('forgets every stored journal', async () => {
     const { storage, items } = memoryStorage(() => 0);
     const stored = createStoredJournals(storage, {
@@ -231,5 +296,22 @@ describe('stored journals', () => {
     shift = 25 * HOUR;
 
     await expect(before.recent(8)).resolves.toEqual([]);
+  });
+
+  it('restores a journal kept ahead when a page asks for it, but not among the ones read last', async () => {
+    const { storage } = memoryStorage(() => Date.now());
+    const stored = createStoredJournals(storage, {
+      buster: 'api_1',
+      maxAge: HOUR,
+    });
+    const journal = vi.fn(async () => ['from the server']);
+
+    await stored.keep(['journal', 'run_1'], ['kept']);
+
+    expect(await stored.recent(8)).toEqual([]);
+    await expect(
+      readJournal(new QueryClient(), stored.persister, journal),
+    ).resolves.toEqual(['kept']);
+    expect(journal).not.toHaveBeenCalled();
   });
 });

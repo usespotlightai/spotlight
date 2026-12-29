@@ -11,11 +11,13 @@ import {
   Package,
   Server,
   Settings2,
+  Shapes,
   Users,
 } from 'lucide-react';
 
 import type { LineResponseDto } from '@/lib/api';
 import { emailsPath } from '@/lib/emails';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { membersPath } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
@@ -37,6 +39,16 @@ import {
   type Team,
   teamSectionPath,
 } from '@/lib/team';
+import { agentsPath } from '@/lib/team-agent';
+
+const SETTINGS_LABELS: Record<
+  (typeof TEAM_SETTINGS_PAGES)[number]['id'],
+  string
+> = {
+  general: t('shell.targets.goToGeneralSettings'),
+  integrations: t('shell.targets.goToIntegrationsSettings'),
+  skills: t('shell.targets.goToSkillsSettings'),
+};
 
 export type CommandTarget = {
   readonly id: string;
@@ -55,6 +67,7 @@ export type PalettePick = {
 };
 
 export type CommandSection = {
+  readonly section?: PaletteSection | 'Navigation';
   readonly heading: string;
   readonly targets: readonly CommandTarget[];
 };
@@ -85,15 +98,33 @@ export const commandMatch = (
     : 0;
 };
 
+// A search finds each chat by its title.
+const NAVIGATED_SECTIONS = keysOf(TEAM_SECTIONS).filter(
+  (section) => section !== 'agent',
+);
+
 export const navigationTargets = (
   slug: string,
   teams: readonly Team[],
 ): CommandTarget[] => [
-  { id: 'inbox', label: 'Go to Inbox', icon: Inbox, to: inboxPath(slug) },
+  {
+    id: 'inbox',
+    label: t('shell.targets.goToInbox'),
+    icon: Inbox,
+    to: inboxPath(slug),
+  },
+  {
+    id: 'agents',
+    label: t('shell.targets.goToAgents'),
+    icon: Shapes,
+    to: agentsPath(slug),
+  },
   ...teams.flatMap((team) =>
-    keysOf(TEAM_SECTIONS).map((section) => ({
+    NAVIGATED_SECTIONS.map((section) => ({
       id: `team:${team.id}:${section}`,
-      label: `Go to ${TEAM_SECTIONS[section].label}`,
+      label: t('shell.targets.goToTeamPage', {
+        label: TEAM_SECTIONS[section].label,
+      }),
       context: team.name,
       icon: TEAM_SECTIONS[section].icon,
       to: teamSectionPath(slug, team.id, section),
@@ -176,13 +207,13 @@ export const settingsTargets = (
 ): CommandTarget[] => [
   {
     id: 'settings:emails',
-    label: 'Go to your emails',
+    label: t('shell.targets.goToEmails'),
     icon: Mail,
     to: emailsPath(slug),
   },
   {
     id: 'settings:general',
-    label: 'Go to workspace settings',
+    label: t('shell.targets.goToWorkspaceSettings'),
     icon: Settings2,
     to: workspaceGeneralPath(slug),
   },
@@ -190,7 +221,7 @@ export const settingsTargets = (
     ? [
         {
           id: 'settings:members',
-          label: 'Go to members',
+          label: t('shell.targets.goToMembers'),
           icon: Users,
           to: membersPath(slug),
         },
@@ -198,13 +229,13 @@ export const settingsTargets = (
     : []),
   {
     id: 'settings:runners',
-    label: 'Go to runners',
+    label: t('shell.targets.goToRunners'),
     icon: Server,
     to: runnersPath(slug),
   },
   {
     id: 'settings:secrets',
-    label: 'Go to secrets',
+    label: t('shell.targets.goToSecrets'),
     icon: LockKeyhole,
     to: secretsPath(slug),
   },
@@ -212,7 +243,7 @@ export const settingsTargets = (
     ? [
         {
           id: 'settings:api-access',
-          label: 'Go to API access',
+          label: t('shell.targets.goToApiAccess'),
           icon: KeyRound,
           to: apiAccessPath(slug),
         },
@@ -221,7 +252,7 @@ export const settingsTargets = (
   ...teams.flatMap((team) =>
     TEAM_SETTINGS_PAGES.map((page) => ({
       id: `settings:team:${team.id}:${page.id}`,
-      label: `Go to ${page.label.toLowerCase()} settings`,
+      label: SETTINGS_LABELS[page.id],
       context: team.name,
       icon: page.icon,
       to: teamSettingsPath(slug, team.id, page.id),

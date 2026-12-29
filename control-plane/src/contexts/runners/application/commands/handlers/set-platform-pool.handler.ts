@@ -1,6 +1,7 @@
 import type { SetPlatformPoolCommand } from '@runners/application/commands/platform-pool.commands';
 import type { PlatformPoolChangeDto } from '@runners/application/dto/platform-pool.dto';
 import type { PlatformPools } from '@runners/application/services/platform-pools.service';
+import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -15,10 +16,17 @@ export class SetPlatformPoolHandler implements CommandHandlerPort<
   async execute(
     command: SetPlatformPoolCommand,
   ): Promise<PlatformPoolChangeDto | null> {
+    const { maxRuns, ...change } = command.change;
+
     try {
       return await this.platformPools.set(
         WorkspaceId.of(command.workspaceId),
-        command.change,
+        maxRuns === undefined
+          ? change
+          : {
+              ...change,
+              maxRuns: maxRuns === null ? null : MaxRuns.of(maxRuns),
+            },
       );
     } catch (error) {
       rethrowAsApplicationError(error);

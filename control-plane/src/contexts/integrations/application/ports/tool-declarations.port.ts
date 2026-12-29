@@ -6,6 +6,7 @@ import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 export const TOOL_DECLARATIONS = Symbol('TOOL_DECLARATIONS');
 
 export interface ToolDeclarationsPort {
+  // Each names one tool, or an integration for every tool that it offers.
   declared(
     definitions: readonly DefinedIntegration[],
     tools: readonly string[],

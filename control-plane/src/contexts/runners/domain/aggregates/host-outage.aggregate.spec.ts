@@ -105,21 +105,21 @@ describe('HostOutage', () => {
     const outage = raised();
     const now = minutesAfter(10);
 
-    expect(outage.isOverOnceHostsAreDeleted({ remaining: [], now })).toBe(true);
+    expect(outage.isOverOnceHostsLeave({ remaining: [], now })).toBe(true);
     expect(
-      outage.isOverOnceHostsAreDeleted({
+      outage.isOverOnceHostsLeave({
         remaining: [aNamedHost('spare-host', { harnesses: [] })],
         now,
       }),
     ).toBe(true);
     expect(
-      outage.isOverOnceHostsAreDeleted({
+      outage.isOverOnceHostsLeave({
         remaining: [aNamedHost('spare-host', { lastAt: 10 })],
         now,
       }),
     ).toBe(true);
     expect(
-      outage.isOverOnceHostsAreDeleted({
+      outage.isOverOnceHostsLeave({
         remaining: [aNamedHost('spare-host')],
         now,
       }),

@@ -45,7 +45,7 @@ export const standingMemoryOf = (row: RevisionRow): StandingMemory =>
       repository: nonEmpty(row.repository)
         ? Repository.of(row.repository)
         : null,
-      paths: row.paths.map(MemoryPath.of),
+      paths: row.paths.flatMap((each) => MemoryPath.parsed(each) ?? []),
     }),
     body: MemoryBody.of(row.body),
     content: row.content,

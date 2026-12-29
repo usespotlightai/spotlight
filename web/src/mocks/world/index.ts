@@ -44,21 +44,21 @@ export type WorldKind = 'full' | 'empty';
 export type World = {
   readonly kind: WorldKind;
   readonly workspace: WorkspaceResponseDto;
-  readonly lines: Record<string, LineResponseDto[]>;
+  readonly lines: Partial<Record<string, LineResponseDto[]>>;
   readonly members: Record<string, MemberResponseDto[]>;
-  tasks: Record<string, TaskResponseDto[]>;
-  runs: Record<string, TaskRunResponseDto[]>;
+  tasks: Partial<Record<string, TaskResponseDto[]>>;
+  runs: Partial<Record<string, TaskRunResponseDto[]>>;
 };
 
 const MEMBERS: Record<string, MemberResponseDto[]> = {
   [PLATFORM_ID]: [
-    { ...SAM, role: 'owner', assignableRoles: [] },
-    { ...MAYA, role: 'member', assignableRoles: ['admin'] },
-    { ...TOM, role: 'member', assignableRoles: ['admin'] },
+    { ...SAM, role: 'owner', assignableRoles: [], suspendedAt: null },
+    { ...MAYA, role: 'member', assignableRoles: ['admin'], suspendedAt: null },
+    { ...TOM, role: 'member', assignableRoles: ['admin'], suspendedAt: null },
   ],
   [GROWTH_ID]: [
-    { ...SAM, role: 'owner', assignableRoles: [] },
-    { ...PRIYA, role: 'admin', assignableRoles: ['member'] },
+    { ...SAM, role: 'owner', assignableRoles: [], suspendedAt: null },
+    { ...PRIYA, role: 'admin', assignableRoles: ['member'], suspendedAt: null },
   ],
 };
 
@@ -104,10 +104,10 @@ export const perWorld = <T>(make: (kind: WorldKind) => T): (() => T) => {
 
 export const teamOfTask = (taskId: string): string | undefined =>
   Object.entries(current.tasks).find(([, tasks]) =>
-    tasks.some((task) => task.id === taskId),
+    tasks?.some((task) => task.id === taskId),
   )?.[0];
 
 export const taskOfRun = (runId: string): string | undefined =>
   Object.entries(current.runs).find(([, runs]) =>
-    runs.some((run) => run.id === runId),
+    runs?.some((run) => run.id === runId),
   )?.[0];

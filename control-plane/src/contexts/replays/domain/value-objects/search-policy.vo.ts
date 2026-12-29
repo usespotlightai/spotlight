@@ -7,8 +7,14 @@ import {
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 
 export const DEFAULT_CATASTROPHE_MARGIN = 0.25;
+
+// A station still there whose searches are turned off, or that writes none.
+export const searchesAreOff = (
+  station: { readonly search: SearchPolicy | null } | null,
+): boolean => station !== null && station.search?.enabled !== true;
 
 export class SearchPolicy {
   private constructor(
@@ -34,6 +40,8 @@ export class SearchPolicy {
     // Gate (a) of a pattern search: the new tasks it waits for, and for how many days at most.
     readonly gateTasks: number,
     readonly gateWaitDays: number,
+    // The fields its searches leave as their starting config has them.
+    readonly keep: readonly SearchableField[],
   ) {}
 
   static of(input: {
@@ -60,6 +68,7 @@ export class SearchPolicy {
     catastropheMargin?: number;
     gateTasks?: number;
     gateWaitDays?: number;
+    keep?: readonly SearchableField[];
   }): SearchPolicy {
     return new SearchPolicy(
       input.enabled,
@@ -87,6 +96,7 @@ export class SearchPolicy {
       input.catastropheMargin ?? DEFAULT_CATASTROPHE_MARGIN,
       input.gateTasks ?? DEFAULT_GATE_TASKS,
       input.gateWaitDays ?? DEFAULT_GATE_WAIT_DAYS,
+      input.keep ?? [],
     );
   }
 

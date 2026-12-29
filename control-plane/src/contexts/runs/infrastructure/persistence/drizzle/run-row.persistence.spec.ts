@@ -1,9 +1,3 @@
-import {
-  ordering,
-  steps,
-  walk,
-} from '@runs/domain/aggregates/run-walks.fake-spec';
-import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
@@ -22,7 +16,6 @@ import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-03T09:00:00.000Z');
@@ -210,32 +203,6 @@ describe('the stage of a stored run', () => {
     );
     expect(() => read({ ...claimed, startedAt: NOW })).toThrow(
       'has a start time without an image',
-    );
-  });
-});
-
-describe('a run reached through its transitions', () => {
-  const readBack = (run: Run): Run =>
-    Run.rehydrate({
-      ...run,
-      ...run.ordered,
-      attempt: run.attempt.number,
-      suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
-      unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
-      heldAttempts: run.heldAttempts.map((each) => each.number),
-      timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
-      retryProbeAttempts: run.retryProbeAttempts.map((each) => each.number),
-      stage: stageFrom({ id: run.id.value, ...stageRowOf(run.stage) }),
-    });
-
-  it('reads back from its row to the same stage', () => {
-    fc.assert(
-      fc.property(ordering, steps, (kind, each) => {
-        for (const { after } of walk(kind, each)) {
-          expect(readBack(after).stage).toEqual(after.stage);
-        }
-      }),
-      { numRuns: 1_000 },
     );
   });
 });

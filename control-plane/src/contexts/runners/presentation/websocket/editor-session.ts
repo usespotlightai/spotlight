@@ -1,7 +1,9 @@
 import type { Duplex } from 'node:stream';
 
+import type { AccessRecheck } from '@platform/access/access-rechecks';
 import type { EditorConnectionDto } from '@runners/application/dto/sandbox-editor.dto';
 import type { EditorSessionsPort } from '@runners/application/ports/editor-sessions.port';
+import { CLOSED_FOR } from '@runners/presentation/websocket/sandbox-doors';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { createWebSocketStream, type WebSocket } from 'ws';
 
@@ -29,10 +31,11 @@ const editorTiming = (renewMs: number): EditorTiming => ({
   pingMs: 30_000,
 });
 
-const STOPPED = 'The sandbox stopped. Please connect again.';
+const STOPPED = 'The sandbox stopped. Reconnect to continue.';
 
 export class EditorSession {
   private readonly editor: Duplex;
+  private host: Duplex | null = null;
   private closed = false;
   private held = true;
   private lastTraffic = Date.now();
@@ -41,6 +44,7 @@ export class EditorSession {
     private readonly websocket: WebSocket,
     private readonly connection: EditorConnectionDto,
     private readonly editors: EditorSessionsPort,
+    private readonly access: AccessRecheck,
     private readonly logger: LoggerPort,
     private readonly timing: EditorTiming = editorTiming(editors.renewEvery()),
   ) {
@@ -68,7 +72,7 @@ export class EditorSession {
       if (!host) {
         this.close(
           EDITOR_CLOSE.hostUnreachable,
-          'The host of the sandbox is not connected. Please try again.',
+          'The sandbox host is offline. Try again when it reconnects.',
         );
         return;
       }
@@ -79,7 +83,7 @@ export class EditorSession {
         { sandboxId: this.connection.sandboxId, error },
         'An editor connection failed',
       );
-      this.close(1011, 'Sorry, the connection to the sandbox failed.');
+      this.close(1011, 'Couldn’t connect to the sandbox.');
     } finally {
       clearInterval(renewing);
       clearInterval(pinging);
@@ -96,6 +100,8 @@ export class EditorSession {
     ) {
       this.websocket.close(code, reason);
     }
+    // The other side may take its time to answer the close, and nothing goes through until then.
+    this.host?.destroy();
   }
 
   private async ready(): Promise<boolean> {
@@ -116,7 +122,7 @@ export class EditorSession {
       if (Date.now() >= until) {
         this.close(
           EDITOR_CLOSE.startTimedOut,
-          'The sandbox did not start in time. Please try again.',
+          'The sandbox took too long to start. Try again.',
         );
         return false;
       }
@@ -144,6 +150,7 @@ export class EditorSession {
   }
 
   private join(host: Duplex): Promise<void> {
+    this.host = host;
     return new Promise((done) => {
       let finished = false;
       const finish = () => {
@@ -179,8 +186,19 @@ export class EditorSession {
     return this.closed;
   }
 
+  private async mayStay(): Promise<boolean> {
+    const refusal = await this.access.refusal();
+
+    if (refusal) {
+      const { code, reason } = CLOSED_FOR[refusal];
+      this.close(code, reason);
+    }
+
+    return !this.closed;
+  }
+
   private async renew(): Promise<void> {
-    if (this.closed) {
+    if (this.closed || !(await this.mayStay())) {
       return;
     }
 
@@ -190,9 +208,15 @@ export class EditorSession {
         return;
       }
 
-      const sandbox =
-        (this.held ? await this.editors.renew(this.connection) : null) ??
-        (await this.editors.reattach(this.connection));
+      const renewed = this.held
+        ? await this.editors.renew(this.connection)
+        : null;
+
+      if (!renewed && !this.access.confirmed) {
+        return;
+      }
+
+      const sandbox = renewed ?? (await this.editors.reattach(this.connection));
       this.held = sandbox !== null;
 
       if (this.hasClosed()) {

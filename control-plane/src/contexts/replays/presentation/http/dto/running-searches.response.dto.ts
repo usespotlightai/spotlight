@@ -3,7 +3,6 @@ import type {
   RunningSearchDto,
   RunningSearchesDto,
 } from '@replays/application/dto/running-searches.dto';
-import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
 import {
   SEARCH_OBJECTIVES,
   type SearchObjective,
@@ -23,7 +22,9 @@ export class RunningSearchResponseDto {
   readonly stationId: string;
 
   @ApiProperty({
-    enum: SEARCH_STATES.filter((state) => !SEARCH_LIFECYCLE.isTerminal(state)),
+    enum: SEARCH_STATES.filter((state) => state !== 'stopped'),
+    description:
+      'finished: it could not decide on its own tasks, and waits for new ones to prove its candidates on, or replays them',
   })
   readonly state: string;
 

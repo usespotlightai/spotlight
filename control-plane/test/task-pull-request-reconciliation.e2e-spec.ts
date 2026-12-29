@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ReconcileTaskPullRequests } from '@work/application/services/reconcile-task-pull-requests.service';
@@ -28,6 +30,13 @@ import { createTeam } from './support/team';
 const NOW = new Date('2026-11-30T23:15:00.000Z');
 const LONG_AGO = new Date('2026-11-30T22:30:00.000Z');
 const JUST_NOW = new Date('2026-11-30T23:12:00.000Z');
+
+const EVERY = {
+  max: 100,
+  ofEachWorkspace: 100,
+  exceptWorkspaces: [],
+  exceptTasks: [],
+};
 
 let database: TestDatabase;
 let tasks: DrizzleTaskRepository;
@@ -169,6 +178,7 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
       { inTransaction: async (work) => work() },
       partial<ClockPort>({ now: () => NOW }),
       silent,
+      entriesApart(() => NOW).apart,
     ).reconcile();
 
     expect(applied).toBe(2);
@@ -254,11 +264,57 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
     const found = await tasks.pushedWithoutPullRequestBetween(
       SINCE,
       new Date('2026-11-30T23:05:00.000Z'),
-      100,
+      EVERY,
     );
 
     expect(found.map((each) => each.id.value).sort()).toEqual(
       [pushed, hourly].sort(),
     );
+  });
+
+  it('shares its places among the workspaces, one of each before a second of any, and leaves out those it is told', async () => {
+    const opened = async (seat: Awaited<ReturnType<typeof createTeam>>) => {
+      const url = `https://github.com/acme/api/pull/${randomUUID()}`;
+
+      await database.db.insert(schema.taskPullRequest).values({
+        workspaceId: seat.workspaceId.value,
+        taskId: seat.list.id.value,
+        url,
+        openedAt: LONG_AGO,
+      });
+      return seat.list.id.value;
+    };
+    const one = await createTeam(
+      database.db,
+      tasks,
+      `share-${randomUUID().slice(0, 8)}`,
+    );
+    const only = await opened(one);
+
+    for (const number of [101, 102, 103, 104, 105, 106]) {
+      await withPullRequest(number, { at: LONG_AGO });
+    }
+
+    const share = async (over: Partial<typeof EVERY> | object) =>
+      (
+        await tasks.waitingOnPullRequestsOpenedBefore(
+          new Date('2026-11-30T23:05:00.000Z'),
+          { ...EVERY, ...over },
+        )
+      ).map((each) => each.id.value);
+
+    expect(await share({ max: 2 })).toContain(only);
+    expect(await share({ ofEachWorkspace: 2 })).toHaveLength(3);
+    expect(await share({ exceptWorkspaces: [line.workspaceId] })).toEqual([
+      only,
+    ]);
+    expect(await share({ exceptTasks: [TaskId.of(only)] })).not.toContain(only);
+    // More than the 65,535 parameters one query may have.
+    const others = Array.from({ length: 70_000 }, (_, at) =>
+      TaskId.of(`task_${at}`),
+    );
+    expect(
+      await share({ exceptTasks: [...others, TaskId.of(only)] }),
+    ).toHaveLength(8);
   });
 });

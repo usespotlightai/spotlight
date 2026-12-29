@@ -310,6 +310,7 @@ describe('the notice of a surfaced pattern', () => {
       after: '9 in 100 runs',
       counts: 'pattern',
       afterDays: undefined,
+      sinceTake: undefined,
     });
 
     expect(created).toEqual([
@@ -348,6 +349,7 @@ describe('the notice of a surfaced pattern', () => {
       after: '30 in 700 runs',
       counts: 'station-corrections',
       afterDays: undefined,
+      sinceTake: undefined,
     });
 
     expect(created[0]?.points[0]).toBe(
@@ -372,10 +374,36 @@ describe('the notice of a surfaced pattern', () => {
       after: '30 in 40 runs',
       counts: 'pattern',
       afterDays: 1,
+      sinceTake: undefined,
     });
 
     expect(created[0]?.points[0]).toBe(
       'The pattern came back 30 in 40 runs in the 1 day after the merge, against 1 in 100 runs in the 28 days before it.',
+    );
+  });
+
+  it('counts since the station took the change when it took it on a later day than the merge', async () => {
+    const created: NoticeOf[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+        allowsExternalLink: () => true,
+      }),
+    ).revertSuggested({
+      ...PLACE,
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+      before: '1 in 100 runs',
+      after: '30 in 40 runs',
+      counts: 'pattern',
+      afterDays: 10,
+      sinceTake: true,
+    });
+
+    expect(created[0]?.points[0]).toBe(
+      'The pattern came back 30 in 40 runs since the station took the change, against 1 in 100 runs in the 28 days before the merge.',
     );
   });
 
@@ -428,6 +456,31 @@ describe('the notice of a surfaced pattern', () => {
           'The pattern waits for the team again. File a new task, or dismiss the pattern.',
         ],
       }),
+    ]);
+  });
+
+  it('resolves the notice of the revert that a pattern no longer waits because of, and no other', async () => {
+    const resolved: unknown[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        resolve: async (each) => {
+          resolved.push(each);
+        },
+      }),
+    ).revertPassed(
+      PLACE.patternId,
+      PLACE.teamId,
+      new Date('2026-12-02T03:34:50.000Z'),
+    );
+
+    expect(resolved).toEqual([
+      {
+        teamId: PLACE.teamId,
+        form: 'pattern',
+        subject: 'pattern pattern_1 fix reverted 2026-12-02T03:34:50.000Z',
+        endedAt: null,
+      },
     ]);
   });
 });

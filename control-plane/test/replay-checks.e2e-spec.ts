@@ -3,8 +3,23 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  PULL_REQUEST_HEADS,
+  type PullRequestHeadsPort,
+} from '@replays/application/ports/pull-request-heads.port';
+import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
+import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
+import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
+import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
+import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
+import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
+import { ReplayCheckReplacedError } from '@replays/domain/exceptions/replay-check-replaced.error';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import { AskedPush } from '@replays/domain/value-objects/asked-push.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
@@ -17,10 +32,19 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { DrizzleReplayCheckRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-check.repository';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import {
   WORKING_COPY_ARCHIVE_STORE,
   type WorkingCopyArchiveStorePort,
 } from '@runs/application/ports/working-copy-archive-store.port';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -34,8 +58,16 @@ import {
 } from '@work/application/ports/attachment-store.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, inArray, sql } from 'drizzle-orm';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import {
@@ -48,6 +80,11 @@ import {
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
+import {
+  duringASave,
+  whileACheckIsWritten,
+  whileSaved,
+} from './support/held-saves';
 import { keptSet } from './support/kept-sets';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -425,6 +462,8 @@ beforeAll(async () => {
       .overrideProvider(ATTACHMENT_STORE)
       .useValue(attachmentStore),
   );
+  // No replay here gets runs: its workspace has no GitHub, so they would fail at once and finish the replay before a test stops or ends it.
+  app.get(DispatchReplayRuns).processDue = async () => {};
   db = app.get(DRIZZLE);
   team = await createTeam(
     db,
@@ -536,7 +575,17 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('a replay check', () => {
+// The workspace has no GitHub connection, so each run ends as failed the moment it is queued, and a replay whose runs all ended is finished before a stop comes. Held back, a replay stays queued until the test stops it.
+const startingNoRuns = () => {
+  const turn = vi
+    .spyOn(app.get(DispatchReplayRuns), 'processDue')
+    .mockResolvedValue();
+
+  onTestFinished(() => turn.mockRestore());
+};
+
+// A test that ran out of time would go on inside the next one, at the same station, and its check would keep the next one's baseline running.
+describe('a replay check', { timeout: 180_000 }, () => {
   it('answers no-runs-to-replay, saying why, when the station has no replay set yet', async () => {
     const rejected = (await bearing(planToken)
       .post(`${teamPath()}/replay-checks`, checkBody(planned()))
@@ -1005,6 +1054,60 @@ describe('a replay check', () => {
     }
   });
 
+  it('starts one check when two ask for the same change at once, and answers it to both', async () => {
+    await createSet([originals[0], originals[2], await anOriginal()]);
+
+    const snapshots = app.get(LiveCandidates);
+    const keep = snapshots.kept.bind(snapshots);
+    const asked: string[] = [];
+    let bothAsked = (): void => undefined;
+    const overlapping = new Promise<void>((resolve) => {
+      bothAsked = resolve;
+    });
+    // Neither goes on to write its check before both have looked for one and found none.
+    const keeping = vi
+      .spyOn(snapshots, 'kept')
+      .mockImplementation(async (candidate) => {
+        if (candidate.kind === 'planned') {
+          asked.push(candidate.id.value);
+          if (asked.length === 2) {
+            bothAsked();
+          }
+          await overlapping;
+        }
+
+        return keep(candidate);
+      });
+
+    onTestFinished(() => keeping.mockRestore());
+
+    const change = checkBody(planned({ prompt: 'Build it, asked twice.' }));
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        bearing(planToken).post(`${teamPath()}/replay-checks`, change),
+      ),
+    );
+    const [one, two] = both.map((each) => bodyOf<CheckRead>(each));
+
+    expect(asked).toHaveLength(2);
+    expect(
+      await db
+        .select({ id: schema.replayCheck.id })
+        .from(schema.replayCheck)
+        .where(inArray(schema.replayCheck.candidateId, asked)),
+    ).toEqual([{ id: one.id }]);
+    expect(
+      await db
+        .select({ id: schema.replayCandidate.id })
+        .from(schema.replayCandidate)
+        .where(inArray(schema.replayCandidate.id, asked)),
+    ).toEqual([{ id: one.candidateId }]);
+    expect(both.map((each) => each.status).sort((a, b) => a - b)).toEqual([
+      200, 201,
+    ]);
+    expect(two.id).toBe(one.id);
+  });
+
   it('is undecided, saying so, once the baseline it found is gone and none can come', async () => {
     await createSet([originals[0], await anOriginal()]);
     const check = await startCheck(planned({ prompt: 'Build it, baseless.' }));
@@ -1032,6 +1135,7 @@ describe('a replay check', () => {
   });
 
   it('is stopped by those who may plan: its replay and the baseline it started stop, and it ends undecided, saying someone asked', async () => {
+    startingNoRuns();
     await createSet([originals[0], await anOriginal()]);
     const check = await startCheck(
       planned({ prompt: 'Build it, until told.' }),
@@ -1076,6 +1180,7 @@ describe('a replay check', () => {
   });
 
   it('stops a check that waits only for a baseline an earlier check, already stopped, would otherwise pick up (R9-5a)', async () => {
+    startingNoRuns();
     await createSet([originals[0], await anOriginal()]);
     const first = await startCheck(planned({ prompt: 'Build it, first.' }));
     const firstBaseline = await baselineOf(first);
@@ -1131,6 +1236,7 @@ describe('a replay check', () => {
   });
 
   it('stops only a check’s own runs while another running check measures against its baseline, and says so (R9-5a)', async () => {
+    startingNoRuns();
     await createSet([originals[2], await anOriginal()]);
     // Of two pull requests, so the later does not supersede the earlier.
     const [one, two] = await Promise.all([
@@ -1172,6 +1278,390 @@ describe('a replay check', () => {
       baseline: { state: 'stopped' },
       stopNote: null,
     });
+  });
+
+  it('is stopped while its runs start, although its replay and its baseline are saved again and again', async () => {
+    startingNoRuns();
+    await createSet([originals[0], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, starting still.' }),
+    );
+    const baseline = await baselineOf(check);
+    const stop = () =>
+      bearing(planToken)
+        .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
+        .then((answer) => answer);
+
+    const answer = await whileSaved(app, check.replayId, () =>
+      whileSaved(app, present(baseline), stop),
+    );
+
+    expect(answer.status).toBe(200);
+    expect(bodyOf(answer)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: { state: 'stopped', stoppedBecause: 'requested' },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+      stopNote: null,
+    });
+  });
+
+  it('starts no baseline for a check whose stop is waiting for a save of its replay, and keeps no config for it', async () => {
+    startingNoRuns();
+    const starting = app.get(StartWantedBaseline);
+    const start = starting.requested.bind(starting);
+    const asked: ReplayBaselineRequested[] = [];
+    const deliveries = vi
+      .spyOn(starting, 'requested')
+      .mockImplementation(async (event) => {
+        asked.push(event);
+      });
+    const ensuring = vi
+      .spyOn(app.get(EnsureCheckBaselines), 'processDue')
+      .mockResolvedValue();
+
+    onTestFinished(() => {
+      deliveries.mockRestore();
+      ensuring.mockRestore();
+    });
+
+    await createSet([originals[2], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, stopped before its baseline.' }),
+      63,
+    );
+    const wanted = await eventually(async () =>
+      asked.find((each) => each.replayId.value === check.replayId),
+    );
+
+    const [answer] = await duringASave(
+      app,
+      check.replayId,
+      { stops: 1, starts: 1 },
+      async (stopsWait) => {
+        const stopping = bearing(planToken)
+          .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
+          .then((each) => each);
+
+        await stopsWait();
+
+        return Promise.all([stopping, start(wanted)]);
+      },
+    );
+
+    expect(answer.status).toBe(200);
+    expect(
+      await db
+        .select({ id: schema.replay.id })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, wanted.baselineId.value)),
+    ).toEqual([]);
+    expect(
+      await db
+        .select({ id: schema.replayCandidate.id })
+        .from(schema.replayCandidate)
+        .where(eq(schema.replayCandidate.id, wanted.candidateId.value)),
+    ).toEqual([]);
+  });
+
+  it('ends a check that a second push replaces before its replay exists, and starts no replay for it afterwards', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const starting = app.get(StartCheckReplays);
+    const start = starting.replayOf.bind(starting);
+    // The request and its delivery both start the replay; neither gets to it here.
+    const starts = vi.spyOn(starting, 'replayOf').mockResolvedValue();
+
+    onTestFinished(() => starts.mockRestore());
+
+    const pushed = async (prompt: string) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            checkBody(planned({ prompt }), 64),
+          )
+          .expect(201),
+      );
+    const first = await pushed('Build it, pushed once.');
+    const second = await pushed('Build it, pushed twice.');
+
+    await eventually(
+      async () => (await readCheck(first.id)).result === 'undecided',
+    );
+    await start(
+      ReplayCheckId.of(first.id),
+      ChangeActor.spotlight(team.workspaceId),
+    );
+
+    expect(await readCheck(first.id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      candidate: { state: null, stoppedBecause: 'superseded' },
+    });
+    expect((await readCheck(second.id)).result).toBe('running');
+    expect(
+      await db
+        .select({ id: schema.replay.id })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, first.replayId)),
+    ).toEqual([]);
+  });
+
+  it('answers a push that comes back and stops no other check, checks a replaced one anew only once, however often it is asked, and starts nothing for an older push', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    await db
+      .update(schema.line)
+      .set({ source: { repository: 'acme/platform', path: 'delivery.tf' } })
+      .where(eq(schema.line.id, DELIVERY));
+    let head = '';
+    const ofBase = 'b'.repeat(40);
+    const heads = app.get<PullRequestHeadsPort>(PULL_REQUEST_HEADS);
+    const reads = [
+      vi.spyOn(heads, 'headOf').mockImplementation(async (_, at) => {
+        expect(at.number).toBe(65);
+
+        return { commit: head, merged: null };
+      }),
+      vi.spyOn(heads, 'lastSharedBy').mockResolvedValue('0'.repeat(40)),
+      vi
+        .spyOn(heads, 'isOnBaseOrDefault')
+        .mockImplementation(async (_, _at, commit) => commit === ofBase),
+    ];
+    const commitOf = (key: string) => key.replaceAll('-', '').padEnd(40, '0');
+    const asked = async (prompt: string, key: string, status = 201) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            {
+              ...checkBody(planned({ prompt })),
+              reference: { commit: commitOf(key), pullRequest: 65 },
+            },
+            key,
+          )
+          .expect(status),
+      );
+    const overtaken = async (prompt: string, key: string, known?: string) => {
+      const asking = bearing(planToken).post(
+        `${teamPath()}/replay-checks`,
+        {
+          ...checkBody(planned({ prompt })),
+          reference: { commit: commitOf(key), pullRequest: 65 },
+        },
+        key,
+      );
+
+      return bodyOf<Problem>(
+        await (
+          known === undefined
+            ? asking
+            : asking.set('Spotlight-Known-Problems', known)
+        ).expect(409),
+      );
+    };
+    const pushed = (prompt: string, key: string, status = 201) => {
+      head = commitOf(key);
+
+      return asked(prompt, key, status);
+    };
+    const [one, other] = ['Build it, there.', 'Build it, and back.'];
+    const [oneKey, otherKey] = [randomUUID(), randomUUID()];
+    const first = await pushed(one, oneKey);
+
+    await replayStarted(first.replayId);
+    const baseline = present(await baselineOf(first));
+    await endReplay(first.replayId, () => true);
+    await endReplay(baseline, () => true);
+    expect((await readCheck(first.id)).result).toBe('passed');
+
+    const between = await pushed(other, otherKey);
+    await replayStarted(between.replayId);
+
+    // An old CI job of the first push runs again.
+    expect(await asked(one, oneKey)).toMatchObject({ id: first.id });
+    expect((await readCheck(between.id)).result).toBe('running');
+
+    const back = await pushed(one, randomUUID(), 200);
+
+    expect(back).toMatchObject({ id: first.id, reused: true });
+    expect((await readCheck(between.id)).result).toBe('running');
+
+    await pushed('Build it, elsewhere.', randomUUID());
+    await eventually(
+      async () => (await readCheck(between.id)).result === 'undecided',
+    );
+    expect(await readCheck(between.id)).toMatchObject({
+      candidate: { stoppedBecause: 'superseded' },
+    });
+
+    // An older push starts no check in place of the one that was replaced, and a CLI from before this answer gets one it knows.
+    const refused = {
+      status: 409,
+      detail: `Commit ${commitOf(otherKey).slice(0, 7)} is not the newest push of PR #65. There is a newer push, so Spotlight started no check for this commit.`,
+    };
+
+    expect(await overtaken(other, otherKey)).toMatchObject({
+      ...refused,
+      type: 'urn:spotlight:problem:no-runs-to-replay',
+    });
+    expect(
+      await overtaken(other, otherKey, 'one-more, not-newest-push'),
+    ).toMatchObject({
+      ...refused,
+      type: 'urn:spotlight:problem:not-newest-push',
+    });
+    expect((await readCheck(first.id)).result).toBe('passed');
+
+    const again = await Promise.all([1, 2].map(() => pushed(other, otherKey)));
+
+    expect(again[0].id).not.toBe(between.id);
+    expect(again[1].id).toBe(again[0].id);
+    expect((await readCheck(again[0].id)).result).toBe('running');
+    expect(await pushed(one, oneKey)).toMatchObject({ id: first.id });
+    expect((await readCheck(again[0].id)).result).toBe('running');
+
+    // Some CI jobs name the last commit of the base branch, which is no older push.
+    expect(
+      (
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            {
+              ...checkBody(planned({ prompt: 'Build it, on a comment.' })),
+              reference: { commit: ofBase, pullRequest: 65 },
+            },
+            randomUUID(),
+          )
+          .expect(201)
+      ).status,
+    ).toBe(201);
+
+    for (const each of reads) {
+      each.mockRestore();
+    }
+    await db
+      .update(schema.line)
+      .set({ source: null })
+      .where(eq(schema.line.id, DELIVERY));
+  });
+
+  it('lets a push look again whose place is taken while its check answers again', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const checkedAs = async (prompt: string, commit: string) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            {
+              ...checkBody(planned({ prompt })),
+              reference: { commit, pullRequest: 66 },
+            },
+            randomUUID(),
+          )
+          .expect(201),
+      );
+    const first = await checkedAs('Build it, first.', COMMIT);
+
+    await replayStarted(first.replayId);
+    const baseline = present(await baselineOf(first));
+    await endReplay(first.replayId, () => true);
+    await endReplay(baseline, () => true);
+
+    const running = await checkedAs('Build it, second.', 'e'.repeat(40));
+    await replayStarted(running.replayId);
+
+    const checks = app.get(DrizzleReplayCheckRepository);
+    const sets = app.get(DrizzleReplaySetRepository);
+
+    // Nothing else saves a check once it knows its baseline, so only the one written below can take the place of the push.
+    await eventually(async () => {
+      await app.get(EnsureCheckBaselines).processDue();
+
+      return (await checks.ofPullRequest(StationId.of(BUILD), 66)).every(
+        (each) => !each.awaitsBaseline,
+      );
+    });
+
+    const push = AskedPush.of(
+      PlannedRef.of({ commit: COMMIT, pullRequest: 66 }),
+      'newest',
+      await checks.ofPullRequest(StationId.of(BUILD), 66),
+    );
+    const [row] = await db
+      .select()
+      .from(schema.replayCheck)
+      .where(eq(schema.replayCheck.id, running.id));
+
+    let hasCome = false;
+
+    await expect(
+      whileACheckIsWritten(
+        app,
+        {
+          ...present(row),
+          id: randomUUID(),
+          replayId: null,
+          change: 'c'.repeat(64),
+          referenceCommit: 'f'.repeat(40),
+          createdAt: new Date(present(row).createdAt.getTime() + 1000),
+        },
+        (comesToTheSet) =>
+          new StopSupersededChecks(
+            checks,
+            partial<ReplaySetRepository>({
+              locked: (id) => {
+                hasCome = true;
+                comesToTheSet();
+
+                return sets.locked(id);
+              },
+            }),
+            app.get(DrizzleReplayRepository),
+            app.get(CheckEvaluations),
+            app.get<ClockPort>(CLOCK),
+            app.get<TransactionPort>(TRANSACTION),
+          ).answersAgain(ReplayCheckId.of(first.id), push),
+      ),
+    ).rejects.toThrow(ReplayCheckReplacedError);
+    expect(hasCome).toBe(true);
+
+    expect((await readCheck(running.id)).result).toBe('running');
+  });
+
+  it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const [one, two] = await Promise.all([
+      startCheck(planned({ prompt: 'Build it, both.' }), 61),
+      startCheck(planned({ prompt: 'Build it, both stopped.' }), 62),
+    ]);
+    const shared = present(await baselineOf(one));
+
+    expect(await baselineOf(two)).toBe(shared);
+
+    const answers = await duringASave(app, shared, { stops: 2 }, () =>
+      Promise.all(
+        [one, two].map((each) =>
+          bearing(planToken)
+            .post(`${teamPath()}/replay-checks/${each.id}/stop`, {}, null)
+            .then((answer) => answer),
+        ),
+      ),
+    );
+
+    expect(answers.map((each) => each.status)).toEqual([200, 200]);
+    expect(
+      firstOf(
+        await db
+          .select({ state: schema.replay.state })
+          .from(schema.replay)
+          .where(eq(schema.replay.id, shared)),
+      )?.state,
+    ).toBe('stopped');
   });
 
   it('replays a change to the memory sets of the station as planned, never as dependency-changed, and keeps checks of other memories apart', async () => {

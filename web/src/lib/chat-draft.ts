@@ -16,6 +16,7 @@ export type DraftAttachment = {
   readonly size: number;
   readonly image: boolean;
   readonly uploadedAt: number;
+  readonly onDevice?: 'waiting' | 'uploaded';
 };
 
 export type DraftSettings = {
@@ -55,7 +56,10 @@ const isAttachment = (value: unknown): value is DraftAttachment =>
   isText(value.name) &&
   typeof value.size === 'number' &&
   typeof value.image === 'boolean' &&
-  typeof value.uploadedAt === 'number';
+  typeof value.uploadedAt === 'number' &&
+  (value.onDevice === undefined ||
+    value.onDevice === 'waiting' ||
+    value.onDevice === 'uploaded');
 
 const optionalText = (value: unknown): value is string | undefined =>
   value === undefined || isText(value);
@@ -140,7 +144,7 @@ export const expiredUploads = (
   expired: DraftAttachment[];
 } => {
   const fresh = (each: DraftAttachment) =>
-    now - each.uploadedAt <= UPLOAD_MAX_AGE_MS;
+    each.onDevice !== undefined || now - each.uploadedAt <= UPLOAD_MAX_AGE_MS;
 
   return {
     kept: attachments.filter(fresh),
@@ -180,4 +184,5 @@ export const restoredAttachments = (
     id: each.id,
     uploadedAt: each.uploadedAt,
     restored: true,
+    onDevice: each.onDevice,
   }));

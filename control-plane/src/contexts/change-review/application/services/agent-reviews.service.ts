@@ -2,6 +2,7 @@ import type {
   ReviewedTask,
   WorkPort,
 } from '@change-review/application/ports/work.port';
+import type { ReviewedCommits } from '@change-review/application/services/reviewed-commits.service';
 import type { SubmitReview } from '@change-review/application/services/submit-review.service';
 import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
@@ -23,6 +24,7 @@ export class AgentReviews implements PullRequestReviewingPort {
     private readonly work: WorkPort,
     private readonly comments: ReviewCommentRepository,
     private readonly submitting: SubmitReview,
+    private readonly commits: ReviewedCommits,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
   ) {}
@@ -50,13 +52,16 @@ export class AgentReviews implements PullRequestReviewingPort {
   }
 
   async submit(on: ReviewingRun, verdict: SubmittedVerdict): Promise<string> {
+    const task = await this.reviewed(on);
+
     return (
       await this.submitting.submit({
-        task: await this.reviewed(on),
+        task,
         repository: null,
         author: ReviewAuthor.agent(on.runId),
         verdict: verdict.verdict,
         body: verdict.body ?? '',
+        reviewedCommit: await this.commits.byAgent(on.runId, task),
       })
     ).value;
   }

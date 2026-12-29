@@ -1,5 +1,9 @@
 import { rateOf } from '@insights/domain/services/measures';
-import { NO_RUNS, type TallyCounts } from '@insights/domain/services/run-tally';
+import {
+  costPerRunOf,
+  NO_RUNS,
+  type TallyCounts,
+} from '@insights/domain/services/run-tally';
 import {
   ALERT_MEASURES,
   type AlertMeasure,
@@ -146,9 +150,7 @@ const readingOfCounts = (
       };
     case 'cost_per_run':
       return {
-        value: tally.cost
-          ? rateOf(tally.cost.amount, tally.runs - tally.unpriced)
-          : null,
+        value: costPerRunOf(tally),
         measured: measured.usageRecorded,
         currency,
       };

@@ -1,6 +1,7 @@
 import { useParams } from 'react-router';
 
 import { NotFound } from '@/components/shared/NotFound';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -14,11 +15,11 @@ export function WorkspacePageNotFound() {
 
   return (
     <NotFound
-      title="Page not found"
+      title={t('pages.workspacePageNotFound.title')}
       to={inboxPath(slug)}
-      action="Open the inbox"
+      action={t('pages.workspacePageNotFound.openInbox')}
     >
-      Spotlight has no page at that address.
+      {t('pages.workspacePageNotFound.description')}
     </NotFound>
   );
 }

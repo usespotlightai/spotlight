@@ -1,13 +1,33 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { EmptyChatMessageError } from '@work/domain/exceptions/empty-chat-message.error';
 import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-message.error';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
-const MAX_LENGTH = 20_000;
+const GAP = '\n\n';
 
 export class ChatMessageBody {
-  private constructor(readonly value: string) {}
+  static readonly MAX_LENGTH = 20_000;
+
+  private constructor(
+    // What its writer said.
+    readonly words: string,
+    // What Spotlight tells the agent under it. People do not see it.
+    readonly notice: string | null = null,
+  ) {}
+
+  // All that the agent reads.
+  get value(): string {
+    return this.notice === null
+      ? this.words
+      : `${this.words}${GAP}${this.notice}`;
+  }
+
+  // How long a notice under it can be.
+  get room(): number {
+    return ChatMessageBody.MAX_LENGTH - this.words.length - GAP.length;
+  }
 
   static of(raw: string): ChatMessageBody {
     const trimmed = raw.trim();
@@ -15,9 +35,9 @@ export class ChatMessageBody {
     if (trimmed.length === 0) {
       throw new EmptyChatMessageError();
     }
-    if (trimmed.length > MAX_LENGTH) {
+    if (trimmed.length > ChatMessageBody.MAX_LENGTH) {
       throw new InvalidChatMessageError(
-        `must be at most ${MAX_LENGTH} characters`,
+        `must be at most ${ChatMessageBody.MAX_LENGTH} characters`,
       );
     }
 
@@ -28,8 +48,8 @@ export class ChatMessageBody {
     const trimmed = raw.trim();
 
     return ChatMessageBody.of(
-      trimmed.length > MAX_LENGTH
-        ? `${trimmed.slice(0, MAX_LENGTH - 1)}…`
+      trimmed.length > ChatMessageBody.MAX_LENGTH
+        ? `${startOf(trimmed, ChatMessageBody.MAX_LENGTH - 1)}…`
         : trimmed,
     );
   }
@@ -60,7 +80,22 @@ export class ChatMessageBody {
     );
   }
 
+  withNotice(raw: string): ChatMessageBody {
+    const notice = raw.trim();
+
+    if (notice.length === 0) {
+      throw new InvalidChatMessageError('cannot have a notice that is empty');
+    }
+    if (notice.length > this.room) {
+      throw new InvalidChatMessageError(
+        `must be at most ${ChatMessageBody.MAX_LENGTH} characters with its notice`,
+      );
+    }
+
+    return new ChatMessageBody(this.words, notice);
+  }
+
   equals(other: ChatMessageBody): boolean {
-    return this.value === other.value;
+    return this.words === other.words && this.notice === other.notice;
   }
 }

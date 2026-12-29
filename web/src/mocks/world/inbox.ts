@@ -57,7 +57,10 @@ const answers = (entry: InboxConversation): boolean =>
   entry.standing === 'asked' ||
   entry.standing === 'team';
 
-type StoredNotice = Omit<InboxNoticeResponseDto, Shown | 'resolvable'>;
+type StoredNotice = Omit<
+  InboxNoticeResponseDto,
+  Shown | 'resolvable' | 'ongoing'
+>;
 
 type StoredRun = Omit<InboxRunResponseDto, Shown>;
 
@@ -122,7 +125,9 @@ export type ShownConversation = InboxConversation &
 
 type ShownEntry =
   | ShownConversation
-  | (StoredNotice & Showing & Pick<InboxNoticeResponseDto, 'resolvable'>)
+  | (StoredNotice &
+      Showing &
+      Pick<InboxNoticeResponseDto, 'resolvable' | 'ongoing'>)
   | (StoredRun & Showing)
   | (StoredChat & Showing);
 
@@ -146,7 +151,12 @@ export const shown = (entry: InboxEntry): ShownEntry => {
     return shownConversation(entry);
   }
   if (entry.kind === 'notice') {
-    return { ...entry, ...showing(entry), resolvable: !entry.resolved };
+    return {
+      ...entry,
+      ...showing(entry),
+      resolvable: !entry.resolved,
+      ongoing: false,
+    };
   }
 
   return { ...entry, ...showing(entry) };
@@ -323,10 +333,10 @@ const NOTICES: StoredNotice[] = [
     teamId: PLATFORM_ID,
     form: 'advice',
     headline:
-      'The search of the Implementation station stalled on causes outside the config',
+      'Issues outside the configuration blocked the search for the Implementation station',
     points: [
-      '“Reconcile open invoices after the retry drain”: the cause is the check. The reconcile script needs the billing database, which the runner cannot reach. Please fix the check of the station.',
-      '“Drain the stuck retry queues”: the cause is the judge. It wants a test for every change, but this change has nothing to test. Please fix the claims of the judge.',
+      '“Reconcile open invoices after the retry drain”: the cause is the check. The reconcile script needs the billing database, which the runner cannot reach. Fix the station’s check.',
+      '“Drain the stuck retry queues”: the cause is the judge. It wants a test for every change, but this change has nothing to test. Update the judge’s claims.',
       '“Upgrade the Postgres driver”: the cause is the task itself. Its migration rewrites 1.3M invoice rows, which no candidate finishes in time. Spotlight takes the task out of the replay set.',
     ],
     link: STATION_LINK,
@@ -626,6 +636,8 @@ const setupItem = (createdAt: string, resolved: boolean): InboxConversation => {
         attachments: [],
         at: createdAt,
         author: null,
+        agent: null,
+        tagged: [],
         coAuthors: [],
         source: null,
         deferredTo: null,

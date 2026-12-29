@@ -3,12 +3,17 @@ import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/c
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { SaidReview } from '@maintenance/application/ports/missed-reviews.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   CorrectedRun,
   CorrectedTask,
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import {
+  groupedTaskOf,
+  startedAtItsEnd,
+} from '@maintenance/application/services/sorting-at-task-end';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -28,6 +33,7 @@ import {
   passesOn,
   sentBackRunOf,
 } from '@maintenance/domain/services/sent-back-run';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -45,6 +51,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -142,15 +149,14 @@ interface Recorded {
   readonly author: UserId | null;
   readonly at: Date;
   readonly outside?: OutsideCause | null;
+  readonly reverted?: PullRequestUrl | null;
 }
 
 // What a person writes on a task: a message, or an answer to what its agent asked.
 const SAID_BY_A_PERSON: ReadonlySet<string> = new Set(['message', 'answered']);
 
-const DECIDING_ACTIONS: ReadonlySet<string> = new Set([
-  'accepted',
-  'dismissed',
-]);
+// A person moved the task to its last station. Refusing a tool call decides nothing: the task goes on.
+const DECIDING_ACTION = 'accepted';
 
 const ACTED_AS: Readonly<Partial<Record<string, 'sent-back' | 'held'>>> = {
   'sent-back': 'sent-back',
@@ -171,6 +177,7 @@ export class RecordCorrections {
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
     private readonly clock: ClockPort,
+    private readonly merges: PullRequestMergesPort,
   ) {}
 
   async noted(
@@ -206,7 +213,7 @@ export class RecordCorrections {
     at: Date;
     notePosition: number | null;
   }): Promise<void> {
-    if (DECIDING_ACTIONS.has(input.action)) {
+    if (input.action === DECIDING_ACTION) {
       await this.decided(input.taskId);
       return;
     }
@@ -369,11 +376,15 @@ export class RecordCorrections {
       by: PullRequestUrl.of(revert.revertedBy),
       reason: revert.reason,
     };
+    const madeAt = (
+      await this.merges.mergedAt(revert.workspaceId, [said.by])
+    ).get(said.by.value);
 
     await this.recorded(task, {
       source: 'revert',
       key: revertKeyOf(said.by),
       text: revertTextOf(said),
+      reverted: PullRequestUrl.of(revert.pullRequest),
       place: CorrectionPlace.of({
         repository: Repository.of(revert.repository),
       }),
@@ -381,7 +392,8 @@ export class RecordCorrections {
       reviewedHead: null,
       notePosition: null,
       author: null,
-      at: revert.at,
+      // Every later update of the pull request names its revert too, so that time may lie after the revert: the correction is never younger than the revert itself, or it would open a fix again that landed since.
+      at: madeAt && madeAt.getTime() < revert.at.getTime() ? madeAt : revert.at,
     });
   }
 
@@ -479,17 +491,10 @@ export class RecordCorrections {
     }
 
     await this.transaction.inTransaction(async () => {
-      const found = await this.groupings.ofTask(taskId);
+      const found = await this.groupings.ofTaskLocked(taskId);
 
       if (!found) {
-        await this.groupings.add(
-          TaskGrouping.decided({
-            taskId,
-            workspaceId: task.workspaceId,
-            teamId: task.teamId,
-            lineId: task.lineId,
-          }),
-        );
+        await this.groupings.add(TaskGrouping.decided(groupedTaskOf(task)));
         return;
       }
 
@@ -497,6 +502,21 @@ export class RecordCorrections {
 
       if (again !== found) {
         await this.groupings.save(again);
+      }
+    });
+  }
+
+  // The task finished: with no pull request, nothing else may ever decide it.
+  async finished(taskId: TaskId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      if (!(await this.groupings.ofTaskLocked(taskId))) {
+        await startedAtItsEnd(
+          { work: this.work, groupings: this.groupings },
+          taskId,
+          (await this.corrections.ofTask(taskId)).filter(
+            (each) => !each.classified,
+          ),
+        );
       }
     });
   }
@@ -541,7 +561,11 @@ export class RecordCorrections {
 
     await this.recorded(
       task,
-      this.fromNote(note, source),
+      // Spotlight may hear of the act before the message itself: a bare retry is no correction either way.
+      {
+        ...this.fromNote(note, source),
+        outside: outsideCauseOfMessage(note.text, null),
+      },
       source === 'sent-back' ? await this.sentBackRun(task, note) : null,
     );
   }
@@ -556,17 +580,28 @@ export class RecordCorrections {
       (await this.producingRun(task, recorded)) ??
       (await this.work.agentRunBefore(task.id, recorded.at));
 
-    if (run) {
-      await this.recordedOn(task, run, recorded);
+    if (run?.lineId) {
+      await this.recordedOn(
+        task,
+        { runId: run.runId, lineId: run.lineId, stationId: run.stationId },
+        recorded,
+      );
       return;
     }
 
-    const reason = withoutRunReasonOf(
-      await this.work.producingRuns(task.id),
-      correctedWorkOf(recorded),
-    );
+    // The run that did the work is known, so no other run takes the correction.
+    const reason = run
+      ? 'line-gone'
+      : withoutRunReasonOf(
+          await this.work.producingRuns(task.id),
+          correctedWorkOf(recorded),
+        );
 
-    if (reason === null) {
+    // One recorded while its station was still there counts already.
+    if (
+      reason === null ||
+      (await this.corrections.withKey(task.id, recorded.key))
+    ) {
       return;
     }
 
@@ -595,7 +630,7 @@ export class RecordCorrections {
 
   private async recordedOn(
     task: CorrectedTask,
-    run: CorrectedRun,
+    run: CorrectedRun & { readonly lineId: LineId },
     recorded: Recorded,
   ): Promise<Correction | null> {
     return this.transaction.inTransaction(async () => {
@@ -626,10 +661,21 @@ export class RecordCorrections {
         key: recorded.key,
       });
 
-      const grouping = await this.groupings.ofTask(task.id);
+      const grouping = await this.groupings.ofTaskLocked(task.id);
 
-      if (grouping && !grouping.pending) {
-        await this.groupings.save(grouping.decidedAgain());
+      if (!grouping) {
+        // Spotlight can hear of the end of a task before it hears of what was said earlier.
+        await startedAtItsEnd(
+          { work: this.work, groupings: this.groupings },
+          task.id,
+          [added],
+        );
+      } else {
+        const again = afterOneMoreOpen(grouping);
+
+        if (again !== grouping) {
+          await this.groupings.save(again);
+        }
       }
 
       return added;

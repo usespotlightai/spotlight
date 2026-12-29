@@ -7,6 +7,7 @@ import {
 import { inviteKeys } from '@/hooks/api/useWorkspaceInvites';
 import { revokeInvite } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useRevokeInvite(
@@ -21,9 +22,7 @@ export function useRevokeInvite(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(error, 'Sorry, the invite couldn’t be revoked.'),
-        );
+        throw new Error(messageOf(error, t('common.useRevokeInvite.error')));
       }
     },
     onSettled: () =>

@@ -9,5 +9,7 @@ export class AddTaskCommand {
     readonly attachments: readonly string[] = [],
     readonly base: string | null = null,
     readonly blockedBy: readonly string[] = [],
+    readonly taskId: string | null = null,
+    readonly onlyWithoutAgent: boolean = false,
   ) {}
 }

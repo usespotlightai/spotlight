@@ -4,6 +4,7 @@ import { PromptSection } from '@/components/features/stations/config/PromptSecti
 import { StationProperties } from '@/components/features/stations/config/StationProperties';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export const CONFIG_LAYOUT =
   'grid w-full gap-x-14 gap-y-10 pt-3 @4xl/pane:grid-cols-[minmax(0,1fr)_20rem]';
@@ -20,7 +21,10 @@ export function StationConfig({ teamId, line, station }: StationConfigProps) {
   const searchability = useStationSearchability(teamId, station.id);
 
   return (
-    <section aria-label="Config" className={CONFIG_LAYOUT}>
+    <section
+      aria-label={t('stations.stationConfig.label')}
+      className={CONFIG_LAYOUT}
+    >
       <div className={CONFIG_MAIN}>
         <PromptSection stationId={station.id} prompt={station.agentPrompt} />
         <JudgeSection

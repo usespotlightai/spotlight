@@ -5,6 +5,7 @@ import type {
 } from '@identity/application/ports/invite-reader.port';
 import type { TeamRef } from '@identity/application/read-models/team-ref';
 import { WorkspaceInvite } from '@identity/domain/aggregates/workspace-invite.aggregate';
+import { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import { invitable } from '@identity/domain/value-objects/invite-spec.vo';
 import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
 import {
@@ -98,7 +99,7 @@ export class DrizzleInviteReader implements InviteReaderPort {
     const teams = await this.teamsOf([found.id]);
 
     return {
-      email: found.email,
+      email: EmailAddress.of(found.email),
       workspaceName: found.workspaceName,
       invitedBy: found.invitedBy,
       role: invitable(found.role),

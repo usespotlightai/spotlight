@@ -22,7 +22,7 @@ const ONE_PAGE = 50;
 const answerEverything = () => {
   const { runs } = world();
   for (const [taskId, ofTask] of Object.entries(runs)) {
-    runs[taskId] = ofTask.map((run) => ({
+    runs[taskId] = ofTask?.map((run) => ({
       ...run,
       waitingForYou: false,
       review:
@@ -115,7 +115,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the runs' }),
+      await canvas.findByRole('status', { name: 'Loading runs' }),
     ).toBeVisible();
   },
 };
@@ -124,9 +124,7 @@ export const ErrorState: Story = {
   name: 'Error',
   args: { state: 'error' },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Runs could not be loaded.'),
-    ).toBeVisible();
+    await expect(await canvas.findByText('Couldn’t load runs.')).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
     ).toBeVisible();

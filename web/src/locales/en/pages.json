@@ -1,0 +1,265 @@
+{
+  "acceptInvite": {
+    "invalidDescription": "This invitation may have been revoked or the link may be incomplete. Request a new invitation.",
+    "title": "{{invitedBy}} invited you to {{workspaceName}}",
+    "status": {
+      "accepted": "This invitation has already been accepted.",
+      "revoked": "This invitation is revoked.",
+      "expired": "This invitation has expired. Request a new one."
+    },
+    "loadErrorSubject": "Couldn’t load the invitation.",
+    "invalidTitle": "Invitation link doesn’t work"
+  },
+  "accountEmails": {
+    "addEmail": "Add email",
+    "empty": "Add any other email addresses you use with connected services.",
+    "title": "Emails",
+    "loading": "Loading your emails",
+    "signInEmail": "Sign-in email",
+    "loadErrorSubject": "Couldn’t load your emails."
+  },
+  "accountNotifications": {
+    "openMacosSettings": "Open macOS Settings",
+    "browserState": {
+      "unsupported": "This browser doesn’t support notifications.",
+      "blocked": "Your browser blocks Spotlight notifications. Allow notifications for this site in your browser settings.",
+      "onWhileOpen": "On while Spotlight is open. To turn notifications off, block them for this site in your browser settings.",
+      "on": "Works even when Spotlight is closed."
+    },
+    "title": "Notifications",
+    "loadErrorSubject": "Couldn’t load your notification settings.",
+    "openInDesktopLabel": "Open links in the desktop app",
+    "openInDesktopDescription": "Your browser will ask for permission the first time.",
+    "thisApp": "This app",
+    "thisBrowser": "This browser",
+    "loading": "Loading your notification settings",
+    "newInboxItems": "New inbox items"
+  },
+  "addHost": {
+    "runners": "Runners",
+    "title": "Add a host",
+    "description": "Hosts run agents for this workspace. They appear here when they connect."
+  },
+  "agentChat": {
+    "notFoundDescription": "Chat not found for this team.",
+    "notFoundTitle": "Chat not found",
+    "openChats": "Open chats",
+    "loadErrorSubject": "Couldn’t load the chat.",
+    "repliesLoadErrorSubject": "Couldn’t load the agent’s replies.",
+    "partialLoadErrorSubject": "Couldn’t load some of the agent’s replies.",
+    "title": "Chat"
+  },
+  "apiAccess": {
+    "createToken": "Create token",
+    "empty": "No workspace tokens yet. Create one to authenticate Terraform or a script.",
+    "title": "API access",
+    "workspaceTokens": "Workspace tokens",
+    "loading": "Loading tokens",
+    "loadErrorSubject": "Couldn’t load tokens.",
+    "workspaceTokensHint": "Terraform and scripts use these to access the workspace."
+  },
+  "authorizeDevice": {
+    "enterCodeDescription": "Enter the code shown by {{command}} in your terminal.",
+    "logInDescription": "Sign in to approve the code from your terminal or editor.",
+    "invalidDescription": "This code may be incomplete or expired. Run {{command}} again.",
+    "enterAnotherCode": "Enter another code",
+    "approvedDescription": "You can close this tab and go back to your terminal or editor.",
+    "deniedDescription": "The Spotlight CLI isn’t signed in. You can close this tab.",
+    "approveDescription": "The CLI can act as {{email}} in every workspace you belong to. Only approve a code you requested from your terminal or editor.",
+    "title": "Sign in to the Spotlight CLI",
+    "tooManyAttempts": "Too many attempts",
+    "loadErrorSubject": "Couldn’t load the code.",
+    "invalidTitle": "Code doesn’t work",
+    "approvedTitle": "Spotlight CLI is signed in",
+    "deniedTitle": "Sign-in denied",
+    "approveTitle": "Approve the Spotlight CLI?"
+  },
+  "createWorkspace": {
+    "loggedInAs": "Signed in as:",
+    "workspaceDescription": "A workspace brings your company’s teams together.",
+    "teamDescription": "A team has its own board, repository and integrations.",
+    "aboutDescription": "Your answers help us make Spotlight better.",
+    "workspaceName": "Workspace name",
+    "workspaceUrl": "Workspace URL",
+    "teamNameLabel": "Team name",
+    "back": "Back",
+    "logOutPending": "Signing out…",
+    "logOut": "Sign out",
+    "create": "Create workspace",
+    "workspaceTitle": "Create workspace",
+    "teamTitle": "Name your first team",
+    "aboutTitle": "Tell us about you",
+    "teamNamePlaceholder": "Product",
+    "continue": "Continue",
+    "createPending": "Creating workspace…"
+  },
+  "customSettingsPage": {
+    "loadErrorSubject": "Couldn’t load the {{label}} page.",
+    "loading": "Loading page",
+    "title": "Settings",
+    "loadErrorSubjectUnknown": "Couldn’t load this page."
+  },
+  "defaultWorkspace": {
+    "loadErrorSubject": "Couldn’t load your workspaces."
+  },
+  "desktopSignIn": {
+    "invalidDescription": "Incomplete link. Sign in again from the Spotlight app.",
+    "openingDescription": "Sign in to GitHub. The Spotlight app will open and sign you in with the same account.",
+    "invalidTitle": "Link doesn’t work",
+    "openingTitle": "Opening GitHub…"
+  },
+  "desktopSignInFailed": {
+    "description": "The sign-in code expired or your browser connected to a different Spotlight instance. Sign in again.",
+    "title": "Sign-in incomplete"
+  },
+  "gitHubInstalled": {
+    "requestedTitle": "Approval requested",
+    "requestedDescription": "A GitHub organization owner must approve the app before Spotlight can read or write data.",
+    "errorTitle": "Couldn’t connect the GitHub App",
+    "errorDescription": "Try again in a few minutes or reinstall the app from your team’s integrations.",
+    "pending": "Connecting the App to your workspace…",
+    "backToIntegrations": "Back to the team’s integrations"
+  },
+  "inbox": {
+    "resizeList": "Resize the inbox list",
+    "title": "Inbox",
+    "listLabel": "Inbox list",
+    "open": "Open",
+    "running": "Running",
+    "following": "Following",
+    "resolved": "Resolved",
+    "resolvedItems": "Couldn’t load resolved items.",
+    "itemLoadErrorSubject": "Couldn’t load the message."
+  },
+  "inboxIndex": {
+    "chooseItem": "Select an item to open it.",
+    "loadErrorSubject": "Couldn’t load the inbox."
+  },
+  "inboxItem": {
+    "inbox": "Inbox",
+    "loadErrorSubject": "Couldn’t load the message."
+  },
+  "inboxNotice": {
+    "inbox": "Inbox",
+    "loadErrorSubject": "Couldn’t load the notice."
+  },
+  "lineBoard": {
+    "notFoundDescription": "Line not found for this team.",
+    "lineLoadErrorSubject": "Couldn’t load the line.",
+    "tasksLoadErrorSubject": "Couldn’t load the tasks.",
+    "notFoundTitle": "Line not found"
+  },
+  "login": {
+    "title": "Sign in",
+    "description": "Welcome back. Sign in to continue."
+  },
+  "pageNotFound": {
+    "description": "Page not found.",
+    "openSpotlight": "Open Spotlight",
+    "title": "Page not found"
+  },
+  "publicChangeStack": {
+    "logIn": "Sign in",
+    "notFound": "This change stack is private or doesn’t exist.",
+    "loadErrorSubject": "Couldn’t load the change stack."
+  },
+  "run": {
+    "notFoundDescription": "Run not found for this team.",
+    "loadErrorSubject": "Couldn’t load the run.",
+    "notFoundTitle": "Run not found",
+    "openRuns": "Open the runs"
+  },
+  "runChangeStack": {
+    "loadErrorSubject": "Couldn’t load the change stack.",
+    "backToRun": "Back to the run"
+  },
+  "runners": {
+    "title": "Runners",
+    "loadErrorSubject": "Couldn’t load runners."
+  },
+  "secrets": {
+    "title": "Secrets",
+    "loadErrorSubject": "Couldn’t load secrets.",
+    "loading": "Loading secrets",
+    "empty": "No secrets. Define them in Terraform with <resource/>."
+  },
+  "station": {
+    "notFoundDescription": "Station not found on this line.",
+    "loadErrorSubject": "Couldn’t load the station.",
+    "notFoundTitle": "Station not found"
+  },
+  "task": {
+    "notFoundDescription": "Task not found for this team.",
+    "notFoundTitle": "Task not found"
+  },
+  "taskChangeStack": {
+    "title": "Change stack",
+    "loadErrorSubject": "Couldn’t load the change stack.",
+    "backToTask": "Back to the task"
+  },
+  "taskTrace": {
+    "emptyDescription": "The trace appears after a station processes this task.",
+    "openTask": "Open the task",
+    "task": "Task",
+    "title": "Trace",
+    "loadErrorSubject": "Couldn’t load the trace.",
+    "emptyTitle": "No runs yet"
+  },
+  "teamGeneral": {
+    "title": "General",
+    "loadErrorSubject": "Couldn’t load the team’s settings.",
+    "teamName": "Team name",
+    "loadingTeamName": "Loading team name"
+  },
+  "teamIndex": {
+    "loadErrorSubject": "Couldn’t load the lines.",
+    "loading": "Loading team"
+  },
+  "teamIntegrations": {
+    "title": "Integrations",
+    "loadErrorSubject": "Couldn’t load integrations.",
+    "loading": "Loading integrations",
+    "empty": "Define more integrations in Terraform with <resource/>."
+  },
+  "teamSkills": {
+    "title": "Skills",
+    "loadErrorSubject": "Couldn’t load skills.",
+    "loading": "Loading skills",
+    "empty": "No skills. Define them in Terraform with <resource/>."
+  },
+  "verifyEmail": {
+    "openSpotlight": "Open Spotlight",
+    "signInDescription": "Sign in to Spotlight to verify this email.",
+    "pendingDescription": "This takes a moment.",
+    "successDescription": "Spotlight can now recognize you by {{email}}.",
+    "signInTitle": "Verify your email",
+    "errorTitle": "Email not verified",
+    "errorDescription": "Couldn’t verify email address.",
+    "pendingTitle": "Verifying your email…",
+    "successTitle": "Email verified"
+  },
+  "workspace": {
+    "notFoundTitle": "Workspace not found",
+    "createWorkspace": "Create a workspace",
+    "loadErrorSubject": "Couldn’t load the workspace.",
+    "notFoundDescription": "No workspace found at {{address}}, or you don’t have access."
+  },
+  "workspaceGeneral": {
+    "title": "General",
+    "loadErrorSubject": "Couldn’t load workspace settings.",
+    "workspaceName": "Workspace name",
+    "loadingWorkspaceName": "Loading workspace name",
+    "avatar": "Avatar",
+    "address": "Address"
+  },
+  "workspaceMembers": {
+    "invitePeople": "Invite people",
+    "title": "Members",
+    "loadErrorSubject": "Couldn’t load workspace members."
+  },
+  "workspacePageNotFound": {
+    "description": "Page not found.",
+    "title": "Page not found",
+    "openInbox": "Open the inbox"
+  }
+}

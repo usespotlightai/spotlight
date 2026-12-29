@@ -4,6 +4,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { sized } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import {
   CONNECTION_OUTCOME_LABELS,
   type ConnectionGroup,
@@ -45,8 +46,8 @@ export function ConnectionRow({ group }: { group: ConnectionGroup }) {
         <TooltipContent className="flex max-w-80 flex-col gap-1">
           <span className="font-medium">{group.destination}</span>
           <span>
-            {shown} · {group.count}{' '}
-            {group.count === 1 ? 'connection' : 'connections'}
+            {shown} ·{' '}
+            {t('runs.connectionRow.connectionCount', { count: group.count })}
           </span>
           <span>{OUTCOME_DESCRIPTION[group.outcome]}</span>
           <span>{formatTraffic(group)}</span>

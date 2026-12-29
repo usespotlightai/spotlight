@@ -49,7 +49,8 @@ export class ChatLoader {
       !team ||
       team.slug !== slug ||
       !team.workspaceId.equals(chat.workspaceId) ||
-      !(await this.access.standingOn(chat.teamId, viewer)).seesTasks
+      !(await this.access.standingOn(chat.teamId, viewer)).seesTasks ||
+      (chat.scope.isShared && !(await this.access.opensChat(chat, viewer)))
     ) {
       throw new UnknownChatError(chatId);
     }

@@ -53,19 +53,22 @@ export class NoteByCallbackHandler implements CommandHandlerPort<
       }
 
       const fired = callbackToken.firing
-        ? await this.history.chainOf(
+        ? await this.history.firedAs(
             callbackToken.workspaceId,
             callbackToken.firing,
           )
         : null;
       const noted = await this.causation.runWith(
-        (fired ?? this.causation.current()).append(callbackToken.causeLink),
+        (fired?.chain ?? this.causation.current()).append(
+          callbackToken.causeLink,
+        ),
         () =>
           this.notes.noted(
             callbackToken.taskId.value,
             note.body,
             callbackToken.hook.value,
             callbackToken.noteIdempotencyKey(command.idempotencyKey),
+            fired !== null && !fired.on.inRun,
           ),
       );
 

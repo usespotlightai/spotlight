@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -33,13 +35,16 @@ import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import {
   AcceptProposalCommand,
+  DecideChatApprovalCommand,
   DismissProposalCommand,
   RestoreProposalCommand,
   SendChatMessageCommand,
+  ReplyInThreadCommand,
   StartChatCommand,
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
 import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
+import type { ListChangesDto } from '@work/application/dto/list-changes.dto';
 import type {
   JournalledRunDto,
   RunJournalDto,
@@ -49,24 +54,38 @@ import {
   ListChatsQuery,
   ReadChatJournalQuery,
   ReadChatQuery,
+  ListThreadsQuery,
+  ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
+import { ReadChatChangesQuery } from '@work/application/queries/read-chat-changes.query';
 import {
+  DecideChatApprovalRequestDto,
   SendChatMessageRequestDto,
+  ReplyInThreadRequestDto,
   StartChatRequestDto,
 } from '@work/presentation/http/dto/chat.request.dto';
 import {
+  ChatChangesResponseDto,
   ChatResponseDto,
   ChatSummaryPageResponseDto,
   ChatSummaryResponseDto,
 } from '@work/presentation/http/dto/chat.response.dto';
+import { DismissProposalRequestDto } from '@work/presentation/http/dto/dismiss-proposal.request.dto';
 import {
   JournalledRunResponseDto,
   RunJournalResponseDto,
 } from '@work/presentation/http/dto/run-journal.response.dto';
+import {
+  listChangesOf,
+  SINCE_QUERY,
+} from '@work/presentation/http/list-changes';
 import { ChatHttpMapper } from '@work/presentation/http/mappers/chat.http.mapper';
 import { choiceInput } from '@work/presentation/http/mappers/choice-input';
+import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
+import { editsInput } from '@work/presentation/http/mappers/edits-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { RunJournalHttpMapper } from '@work/presentation/http/mappers/run-journal.http.mapper';
+import { timeZoneInput } from '@work/presentation/http/mappers/time-zone-input';
 import { ApiPageQuery, pageRequestOf } from '@work/presentation/http/paging';
 
 @ApiTags('chats')
@@ -96,12 +115,20 @@ export class ChatController {
     description:
       'Only the chats whose title holds each word, in any case. At most 200 characters',
   })
+  @ApiQuery({
+    name: 'agent',
+    required: false,
+    type: String,
+    description:
+      'Only the chats with this agent. The team’s oldest agent also has the chats that name none',
+  })
   @ApiPageQuery()
   @ApiOkResponse({ type: ChatSummaryPageResponseDto })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   async list(
     @Param('teamId') teamId: string,
     @Query('search') search: string | undefined,
+    @Query('agent') agent: string | undefined,
     @Query('before') before: string | undefined,
     @Query('limit') limit: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
@@ -115,6 +142,7 @@ export class ChatController {
         user.id,
         pageRequestOf(before, limit),
         search ?? null,
+        agent ?? null,
       ),
     );
 
@@ -160,12 +188,145 @@ export class ChatController {
         typeof body.targetStation === 'string' && body.targetStation.trim()
           ? body.targetStation.trim()
           : null,
+        typeof body.agentId === 'string' && body.agentId.trim()
+          ? body.agentId.trim()
+          : null,
+        timeZoneInput(body.timeZone),
       ),
     );
 
     if (!nonEmpty(chatId)) {
       throw new NotFoundException();
     }
+
+    return this.read(teamId, chatId, user);
+  }
+
+  @Get('changes')
+  @ApiOperation({
+    operationId: 'readChatChanges',
+    summary:
+      'The caller’s chats that changed since a position, or the first page of them',
+  })
+  @ApiQuery(SINCE_QUERY)
+  @ApiOkResponse({ type: ChatChangesResponseDto })
+  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  async chatChanges(
+    @Param('teamId') teamId: string,
+    @Query('since') since: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListChangesDto<ChatSummaryResponseDto>> {
+    const changes = await this.queryBus.execute<
+      ReadChatChangesQuery,
+      ListChangesDto<ChatSummaryDto> | null
+    >(new ReadChatChangesQuery(teamId, user.id, since ?? null));
+
+    if (!changes) {
+      throw new NotFoundException();
+    }
+
+    return listChangesOf(changes, (each) =>
+      ChatHttpMapper.summaryToResponse(each),
+    );
+  }
+
+  @Get('main/:agentId')
+  @ApiOperation({
+    operationId: 'readMainChat',
+    summary: 'The chat of an agent with its whole team',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiOkResponse({ type: ChatResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such agent, or the caller is not on its team',
+  })
+  async main(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChatResponseDto> {
+    const chat = await this.queryBus.execute<ReadMainChatQuery, ChatDto | null>(
+      new ReadMainChatQuery(teamId, agentId, user.id),
+    );
+
+    if (!chat) {
+      throw new NotFoundException();
+    }
+
+    return ChatHttpMapper.toResponse(chat);
+  }
+
+  @Get('main/:agentId/threads')
+  @ApiOperation({
+    operationId: 'listThreads',
+    summary: 'The threads of an agent with its team, latest first',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiPageQuery()
+  @ApiOkResponse({ type: ChatSummaryPageResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such agent, or the caller is not on its team',
+  })
+  async threads(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @Query('before') before: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<Page<ChatSummaryResponseDto>> {
+    const threads = await this.queryBus.execute<
+      ListThreadsQuery,
+      Page<ChatSummaryDto> | null
+    >(
+      new ListThreadsQuery(
+        teamId,
+        agentId,
+        user.id,
+        pageRequestOf(before, limit),
+      ),
+    );
+
+    if (!threads) {
+      throw new NotFoundException();
+    }
+
+    return mapPage(threads, (each) => ChatHttpMapper.summaryToResponse(each));
+  }
+
+  @Post('main/:agentId/threads')
+  @ApiOperation({
+    operationId: 'replyInThread',
+    summary:
+      'Reply to a message of an agent’s main chat. The first reply starts its thread',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiCreatedResponse({ type: ChatResponseDto })
+  @ApiBadRequestResponse({ description: 'A position that is not a number' })
+  @ApiNotFoundResponse({
+    description: 'No such agent or message, or the caller is not on its team',
+  })
+  async replyInThread(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @Body() body: ReplyInThreadRequestDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChatResponseDto> {
+    if (!Number.isInteger(body.position)) {
+      throw new BadRequestException('position must be a whole number');
+    }
+
+    const chatId = await this.commandBus.execute<ReplyInThreadCommand, string>(
+      new ReplyInThreadCommand(
+        teamId,
+        agentId,
+        body.position,
+        user.id,
+        body.body ?? '',
+        idsInput(body.attachments),
+        timeZoneInput(body.timeZone),
+        clientIdInput(body.id),
+      ),
+    );
 
     return this.read(teamId, chatId, user);
   }
@@ -273,6 +434,8 @@ export class ChatController {
         idsInput(body.traces),
         choiceInput(body.model, 'model'),
         choiceInput(body.effort, 'effort'),
+        clientIdInput(body.id),
+        timeZoneInput(body.timeZone),
       ),
     );
   }
@@ -321,6 +484,49 @@ export class ChatController {
     );
   }
 
+  @Post(':chatId/approvals/:position/decision')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'decideChatApproval',
+    summary: 'Approve or dismiss a tool call the agent asked about',
+  })
+  @ApiParam({ name: 'chatId', type: String })
+  @ApiParam({ name: 'position', type: Number })
+  @ApiNoContentResponse({ description: 'The agent hears the decision' })
+  @ApiBadRequestResponse({
+    description: 'The call can’t run with these inputs',
+  })
+  @ApiNotFoundResponse({ description: 'No such chat or request' })
+  @ApiConflictResponse({ description: 'The request is already decided' })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async decide(
+    @Param('teamId') teamId: string,
+    @Param('chatId') chatId: string,
+    @Param('position', ParseIntPipe) position: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: DecideChatApprovalRequestDto,
+  ): Promise<void> {
+    if (typeof body.approve !== 'boolean') {
+      throw new BadRequestException('Field approve is required.');
+    }
+
+    await this.commandBus.execute(
+      new DecideChatApprovalCommand(
+        teamId,
+        chatId,
+        position,
+        user.id,
+        body.approve ? 'approved' : 'dismissed',
+        body.body ?? '',
+        editsInput(body.inputs),
+      ),
+    );
+  }
+
+  @ApiBody({ type: DismissProposalRequestDto, required: false })
   @Post(':chatId/proposals/:position/dismissal')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -337,9 +543,16 @@ export class ChatController {
     @Param('chatId') chatId: string,
     @Param('position', ParseIntPipe) position: number,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() body?: DismissProposalRequestDto,
   ): Promise<void> {
     await this.commandBus.execute(
-      new DismissProposalCommand(teamId, chatId, position, user.id),
+      new DismissProposalCommand(
+        teamId,
+        chatId,
+        position,
+        user.id,
+        choiceInput(body?.because, 'because') ?? null,
+      ),
     );
   }
 

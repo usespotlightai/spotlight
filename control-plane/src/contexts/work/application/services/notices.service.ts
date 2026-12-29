@@ -2,6 +2,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   NoticeContent,
@@ -13,6 +14,7 @@ import type {
 } from '@work/application/ports/notices.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
+import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import { NoticeExternalLink } from '@work/domain/value-objects/notice-external-link.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
@@ -22,12 +24,14 @@ import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 
 const cameBackOf = (input: NoticeResolving): Date | null =>
-  input.autoResolve ? input.cameBackAt : null;
+  input.cameBackAt ?? null;
 
 const FORMS: Readonly<Record<NoticeFormName, NoticeForm>> = {
   ended: 'ended',
   advice: 'advice',
   pattern: 'pattern',
+  asked: 'asked',
+  'name-agent': 'name-agent',
 };
 
 export class Notices implements NoticesPort {
@@ -53,11 +57,33 @@ export class Notices implements NoticesPort {
 
   resolve(input: {
     teamId: TeamId;
+    addressee?: UserId | null;
     form: NoticeFormName;
     subject: string;
     endedAt: Date | null;
   }): Promise<void> {
     return this.resolved(null, input.teamId, input);
+  }
+
+  async resolveEach(input: {
+    teamId: TeamId;
+    form: NoticeFormName;
+    over: (subject: string) => boolean;
+  }): Promise<void> {
+    const open = await this.notices.openOfTeam(input.teamId, FORMS[input.form]);
+
+    for (const { id, subject } of open) {
+      if (input.over(subject.value)) {
+        await this.transaction.inTransaction(async () => {
+          const notice = await this.notices.find(id);
+          const resolved = notice?.resolve(this.clock.now(), null);
+
+          if (resolved && resolved !== notice) {
+            await this.notices.save(resolved);
+          }
+        });
+      }
+    }
   }
 
   // Resolves the notice about the whole workspace on the subject.
@@ -75,14 +101,11 @@ export class Notices implements NoticesPort {
     }
 
     return this.transaction.inTransaction(async () => {
-      const stored = await this.storedLike(created);
+      const stored =
+        (await this.storedLike(created)) ??
+        (await this.storedMeanwhile(created));
 
-      if (!stored) {
-        await this.notices.add(created);
-        return;
-      }
-
-      if (cameBackAt === null) {
+      if (!stored || cameBackAt === null) {
         return;
       }
 
@@ -90,6 +113,7 @@ export class Notices implements NoticesPort {
         link: created.link,
         externalLink: created.externalLink,
         wording: created.wording,
+        autoResolve: created.autoResolve,
         cameBackAt,
         at: created.createdAt,
       });
@@ -100,10 +124,26 @@ export class Notices implements NoticesPort {
     });
   }
 
+  // Adds the notice. Null once it is added, else the one on its subject that was stored since this looked.
+  private async storedMeanwhile(created: Notice): Promise<Notice | null> {
+    if (await this.notices.add(created)) {
+      return null;
+    }
+
+    const stored = await this.storedLike(created);
+
+    if (!stored) {
+      throw new NoticeAlreadySentError(created.subject.value);
+    }
+
+    return stored;
+  }
+
   private resolved(
     workspaceId: WorkspaceId | null,
     teamId: TeamId | null,
     input: {
+      readonly addressee?: UserId | null;
       readonly form: NoticeFormName;
       readonly subject: string;
       readonly endedAt: Date | null;
@@ -113,7 +153,7 @@ export class Notices implements NoticesPort {
       const notice = await this.notices.about({
         workspaceId,
         teamId,
-        addressee: null,
+        addressee: input.addressee ?? null,
         form: FORMS[input.form],
         subject: NoticeSubject.of(input.subject),
       });
@@ -146,7 +186,7 @@ export class Notices implements NoticesPort {
       externalLink: input.externalLink
         ? NoticeExternalLink.of(input.externalLink)
         : null,
-      wording: NoticeWording.of({
+      wording: NoticeWording.fitting({
         headline: input.headline,
         points: input.points,
       }),

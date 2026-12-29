@@ -1,8 +1,5 @@
-import { SquareMousePointer } from 'lucide-react';
-
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { OneLine } from '@/components/shared/OneLine';
-import { RowIcon } from '@/components/shared/RowIcon';
 import type { TeamSkillResponseDto } from '@/lib/api';
 import { skillAnchor } from '@/lib/skills';
 import { cn } from '@/lib/utils';
@@ -26,7 +23,6 @@ export function TeamSkillRow({
         description={
           skill.description ? <OneLine text={skill.description} /> : undefined
         }
-        leading={<RowIcon icon={SquareMousePointer} />}
       />
     </div>
   );

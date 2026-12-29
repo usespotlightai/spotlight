@@ -1,6 +1,7 @@
 import { CirclePause, Inbox } from 'lucide-react';
 
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 import { inboxItemPath, inboxPath } from '@/lib/inbox';
 import { type Run, runStatus } from '@/lib/run';
 
@@ -31,8 +32,8 @@ export function RunWaiting({ slug, run }: RunWaitingProps) {
       >
         <Inbox aria-hidden className="size-3" />
         {run.yourMessage === 'answer'
-          ? 'Answer in the inbox'
-          : 'Open in the inbox'}
+          ? t('runs.runWaiting.answerInInbox')
+          : t('runs.runWaiting.openInInbox')}
       </ButtonLink>
     </div>
   );

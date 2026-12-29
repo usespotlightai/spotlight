@@ -5,7 +5,7 @@ import type {
 } from '@integrations/application/ports/hook-runtime.port';
 import type { RunAttemptsPort } from '@integrations/application/ports/run-attempts.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
-import { hookMatches } from '@integrations/application/services/hook-matching';
+import { hookMatching } from '@integrations/application/services/hook-matching';
 import { HookFiring } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import type { HookFiringRepository } from '@integrations/domain/repositories/hook-firing.repository';
 import { CauseLinks } from '@integrations/domain/services/cause-links';
@@ -59,7 +59,24 @@ export class QueueHookFirings {
         continue;
       }
 
-      if (!matchedAfterChanges && !hookMatches(this.runtime, hook, instance)) {
+      const condition = matchedAfterChanges
+        ? 'holds'
+        : hookMatching(this.runtime, hook, instance);
+
+      const unanswered = typeof condition === 'object';
+
+      if (unanswered) {
+        this.logger.warn(
+          {
+            hook: hook.key.value,
+            taskId: task.taskId.value,
+            reason: condition.unanswered,
+          },
+          'The condition of a hook had no answer, so its firing asks again',
+        );
+      }
+
+      if (!unanswered && condition !== 'holds') {
         this.logger.debug(
           {
             workspaceId: task.workspaceId.value,
@@ -87,7 +104,8 @@ export class QueueHookFirings {
           occurrence: occurred.key,
           firedAt: at,
           event: occurred.facts,
-          matched: !matchedAfterChanges,
+          // The firing asks the condition itself, and says so where it has no answer again.
+          matched: !matchedAfterChanges && !unanswered,
           cause,
           link: CauseLinks.hookFiring(hook, change),
         }),

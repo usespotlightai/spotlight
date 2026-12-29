@@ -26,19 +26,28 @@ export function ClosedChatInput({
   below,
   onStop,
 }: ClosedChatInputProps) {
+  const input = (
+    <ChatInput
+      disabled
+      slug={slug}
+      label={label}
+      placeholder={placeholder}
+      settings={settings}
+      below={below}
+      running={onStop !== undefined}
+      onStop={onStop}
+    />
+  );
+
+  // The placeholder says it already.
+  if (placeholder === because) {
+    return input;
+  }
+
   return (
     <Tooltip>
       <TooltipTrigger delay={0} render={<div data-slot="closed-chat-input" />}>
-        <ChatInput
-          disabled
-          slug={slug}
-          label={label}
-          placeholder={placeholder}
-          settings={settings}
-          below={below}
-          running={onStop !== undefined}
-          onStop={onStop}
-        />
+        {input}
         <span className="sr-only">{because}</span>
       </TooltipTrigger>
       <TooltipContent side="top" align="center">

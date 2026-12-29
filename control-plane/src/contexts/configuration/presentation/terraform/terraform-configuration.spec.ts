@@ -176,6 +176,8 @@ describe('workspaceTerraform', () => {
   it('writes a file per concern, the imports, the variables and every file they read, ordered by path', () => {
     expect(workspaceTerraform(CONFIGURATION).map((each) => each.path)).toEqual([
       '.gitignore',
+      'agents-core.tf',
+      'agents/core/juno.md',
       'hooks-core.tf',
       'imports.tf',
       'integration-core-linear.tf',
@@ -405,6 +407,27 @@ describe('workspaceTerraform', () => {
     );
   });
 
+  it('gives the memories of a line "team" another name than the memories of the team itself', () => {
+    const own = resourceOf('memory-set', 'core');
+    const ofLine = {
+      ...own,
+      id: 'memory_set_team',
+      address: 'core/team',
+      line: 'team',
+    };
+    const imports = fileOf(
+      { ...CONFIGURATION, resources: [...CONFIGURATION.resources, ofLine] },
+      'imports.tf',
+    );
+
+    expect(imports).toContain(
+      `  to = spotlight_memories.core_team\n  id = "${WORKSPACE_ID}/core"\n`,
+    );
+    expect(imports).toContain(
+      `  to = spotlight_memories.core__team\n  id = "${WORKSPACE_ID}/core/team"\n`,
+    );
+  });
+
   it('writes an integration as its definition, keeping its expressions from Terraform', () => {
     const main = mainOf(CONFIGURATION);
 
@@ -594,6 +617,26 @@ describe('workspaceTerraform', () => {
     expect(exported(0.2)).toMatch(/^ {4}catastrophe_margin = 0\.2$/m);
   });
 
+  it('writes keep only where the line or the station sets it', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const { hcl } = resourceHcl(CONFIGURATION, {
+      ...delivery,
+      definition: {
+        ...delivery.definition,
+        search: { ...delivery.definition.search, keep: ['harness', 'model'] },
+        stations: delivery.definition.stations.map((each) =>
+          each.search
+            ? { ...each, search: { ...each.search, keep: [] } }
+            : each,
+        ),
+      },
+    });
+
+    expect(hcl).toMatch(/^ {4}keep += \["harness", "model"\]$/m);
+    expect(hcl).toMatch(/^ {6}keep += \[\]$/m);
+    expect(resourceHcl(CONFIGURATION, delivery).hcl).not.toMatch(/ keep +=/);
+  });
+
   it('writes gate_tasks and gate_wait_days only when they are not the defaults 6 and 21', () => {
     const delivery = resourceOf('line', 'core/delivery');
     const exported = (gateTasks: number, gateWaitDays: number): string =>
@@ -608,6 +651,44 @@ describe('workspaceTerraform', () => {
     expect(exported(6, 21)).not.toMatch(/gate_tasks|gate_wait_days/);
     expect(exported(8, 28)).toMatch(/^ {4}gate_tasks += 8$/m);
     expect(exported(8, 28)).toMatch(/^ {4}gate_wait_days += 28$/m);
+  });
+
+  it('writes the canary of a line and its month where the line sets them, so a canary that is off stays off', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const exported = resourceHcl(CONFIGURATION, {
+      ...delivery,
+      definition: {
+        ...delivery.definition,
+        search: { ...delivery.definition.search, canaryMonthlyCeiling: 40 },
+        maintenance: {
+          enabled: true,
+          maxOpen: 3,
+          searchMaxOpen: 1,
+          file: 'suggest',
+          search: 'suggest',
+          canary: {
+            enabled: false,
+            share: 0.3,
+            window: '14d',
+            margin: 0.05,
+            harmMargin: 0.1,
+            onPass: 'suggest',
+          },
+        },
+      },
+    }).hcl;
+
+    expect(exported).toMatch(/^ {4}canary_monthly_ceiling = 40$/m);
+    expect(blockOf(exported, '    canary')).toContain(
+      [
+        '      enabled     = false',
+        '      share       = 0.3',
+        '      window      = "14d"',
+        '      margin      = 0.05',
+        '      harm_margin = 0.1',
+        '      on_pass     = "suggest"',
+      ].join('\n'),
+    );
   });
 
   it('writes the default assignee of a line only when it names one', () => {
@@ -1186,6 +1267,64 @@ describe('resourceHcl', () => {
         content: 'Implement the task.\n\n',
       },
     ]);
+  });
+
+  it('writes an agent with what it may use, its routines and its prompt in a file', () => {
+    const { hcl, files } = resourceHcl(CONFIGURATION, resourceOf('agent'));
+
+    expect(files).toEqual([
+      {
+        path: 'agents/core/juno.md',
+        content: 'Ask before you change the CI setup.\n',
+      },
+    ]);
+    expect(hcl).toMatchInlineSnapshot(`
+      "import {
+        to = spotlight_agent.core_juno
+        id = "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57/core/juno"
+      }
+
+      resource "spotlight_agent" "core_juno" {
+        team_id         = spotlight_team.core.id
+        key             = "juno"
+        name            = "Juno"
+        role            = "Fixes flaky tests"
+        prompt          = file("\${path.module}/agents/core/juno.md")
+        harness         = "claude-code"
+        effort          = "high"
+        repositories    = ["acme/api"]
+        tools           = [spotlight_integration.core_linear.integration, "\${spotlight_integration.core_linear.integration}.comment", "sentry"]
+        monthly_ceiling = 50
+
+        avatar {
+          shape = "clover"
+          color = "teal"
+        }
+
+        tasks {
+          lines    = [spotlight_line.core_delivery.key]
+          file     = "propose"
+          max_open = 3
+        }
+
+        routine {
+          key         = "morning"
+          cron        = "0 9 * * 1-5"
+          timezone    = "Europe/Luxembourg"
+          instruction = "Report the flaky tests of yesterday."
+        }
+
+        routine {
+          key = "red-main"
+          on  = "github.checks.failed"
+          match = {
+            branch = "main"
+          }
+          instruction = "Find the change that broke it."
+        }
+      }
+      "
+    `);
   });
 
   it('writes a pool after the variable its token is read from', () => {

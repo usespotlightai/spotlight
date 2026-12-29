@@ -19,12 +19,15 @@ import type { ChangeStatus } from '@replays/domain/services/change-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -128,6 +131,69 @@ describe('ConfigPullRequest', () => {
     ]);
   });
 
+  it.each([
+    { merged: true, current: 'merged' },
+    { merged: false, current: 'closed' },
+  ])(
+    'tells nobody that one opened that was $current before Spotlight knew of it, and starts no canary for it',
+    ({ merged, current }) => {
+      const blocked = picked().blocked(
+        ConfigPullRequestReason.of({
+          code: 'base-changed',
+          message: 'moved on',
+        }),
+        NOW,
+      );
+
+      blocked.pullEvents();
+
+      const settled = blocked.openedAndSettled(
+        OPENED,
+        { merged, at: later(1) },
+        later(2),
+      );
+
+      expect(settled).toMatchObject({
+        current,
+        number: 7,
+        canaryRoute: null,
+        basedOn: BASED_ON,
+        proposing: PROPOSED,
+        stateAt: later(1),
+      });
+      expect(settled.pullEvents().map((each) => each.kind)).toEqual([
+        'config-pull-request.unblocked',
+        `config-pull-request.${current}`,
+      ]);
+    },
+  );
+
+  it('knows the files of the commit it kept, and of no other that its pull request holds', () => {
+    const kept = picked().commit(CommitSha.of('c1'), ['prompts/b-2.md'], NOW);
+
+    expect(kept.holding(CommitSha.of('c1'), later(1))).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: ['prompts/b-2.md'],
+    });
+    expect(kept.holding(CommitSha.of('c2'), later(1))).toMatchObject({
+      lastCommit: 'c2',
+      madeFiles: [],
+    });
+    expect(kept.withoutMadeFiles()).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: [],
+    });
+  });
+
+  it('is still claimed while nothing but its commit was kept since', () => {
+    const at = (version: number) => partial<ConfigPullRequest>({ version });
+    const claimed = picked();
+
+    expect(claimed.isStillClaimed(at(1))).toBe(true);
+    expect(claimed.isStillClaimed(at(2))).toBe(false);
+    expect(claimed.isStillClaimed(null)).toBe(false);
+  });
+
   it('retries later after a failure, and fails after the last try', () => {
     let pullRequest = picked();
 
@@ -212,6 +278,32 @@ describe('ConfigPullRequest', () => {
       again.tried('GitHub is down', new Date(NOW.getTime() + BLOCKED_FOR_MS))
         .current,
     ).toBe('failed');
+  });
+
+  it('names what it kept, when it gives up on claims for the judge', () => {
+    const proposed = ConfigPullRequest.proposeJudge({
+      id: ConfigPullRequestId.of('pr_judge'),
+      proposalId: JudgeProposalId.of('proposal_1'),
+      station: STATION,
+      stationKey: 'build',
+      lineKey: 'delivery',
+      source: SOURCE,
+      at: NOW,
+      by: BY,
+    });
+    const missing = ConfigPullRequestReason.of({
+      code: 'file-missing',
+      message: 'gone',
+    });
+
+    expect(
+      proposed
+        .blocked(missing, NOW)
+        .blocked(missing, new Date(NOW.getTime() + BLOCKED_FOR_MS)).reason
+        ?.message,
+    ).toBe(
+      "Spotlight kept the judge's claims for 7 days, but could not write it onto the file in the repository. gone",
+    );
   });
 
   it('fails rather than keeps a pick stopped by anything but its file, or whose live config moved on, and says when it stops waiting', () => {
@@ -329,6 +421,24 @@ describe('ConfigPullRequest', () => {
       ).toBe(pullRequest);
     });
 
+    it.each([
+      { live: liveAt(BASED_ON), standing: 'pending' },
+      { live: liveAt(PROPOSED), standing: 'live' },
+      { live: liveAt(ELSEWHERE, PENDING), standing: 'pending' },
+      { live: liveAt(ELSEWHERE, { kind: 'live' }), standing: 'live' },
+      {
+        live: liveAt(ELSEWHERE, { kind: 'drift', fields: ['prompt'] }),
+        standing: 'stale',
+      },
+      // Spotlight cannot tell which fields it writes.
+      { live: liveAt(ELSEWHERE), standing: 'stale' },
+      // Its station is gone.
+      { live: null, standing: 'stale' },
+    ])('is $standing against the live config $live', ({ live, standing }) => {
+      expect(opened().standingAgainst(live)).toBe(standing);
+      expect(closing().standingAgainst(live)).toBeNull();
+    });
+
     it('is due to close as stale, naming them, once the live config moved on from fields it writes', () => {
       const stale = opened().closeIfStale(
         liveAt(ELSEWHERE, { kind: 'drift', fields: ['prompt', 'tools'] }),
@@ -340,7 +450,7 @@ describe('ConfigPullRequest', () => {
         closedBecause: 'stale',
         movedFields: ['prompt', 'tools'],
       });
-      expect(stale.closed(later(7))).toMatchObject({
+      expect(stale.closed(later(7), later(7))).toMatchObject({
         current: 'closed',
         closedBecause: 'stale',
         movedFields: ['prompt', 'tools'],
@@ -368,7 +478,7 @@ describe('ConfigPullRequest', () => {
       expect(tried.isDue(later(7))).toBe(false);
       expect(tried.isDue(later(7 + 30_000))).toBe(true);
 
-      const closed = tried.closed(later(8));
+      const closed = tried.closed(later(8), later(8));
 
       expect(closed).toMatchObject({
         current: 'closed',
@@ -493,9 +603,17 @@ describe('ConfigPullRequest', () => {
       expect(merged.recordHostClose({ merged: false, at: later(10) })).toBe(
         merged,
       );
-      expect(closed.recordHostClose({ merged: false, at: later(10) })).toBe(
-        closed,
-      );
+      const closedAgain = closed.recordHostClose({
+        merged: false,
+        at: later(10),
+      });
+
+      expect(closedAgain).toMatchObject({
+        current: 'closed',
+        closedBecause: 'by-person',
+        stateAt: later(10),
+      });
+      expect(closedAgain.pullEvents()).toEqual([]);
       expect(merged.closeIfStale(liveAt(ELSEWHERE), later(10))).toBe(merged);
     });
 
@@ -525,7 +643,89 @@ describe('ConfigPullRequest', () => {
           later(10),
         ),
       ]);
-      expect(reopened.reopened(later(11))).toBe(reopened);
+
+      const again = reopened.reopened(later(11));
+
+      expect(again.current).toBe('opened');
+      expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('goes on closing when it hears of a person’s close after the reopen that followed it', () => {
+      const closing = opened().closeAfterCanary(later(8)).reopened(later(10));
+
+      expect(
+        closing.recordHostClose({
+          merged: false,
+          at: later(9),
+          stateAt: later(9),
+        }),
+      ).toBe(closing);
+      expect(closing.current).toBe('closing');
+      expect(
+        closing.recordHostClose({
+          merged: false,
+          at: later(11),
+          stateAt: later(11),
+        }).current,
+      ).toBe('closed');
+    });
+
+    it('reopens after Spotlight closed it by the time GitHub gave, whatever its own clock says', () => {
+      const closed = closing().closed(later(60_000), later(10));
+
+      expect(closed.stateAt).toEqual(later(10));
+      expect(closed.reopened(later(12)).current).toBe('opened');
+    });
+
+    it('keeps the last time GitHub gave when it gave up closing, as nothing closed there', () => {
+      const failed = closing()
+        .reopened(later(10))
+        .closeFailed(
+          ConfigPullRequestReason.of({ code: 'github-error', message: '422' }),
+          later(60_000),
+        );
+
+      expect(failed.stateAt).toEqual(later(10));
+    });
+
+    it('closes when GitHub, asked, still shows it closed in the second of its reopen', () => {
+      const second = new Date('2026-11-12T10:00:00.000Z');
+      const reopened = opened().reopened(second);
+
+      expect(
+        reopened.recordHostClose({ merged: false, at: second }).current,
+      ).toBe('closed');
+      expect(
+        reopened.recordHostClose({
+          merged: false,
+          at: second,
+          stateAt: second,
+        }).current,
+      ).toBe('opened');
+    });
+
+    it('stays open when it hears of the close after the reopen that followed it, and closed after a reopen older than its close', () => {
+      const pullRequest = opened();
+
+      pullRequest.pullEvents();
+
+      const reopened = pullRequest.reopened(later(10));
+
+      expect(
+        reopened.recordHostClose({
+          merged: false,
+          at: later(9),
+          stateAt: later(9),
+        }),
+      ).toBe(reopened);
+      expect(reopened.pullEvents()).toEqual([]);
+
+      const closed = pullRequest.recordHostClose({
+        merged: false,
+        at: later(12),
+      });
+
+      expect(closed.reopened(later(11))).toBe(closed);
     });
 
     it('records when it was last checked against the code host', () => {
@@ -533,10 +733,12 @@ describe('ConfigPullRequest', () => {
     });
 
     it('cannot be closed by Spotlight unless it is closing', () => {
-      expect(() => opened().closed(later(9))).toThrow(
+      expect(() => opened().closed(later(9), null)).toThrow(
         ConfigPullRequestTransitionError,
       );
-      expect(() => opened().closed(later(9))).toThrow(/opened, not closing/);
+      expect(() => opened().closed(later(9), null)).toThrow(
+        /opened, not closing/,
+      );
     });
   });
 

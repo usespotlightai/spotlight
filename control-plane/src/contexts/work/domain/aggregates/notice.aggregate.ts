@@ -166,22 +166,74 @@ export class Notice extends EventRecorder {
     );
   }
 
+  // What an agent asks comes from a chat of its team, so only who reads those chats sees it.
+  private static comesFromTeamChat(form: NoticeForm): boolean {
+    return form === 'asked';
+  }
+
   // A person's inbox shows a team notice addressed to them, or to the team, of a team they see, and a notice about the whole workspace to its owners and admins.
   static shownTo(input: {
+    readonly form: NoticeForm;
     readonly teamId: string | null;
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
+    readonly teamsJoined: Pick<ReadonlySet<string>, 'has'>;
     readonly isAdmin: boolean;
   }): boolean {
     return input.teamId === null
       ? input.isAdmin
-      : input.teamsSeen.has(input.teamId) &&
+      : (Notice.comesFromTeamChat(input.form)
+          ? input.teamsJoined
+          : input.teamsSeen
+        ).has(input.teamId) &&
           Notice.addressedTo(input.addressee, input.person);
   }
 
-  static unread(resolvedAt: Date | null): boolean {
-    return resolvedAt === null;
+  // What it is about goes on, and Spotlight resolves it once that ends: a person who read it has not settled it. One that a person reopened after its cause ended has nothing left to end.
+  static ongoing(notice: {
+    readonly autoResolve: boolean;
+    readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
+    readonly resolvedAt: Date | null;
+  }): boolean {
+    return (
+      notice.resolvedAt === null &&
+      (notice.autoResolve || notice.causeSince !== null) &&
+      !Notice.causeEnded(notice)
+    );
+  }
+
+  private static causeEnded(notice: {
+    readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
+  }): boolean {
+    const { causeSince, causeEndedAt } = notice;
+
+    return (
+      causeEndedAt !== null &&
+      (causeSince === null || causeEndedAt.getTime() >= causeSince.getTime())
+    );
+  }
+
+  // What a team was told before a person joined is not new to them, though it can still be open. What names them always is.
+  static unread(input: {
+    readonly resolvedAt: Date | null;
+    readonly teamId: string | null;
+    readonly addressee: UserId | null;
+    readonly raisedAt: Date;
+    // And since when.
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+  }): boolean {
+    const joinedAt =
+      input.teamId === null ? undefined : input.teamsJoined.get(input.teamId);
+
+    return (
+      input.resolvedAt === null &&
+      (input.addressee !== null ||
+        joinedAt === undefined ||
+        input.raisedAt >= joinedAt)
+    );
   }
 
   static rehydrate(state: NoticeState): Notice {
@@ -282,11 +334,18 @@ export class Notice extends EventRecorder {
     return Notice.addressedTo(this.state.addressee, person);
   }
 
+  readBy(standing: NoticeStanding): boolean {
+    return (
+      !Notice.comesFromTeamChat(this.state.form) ||
+      (standing.kind === 'team' && standing.team.readsTeamChats)
+    );
+  }
+
   get openToTeam(): boolean {
     return (
       this.state.teamId !== null &&
       this.state.addressee === null &&
-      Notice.unread(this.state.resolvedAt)
+      this.state.resolvedAt === null
     );
   }
 
@@ -294,11 +353,17 @@ export class Notice extends EventRecorder {
   resolveByPerson(at: Date): Notice {
     this.assertChangedByPerson();
 
-    return this.resolve(at, null);
+    return this.settled(at, null);
   }
 
-  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open.
+  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open. So does one at an unknown time once the cause is known to have ended: a person reopened the notice after that.
   resolve(at: Date, endedAt: Date | null): Notice {
+    return endedAt === null && Notice.causeEnded(this.state)
+      ? this
+      : this.settled(at, endedAt);
+  }
+
+  private settled(at: Date, endedAt: Date | null): Notice {
     const { causeSince, causeEndedAt, createdAt, resolvedAt } = this.state;
     const endsLater =
       endedAt !== null &&
@@ -340,17 +405,18 @@ export class Notice extends EventRecorder {
     return resolved;
   }
 
-  // The cause of a notice that resolves itself came back at cameBackAt. A resolved notice whose cause ended before then is raised again: open, unread, with the wording and links of now. An open notice only keeps when its cause came back. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
+  // The cause of a notice that Spotlight resolves came back at cameBackAt, or another one joined it. A notice whose cause ended before then, or that a person resolved before then, is raised again: open, unread, with the wording and links of now. An open notice takes the wording and links of now too, as it is about what goes on now, and stays the notice it was: nobody is told again, and it keeps its time. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
   cameBack(as: {
     readonly link: NoticeLink;
     readonly externalLink: NoticeExternalLink | null;
     readonly wording: NoticeWording;
+    readonly autoResolve: boolean;
     readonly cameBackAt: Date;
     readonly at: Date;
   }): Notice {
     const { causeSince, causeEndedAt, resolvedAt } = this.state;
 
-    if (!this.state.autoResolve) {
+    if (!this.state.autoResolve && causeSince === null) {
       return this;
     }
 
@@ -362,12 +428,20 @@ export class Notice extends EventRecorder {
         return this;
       }
 
-      const kept = new Notice({ ...this.state, causeSince: as.cameBackAt });
+      const kept = new Notice({
+        ...this.state,
+        link: as.link,
+        externalLink: as.externalLink,
+        wording: as.wording,
+        autoResolve: as.autoResolve,
+        causeSince: as.cameBackAt,
+      });
       kept.inheritEvents(this);
       return kept;
     }
 
-    const last = causeEndedAt ?? causeSince;
+    const last =
+      causeSince === null ? causeEndedAt : latestOf(causeEndedAt, causeSince);
 
     if (last !== null && as.cameBackAt.getTime() <= last.getTime()) {
       return this;
@@ -378,6 +452,7 @@ export class Notice extends EventRecorder {
       link: as.link,
       externalLink: as.externalLink,
       wording: as.wording,
+      autoResolve: as.autoResolve,
       causeSince: as.cameBackAt,
       createdAt: as.at,
       resolvedAt: null,

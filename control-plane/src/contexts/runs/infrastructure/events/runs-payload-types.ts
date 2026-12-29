@@ -14,6 +14,7 @@ import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
 import { RunResumed } from '@runs/domain/events/run-resumed.event';
+import { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
 import { RunStarted } from '@runs/domain/events/run-started.event';
 import { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point-recorded.event';
@@ -115,6 +116,7 @@ export const RUNS_PAYLOAD_TYPES = [
   RunUnfetched,
   RunUsageLimited,
   RunCredentialRejected,
+  RunSecretsNotAllowed,
   RunPaused,
   RunBriefed,
   RunStartHooksSkipped,

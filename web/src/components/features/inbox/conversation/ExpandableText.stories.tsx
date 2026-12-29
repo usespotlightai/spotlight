@@ -18,6 +18,7 @@ function Messages() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
       <WorldMessage
+        at="2026-08-29T12:00:00.000Z"
         body={FAILURE}
         attachments={[]}
         authors={[]}
@@ -25,6 +26,7 @@ function Messages() {
         deferredTo={null}
       />
       <WorldMessage
+        at="2026-08-29T12:00:00.000Z"
         body="The checks passed."
         attachments={[]}
         authors={[]}

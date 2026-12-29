@@ -1,28 +1,38 @@
 import { MessageCard } from '@/components/features/inbox/conversation/MessageCard';
 import { IntegrationLogo } from '@/components/features/integrations/IntegrationLogo';
 import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles';
-import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { AvatarStack } from '@/components/shared/avatar/AvatarStack';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { GithubLogo } from '@/components/shared/icons';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { MessageHeader } from '@/components/shared/MessageHeader';
 import type { MessageSource } from '@/hooks/api/useMessageSources';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { namesOf } from '@/lib/people-list';
 import type { Person } from '@/lib/person';
-import { cn } from '@/lib/utils';
 
 type WorldMessageProps = {
   body: string;
   attachments: readonly Attachment[];
   authors: readonly Person[];
   source: MessageSource | null;
+  at: string;
   deferredTo: string | null;
+};
+
+const signatureOf = (
+  authors: readonly Person[],
+  from: string | null,
+): string | null => {
+  if (authors.length === 0) {
+    return from;
+  }
+
+  return nonEmpty(from)
+    ? t('inbox.worldMessage.authorsIn', { authors: namesOf(authors), from })
+    : namesOf(authors);
 };
 
 export function WorldMessage({
@@ -30,98 +40,56 @@ export function WorldMessage({
   attachments,
   authors,
   source,
+  at,
   deferredTo,
 }: WorldMessageProps) {
   const from = source?.name ?? null;
-  const signed = from !== null || authors.length > 0;
+  const signature = signatureOf(authors, from);
 
   return (
-    <div className="relative flex flex-col items-start gap-1.5">
+    <div className="flex flex-col gap-1.5">
+      {nonEmpty(signature) && (
+        <MessageHeader
+          avatar={
+            <AvatarStack people={authors}>
+              {source && (
+                <span className="flex size-[22px] shrink-0 items-center justify-center rounded-full border border-border bg-card">
+                  <SourceLogo source={source} />
+                </span>
+              )}
+            </AvatarStack>
+          }
+          name={signature}
+          at={at}
+          className="justify-end px-3"
+        />
+      )}
+
+      <MessageCard>
+        <ExpandableText what={t('shared.expandableText.message')}>
+          <MarkdownEditor
+            readOnly
+            keepLineBreaks
+            initialValue={body}
+            placeholder={''}
+            ariaLabel={
+              nonEmpty(from)
+                ? t('inbox.worldMessage.bodyLabel', { from })
+                : t('inbox.worldMessage.bodyLabelUnknownSource')
+            }
+            className="border-none bg-transparent p-0"
+          />
+        </ExpandableText>
+      </MessageCard>
+
       <AttachmentTiles attachments={attachments} />
-
-      <div className="self-stretch">
-        <MessageCard>
-          <ExpandableText what="message">
-            <MarkdownEditor
-              readOnly
-              keepLineBreaks
-              initialValue={body}
-              placeholder=""
-              ariaLabel={
-                nonEmpty(from) ? `What came from ${from}` : 'What came in'
-              }
-              className={cn('border-none bg-transparent p-0', signed && 'pr-7')}
-            />
-          </ExpandableText>
-        </MessageCard>
-      </div>
-
-      <SourceAvatars
-        source={source}
-        from={from}
-        authors={authors}
-        className="absolute -top-2 -right-2"
-      />
 
       {nonEmpty(deferredTo) && (
         <p className="px-3 text-muted-foreground text-xs">
-          Arrived during a run. If the run does not pass the task on, the task
-          moves to {deferredTo} when the run ends.
+          {t('inbox.worldMessage.deferredTo', { deferredTo })}
         </p>
       )}
     </div>
-  );
-}
-
-function SourceAvatars({
-  source,
-  from,
-  authors,
-  className,
-}: {
-  source: MessageSource | null;
-  from: string | null;
-  authors: readonly Person[];
-  className?: string;
-}) {
-  if (!source && authors.length === 0) {
-    return null;
-  }
-
-  const label =
-    authors.length === 0
-      ? `From ${from}`
-      : nonEmpty(from)
-        ? `${namesOf(authors)} wrote this in ${from}`
-        : `${namesOf(authors)} wrote this`;
-
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={label}
-            className={cn('flex -space-x-1.5 outline-none', className)}
-          />
-        }
-      >
-        {source && (
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-card">
-            <SourceLogo source={source} />
-          </span>
-        )}
-
-        {authors.map((person) => (
-          <PersonAvatar
-            key={person.id}
-            person={person}
-            className="after:hidden"
-          />
-        ))}
-      </TooltipTrigger>
-      <TooltipContent className="text-xs">{label}</TooltipContent>
-    </Tooltip>
   );
 }
 

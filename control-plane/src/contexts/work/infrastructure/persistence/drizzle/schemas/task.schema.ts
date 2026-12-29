@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import type { JsonObject, JsonValue } from '@shared-kernel/domain/json-value';
 import type { CheckoutHeadParts } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import {
@@ -8,6 +8,7 @@ import {
 import type { ApprovalStatus } from '@work/domain/lifecycles/approval.lifecycle';
 import { HOLD_ENDS, type HoldEnd } from '@work/domain/value-objects/hold-end';
 import { HOLD_VERDICTS } from '@work/domain/value-objects/hold-verdict';
+import { SPOTLIGHT_QUESTIONS } from '@work/domain/value-objects/spotlight-question';
 import { VOICE_KINDS } from '@work/domain/value-objects/voice.vo';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import { sql } from 'drizzle-orm';
@@ -17,7 +18,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -56,7 +56,8 @@ export type ApprovalSubjectRow =
 
 export interface ApprovalRow {
   readonly subject: ApprovalSubjectRow;
-  readonly stationId: string;
+  // Null in a chat.
+  readonly stationId: string | null;
   readonly because: string;
   readonly status: ApprovalStatus;
   readonly decidedBy: string | null;
@@ -90,6 +91,8 @@ export interface ConnectionAskRow {
   readonly integrationName: string;
   readonly personId: string;
   readonly met: boolean;
+  // Absent on older rows.
+  readonly newHost?: string | null;
 }
 
 export interface FailureRow {
@@ -160,6 +163,12 @@ export const task = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    followerAgentId: text('follower_agent_id'),
+    followerAgentName: text('follower_agent_name'),
+    // The agent started it, and nobody asked for it.
+    agentOnItsOwn: boolean('agent_on_its_own').notNull().default(false),
+    // Set while its agent gets the open question before people do.
+    agentAnswersUntil: timestamptz('agent_answers_until'),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')
@@ -194,6 +203,20 @@ export const task = pgTable(
       'task_proposed_once',
       sql`${table.proposedInChatId} is null or ${table.proposedByTaskId} is null`,
     ),
+    check(
+      'task_follower_has_a_name',
+      sql`(${table.followerAgentId} is null) = (${table.followerAgentName} is null)`,
+    ),
+    check(
+      'task_agent_answers_when_it_follows',
+      sql`${table.agentAnswersUntil} is null or ${table.followerAgentId} is not null`,
+    ),
+    index('task_agent_answers_until_idx')
+      .on(table.agentAnswersUntil)
+      .where(sql`${table.agentAnswersUntil} is not null`),
+    index('task_follower_agent_idx')
+      .on(table.followerAgentId, table.createdAt)
+      .where(sql`${table.followerAgentId} is not null`),
     index('task_station_idx').on(table.stationId, table.rank),
     index('task_origin_station_idx').on(table.originStationId),
     index('task_workspace_idx').on(table.workspaceId),
@@ -228,6 +251,13 @@ export const taskNote = pgTable(
     notice: text('notice'),
     at: timestamptz('at').notNull(),
     voice: voice('voice').notNull().default('station'),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    // The agents a person tagged in it.
+    tagged: jsonb('tagged')
+      .$type<readonly { readonly id: string; readonly name: string }[]>()
+      .notNull()
+      .default([]),
     authorId: text('author_id'),
     source: text('source'),
     coAuthorIds: text('co_author_ids')
@@ -246,8 +276,17 @@ export const taskNote = pgTable(
     connectionAsk: jsonb('connection_ask').$type<ConnectionAskRow>(),
     resumption: jsonb('resumption').$type<ResumptionRow>(),
     suggestsClosing: boolean('suggests_closing').notNull().default(false),
+    // The last note before a person stopped the run that asked it or waited with it.
+    stoppedAfter: integer('stopped_after'),
+    // Why Spotlight asked it itself.
+    raisedFor: text('raised_for', { enum: SPOTLIGHT_QUESTIONS }),
+    // The agent that had the question first, and until when.
+    askedFirst: text('asked_first'),
+    askedFirstUntil: timestamptz('asked_first_until'),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
+    readBy: text('read_by'),
+    readByAt: timestamptz('read_by_at'),
     acknowledgedAt: timestamptz('acknowledged_at'),
   },
   (table) => [
@@ -322,7 +361,10 @@ export const taskPullRequest = pgTable(
     openedAt: timestamptz('opened_at').notNull(),
     closedAt: timestamptz('closed_at'),
     closeRouted: boolean('close_routed').notNull().default(false),
+    routedMerged: boolean('routed_merged'),
+    routedAt: timestamptz('routed_at'),
     merged: boolean('merged').notNull().default(false),
+    stateAt: timestamptz('state_at'),
   },
   (table) => [
     foreignKey({

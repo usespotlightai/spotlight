@@ -9,6 +9,7 @@ import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { configFingerprint } from '@/lib/station-insights';
@@ -28,38 +29,42 @@ export function VersionProperties({
   const live = configFingerprint(outcomes.data?.groups ?? []);
 
   return (
-    <TabSection level={3} title="Live config">
+    <TabSection level={3} title={t('stations.versionProperties.title')}>
       <div data-slot="live-config">
         {loading(outcomes) ? (
           <PropertyList>
-            <Property label="Since">
+            <Property label={t('stations.versionProperties.since')}>
               <SkeletonLine className="w-16" />
             </Property>
           </PropertyList>
         ) : failed(outcomes) ? (
           <p className="text-muted-foreground text-sm">
-            Sorry, the station’s runs couldn’t be loaded.
+            {t('stations.versionProperties.loadError')}
           </p>
         ) : live ? (
           <PropertyList>
-            <Property label="Since">
-              <WithTooltip tooltip={`Config ${live.fingerprint}`}>
+            <Property label={t('stations.versionProperties.since')}>
+              <WithTooltip
+                tooltip={t('stations.versionProperties.configFingerprint', {
+                  fingerprint: live.fingerprint,
+                })}
+              >
                 <span>
                   {nonEmpty(live.since)
                     ? formatDay(live.since)
-                    : 'No run ended yet'}
+                    : t('stations.versionProperties.noEndedRun')}
                 </span>
               </WithTooltip>
             </Property>
             {nonEmpty(live.pullRequest) && (
-              <Property label="Change">
+              <Property label={t('stations.versionProperties.change')}>
                 <a
                   href={live.pullRequest}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:underline"
                 >
-                  Pull request
+                  {t('stations.versionProperties.pullRequest')}
                   <ArrowUpRight
                     aria-hidden
                     className="size-3.5 text-muted-foreground"
@@ -70,7 +75,7 @@ export function VersionProperties({
           </PropertyList>
         ) : (
           <p className="text-muted-foreground text-sm">
-            No run has used a config yet.
+            {t('stations.versionProperties.empty')}
           </p>
         )}
       </div>

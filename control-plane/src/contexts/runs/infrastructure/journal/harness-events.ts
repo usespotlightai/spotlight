@@ -151,7 +151,12 @@ export interface ChildMessage extends InSession {
 export interface ContextChanged extends InSession {
   readonly used: number;
   readonly size: number;
-  readonly cost?: { readonly amount: number; readonly currency: string };
+  readonly cost?: {
+    readonly amount: number;
+    readonly currency: string;
+    // The harness does not know the price of a model that the cost covers.
+    readonly guessed?: boolean;
+  };
 }
 
 export type HarnessEvent =

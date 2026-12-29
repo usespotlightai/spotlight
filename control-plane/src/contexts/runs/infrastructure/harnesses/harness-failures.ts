@@ -19,6 +19,9 @@ const REJECTIONS: readonly RegExp[] = [
   /\bplease run \/login\b/i,
 ];
 
+// What egress answers a sandbox that Spotlight does not authorize (data-plane/egress/serve). A harness relays it from the request to its model provider.
+const TURNED_AWAY = /\begress does not know this sandbox\b/i;
+
 const DAY_MS = 24 * 60 * 60_000;
 
 const MONTHS = [
@@ -153,6 +156,10 @@ export class HarnessFailures implements HarnessFailuresPort {
 
   showsARejectedCredential(message: string): boolean {
     return REJECTIONS.some((each) => each.test(message));
+  }
+
+  showsARefusalByEgress(message: string): boolean {
+    return TURNED_AWAY.test(message);
   }
 
   usageLimitResetIn(message: string, now: Date): Date | null {

@@ -30,9 +30,13 @@ const ASK: Declared = {
   },
 };
 
+const SAID: Declared = { schema: { agent: 'string', body: 'string' } };
+
 const CHAT: Declared = {
   schema: {
     marks: 'map<string, string>',
+    // Null when no named agent speaks.
+    agent: 'dyn',
   },
 };
 
@@ -62,7 +66,7 @@ const NOTICE: Declared = {
 };
 
 const SUBJECT_VARIABLES = {
-  task: ['ask', 'task'],
+  task: ['ask', 'said', 'task'],
   chat: ['chat', 'reply'],
   'inbox-request': ['request', 'task'],
   notice: ['notice'],
@@ -137,6 +141,7 @@ const GIVEN_BY_SUBJECTS: Readonly<
 > = {
   task: TASK,
   ask: ASK,
+  said: SAID,
   chat: CHAT,
   reply: REPLY,
   request: REQUEST,
@@ -177,7 +182,7 @@ export const COMPLETING = UPLOADING.and({
   uploaded: 'list',
 });
 
-export const MARKING = ACTING.and({
+export const MARKING = ACTING.without(['connection']).and({
   response: OUTSIDE,
   capture: 'map<string, dyn>',
 });
@@ -188,8 +193,11 @@ export const DEFAULTING = Scope.of({ task: TASK });
 
 export const attaching = (scope: Scope): Scope => scope.and({ file: OUTSIDE });
 
+// Nothing that reads an answer sees the token of the connection.
 export const answered = (scope: Scope): Scope =>
-  scope.and({ response: OUTSIDE, status: OUTSIDE, headers: OUTSIDE });
+  scope
+    .without(['connection'])
+    .and({ response: OUTSIDE, status: OUTSIDE, headers: OUTSIDE });
 
 export const seenAs = (schema: InputSchema): string => {
   switch (schema.type) {

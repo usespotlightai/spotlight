@@ -1,38 +1,44 @@
-import type { ReactNode } from 'react';
-
+import type { AccessQuestion } from '@/components/features/members/EndAccessDialog';
 import { MemberRow } from '@/components/features/members/MemberRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
+import { TeamMemberRowSkeleton } from '@/components/features/settings/TeamMemberRowSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import type { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
+import { t } from '@/lib/i18n';
 import { MEMBER_SHOWS, type MemberShow, visibleMembers } from '@/lib/members';
 import { failed, loading } from '@/lib/query';
 
 type MembersListProps = {
   slug: string;
   members: ReturnType<typeof useWorkspaceMembers>;
+  onEndAccess: (question: AccessQuestion) => void;
   show: MemberShow | null;
-  action?: ReactNode;
 };
 
-export function MembersList({ slug, members, show, action }: MembersListProps) {
+const NO_MATCH: Record<Exclude<MemberShow, 'invited'>, string> = {
+  owner: t('members.membersList.noMatch.owner'),
+  admin: t('members.membersList.noMatch.admin'),
+  member: t('members.membersList.noMatch.member'),
+};
+
+export function MembersList({
+  slug,
+  members,
+  show,
+  onEndAccess,
+}: MembersListProps) {
   const shown = visibleMembers(members.data ?? [], show);
   const named = MEMBER_SHOWS.find((each) => each.value === show)?.label;
 
   return (
-    <SettingsSection
-      title={named ?? 'Members'}
-      count={members.data ? shown?.length : undefined}
-      action={action}
-      listLabel="Members"
-    >
+    <SettingsSection title={named} listLabel={t('members.membersList.title')}>
       {loading(members) && (
         <li>
-          <LoadingStatus label="Loading the members">
-            <IconRowSkeleton nameWidth="w-28" aboutWidth="w-56" />
-            <IconRowSkeleton nameWidth="w-24" aboutWidth="w-48" />
-            <IconRowSkeleton nameWidth="w-32" aboutWidth="w-52" />
+          <LoadingStatus label={t('members.membersList.loading')}>
+            <TeamMemberRowSkeleton />
+            <TeamMemberRowSkeleton />
+            <TeamMemberRowSkeleton />
           </LoadingStatus>
         </li>
       )}
@@ -40,7 +46,7 @@ export function MembersList({ slug, members, show, action }: MembersListProps) {
       {failed(members) && (
         <li>
           <CouldNotLoad
-            what="Members"
+            what={t('members.membersList.loadErrorSubject')}
             retrying={members.isFetching}
             onRetry={() => void members.refetch()}
             className="px-4 py-6 text-center"
@@ -50,14 +56,19 @@ export function MembersList({ slug, members, show, action }: MembersListProps) {
 
       {members.data && shown?.length === 0 && (
         <li className="px-4 py-4 text-muted-foreground text-sm">
-          {show !== null && named
-            ? `No ${named.toLowerCase()} match. Please clear the filter to see everyone.`
-            : 'No members yet.'}
+          {show !== null && show !== 'invited'
+            ? NO_MATCH[show]
+            : t('members.membersList.empty')}
         </li>
       )}
 
       {shown?.map((member) => (
-        <MemberRow key={member.id} slug={slug} member={member} />
+        <MemberRow
+          key={member.id}
+          slug={slug}
+          member={member}
+          onEndAccess={onEndAccess}
+        />
       ))}
     </SettingsSection>
   );

@@ -41,7 +41,7 @@ describe('the mock work area', () => {
           })
         ).data,
     );
-    const inWorld = world().tasks[teamId].flatMap(
+    const inWorld = (world().tasks[teamId] ?? []).flatMap(
       (task) => world().runs[task.id] ?? [],
     );
     const past = runsOfTeam(teamId).filter(
@@ -90,8 +90,8 @@ describe('the mock work area', () => {
     });
 
     expect(data.stacks.map((stack) => stack.repository)).toEqual([
-      'acme/api',
-      'acme/worker',
+      'api',
+      'worker',
     ]);
     expect(data.stacks[0]?.files.map((each) => each.path)).toContain(
       'src/db/pool.ts',
@@ -105,12 +105,13 @@ describe('the mock work area', () => {
     });
 
     expect(data.stacks.map((stack) => stack.repository)).toEqual([
-      'acme/api',
-      'acme/worker',
+      'api',
+      'worker',
     ]);
     for (const stack of data.stacks) {
       expect(Object.keys(stack).sort()).toEqual([
         'cohorts',
+        'failure',
         'files',
         'id',
         'removed',
@@ -167,8 +168,8 @@ describe('the mock work area', () => {
 
     expect(data.stacks.map((stack) => [stack.repository, stack.runId])).toEqual(
       [
-        ['acme/api', 'run_postgres_2'],
-        ['acme/worker', null],
+        ['api', 'run_postgres_2'],
+        ['worker', null],
       ],
     );
     expect(data.stacks[1]?.push).toMatchObject({ pushedBy: 'maya-chen' });

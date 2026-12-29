@@ -1,11 +1,14 @@
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
 import type {
   CommentAction,
   ReceivedComment,
 } from '@github/domain/events/review-comment-received.event';
-import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
+import type { CheckSuiteReport } from '@github/domain/value-objects/pull-request-checks.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { RepositoryVisibility } from '@github/domain/value-objects/repository-visibility.vo';
 import type { ReviewState } from '@github/domain/value-objects/review-state.vo';
@@ -60,6 +63,7 @@ export type WebhookEvent =
       readonly repository: string;
       readonly gitHubId: number | null;
       readonly reopenedAt: Date | null;
+      readonly snapshot: PullRequestSnapshot | null;
     }
   | {
       readonly kind: 'pull-request-pushed';
@@ -115,7 +119,7 @@ export interface ParsedDelivery {
 export interface WebhookParserPort {
   idOf(delivery: GitHubDelivery): string;
 
-  signatureOf(delivery: GitHubDelivery): string | undefined;
+  signatureOf(delivery: UnverifiedGitHubDelivery): string | undefined;
 
   parse(delivery: GitHubDelivery): ParsedDelivery;
 }

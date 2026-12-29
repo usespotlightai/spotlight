@@ -8,6 +8,7 @@ import {
 import { NestedGroupRow } from '@/components/shared/nested-table/NestedGroupRow';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import type { Collapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import { UNUSED_SKILLS_NOTE, UNUSED_TITLE } from '@/lib/insights-tools';
 import { skillPath } from '@/lib/skills';
 import { cn } from '@/lib/utils';
@@ -47,7 +48,7 @@ export function UnusedSkills({
         </span>
       </NestedGroupRow>
 
-      <CollapsibleRows open={open} label="Unused skills">
+      <CollapsibleRows open={open} label={t('insights.unusedSkills.label')}>
         {unused.map((key) => (
           <li
             key={key}

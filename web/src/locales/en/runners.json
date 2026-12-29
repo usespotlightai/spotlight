@@ -1,0 +1,144 @@
+{
+  "addHostLink": {
+    "label": "Add a host"
+  },
+  "addHostSteps": {
+    "machineTitleForPool": "Add the machine to the {{key}} pool",
+    "poolTitle": "Create a pool",
+    "poolDescription": "Hosts in a pool share a token. You can’t rename the pool later.",
+    "poolsLoading": "Loading pools",
+    "machineTitle": "Add the machine to the pool",
+    "machineDescription": "Start Docker or another container runtime on the host, then run this command. Copy the pool token now. Spotlight only shows it once. Paste it when prompted to keep it out of your shell history. Then choose the maximum number of concurrent sandboxes and the runner image.",
+    "copyCommand": "Copy command",
+    "copyPoolToken": "Copy pool token",
+    "connectTitle": "Wait for the host to connect",
+    "connectDescription": "Downloading the agent image takes a few minutes. The host appears here once connected."
+  },
+  "columns": {
+    "name": "Name",
+    "serves": "Serves",
+    "lastActivity": "Last activity",
+    "status": "Status",
+    "slots": "Slots",
+    "images": "Images",
+    "harnesses": "Harnesses",
+    "release": "Release"
+  },
+  "createPoolForm": {
+    "nameLabel": "Pool name",
+    "create": "Create pool",
+    "nameHint": "Leave blank to use {{suggestedName}}."
+  },
+  "hiddenRunTitle": {
+    "sampleTitle": "Tidy the retry handling"
+  },
+  "hostChildren": {
+    "label": "Runners on {{name}}"
+  },
+  "hostConnection": {
+    "waiting": "Waiting for a host in the {{pool}} pool"
+  },
+  "hostRow": {
+    "select": "Select {{name}}"
+  },
+  "hostSelectionBar": {
+    "clearSelectionTooltip": "Clear the selection",
+    "deletePending": "Deleting…",
+    "delete": "Delete",
+    "clearSelection": "Clear selection"
+  },
+  "noHostsYet": {
+    "title": "No hosts yet",
+    "addFirstHost": "Add the first host",
+    "descriptionForAdmin": "Add a host to start processing runs. Each run gets a fresh runner.",
+    "descriptionForMember": "Only workspace owners and admins can add hosts."
+  },
+  "poolEgress": {
+    "teamEgressTooltip": "This pool routes traffic through your team’s egress and supports runs that need secret injection.",
+    "pushPoolWithEgress": "Push pool with egress"
+  },
+  "queuedForOfflineHosts": {
+    "addHost": "Add a host",
+    "askToAdd": "Ask an admin to add one.",
+    "startOrAdd": "Start it, or <add>add another host</add>.",
+    "startOneOrAdd": "Start one, or <add>add another host</add>.",
+    "askToStart": "Ask an admin to start it.",
+    "askToStartOne": "Ask an admin to start one."
+  },
+  "runner": {
+    "hostRunningCount": "Running {{runners}}",
+    "slotsTaken": "{{slotsTaken}} of {{capacity}}",
+    "onlineSince": "Online since {{onlineSince}}",
+    "lastHeartbeat": "Last heartbeat {{lastHeartbeatAt}}",
+    "poolRunningCount": "Running {{running}}",
+    "buildsBaseOfLine": "Builds {{baseName}} for {{lineName}}",
+    "buildsBase": "Builds {{baseName}}",
+    "sandboxHint": {
+      "building": "Building base {{baseName}}. This sandbox can’t accept runs and will stop when the build finishes.",
+      "stopping": "Stopping this sandbox frees up its slot once it shuts down.",
+      "task": "This sandbox keeps the task’s workspace ready for the next run.",
+      "warmForLine": "This sandbox has {{lineName}}’s repositories ready for a task’s first run.",
+      "warm": "This sandbox has the line’s repositories ready for a task’s first run."
+    },
+    "startedAt": "Started {{startedAt}}",
+    "idleSince": "Idle since {{idleSince}}",
+    "offline": "Offline",
+    "filter": {
+      "offline": "Offline",
+      "idle": "Idle",
+      "all": "All",
+      "running": "Running"
+    },
+    "idle": "Idle",
+    "runs": "Runs",
+    "warmSandboxes": "Warm sandboxes",
+    "idleSandboxes": "Idle sandboxes",
+    "free": "Free",
+    "running": "Running",
+    "deleted": "Deleted",
+    "pushPool": "Push pool",
+    "platformPool": "Spotlight pool",
+    "platformPoolTooltip": "Every workspace includes this pool. Spotlight uses it only when no other pool or host in the workspace meets the job requirements.",
+    "platformEgressTooltip": "This pool routes traffic through Spotlight’s egress and supports runs that need secret injection.",
+    "starting": "Starting",
+    "noRunYet": "No run yet",
+    "idleSandbox": "Idle sandbox",
+    "ready": "Ready",
+    "stopping": "Stopping",
+    "building": "Building",
+    "noneInFilter": {
+      "running": "No runs in progress.",
+      "idle": "No idle hosts.",
+      "offline": "All hosts are online."
+    },
+    "poolDeleted": "Pool deleted",
+    "trustDeleted": "Trust deleted",
+    "poolNamed": "Pool {{key}}",
+    "trustNamed": "Trust {{key}}",
+    "platformPoolWithEgress": "Spotlight pool with egress",
+    "unnamedRun": "A run",
+    "warmSandboxCount_one": "Warm sandbox",
+    "warmSandboxCount_other": "{{count}} warm sandboxes",
+    "warmSandboxesForLine_one": "Warm sandbox for {{lineName}}",
+    "warmSandboxesForLine_other": "{{count}} warm sandboxes for {{lineName}}",
+    "throughPlatformEgress": "This pool routes traffic through Spotlight’s egress.",
+    "takesNoSecrets": "Runs that use secrets are disabled for this pool. The deployment operator can enable them.",
+    "noPlatformProvisioner": "This pool can’t accept new work because the deployment has no platform provisioner."
+  },
+  "runnerChildren": {
+    "label": "Runners on {{place}}"
+  },
+  "runnerList": {
+    "label": "Hosts and push pools"
+  },
+  "runnerListSkeleton": {
+    "loading": "Loading hosts"
+  },
+  "runnerRow": {
+    "startedAt": "Started {{startedAt}}"
+  },
+  "hostImageCell": {
+    "unavailableCount_one": "{{count}} unavailable",
+    "unavailableCount_other": "{{count}} unavailable"
+  }
+}

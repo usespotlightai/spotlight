@@ -6,6 +6,10 @@ import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-con
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,22 +34,49 @@ const claimedBy = (id: string, runner: string, at = NOON) =>
     }),
   }).claim(claimer(RunnerId.of(runner)), at);
 
-const leasing = (stored: Run[], conflicting: string[] = []) => {
+const leasing = (
+  stored: Run[],
+  conflicting: string[] = [],
+  refused: string[] = [],
+  down: string[] = [],
+  unreadable: string[] = [],
+) => {
   const saved: Run[] = [];
   const runs = partial<RunRepository>({
     expiredLeases: async (now: Date) =>
       stored.filter((each) => each.leaseExpired(now)),
+    findById: async (id: RunId) => {
+      if (unreadable.includes(id.value)) {
+        throw new Error('the row cannot be read');
+      }
+      return stored.find((each) => each.id.equals(id)) ?? null;
+    },
     claimedBy: async (runner: RunnerId) =>
       stored.filter((each) => each.wasClaimedBy(runner)),
     save: async (run: Run) => {
       if (conflicting.includes(run.id.value)) {
         throw new RunVersionConflictError(run.id.value);
       }
+      if (refused.includes(run.id.value)) {
+        throw new Error('the row is refused');
+      }
+      if (down.includes(run.id.value)) {
+        throw new FakeOutage('the database is down');
+      }
       saved.push(run);
     },
   });
 
-  return { leases: new RunLeases(runs), saved };
+  let now = LATER;
+  const { apart, logged, reported } = entriesApart(() => now);
+  const leases = new RunLeases(runs, apart);
+  const sweep = (minutes = 0) => {
+    now = new Date(LATER.getTime() + minutes * 60_000);
+
+    return leases.expireLeases(now);
+  };
+
+  return { leases, sweep, saved, logged, reported };
 };
 
 describe('RunLeases', () => {
@@ -84,5 +115,87 @@ describe('RunLeases', () => {
 
     expect(requeued.map((each) => each.id.value)).toEqual(['run_2']);
     expect(saved.map((each) => each.id.value)).toEqual(['run_2']);
+  });
+
+  it('puts the others back on the queue when one cannot be read', async () => {
+    const { leases, saved, logged } = leasing(
+      [claimedBy('run_1', 'runner_1'), claimedBy('run_2', 'runner_1')],
+      [],
+      [],
+      [],
+      ['run_1'],
+    );
+
+    await leases.expireLeases(LATER);
+
+    expect(saved.map((each) => each.id.value)).toEqual(['run_2']);
+    expect(logged).toMatchObject([{ runId: 'run_1', workspaceId: 'ws_1' }]);
+  });
+
+  it('stops while the database is down, which is no failure of one run', async () => {
+    const { leases, saved, logged, reported } = leasing(
+      [claimedBy('run_1', 'runner_1'), claimedBy('run_2', 'runner_1')],
+      [],
+      [],
+      ['run_1'],
+    );
+
+    await expect(leases.expireLeases(LATER)).rejects.toThrow(
+      'the database is down',
+    );
+    expect([saved, logged, reported]).toEqual([[], [], []]);
+  });
+
+  it('tries a run that cannot be saved after a minute and then every 5, and reports it once', async () => {
+    const { sweep, logged, reported } = leasing(
+      [claimedBy('run_1', 'runner_1')],
+      [],
+      ['run_1'],
+    );
+
+    for (let minute = 0; minute <= 60; minute += 0.5) {
+      await sweep(minute);
+    }
+
+    expect(logged).toHaveLength(13);
+    expect(reported).toMatchObject([
+      {
+        about: {
+          source: 'Expiring run leases',
+          runId: 'run_1',
+          workspaceId: 'ws_1',
+        },
+      },
+    ]);
+  });
+
+  it('passes over a run that an outage stopped 5 times in a row, reports it, and requeues the others', async () => {
+    const { sweep, saved, reported } = leasing(
+      [claimedBy('run_1', 'runner_1'), claimedBy('run_2', 'runner_1')],
+      [],
+      [],
+      ['run_1'],
+    );
+
+    for (let stop = 1; stop < 5; stop += 1) {
+      await expect(sweep()).rejects.toThrow('the database is down');
+    }
+    await sweep();
+
+    expect(saved.map((each) => each.id.value)).toEqual(['run_2']);
+    expect(reported).toMatchObject([{ about: { runId: 'run_1' } }]);
+  });
+
+  it('requeues the other runs when one cannot be saved, and says which', async () => {
+    const { leases, logged } = leasing(
+      [claimedBy('run_1', 'runner_1'), claimedBy('run_2', 'runner_1')],
+      [],
+      ['run_1'],
+    );
+
+    const requeued = await leases.expireLeases(LATER);
+
+    expect(requeued.map((each) => each.id.value)).toEqual(['run_2']);
+    expect(logged).toMatchObject([{ runId: 'run_1', workspaceId: 'ws_1' }]);
   });
 });

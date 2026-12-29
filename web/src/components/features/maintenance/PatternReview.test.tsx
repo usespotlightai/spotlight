@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,6 +243,8 @@ const correction: Correction = {
 const showing = (
   shown: Pattern,
   filingBlock: PatternDetail['filingBlock'] = null,
+  fixLandedAgain: PatternDetail['fixLandedAgain'] = null,
+  mayChange = true,
 ) => {
   found.data =
     shown.source === 'corrections'
@@ -245,8 +253,16 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
+          mayChange,
+          fixLandedAgain,
         }
-      : { source: 'usage', pattern: shown, filingBlock };
+      : {
+          source: 'usage',
+          pattern: shown,
+          filingBlock,
+          mayChange,
+          fixLandedAgain,
+        };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -268,7 +284,7 @@ beforeEach(() => {
 const addressedWarning = () =>
   screen
     .queryAllByRole('status')
-    .find((each) => each.textContent.startsWith('Its ')) ?? null;
+    .find((each) => each.textContent.includes(' addressed ')) ?? null;
 
 const theAddressedWarning = (): HTMLElement => {
   const warning = addressedWarning();
@@ -308,6 +324,37 @@ describe('PatternReview', () => {
       teamId: 'team_1',
       patternId: 'pattern_loop',
     });
+  });
+
+  it('tells a person who is not on the team that they cannot dismiss or unlink it', () => {
+    showing(
+      usage({
+        linked: [
+          {
+            id: 'pattern_loop',
+            summary: 'Glossary runs repeat bash up to 4 times in a row',
+            state: 'surfaced',
+            reason: null,
+            lead: false,
+          },
+        ],
+      }),
+      'may-not-file',
+      null,
+      false,
+    );
+
+    for (const [name, what] of [
+      ['Dismiss', 'dismiss'],
+      ['Unlink', 'unlink'],
+    ] as const) {
+      expect(
+        screen.getByRole('button', {
+          name,
+          description: `Only members of the team and workspace admins can ${what} its patterns.`,
+        }),
+      ).toBeDisabled();
+    }
   });
 
   it('says where a link goes and why: one station search, when a cause is in the station config (R9)', () => {
@@ -683,23 +730,27 @@ describe('PatternReview', () => {
       calibration: null,
       checks: [],
     };
-    showing(
-      usage({
-        state: 'fixing',
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-      }),
-    );
+    const bySearch = {
+      state: 'fixing',
+      route: {
+        kind: 'search',
+        taskId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
+    } as const;
+    const progress = 'Calibrating the station, $4.53 of $12.00 spent';
+    const searched = showing(usage(bySearch));
 
-    expect(
-      screen.getByText('Calibrating the station, $4.53 of $12.00 spent'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(progress)).toBeInTheDocument();
+    searched.unmount();
+
+    // Once its search fixed it, what the station searches now is for another pattern.
+    showing(usage({ ...bySearch, fixingSince: '2026-11-28T10:00:00.000Z' }));
+
+    expect(screen.queryByText(progress)).toBeNull();
     runningAt.data = undefined;
   });
 
@@ -726,7 +777,9 @@ describe('PatternReview', () => {
       screen.getByRole('link', { name: 'Pull request 573 in acme/config' }),
     ).toHaveAttribute('href', 'https://github.com/acme/config/pull/573');
     expect(
-      screen.getByText(/waiting for the team to merge it/),
+      screen.getByText(
+        /Waiting for the team to merge the configuration change/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -1006,7 +1059,9 @@ describe('PatternReview', () => {
     );
 
     expect(
-      screen.getByText('Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days'),
+      screen.getByText(
+        'Monitoring 2 of 3 corrections across 2 of 2 tasks in 14 days',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Dismiss' }),
@@ -1040,7 +1095,7 @@ describe('PatternReview', () => {
 
     const warning = theAddressedWarning();
     expect(warning).toHaveTextContent(
-      'Its correction was fixed on #135. No one has corrected the same mistake on the 5 tasks merged since. Check whether #135 removed the cause before you file it.',
+      '#135 addressed this correction. No repeat corrections in the 5 tasks merged since then. Before filing, check whether #135 fixed the underlying issue.',
     );
     expect(
       within(warning).getAllByRole('link', {
@@ -1052,7 +1107,7 @@ describe('PatternReview', () => {
     const dialog = await screen.findByRole('dialog', { name: 'File a task' });
 
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      'Its correction was fixed on #135',
+      '#135 addressed this correction',
     );
   });
 
@@ -1068,7 +1123,7 @@ describe('PatternReview', () => {
     );
 
     expect(theAddressedWarning()).toHaveTextContent(
-      'Its 2 corrections were fixed on #7. No one has corrected the same mistake on the 3 tasks merged since.',
+      '#7 addressed these 2 corrections. No repeat corrections in the 3 tasks merged since then.',
     );
   });
 
@@ -1184,17 +1239,31 @@ describe('PatternReview', () => {
 
     expect(file).toBeDisabled();
     expect(file).toHaveAccessibleDescription(
-      'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
+      'All maintenance slots on this line are full. You can file again when a maintenance task finishes.',
     );
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
+
+  it.each(['codebase', 'station'] as const)(
+    'tells a person who is not on the team that they cannot file a %s pattern',
+    (type) => {
+      showing(pattern({ type }), 'may-not-file');
+
+      expect(
+        screen.getByRole('button', {
+          description:
+            'Only members of the team and workspace admins can file its patterns.',
+        }),
+      ).toBeDisabled();
+    },
+  );
 
   it('sends a station pattern to a station search, saying why it needs one rather than a task (R7-6)', async () => {
     showing(pattern({ type: 'station' }));
 
     expect(
       screen.getByText(
-        /The cause is in the station config, so a station search fixes it, not a task\./,
+        /This issue comes from the station configuration\. Run a station search to fix it\./,
       ),
     ).toBeInTheDocument();
 
@@ -1279,7 +1348,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand if it needs a fix, then dismiss the pattern.',
+        'The last station search ended without a configuration change. Spotlight did not replay the candidate: the search reached its ceiling first. If needed, update the station configuration manually, then dismiss the pattern.',
       ),
     ).toBeInTheDocument();
     expect(
@@ -1324,7 +1393,9 @@ describe('PatternReview', () => {
     expect(
       screen.getByText(/checks/, { selector: 'span' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Change the station config by hand/)).toBeNull();
+    expect(
+      screen.queryByText(/update the station configuration manually/),
+    ).toBeNull();
 
     await user.click(
       screen.getByRole('button', { name: 'Open config pull request' }),
@@ -1351,7 +1422,46 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+        'The last station search ended without a configuration change. Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says that the station was not seen taking the change of its search, and asks to apply it', () => {
+    const reason =
+      'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: { ...SEARCH_END, reason, waitsFor: 'apply' },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        `${reason} Apply the line’s Terraform configuration and dismiss the pattern, or run another station search.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says that the station took the change of its search since, and no longer asks to apply it', () => {
+    const reason =
+      'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: { ...SEARCH_END, reason, waitsFor: 'applied' },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        `${reason} The station now uses this change. If it resolved the issue, dismiss the pattern. Otherwise, run another station search.`,
       ),
     ).toBeInTheDocument();
   });
@@ -1370,7 +1480,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        /^The fix merged on Nov 28 and changed the station config files, but the runs of the station still use the config from before it\. The change reaches the runs only when a person applies the Terraform of the line\./,
+        /^The fix merged on Nov 28, but this station still uses the config from before it\. Apply the line’s Terraform configuration to activate the changes/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
@@ -1392,7 +1502,7 @@ describe('PatternReview', () => {
     showing(pattern({ fixRevert: FIX_REVERT }));
 
     expect(screen.getByText(/The fix in/, { selector: 'p' })).toHaveTextContent(
-      'The fix in #155 was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task that removes the cause another way, or dismiss the pattern.',
+      'The fix in #155 was reverted in #162. Reason for revert: Raising the timeout hides slow tests instead of fixing them. File a task to try a different fix, or dismiss the pattern.',
     );
     expect(
       screen.getByRole('link', { name: 'Pull request 155 in acme/api' }),
@@ -1415,8 +1525,51 @@ describe('PatternReview', () => {
     expect(
       screen.getByText(/The fix was reverted in/, { selector: 'p' }),
     ).toHaveTextContent(
-      'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
+      'The fix was reverted in #162. The revert has no explanation. File a task to try a different fix, or dismiss the pattern.',
     );
+  });
+
+  it.each([
+    [
+      'https://github.com/acme/api/pull/155',
+      'The fix in #155 was reverted in #162. The same task landed a fix again in #170.',
+    ],
+    [
+      null,
+      'An earlier fix was reverted in #162. The same task landed a fix again in #170.',
+    ],
+  ])(
+    'tells of the revert and of the fix that landed again while it is checked (reverted: %s)',
+    (reverted, says) => {
+      showing(pattern({ state: 'fixing' }), 'not-waiting', {
+        pullRequest: 'https://github.com/acme/api/pull/170',
+        number: 170,
+        revertedBy: 'https://github.com/acme/api/pull/162',
+        reason: null,
+        reverted,
+      });
+
+      expect(
+        screen.getByText(/landed a fix again/, { selector: 'p' }),
+      ).toHaveTextContent(says);
+      expect(
+        screen.getByRole('link', { name: 'Pull request 170 in acme/api' }),
+      ).toHaveAttribute('href', 'https://github.com/acme/api/pull/170');
+    },
+  );
+
+  it('shows a pattern from a server that does not tell of a fix that landed again', () => {
+    showing(pattern({ state: 'fixing' }), 'not-waiting');
+    cleanup();
+    Reflect.deleteProperty(found.data ?? {}, 'fixLandedAgain');
+    render(
+      <MemoryRouter>
+        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Corrections')).toBeInTheDocument();
+    expect(screen.queryByText(/landed a fix again/)).toBeNull();
   });
 
   it('shows the state of a pattern that no longer waits for the team', () => {
@@ -1509,7 +1662,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'Filed, waiting for the team to merge the memory pull request',
+        'Filed. Waiting for the team to merge the memory pull request',
       ),
     ).toBeInTheDocument();
     expect(

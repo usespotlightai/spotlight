@@ -5,12 +5,14 @@ import {
   type MemoryProposalState,
 } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
-import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
+import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import type { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -31,12 +33,22 @@ export const forgetReasonOf = (raw: string): string => {
   return reason;
 };
 
-/** Where a proposal was written: a file of a memory set, in the pull request of the set's source repository. */
+/**
+ * Where a proposal was written: a file of the folder a memory set sent, in the pull request of its repository. The
+ * folder is null for one written before Spotlight noted it.
+ */
 export interface WrittenMemory {
   readonly setId: MemorySetId;
   readonly name: MemoryName;
+  readonly folder: string | null;
   readonly repository: Repository;
   readonly pullRequest: PullRequestUrl;
+}
+
+/** A memory set as what is written into its folder knows it. */
+export interface SendingSet {
+  readonly id: MemorySetId;
+  readonly source: MemorySetSource | null;
 }
 
 /** Who accepted a proposal to be written into a pull request, and when. */
@@ -51,7 +63,12 @@ export type MemoryProposalStage = StateOf<
     proposed: object;
     accepted: { acceptance: MemoryAcceptance; unwritable: boolean };
     opened: { written: WrittenMemory; acceptance: MemoryAcceptance };
-    merged: { written: WrittenMemory; at: Date; acceptance: MemoryAcceptance };
+    merged: {
+      written: WrittenMemory;
+      at: Date;
+      acceptance: MemoryAcceptance;
+      applied: boolean;
+    };
     closed: {
       written: WrittenMemory | null;
       at: Date;
@@ -60,6 +77,22 @@ export type MemoryProposalStage = StateOf<
     };
   }
 >;
+
+export const MEMORY_PROPOSAL_ENDINGS = [
+  /** Its pull request merged. */
+  'merged',
+  /** The team removed the memory it forgets before Spotlight did. */
+  'removed_by_team',
+  /** The team changed the memory it forgets first, so Spotlight left it as it is. */
+  'changed_by_team',
+  /** A person dismissed it in Spotlight. */
+  'dismissed',
+  /** Its pull request closed without merging. One whose task was deleted is gone soon after, so nobody asks why. */
+  'closed',
+] as const;
+
+/** Why a proposal is settled. */
+export type MemoryProposalEnding = (typeof MEMORY_PROPOSAL_ENDINGS)[number];
 
 export interface Forgetting {
   readonly key: MemoryKey;
@@ -173,6 +206,22 @@ export class MemoryProposal {
     return this.stage.kind === 'proposed';
   }
 
+  /** Its text, repository and paths are those of the file: for one that forgets, what the person saw still stands. */
+  says(file: MemoryFile): boolean {
+    const { teamId, lineId, stationId } = this.scope;
+
+    return (
+      file.body.equals(this.body) &&
+      MemoryScope.of({
+        teamId,
+        lineId,
+        stationId,
+        repository: file.repository,
+        paths: file.paths,
+      }).equals(this.scope)
+    );
+  }
+
   /** Accepted, but no memory set of its team takes it: it waits to be copied by hand, or for a writable folder. */
   get waitsForFolder(): boolean {
     return this.stage.kind === 'accepted' && this.stage.unwritable;
@@ -188,10 +237,68 @@ export class MemoryProposal {
     return this.stage.kind === 'accepted' || this.stage.kind === 'opened';
   }
 
+  /** Written, and no apply has brought it into its folder's memory sets yet: its pull request is open, or merged. */
+  get awaitsApply(): boolean {
+    return (
+      this.stage.kind === 'opened' ||
+      (this.stage.kind === 'merged' && !this.stage.applied)
+    );
+  }
+
+  /**
+   * Keeps the name it was written under from any other memory of its folder: while its pull request is open, and once
+   * merged until an apply brings the file in, when the memory sets hold the name themselves. A merged one that
+   * forgets keeps none, as it leaves no file.
+   */
+  get reservesName(): boolean {
+    return (
+      this.awaitsApply &&
+      (this.stage.kind === 'opened' || this.forgets === null)
+    );
+  }
+
   get settledAt(): Date | null {
     return this.stage.kind === 'merged' || this.stage.kind === 'closed'
       ? this.stage.at
       : null;
+  }
+
+  /**
+   * Accepted to be forgotten and closed by nobody, in no pull request: the team changed or removed the memory first.
+   * Which of the two is not kept here: the memory stood when this settled, or it did not.
+   */
+  get teamWasFirst(): boolean {
+    const { stage } = this;
+
+    return (
+      stage.kind === 'closed' &&
+      this.forgets !== null &&
+      stage.acceptance !== null &&
+      stage.written === null &&
+      stage.by === null
+    );
+  }
+
+  /** Why it is settled, given whether the memory it forgets still stood at that time. */
+  endingWhen(memoryStood: boolean): MemoryProposalEnding | null {
+    const { stage } = this;
+
+    switch (stage.kind) {
+      case 'merged':
+        return 'merged';
+      case 'closed':
+        if (stage.by) {
+          return 'dismissed';
+        }
+        if (this.teamWasFirst) {
+          return memoryStood ? 'changed_by_team' : 'removed_by_team';
+        }
+        return 'closed';
+      case 'proposed':
+      case 'accepted':
+      case 'opened':
+        return null;
+    }
   }
 
   undecidedIn(runId: RunId): boolean {
@@ -214,13 +321,28 @@ export class MemoryProposal {
     return this.body.equals(other.body);
   }
 
-  writtenTo(setId: MemorySetId, name: MemoryName): boolean {
+  /**
+   * Written into the folder this memory set sends now, whichever set sent it then. A set that moved to another folder
+   * no longer sends what was written for it before. Only where a folder is not known, as the set sends none or
+   * Spotlight had not noted it, does it go by the set it was written for, and by the repository when there is one.
+   */
+  writtenIn(set: SendingSet): boolean {
     const { written } = this;
 
+    if (!written) {
+      return false;
+    }
+
+    const { source } = set;
+    const forSet = written.setId.equals(set.id);
+
+    if (!source) {
+      return forSet;
+    }
+
     return (
-      written !== null &&
-      written.setId.equals(setId) &&
-      written.name.equals(name)
+      written.repository.equals(source.repository) &&
+      (written.folder === null ? forSet : written.folder === source.path)
     );
   }
 
@@ -293,7 +415,19 @@ export class MemoryProposal {
       written: stage.written,
       at,
       acceptance: stage.acceptance,
+      applied: false,
     });
+  }
+
+  /** An apply brought in what it wrote, or took out what it forgets, whether or not its merge was heard of before. */
+  applied(at: Date): MemoryProposal {
+    const { stage } = this.stage.kind === 'merged' ? this : this.merged(at);
+
+    if (stage.kind !== 'merged') {
+      throw this.alreadyDecided();
+    }
+
+    return this.moved({ ...stage, applied: true });
   }
 
   closed(at: Date, by: UserId | null): MemoryProposal {

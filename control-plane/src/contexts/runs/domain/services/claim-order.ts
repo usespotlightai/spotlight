@@ -11,9 +11,11 @@ import { isProvisionableAt } from '@runs/domain/value-objects/run-waiting';
 import type { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -41,6 +43,8 @@ export interface AwaitingRun {
   readonly provisioning: Provisioning;
   readonly tags: RunTags;
   readonly placement: RunnerPlacement;
+  readonly harness: HarnessId;
+  readonly usesSecrets: boolean;
   readonly injectsSecrets: boolean;
   readonly exclusive: boolean;
   readonly requester: RunRequester;
@@ -172,6 +176,10 @@ export const ClaimOrder = {
 
   forRequested,
 
+  leavesImage(queued: readonly Run[], image: RunnerImage): boolean {
+    return queued.some((each) => !each.placement.names(image));
+  },
+
   warmWaitSince(now: Date): Date {
     return new Date(now.getTime() - WARM_WAIT_MS);
   },
@@ -212,14 +220,11 @@ export const ClaimOrder = {
     return reserved;
   },
 
-  provisionable(
-    queued: AwaitingRuns,
-    now: Date,
-    withEgress: boolean,
-  ): AwaitingRun[] {
+  // Also the runs that carry secrets: whether an egress serves them is for each pool and host to say.
+  provisionable(queued: AwaitingRuns, now: Date): AwaitingRun[] {
     return queued.waiting.filter(
       (each) =>
-        isProvisionableAt(each, now, withEgress) &&
+        isProvisionableAt(each, now, true) &&
         !waitsForItsRequester(each, queued.leasedRequesters),
     );
   },

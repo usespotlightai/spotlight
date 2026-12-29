@@ -69,6 +69,7 @@ export interface InboxConnectionDto {
   readonly personId: string;
   readonly personName: string;
   readonly met: boolean;
+  readonly newHost: string | null;
 }
 
 export interface InboxFailureDto {
@@ -119,6 +120,11 @@ export interface NoteMoveDto {
   readonly why: string | null;
 }
 
+interface NoteAgentDto {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface NoteDto {
   readonly position: number;
   readonly kind: string;
@@ -133,6 +139,10 @@ export interface NoteDto {
   readonly at: string;
   readonly author: InboxAuthorDto | null;
   readonly coAuthors: readonly InboxAuthorDto[];
+  // The named agent that wrote it, when an agent did.
+  readonly agent: NoteAgentDto | null;
+  // The named agents that a person tagged in it.
+  readonly tagged: readonly NoteAgentDto[];
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly approval: InboxApprovalDto | null;
@@ -226,6 +236,7 @@ export interface InboxNoticeDto {
   readonly section: InboxSection;
   readonly resolvable: boolean;
   readonly reopenable: boolean;
+  readonly ongoing: boolean;
 }
 
 export interface InboxRunDto {
@@ -271,3 +282,9 @@ export type InboxEntryDto =
   | InboxNoticeDto
   | InboxRunDto
   | InboxChatDto;
+
+export interface OpenInboxEntryDto {
+  readonly subject: string;
+  readonly at: string;
+  readonly entry: InboxEntryDto;
+}

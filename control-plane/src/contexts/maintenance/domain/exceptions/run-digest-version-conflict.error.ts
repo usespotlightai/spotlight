@@ -4,9 +4,7 @@ export class RunDigestVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'The run digest changed since you loaded it. Please reload and try again.',
-    );
+    super('The run digest has changed. Reload and try again.');
     this.name = 'RunDigestVersionConflictError';
   }
 }

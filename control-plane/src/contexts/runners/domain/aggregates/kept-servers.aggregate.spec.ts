@@ -95,6 +95,10 @@ describe('KeptServers', () => {
     expect(kept.pullEvents()).toEqual([expect.any(KeptServersChanged)]);
   });
 
+  it('says nothing changed when it starts with no servers', () => {
+    expect(first().pullEvents()).toEqual([]);
+  });
+
   it('keeps at most sixteen servers and drops the oldest', () => {
     const kept = first();
 
@@ -105,6 +109,17 @@ describe('KeptServers', () => {
     expect(kept.servers).toHaveLength(MAX_KEPT_SERVERS);
     expect(kept.serverOn(3000)).toBeNull();
     expect(portsOf(kept)[0]).toBe(3000 + MAX_KEPT_SERVERS + 1);
+  });
+
+  it('takes a report of exactly sixteen servers', () => {
+    const kept = first();
+
+    kept.keep(
+      SANDBOX,
+      Array.from({ length: MAX_KEPT_SERVERS }, (_, at) => server(3000 + at)),
+    );
+
+    expect(kept.servers).toHaveLength(MAX_KEPT_SERVERS);
   });
 
   it('refuses a report of more than sixteen servers and a label that is too long', () => {

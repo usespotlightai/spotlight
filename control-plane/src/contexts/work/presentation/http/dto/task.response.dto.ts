@@ -306,7 +306,7 @@ export class TaskResponseDto {
     enum: MESSAGE_OUTCOME_NAMES,
     example: 'message',
     description:
-      'What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team.',
+      'What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. not-acting: it is refused, because you do not act on the tasks of the team.',
   })
   readonly yourMessage: string;
 
@@ -492,3 +492,48 @@ export class TaskResponseDto {
 }
 
 export const TaskPageResponseDto = pageResponseOf(TaskResponseDto);
+
+export class BoardTaskResponseDto {
+  @ApiProperty({
+    example: 'i5',
+    description: 'Where the task stands on the board, in text order',
+  })
+  readonly rank: string;
+
+  @ApiProperty({ type: TaskResponseDto })
+  readonly task: TaskResponseDto;
+
+  constructor(rank: string, task: TaskResponseDto) {
+    this.rank = rank;
+    this.task = task;
+  }
+}
+
+export class BoardChangesResponseDto {
+  @ApiProperty({
+    description:
+      'True when `tasks` is every task on the board. The caller then drops every task it holds',
+  })
+  readonly whole: boolean;
+
+  @ApiProperty({ type: [BoardTaskResponseDto] })
+  readonly tasks: BoardTaskResponseDto[];
+
+  @ApiProperty({
+    type: [String],
+    description: 'The changed tasks that are not on the board',
+  })
+  readonly removed: string[];
+
+  @ApiProperty({
+    description: 'The value to give as `since` in the next request',
+  })
+  readonly position: string;
+
+  constructor(input: BoardChangesResponseDto) {
+    this.whole = input.whole;
+    this.tasks = input.tasks;
+    this.removed = input.removed;
+    this.position = input.position;
+  }
+}

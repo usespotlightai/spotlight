@@ -5,6 +5,7 @@ import type { IntegrationName } from '@work/domain/value-objects/integration-nam
 export type MissingConnection =
   | 'not-connected'
   | 'refresh-failed'
+  | 'new-host'
   | 'no-requester'
   | 'not-a-member';
 
@@ -15,6 +16,8 @@ export class ConnectionAsk {
     readonly providedBy: string,
     readonly personId: UserId,
     readonly met: boolean,
+    // The host that a changed integration now also uses, where the person is asked to connect again for it.
+    readonly newHost: string | null,
   ) {}
 
   static of(input: {
@@ -23,6 +26,7 @@ export class ConnectionAsk {
     providedBy: string;
     personId: UserId;
     met?: boolean;
+    newHost?: string | null;
   }): ConnectionAsk {
     return new ConnectionAsk(
       input.teamId,
@@ -30,11 +34,16 @@ export class ConnectionAsk {
       input.providedBy.trim() || input.integration.value,
       input.personId,
       input.met ?? false,
+      input.newHost ?? null,
     );
   }
 
   static askableWhen(because: MissingConnection): boolean {
-    return because === 'not-connected' || because === 'refresh-failed';
+    return (
+      because === 'not-connected' ||
+      because === 'refresh-failed' ||
+      because === 'new-host'
+    );
   }
 
   answeredBy(
@@ -57,6 +66,7 @@ export class ConnectionAsk {
       this.providedBy,
       this.personId,
       true,
+      this.newHost,
     );
   }
 
@@ -65,7 +75,8 @@ export class ConnectionAsk {
       this.teamId.equals(other.teamId) &&
       this.integration.equals(other.integration) &&
       this.personId.equals(other.personId) &&
-      this.met === other.met
+      this.met === other.met &&
+      this.newHost === other.newHost
     );
   }
 }

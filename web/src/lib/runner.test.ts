@@ -24,6 +24,7 @@ import {
   imageHarnesses,
   leasedRunPath,
   onlineCount,
+  platformPoolTip,
   runnerStatus,
   sandboxActivity,
   sandboxStatus,
@@ -287,7 +288,7 @@ describe('sandbox rows', () => {
       'Idle since 7m ago',
     );
     expect(sandboxStatusTip(sandbox, undefined)).toBe(
-      'Sandbox holds this task’s workspace for its next run.',
+      'This sandbox keeps the task’s workspace ready for the next run.',
     );
     expect(idleSandboxLabel({ ...sandbox, lastRun: null })).toBe(
       'Idle sandbox',
@@ -304,17 +305,17 @@ describe('sandbox rows', () => {
       null,
     );
     expect(sandboxStatusTip(warm, 'Delivery')).toBe(
-      'Sandbox has Delivery’s repositories set up. It takes the first run of a task on this line.',
+      'This sandbox has Delivery’s repositories ready for a task’s first run.',
     );
     expect(sandboxStatusTip({ ...warm, status: 'draining' }, 'Delivery')).toBe(
-      'Spotlight stops this sandbox. Its slot is free when it stops.',
+      'Stopping this sandbox frees up its slot once it shuts down.',
     );
   });
 
   it('calls a base build building until it drains, and says it takes no runs', () => {
     const base = warmFor('sandbox_b', 'line_1', { baseName: 'base-v1' });
     const tip =
-      'Sandbox builds base base-v1. It takes no runs and stops when the base is made.';
+      'Building base base-v1. This sandbox can’t accept runs and will stop when the build finishes.';
 
     expect(sandboxStatus({ ...base, status: 'starting' })).toBe('Building');
     expect(sandboxStatus(base)).toBe('Building');
@@ -324,7 +325,7 @@ describe('sandbox rows', () => {
     );
     expect(sandboxStatusTip(base, 'Delivery')).toBe(tip);
     expect(sandboxStatusTip({ ...base, status: 'draining' }, 'Delivery')).toBe(
-      'Spotlight stops this sandbox. Its slot is free when it stops.',
+      'Stopping this sandbox frees up its slot once it shuts down.',
     );
   });
 
@@ -347,7 +348,7 @@ describe('sandbox rows', () => {
     expect(warmSandboxLabel(1, 'Delivery')).toBe('Warm sandbox for Delivery');
     expect(warmSandboxLabel(2, undefined)).toBe('2 warm sandboxes');
     expect(baseBuildLabel('base-v1', 'Delivery')).toBe(
-      'Builds base-v1 of Delivery',
+      'Builds base-v1 for Delivery',
     );
     expect(baseBuildLabel('base-v1', undefined)).toBe('Builds base-v1');
     expect(sandboxActivity(row)).toBe('Started 50m ago');
@@ -564,5 +565,47 @@ describe('suggestedPoolName', () => {
     expect(
       suggestedPoolName(['self-hosted', 'self-hosted-2', 'self-hosted-4']),
     ).toBe('self-hosted-3');
+  });
+});
+
+describe('platformPoolTip', () => {
+  it('says that the pool takes no runs that use secrets until the operator allows them', () => {
+    const noSecrets =
+      'Runs that use secrets are disabled for this pool. The deployment operator can enable them.';
+    const canRun = 'supports runs that need secret injection.';
+    const refusing = platformPoolTip({
+      egress: true,
+      allowsSecrets: false,
+      hasProvisioner: true,
+    });
+    const allowing = platformPoolTip({
+      egress: true,
+      allowsSecrets: true,
+      hasProvisioner: true,
+    });
+
+    expect(refusing).toContain(noSecrets);
+    expect(refusing).not.toContain(canRun);
+    expect(allowing).toContain(canRun);
+    expect(allowing).not.toContain(noSecrets);
+    expect(
+      platformPoolTip({
+        egress: false,
+        allowsSecrets: false,
+        hasProvisioner: true,
+      }),
+    ).toContain(noSecrets);
+  });
+
+  it('says only that the pool takes no new work while this deployment has no platform provisioner', () => {
+    for (const egress of [false, true]) {
+      for (const allowsSecrets of [false, true]) {
+        expect(
+          platformPoolTip({ egress, allowsSecrets, hasProvisioner: false }),
+        ).toBe(
+          'This pool can’t accept new work because the deployment has no platform provisioner.',
+        );
+      }
+    }
   });
 });

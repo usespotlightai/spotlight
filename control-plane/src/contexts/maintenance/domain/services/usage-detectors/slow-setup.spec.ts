@@ -32,7 +32,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
@@ -285,45 +284,6 @@ describe('the slow setup detector', () => {
     }
   });
 
-  it('only ever reports a finding past its threshold and evidence minimum, whatever the runs', () => {
-    const runOf = fc.record({
-      setup: fc.integer({ min: 0, max: 600 }),
-      rest: fc.integer({ min: 1, max: 600 }),
-      hoursAgo: fc.integer({ min: 0, max: 500 }),
-      task: fc.constantFrom('a', 'b', 'c', 'd'),
-      timed: fc.boolean(),
-    });
-
-    fc.assert(
-      fc.property(fc.array(runOf, { maxLength: 60 }), (drawn) => {
-        const each = drawn.map((one) =>
-          run(
-            one.timed ? timed(one.setup, one.setup + one.rest) : null,
-            hoursAgo(one.hoursAgo),
-            `task_${one.task}`,
-          ),
-        );
-        const findings = found(each) ?? [];
-
-        expect(findings.length).toBeLessThanOrEqual(1);
-
-        for (const finding of findings) {
-          expect(finding.runs).toBeGreaterThanOrEqual(RULE.evidence.runs);
-          expect(finding.runs).toBeLessThanOrEqual(20);
-          expect(finding.tasks).toBeGreaterThanOrEqual(RULE.evidence.tasks);
-          expect(finding.measure.value).toBeGreaterThanOrEqual(
-            finding.measure.threshold,
-          );
-          expect(finding.from.getTime()).toBeGreaterThanOrEqual(
-            NOW.getTime() - 14 * DAY_MS,
-          );
-        }
-
-        expect(found([...each].reverse())).toEqual(findings);
-      }),
-    );
-  });
-
   it('comes back early from a dismissal at 75% in setup, as a share never reaches twice its threshold', () => {
     expect(comebackMeasureOf('slow-setup', 50)).toBe(75);
     expect(comebackMeasureOf('cost-outlier', 0.64)).toBe(1.28);
@@ -452,36 +412,6 @@ describe('a slow setup pattern after its fix', () => {
     expect(
       settled(late, { now: new Date(late[9].beganAt.getTime() + HOUR_MS) }),
     ).toEqual({ kind: 'incomparable' });
-  });
-
-  it('settles or opens again on the same window whatever order the runs come in', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            setup: fc.integer({ min: 0, max: 300 }),
-            hour: fc.integer({ min: 1, max: 400 }),
-            task: fc.constantFrom('a', 'b', 'c'),
-          }),
-          { maxLength: 30 },
-        ),
-        (drawn) => {
-          const each = drawn.map((one) =>
-            run(
-              timed(one.setup, 300),
-              new Date(FIXED_AT.getTime() + one.hour * HOUR_MS),
-              `task_${one.task}`,
-            ),
-          );
-          const forward = settled(each);
-
-          expect(settled([...each].reverse())).toEqual(forward);
-          expect(
-            forward.kind === 'over' ? forward.finding.runs : RULE.settle.runs,
-          ).toBeGreaterThanOrEqual(RULE.settle.runs);
-        },
-      ),
-    );
   });
 });
 

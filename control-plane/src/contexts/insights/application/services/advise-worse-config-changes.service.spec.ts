@@ -92,7 +92,9 @@ const openedOf = (outcome: ConfigChangeOutcome) =>
     STATION.stationId,
   );
 
-const advising = () => {
+const advising = (
+  station: { readonly deleted: boolean } = { deleted: false },
+) => {
   const outcomes = new ConfigChangeOutcomesInMemory();
   const advised: WorseConfigChangeNotice[] = [];
   const resolved: AdvisedOutcome[] = [];
@@ -102,7 +104,10 @@ const advising = () => {
   };
   const advise = new AdviseWorseConfigChanges(
     outcomes,
-    { nameOf: async () => 'Build' },
+    {
+      isDeleted: async () => station.deleted,
+      nameOf: async () => (station.deleted ? null : 'Build'),
+    },
     notices,
     new ConfigChangeOutcomeLocksInMemory(),
   );
@@ -121,6 +126,17 @@ describe('advice about a worse config change', () => {
     await advise.concluded(concludedOf(worse));
 
     expect(advised.map((each) => each.outcomeId)).toEqual([worse.id]);
+  });
+
+  it('gives no advice about a station that is deleted meanwhile', async () => {
+    const { advise, advised, resolved, stored } = advising({ deleted: true });
+    const worse = outcomeAt('outcome_1', 2, 'worse');
+    stored(worse);
+
+    await advise.concluded(concludedOf(worse));
+
+    expect(advised).toEqual([]);
+    expect(resolved).toEqual([]);
   });
 
   it('resolves the advice about the previous config once the next config change opens its outcome at the station', async () => {

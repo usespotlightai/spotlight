@@ -23,6 +23,7 @@ export const ProposalHttpMapper = {
         (each) => new ProposalBlockerResponseDto(each.taskId, each.title),
       ),
       view.replacedBy,
+      view.dismissedBecause,
     );
   },
 };

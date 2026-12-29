@@ -81,7 +81,7 @@ export const WaitingForADecision: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('button', {
-        name: 'This run proposed 3 tasks, 2 to decide',
+        name: 'This run proposed 3 tasks, 2 pending',
       }),
     ).toBeVisible();
     await expect(
@@ -108,7 +108,7 @@ export const Loading: Story = {
   args: { proposals: null },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Loading the tasks this run proposed'),
+      await canvas.findByText('Loading proposed tasks'),
     ).toBeVisible();
   },
 };
@@ -116,7 +116,7 @@ export const Loading: Story = {
 export const Collapsed: Story = {
   play: async ({ canvas, userEvent }) => {
     const toggle = await canvas.findByRole('button', {
-      name: 'This run proposed 3 tasks, 2 to decide',
+      name: 'This run proposed 3 tasks, 2 pending',
     });
     await userEvent.click(toggle);
     await waitFor(() =>

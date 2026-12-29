@@ -14,5 +14,7 @@ export class AnswerConversationCommand {
     readonly coAuthors: readonly string[] = [],
     readonly draftGeneration: number | null = null,
     readonly ask: number | null = null,
+    readonly messageId: string | null = null,
+    readonly after: number | null = null,
   ) {}
 }

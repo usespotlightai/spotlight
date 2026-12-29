@@ -1,9 +1,14 @@
 import {
+  type FinishedFiring,
+  type FiringVersion,
   HookFiring,
   type HookFiringProgress,
 } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import { HookFiringVersionConflictError } from '@integrations/domain/exceptions/hook-firing-version-conflict.error';
-import type { HookFiringRepository } from '@integrations/domain/repositories/hook-firing.repository';
+import type {
+  HookFiringPlace,
+  HookFiringRepository,
+} from '@integrations/domain/repositories/hook-firing.repository';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import type { HookStepOutcome } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import { recordOfEvent } from '@integrations/infrastructure/hooks/hook-event-record';
@@ -11,12 +16,14 @@ import { toFiring } from '@integrations/infrastructure/persistence/drizzle/mappe
 import { hookFiring } from '@integrations/infrastructure/persistence/drizzle/schemas/hook.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, inArray, lt, lte, or } from 'drizzle-orm';
 
 type StoredStep = Readonly<Record<string, unknown>>;
@@ -125,13 +132,18 @@ export class DrizzleHookFirings implements HookFiringRepository {
   async claimCandidates(
     now: Date,
     max: number,
-  ): Promise<readonly HookFiring[]> {
+    except: readonly HookFiringId[],
+  ): Promise<readonly HookFiringPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({ id: hookFiring.id, workspaceId: hookFiring.workspaceId })
       .from(hookFiring)
       .where(
         and(
           lte(hookFiring.dueAt, now),
+          notInList(
+            hookFiring.id,
+            except.map((each) => each.value),
+          ),
           or(
             eq(hookFiring.state, 'pending'),
             and(
@@ -144,25 +156,19 @@ export class DrizzleHookFirings implements HookFiringRepository {
       .orderBy(asc(hookFiring.dueAt), asc(hookFiring.firedAt))
       .limit(max);
 
-    return rows.map(toFiring);
+    return rows.map((each) => ({
+      id: HookFiringId.of(each.id),
+      workspaceId: WorkspaceId.of(each.workspaceId),
+    }));
   }
 
   async save(firing: HookFiring): Promise<void> {
     await this.context.inTransaction(async () => {
-      const matching = and(
-        eq(hookFiring.id, firing.id.value),
-        eq(hookFiring.version, firing.version),
-      );
-      const written = firing.isDiscarded
-        ? await this.context.db
-            .delete(hookFiring)
-            .where(matching)
-            .returning({ id: hookFiring.id })
-        : await this.context.db
-            .update(hookFiring)
-            .set({ ...columnsOf(firing), version: firing.version + 1 })
-            .where(matching)
-            .returning({ id: hookFiring.id });
+      const written = await this.context.db
+        .update(hookFiring)
+        .set({ ...columnsOf(firing), version: firing.version + 1 })
+        .where(this.at(firing))
+        .returning({ id: hookFiring.id });
 
       if (written.length === 0) {
         throw new HookFiringVersionConflictError(firing.id.value);
@@ -172,9 +178,16 @@ export class DrizzleHookFirings implements HookFiringRepository {
     });
   }
 
-  async finishedBefore(at: Date, max: number): Promise<readonly HookFiring[]> {
+  async finishedBefore(
+    at: Date,
+    max: number,
+  ): Promise<readonly FinishedFiring[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        id: hookFiring.id,
+        version: hookFiring.version,
+        finishedAt: hookFiring.handledAt,
+      })
       .from(hookFiring)
       .where(
         and(
@@ -189,6 +202,23 @@ export class DrizzleHookFirings implements HookFiringRepository {
       )
       .limit(max);
 
-    return rows.map(toFiring);
+    return rows.flatMap(({ id, version, finishedAt }) =>
+      finishedAt ? [{ id: HookFiringId.of(id), version, finishedAt }] : [],
+    );
+  }
+
+  async remove(firing: FiringVersion): Promise<void> {
+    const removed = await this.context.db
+      .delete(hookFiring)
+      .where(this.at(firing))
+      .returning({ id: hookFiring.id });
+
+    if (removed.length === 0) {
+      throw new HookFiringVersionConflictError(firing.id.value);
+    }
+  }
+
+  private at({ id, version }: FiringVersion) {
+    return and(eq(hookFiring.id, id.value), eq(hookFiring.version, version));
   }
 }

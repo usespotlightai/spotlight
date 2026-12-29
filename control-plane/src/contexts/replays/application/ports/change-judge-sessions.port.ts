@@ -48,12 +48,21 @@ export interface ChangeJudgeAnswer {
   readonly model: string;
 }
 
+/** The round a judge was asked, as its session was ordered. */
+export type AskedRound = Pick<
+  ChangeJudgeRequest,
+  'workspaceId' | 'judge' | 'judgeProfile' | 'round'
+>;
+
 export interface ChangeJudgeSessionsPort {
   judge(
     request: ChangeJudgeRequest,
   ): Promise<
     ChangeJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
   >;
+
+  /** Takes back the round's session while no runner took it; false when it may still answer. */
+  withdraw(asked: AskedRound): Promise<boolean>;
 
   roundOf(session: SettledSession): ChangeJudgingRound | null;
 }

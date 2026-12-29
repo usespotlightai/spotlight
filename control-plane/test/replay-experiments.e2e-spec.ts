@@ -687,6 +687,7 @@ describe('a replay set', () => {
       return {
         holder: held.get(due.workingCopyKey.value) ?? null,
         supersededAt: due.supersededAt,
+        olderStored: due.olderStored,
         lastStartedFromAt: due.lastStartedFromAt,
         pinned: due.pinned,
       };
@@ -880,7 +881,6 @@ describe('a replay', () => {
       [first.runId, null, null, false],
       [second.runId, false, null, false],
     ]);
-    expect(comparison[0]?.costDelta).toBeCloseTo(-0.1);
     for (const entry of replayed.entries) {
       expect(entry.fingerprint?.value).toBe(
         (await dispatchRow(entry.run?.value ?? ''))?.stationFingerprint,

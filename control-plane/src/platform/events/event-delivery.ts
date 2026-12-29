@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
+import { UnknownEventTypeError } from '@platform/events/event-codec';
 import { idsOf } from '@platform/events/event-ids';
 import { EventOutbox } from '@platform/events/event-outbox';
 import {
@@ -32,6 +33,8 @@ import {
   TELEMETRY,
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
+import { startOf } from '@shared-kernel/domain/cut';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -63,6 +66,14 @@ export const LEASE_MS = 5 * 60 * 1000;
 export const LEASE_RENEWAL_MS = 60 * 1000;
 
 export const LONGEST_LEASE_MS = 30 * 60 * 1000;
+
+// How long a delivery waits when this instance does not know a type in its event, and for how long after the event was recorded that counts no attempt.
+const UNKNOWN_TYPE_WAIT_MS = 30 * 1000;
+
+const UNKNOWN_TYPE_PATIENCE_MS = 24 * 60 * 60 * 1000;
+
+// How long this instance says nothing more of a delivery that waits so.
+const UNKNOWN_TYPE_SILENCE_MS = 60 * 60 * 1000;
 
 const DELIVERIES_METRIC = 'spotlight.outbox.deliveries';
 
@@ -99,13 +110,18 @@ export const lockDeliveries = async (
     .for('update');
 };
 
-const because = (error: unknown): string =>
-  (error instanceof Error ? error.message : String(error)).replaceAll(
-    '\u0000',
-    '',
-  );
+// A subscriber can throw a proxy that was revoked, for which instanceof throws.
+const isUnknownType = (error: unknown): boolean => {
+  try {
+    return error instanceof UnknownEventTypeError;
+  } catch {
+    return false;
+  }
+};
 
-type Outcome = 'delivered' | 'retried' | 'dead_lettered' | 'lost';
+type Failed = 'retried' | 'dead_lettered' | 'waiting';
+
+type Outcome = 'delivered' | Failed | 'lost';
 
 type Claim =
   | { readonly kind: 'none' }
@@ -128,10 +144,14 @@ interface Due {
   readonly cause: unknown;
   readonly traceparent: string | null;
   readonly recordedAt: Date;
+  readonly claimedAt: Date;
 }
 
 @Injectable()
 export class EventDelivery {
+  // When this instance last said that a delivery waits for a newer one.
+  readonly #toldOf = new Map<string, number>();
+
   constructor(
     private readonly context: DrizzleContext,
     private readonly outbox: EventOutbox,
@@ -144,7 +164,7 @@ export class EventDelivery {
     private readonly effectScope: AsyncLocalEffectScope,
   ) {}
 
-  // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
+  // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle, except that after a day it counts attempts for a type it does not know. Until then such a delivery waits a little and counts no attempt. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
   async processDue(
     lane: DeliveryLane,
     limit = DELIVERY_BATCH,
@@ -608,6 +628,7 @@ export class EventDelivery {
       return null;
     }
 
+    const claimedAt = this.clock.now();
     const row = firstOf(
       await this.context.db
         .select({
@@ -626,7 +647,7 @@ export class EventDelivery {
           and(
             isNull(eventDelivery.deliveredAt),
             isNull(eventDelivery.deadLetteredAt),
-            lte(eventDelivery.dueAt, this.clock.now()),
+            lte(eventDelivery.dueAt, claimedAt),
             heardDeliveries(hearings),
           ),
         )
@@ -635,7 +656,7 @@ export class EventDelivery {
         .for('update', { of: eventDelivery, skipLocked: true }),
     );
 
-    return row ?? null;
+    return row ? { ...row, claimedAt } : null;
   }
 
   private async handled<T>(
@@ -678,16 +699,31 @@ export class EventDelivery {
     due: Due,
     error: unknown,
     lease: Date | null = null,
-  ): Promise<'retried' | 'dead_lettered' | 'lost'> {
-    const attempts = due.attempts + 1;
+  ): Promise<Failed | 'lost'> {
     const now = this.clock.now();
+    const lastError = startOf(textOfError(error), 2000);
+
+    if (this.awaitsNewer(due, error)) {
+      const waiting = await this.context.db
+        .update(eventDelivery)
+        .set({
+          lastError,
+          dueAt: new Date(now.getTime() + UNKNOWN_TYPE_WAIT_MS),
+        })
+        .where(this.open(due, lease))
+        .returning({ eventId: eventDelivery.eventId });
+
+      return waiting.length === 0 ? 'lost' : 'waiting';
+    }
+
+    const attempts = due.attempts + 1;
     const next = this.retryOf(due).nextAttemptAt(attempts, now);
 
     const written = await this.context.db
       .update(eventDelivery)
       .set({
         attempts,
-        lastError: because(error).slice(0, 2000),
+        lastError,
         dueAt: next ?? now,
         deadLetteredAt: next ? null : now,
       })
@@ -701,15 +737,35 @@ export class EventDelivery {
     return next ? 'retried' : 'dead_lettered';
   }
 
+  private awaitsNewer(due: Due, error: unknown): boolean {
+    return (
+      isUnknownType(error) &&
+      due.claimedAt.getTime() - due.recordedAt.getTime() <
+        UNKNOWN_TYPE_PATIENCE_MS
+    );
+  }
+
   // A subscriber that sets no retry gets the default.
   private retryOf(due: Due): Retry {
     return this.subscribers.retryOf(due.subscriber) ?? DEFAULT_RETRY;
   }
 
   private reported(due: Due, error: unknown): void {
+    if (this.awaitsNewer(due, error)) {
+      this.toldOfWaiting(due, error);
+      return;
+    }
+
     const attempts = due.attempts + 1;
 
     const deadLettering = this.retryOf(due).exhaustedAfter(attempts);
+
+    if (deadLettering) {
+      this.reports.report(error, {
+        source: due.subscriber,
+        ...idsOf(due.payload),
+      });
+    }
 
     this.logger.error(
       {
@@ -724,19 +780,38 @@ export class EventDelivery {
         ? 'Dead-lettering a domain event delivery'
         : 'Delivering a domain event',
     );
-
-    if (deadLettering) {
-      this.reports.report(error, {
-        source: due.subscriber,
-        ...idsOf(due.payload),
-      });
-    }
   }
 
-  private counted(
-    due: Due,
-    outcome: 'delivered' | 'retried' | 'dead_lettered',
-  ): void {
+  // Once an hour for each delivery: during a slow deploy every one of them is looked at each half minute.
+  private toldOfWaiting(due: Due, error: unknown): void {
+    const now = due.claimedAt.getTime();
+
+    this.#toldOf.forEach((at, delivery) => {
+      if (now - at >= UNKNOWN_TYPE_SILENCE_MS) {
+        this.#toldOf.delete(delivery);
+      }
+    });
+
+    const delivery = `${due.eventId} ${due.subscriber}`;
+
+    if (this.#toldOf.has(delivery)) {
+      return;
+    }
+
+    this.#toldOf.set(delivery, now);
+    this.logger.warn(
+      {
+        err: error,
+        eventId: due.eventId,
+        eventKind: due.kind,
+        subscriber: due.subscriber,
+        ...idsOf(due.payload),
+      },
+      'A domain event delivery waits for an instance that knows its types',
+    );
+  }
+
+  private counted(due: Due, outcome: Exclude<Outcome, 'lost'>): void {
     this.telemetry.count(DELIVERIES_METRIC, {
       'spotlight.subscriber': due.subscriber,
       'spotlight.delivery.outcome': outcome,

@@ -17,7 +17,7 @@ export interface AwaitingQueue {
   readonly fingerprint: QueueFingerprint | null;
 }
 
-// Queued runs that no runner is reserved for, and that Spotlight can provision a runner for now.
+// Queued runs that no runner is reserved for and whose next provision attempt is due, also those that no pool can take.
 export interface AwaitingProvisionPort {
   awaiting(
     workspaceId: WorkspaceId,
@@ -25,7 +25,6 @@ export interface AwaitingProvisionPort {
     page: {
       readonly after: ClaimCursor | null;
       readonly max: number;
-      readonly withSecrets: boolean;
       readonly avoiding: readonly WorkingCopyKey[];
     },
   ): Promise<AwaitingRuns>;

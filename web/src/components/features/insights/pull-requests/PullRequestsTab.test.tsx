@@ -75,6 +75,7 @@ const measures = {
 
 const week = partial<WeekShareResponseDto>({
   week: '2026-09-28',
+  spotlight: 3,
   merged: 4,
   authored: 2,
   reviewed: 1,
@@ -229,7 +230,7 @@ describe('the pull requests of the Productivity tab', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the pull requests' }),
+      screen.getByRole('status', { name: 'Loading pull requests' }),
     ).toBeInTheDocument();
   });
 
@@ -288,7 +289,7 @@ describe('the pull requests of the Productivity tab', () => {
     );
 
     const against = screen.getByRole('table', {
-      name: 'Spotlight’s pull requests compared with people’s',
+      name: 'Spotlight vs. human-only pull requests',
     });
 
     expect(
@@ -321,7 +322,7 @@ describe('the pull requests of the Productivity tab', () => {
 
     await userEvent.click(
       within(
-        screen.getByRole('region', { name: 'What Spotlight ships' }),
+        screen.getByRole('region', { name: 'Spotlight delivery' }),
       ).getByRole('button', { name: 'Table' }),
     );
 
@@ -364,7 +365,7 @@ describe('the pull requests of the Productivity tab', () => {
     });
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Stop narrowing by week of' }),
+      screen.getByRole('button', { name: 'Remove week of filter' }),
     );
 
     expect(address()).toHaveTextContent('?tab=productivity&author=people');
@@ -378,7 +379,7 @@ describe('the pull requests of the Productivity tab', () => {
     expect(screen.getByText('No pull requests match.')).toBeInTheDocument();
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Show every pull request' }),
+      screen.getByRole('button', { name: 'Show all pull requests' }),
     );
 
     expect(address()).toHaveTextContent('?tab=productivity');
@@ -391,7 +392,7 @@ describe('the pull requests of the Productivity tab', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the pull request list' }),
+      screen.getByRole('status', { name: 'Loading pull request list' }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Merged pull requests')).toBeInTheDocument();
   });
@@ -416,7 +417,7 @@ describe('the pull requests of the Productivity tab', () => {
       screen.getByText('No pull requests in this period.'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Show every pull request' }),
+      screen.queryByRole('button', { name: 'Show all pull requests' }),
     ).toBeNull();
   });
 

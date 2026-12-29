@@ -80,7 +80,7 @@ export class CreateIntegrationHandler implements CommandHandlerPort<
         return earlier;
       }
 
-      const { compiled, reading } = await this.specs.compiled({
+      const { compiled, reading } = await this.specs.compiledToSave({
         definition: command.definition,
         teamId: permissions.teamId,
         current: null,

@@ -1,4 +1,4 @@
-import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
+import type { UnverifiedDelivery } from '@integrations/application/ports/webhook-provider.port';
 
 export const MISSED_DELIVERIES = Symbol('MISSED_DELIVERIES');
 
@@ -17,7 +17,7 @@ export interface MissedDeliveriesPort {
 
   confirmed(missed: MissedDelivery): void;
 
-  read(missed: MissedDelivery): Promise<Delivered>;
+  read(missed: MissedDelivery): Promise<UnverifiedDelivery>;
 
   recovered(missed: MissedDelivery): void;
 }

@@ -381,6 +381,28 @@ export const FLEET: Fleet = {
   activity: ACTIVITY,
 };
 
+export const withSpotlightPool = (
+  fleet: Fleet,
+  { hasProvisioner }: { hasProvisioner: boolean },
+): Fleet => ({
+  ...fleet,
+  runners: [
+    ...fleet.runners,
+    runner({
+      id: 'runner_spotlight_1',
+      minutes: 6,
+      source: {
+        kind: 'pool',
+        key: 'spotlight',
+        platform: { egress: false, allowsSecrets: true, hasProvisioner },
+      },
+      hostId: null,
+      image: null,
+      harnesses: ['claude-code'],
+    }),
+  ],
+});
+
 export const NO_FLEET: Fleet = {
   hosts: [],
   runners: [],

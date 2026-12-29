@@ -19,6 +19,10 @@ import {
   type PastReviewsPort,
 } from '@github/application/ports/past-reviews.port';
 import {
+  PULL_REQUEST_SUMMARIES,
+  type PullRequestSummariesPort,
+} from '@github/application/ports/pull-request-summaries.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -136,6 +140,10 @@ import {
   type PeoplePort,
 } from '@maintenance/application/ports/people.port';
 import {
+  PULL_REQUEST_MERGES,
+  type PullRequestMergesPort,
+} from '@maintenance/application/ports/pull-request-merges.port';
+import {
   PUSHES_ON_BASE,
   type PushesOnBasePort,
 } from '@maintenance/application/ports/pushes-on-base.port';
@@ -195,6 +203,10 @@ import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
+import {
+  STORED_LINES,
+  type StoredLinesPort,
+} from '@maintenance/application/ports/stored-lines.port';
 import {
   USAGE_DIGESTS,
   type UsageDigestsPort,
@@ -273,6 +285,10 @@ import {
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  REPOSITORY_REFUSALS,
+  type RepositoryRefusalsRepository,
+} from '@maintenance/domain/repositories/repository-refusals.repository';
+import {
   REVIEWS_TO_REREAD,
   type ReviewsToRereadRepository,
 } from '@maintenance/domain/repositories/reviews-to-reread.repository';
@@ -305,6 +321,7 @@ import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapte
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
+import { PullRequestMerges } from '@maintenance/infrastructure/acl/pull-request-merges.adapter';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
 import { ReviewDismissals } from '@maintenance/infrastructure/acl/review-dismissals.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
@@ -324,6 +341,7 @@ import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adap
 import { StationLiveConfigs } from '@maintenance/infrastructure/acl/station-live-configs.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
+import { StoredLines } from '@maintenance/infrastructure/acl/stored-lines.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
@@ -339,6 +357,7 @@ import {
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzleLessonRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/lesson.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
+import { DrizzleRepositoryRefusalsRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/repository-refusals.repository';
 import { DrizzleRunDigestRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/run-digest.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
 import { DrizzleUsageDetectionScheduleRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/usage-detection-schedule.repository';
@@ -409,6 +428,10 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
+import {
   TELEMETRY,
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
@@ -416,6 +439,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import {
   FILED_TASKS,
   type FiledTasksPort,
@@ -491,6 +518,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: LINES,
     inject: [LINES_VIEW],
     useFactory: (lines: LinesViewPort) => new Lines(lines),
+  },
+  {
+    provide: STORED_LINES,
+    inject: [LINES_VIEW],
+    useFactory: (lines: LinesViewPort) => new StoredLines(lines),
   },
   {
     provide: STATION_ICONS,
@@ -710,6 +742,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new ReviewDismissals(github),
   },
   {
+    provide: PULL_REQUEST_MERGES,
+    inject: [PULL_REQUEST_SUMMARIES],
+    useFactory: (summaries: PullRequestSummariesPort) =>
+      new PullRequestMerges(summaries),
+  },
+  {
     provide: PUSHES_ON_BASE,
     inject: [BRANCH_PUSHES],
     useFactory: (pushes: BranchPushesPort) => new PushesOnBase(pushes),
@@ -780,6 +818,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
   { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
+  {
+    provide: REPOSITORY_REFUSALS,
+    useClass: DrizzleRepositoryRefusalsRepository,
+  },
   { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
   { provide: LESSONS, useClass: DrizzleLessonRepository },
   {
@@ -833,14 +875,24 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: DigestRuns,
-    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS],
+    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS, OUTAGES],
     useFactory: (
       trails: RunTrailsPort,
       digests: RunDigestRepository,
       clock: ClockPort,
       logger: LoggerPort,
       reports: ErrorReportsPort,
-    ) => new DigestRuns(trails, digests, clock, logger, reports, DIGEST_SHAPE),
+      outages: OutagesPort,
+    ) =>
+      new DigestRuns(
+        trails,
+        digests,
+        clock,
+        logger,
+        reports,
+        DIGEST_SHAPE,
+        outages,
+      ),
   },
   {
     provide: CatchUpRunDigests,
@@ -970,6 +1022,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       CLOCK,
+      PULL_REQUEST_MERGES,
     ],
     useFactory: (
       work: WorkPort,
@@ -982,6 +1035,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       clock: ClockPort,
+      merges: PullRequestMergesPort,
     ) =>
       new RecordCorrections(
         work,
@@ -994,6 +1048,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         clock,
+        merges,
       ),
   },
   {
@@ -1118,7 +1173,16 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AttributeCorrections,
-    inject: [CORRECTIONS, PATTERNS, WORK, LINES, CLOCK, TRANSACTION, LOGGER],
+    inject: [
+      CORRECTIONS,
+      PATTERNS,
+      WORK,
+      LINES,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      ENTRIES_APART,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
@@ -1127,6 +1191,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new AttributeCorrections(
         corrections,
@@ -1136,6 +1201,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1146,10 +1212,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TASK_GROUPINGS,
       WORK,
       BaseMovedCauses,
+      REPOSITORY_REFUSALS,
       GROUPING_NOTICES,
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       corrections: CorrectionRepository,
@@ -1157,10 +1225,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       groupings: TaskGroupingRepository,
       work: WorkPort,
       causes: BaseMovedCauses,
+      refusals: RepositoryRefusalsRepository,
       notices: GroupingNoticesPort,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ReadOutsideCauses(
         corrections,
@@ -1168,10 +1238,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         groupings,
         work,
         causes,
+        refusals,
         notices,
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1185,6 +1257,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       reviews: ReviewsToRereadRepository,
@@ -1195,6 +1268,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ReviewsInOwnWords(
         reviews,
@@ -1205,6 +1279,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1257,6 +1332,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
+      PULL_REQUEST_MERGES,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -1273,6 +1350,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
+      merges: PullRequestMergesPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -1289,6 +1368,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
+        merges,
       ),
   },
   {
@@ -1345,6 +1426,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_DETECTION_SCHEDULES,
       DetectUsagePatterns,
       LINES,
+      STORED_LINES,
       RUN_TRAILS,
       WORK,
       CLOCK,
@@ -1357,6 +1439,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       schedules: UsageDetectionScheduleRepository,
       detection: DetectUsagePatterns,
       lines: LinesPort,
+      storedLines: StoredLinesPort,
       trails: RunTrailsPort,
       work: WorkPort,
       clock: ClockPort,
@@ -1369,6 +1452,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         schedules,
         detection,
         lines,
+        storedLines,
         trails,
         work,
         clock,
@@ -1452,6 +1536,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
+      REPOSITORY_REFUSALS,
       RUN_DIGESTS,
       LESSONS,
       CLOCK,
@@ -1463,6 +1548,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
+      refusals: RepositoryRefusalsRepository,
       digests: RunDigestRepository,
       lessons: LessonRepository,
       clock: ClockPort,
@@ -1474,6 +1560,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         patterns,
         groupings,
         spends,
+        refusals,
         digests,
         lessons,
         clock,
@@ -1537,6 +1624,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
+    MaintenanceAccess,
   ]),
   ...bindQueryHandler(ReadPatternTaskDraftQuery, ReadPatternTaskDraftHandler, [
     TeamPatterns,

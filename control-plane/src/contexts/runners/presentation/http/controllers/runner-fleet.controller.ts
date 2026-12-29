@@ -69,7 +69,7 @@ export class RunnerFleetController {
   @ApiOperation({
     operationId: 'deleteHost',
     summary:
-      'Remove a host from the Runners page. A host that still sends heartbeats comes back',
+      'Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To keep the host out, delete its pool or trust: its sandboxes then end within about 30 seconds. The host then stops the runs in them, and each gets a next attempt if it has one left. A run that the host does not stop can still report until it ends',
   })
   @ApiParam({ name: 'hostId', example: 'K7Q2M4ZC3VYH6N5RB8WX1TDJ9P' })
   @ApiNoContentResponse({ description: 'Deleted' })

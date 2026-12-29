@@ -10,12 +10,8 @@ export class MemberConnections {
   ) {}
 
   async disconnect(workspaceId: WorkspaceId, person: UserId): Promise<void> {
-    const owned = await this.connections.ofPerson(workspaceId, person);
-
     try {
-      for (const connection of owned) {
-        await this.connections.remove(connection);
-      }
+      await this.connections.removeOfPerson(workspaceId, person);
     } catch (error) {
       this.logger.warn(
         { err: error, workspaceId: workspaceId.value, userId: person.value },

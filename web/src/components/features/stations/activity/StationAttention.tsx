@@ -13,6 +13,7 @@ import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
   namedStationOf,
   signalPrompt,
@@ -100,7 +101,7 @@ export function StationAttention({
             slug={at.slug}
             teamId={at.teamId}
             targetStation={targetStation}
-            label="Ask the agent"
+            label={t('stations.stationAttention.askAgent')}
           />
         }
         actionFor={(reading) => (
@@ -108,7 +109,7 @@ export function StationAttention({
             slug={at.slug}
             teamId={at.teamId}
             targetStation={targetStation}
-            label="Ask the agent"
+            label={t('stations.stationAttention.askAgent')}
             prompt={signalPrompt(reading)}
           />
         )}

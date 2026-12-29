@@ -14,7 +14,7 @@ import { required } from '@/lib/required';
 
 export const CHAT_RUNS_SHOWN_FIRST = 3;
 
-const chatJournalSource = (
+export const chatJournalSource = (
   teamId: string | undefined,
   chatId: string | undefined,
 ): JournalSource => ({

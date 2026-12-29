@@ -78,6 +78,8 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    # A test process that hangs would hold the job for six hours. The slowest good run took 23 minutes.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -115,9 +117,11 @@ jobs:
           cache: npm
           cache-dependency-path: control-plane/package-lock.json
 
-      - name: Postgres without durability
+      # Our own image is Postgres 19, which has jit off by default. Postgres 18 compiles queries that it guesses to be
+      # costly, which took ten times as long as running them.
+      - name: Postgres without durability and jit
         run: |
-          for setting in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+          for setting in "fsync = off" "synchronous_commit = off" "full_page_writes = off" "jit = off"; do
             docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET $setting"
           done
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "SELECT pg_reload_conf()"

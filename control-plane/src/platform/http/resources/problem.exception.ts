@@ -121,7 +121,7 @@ export class ProblemException extends HttpException {
       type: problemType('version-conflict'),
       title: `The ${kind} changed since it was read`,
       status: HttpStatus.CONFLICT,
-      detail: `The ${kind} changed since you read it. Please send the current version as If-Match. Current version: ${currentVersion}`,
+      detail: `This ${kind} has changed. Reload it and set If-Match to the new ETag. Current version: ${currentVersion}`,
       currentVersion,
     });
   }
@@ -131,7 +131,7 @@ export class ProblemException extends HttpException {
       type: problemType('already-exists'),
       title: `The ${kind} already exists`,
       status: HttpStatus.CONFLICT,
-      detail: `A ${kind} already exists at ${address}. Please import it instead.`,
+      detail: `This ${kind} already exists at ${address}. Import it instead.`,
     });
   }
 
@@ -150,7 +150,7 @@ export class ProblemException extends HttpException {
         type: problemType('forbidden'),
         title: `Not allowed to ${act}`,
         status: HttpStatus.FORBIDDEN,
-        detail: `You may not ${act} this ${kind}.`,
+        detail: `You don’t have permission to ${act} this ${kind}.`,
         permission: act,
       },
       { kind, act },
@@ -172,17 +172,17 @@ export class ProblemException extends HttpException {
   static preconditionRequired(): ProblemException {
     return new ProblemException({
       type: problemType('precondition-required'),
-      title: 'The request must say which version it changes',
+      title: 'Missing If-Match header',
       status: HttpStatus.PRECONDITION_REQUIRED,
       detail:
-        'If-Match is missing. Please send the ETag of the version you read.',
+        'Missing If-Match header. Set it to the ETag of the version you read.',
     });
   }
 
   static malformedPrecondition(received: string): ProblemException {
     return new ProblemException({
       type: problemType('malformed-if-match'),
-      title: 'If-Match names no version this API issued',
+      title: 'Invalid If-Match header',
       status: HttpStatus.BAD_REQUEST,
       detail: `If-Match must be one ETag, such as "3". Received: ${received}`,
     });
@@ -191,10 +191,10 @@ export class ProblemException extends HttpException {
   static idempotencyKeyRequired(): ProblemException {
     return new ProblemException({
       type: problemType('idempotency-key-required'),
-      title: 'A create must carry an Idempotency-Key',
+      title: 'Missing Idempotency-Key header',
       status: HttpStatus.BAD_REQUEST,
       detail:
-        'Idempotency-Key is missing. Please send a unique key of 1 to 255 visible characters.',
+        'Missing Idempotency-Key header. Provide a unique key of 1 to 255 visible characters.',
     });
   }
 
@@ -204,7 +204,7 @@ export class ProblemException extends HttpException {
       title: 'The Idempotency-Key was used for a different request',
       status: HttpStatus.UNPROCESSABLE_ENTITY,
       detail:
-        'A retry must repeat the original request exactly. Please use a new key for a new request.',
+        'Retries must match the original request exactly. Use a new key for a different request.',
     });
   }
 
@@ -214,7 +214,7 @@ export class ProblemException extends HttpException {
   ): ProblemException {
     return new ProblemException({
       type: problemType('unsupported-api-version'),
-      title: 'This API version is not served here',
+      title: 'Unsupported API version',
       status: HttpStatus.BAD_REQUEST,
       detail: `API version ${requested} is not supported. Supported versions: ${supported.join(', ')}`,
     });

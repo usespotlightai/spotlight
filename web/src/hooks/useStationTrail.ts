@@ -1,6 +1,7 @@
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import { useStation } from '@/hooks/api/useStation';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationPath } from '@/lib/station';
 import { linePath } from '@/lib/team';
@@ -34,7 +35,7 @@ export function useStationTrail({
     nonEmpty(stationId)
       ? [
           {
-            label: station?.name ?? 'Removed station',
+            label: station?.name ?? t('common.useStationTrail.removedStation'),
             to: station
               ? stationPath(slug, teamId, lineId, stationId)
               : undefined,

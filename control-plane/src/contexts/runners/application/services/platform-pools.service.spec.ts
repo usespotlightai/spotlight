@@ -11,6 +11,7 @@ import {
 import { RunnerPoolAlreadyExistsError } from '@runners/domain/exceptions/runner-pool-already-exists.error';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
+import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import { PoolKey } from '@runners/domain/value-objects/pool-key.vo';
 import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
@@ -22,6 +23,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const WS_1 = WorkspaceId.of('ws_1');
 const WS_2 = WorkspaceId.of('ws_2');
+const WS_3 = WorkspaceId.of('ws_3');
 
 const SETTINGS: PlatformPoolSettings = {
   url: ProvisionUrl.of('https://provision.deployment.example.com/runs'),
@@ -29,6 +31,7 @@ const SETTINGS: PlatformPoolSettings = {
   labels: RunnerLabels.of(['linux']),
   egress: EgressReference.platform(),
   images: null,
+  startsDisabled: false,
   allows: {},
 };
 
@@ -116,6 +119,30 @@ const platformPools = (
   };
 };
 
+// The platform pools that are there after Spotlight started once with each of these settings, one start after the other.
+const afterStarts = async (
+  pool: RunnerPool,
+  starts: readonly (PlatformPoolSettings | null)[],
+): Promise<readonly RunnerPool[]> => {
+  let stored: readonly RunnerPool[] = [settled(pool)];
+
+  for (const settings of starts) {
+    const { platform, added, saved } = platformPools({ stored, settings });
+
+    await platform.reconcile();
+    stored = [
+      ...stored.map(
+        (each) => saved.find((later) => later.id.equals(each.id)) ?? each,
+      ),
+      ...added,
+    ]
+      .filter((each) => !each.isDeleted)
+      .map(settled);
+  }
+
+  return stored;
+};
+
 describe('PlatformPools', () => {
   describe('at startup', () => {
     it('adds the platform pool to each workspace that has none, with the labels and egress the deployment sets', async () => {
@@ -167,6 +194,23 @@ describe('PlatformPools', () => {
       expect(kept.saved.every((each) => !each.allowsSecrets)).toBe(true);
     });
 
+    it('starts a new platform pool disabled where the deployment says so, and leaves an existing one enabled', async () => {
+      const { platform, added, saved } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+        stored: [settled(aPlatformPool())],
+        workspaces: [WS_1, WS_2],
+      });
+
+      await platform.reconcile();
+
+      expect(
+        added.map((each) => [each.workspaceId.value, each.isDisabled]),
+      ).toEqual([['ws_2', true]]);
+      expect(
+        saved.map((each) => [each.workspaceId.value, each.isDisabled]),
+      ).toEqual([['ws_1', false]]);
+    });
+
     it('saves nothing for a platform pool that is already as the deployment sets it', async () => {
       const { platform, saved } = platformPools({
         stored: [
@@ -199,40 +243,102 @@ describe('PlatformPools', () => {
       );
     });
 
-    it('deletes the platform pools that are on while the deployment sets no platform provisioner, and keeps the disabled ones', async () => {
-      const on = settled(aPlatformPool());
-      const off = settled(aPlatformPool({ workspaceId: WS_2, disabled: true }));
+    it.each([
+      ['secrets', { allowsSecrets: true }],
+      ['review work', { allowsReviewWork: true }],
+    ])(
+      'keeps the permission for %s withdrawn when the deployment unsets the platform provisioner and sets it again, also when new pools start with that permission',
+      async (_work, allows) => {
+        const given = settled(aPlatformPool({ allows }));
+        const { platform, saved } = platformPools({ stored: [given] });
+        await platform.set(WS_1, {
+          allowsSecrets: false,
+          allowsReviewWork: false,
+        });
+
+        const pools = await afterStarts(saved[0] ?? given, [
+          null,
+          { ...SETTINGS, allows },
+        ]);
+
+        expect(
+          pools.map((each) => [each.allowsSecrets, each.allowsReviewWork]),
+        ).toEqual([[false, false]]);
+      },
+    );
+
+    it('keeps the permissions that the operator gave when the deployment unsets the platform provisioner and sets it again', async () => {
+      const pools = await afterStarts(
+        aPlatformPool({
+          allows: { allowsSecrets: true, allowsReviewWork: true },
+        }),
+        [null, SETTINGS],
+      );
+
+      expect(
+        pools.map((each) => [each.allowsSecrets, each.allowsReviewWork]),
+      ).toEqual([[true, true]]);
+    });
+
+    it('brings a platform pool back as it was, enabled, disabled or limited, whatever the deployment starts new ones as', async () => {
+      const startsDisabled = { ...SETTINGS, startsDisabled: true };
+      const comesBack = async (pool: RunnerPool) =>
+        (await afterStarts(pool, [null, startsDisabled])).map((each) => [
+          each.id.equals(pool.id),
+          each.isDisabled,
+          each.maxRuns?.value ?? null,
+        ]);
+
+      expect(await comesBack(aPlatformPool())).toEqual([[true, false, null]]);
+      expect(await comesBack(aPlatformPool({ disabled: true }))).toEqual([
+        [true, true, null],
+      ]);
+      expect(await comesBack(aPlatformPool({ maxRuns: 5 }))).toEqual([
+        [true, false, 5],
+      ]);
+    });
+
+    it('changes no platform pool while the deployment sets no platform provisioner', async () => {
       const { platform, added, saved } = platformPools({
-        stored: [on, off],
+        stored: [
+          settled(aPlatformPool()),
+          settled(aPlatformPool({ workspaceId: WS_2, disabled: true })),
+        ],
         settings: null,
-        workspaces: [WS_1, WS_2],
+        workspaces: [WS_1, WS_2, WS_3],
       });
 
       await platform.reconcile();
 
       expect(added).toEqual([]);
-      expect(
-        saved.map((each) => [each.workspaceId.value, each.isDeleted]),
-      ).toEqual([['ws_1', true]]);
+      expect(saved).toEqual([]);
     });
 
-    it('deletes a platform pool whose workspace is gone, also a disabled one', async () => {
-      const { platform, saved } = platformPools({
-        stored: [
-          settled(aPlatformPool({ workspaceId: WS_2, disabled: true })),
-          settled(aPlatformPool()),
-        ],
-        workspaces: [WS_1],
-      });
+    it.each([
+      ['sets the platform provisioner', SETTINGS],
+      ['sets none', null],
+    ])(
+      'deletes a platform pool whose workspace is gone, also a disabled one, while the deployment %s',
+      async (_setting, settings) => {
+        const { platform, saved } = platformPools({
+          stored: [
+            settled(aPlatformPool({ workspaceId: WS_2, disabled: true })),
+            settled(aPlatformPool({ workspaceId: WS_3 })),
+            settled(aPlatformPool()),
+          ],
+          settings,
+          workspaces: [WS_1],
+        });
 
-      await platform.reconcile();
+        await platform.reconcile();
 
-      expect(
-        saved
-          .filter((each) => each.isDeleted)
-          .map((each) => each.workspaceId.value),
-      ).toEqual(['ws_2']);
-    });
+        expect(
+          saved
+            .filter((each) => each.isDeleted)
+            .map((each) => each.workspaceId.value),
+        ).toEqual(['ws_2', 'ws_3']);
+      },
+    );
 
     it('accepts that another instance added the pool first, and goes on', async () => {
       const { platform, logger } = platformPools({
@@ -316,6 +422,7 @@ describe('PlatformPools', () => {
         outcome: 'disabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(saved[0]?.isDisabled).toBe(true);
     });
@@ -329,6 +436,7 @@ describe('PlatformPools', () => {
         outcome: 'enabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(saved[0]?.isDisabled).toBe(false);
     });
@@ -340,6 +448,7 @@ describe('PlatformPools', () => {
         outcome: 'disabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(added[0]?.isDisabled).toBe(true);
     });
@@ -356,12 +465,49 @@ describe('PlatformPools', () => {
       expect(saved).toEqual([]);
     });
 
-    it('says so while the deployment sets no platform provisioner', async () => {
-      const { platform } = platformPools({ settings: null });
+    it('says so while the deployment sets no platform provisioner and the workspace has no platform pool, and adds none', async () => {
+      const { platform, added } = platformPools({ settings: null });
 
       await expect(platform.set(WS_1, { enabled: true })).resolves.toEqual({
         outcome: 'unset',
       });
+      expect(added).toEqual([]);
+    });
+
+    it('changes the platform pool that Spotlight keeps while the deployment sets no platform provisioner, so that it takes no work once the provisioner is set again', async () => {
+      const pool = settled(aPlatformPool({ allows: { allowsSecrets: true } }));
+      const { platform, saved, added } = platformPools({
+        stored: [pool],
+        settings: null,
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: false, allowsSecrets: false }),
+      ).resolves.toEqual({
+        outcome: 'disabled',
+        allowsSecrets: false,
+        allowsReviewWork: false,
+        maxRuns: null,
+      });
+      expect(added).toEqual([]);
+      expect(saved.map((each) => each.id)).toEqual([pool.id]);
+
+      const [setAgain] = await afterStarts(saved[0], [SETTINGS]);
+
+      expect(setAgain.canProvision(true)).toBe(false);
+      expect(setAgain.allowsSecrets).toBe(false);
+    });
+
+    it('says that the workspace has its own pool with the key, also while the deployment sets no platform provisioner', async () => {
+      const { platform, saved } = platformPools({
+        stored: [settled(anOwnPoolWithThePlatformKey())],
+        settings: null,
+      });
+
+      await expect(platform.set(WS_1, { enabled: true })).resolves.toEqual({
+        outcome: 'key-taken',
+      });
+      expect(saved).toEqual([]);
     });
 
     it('answers nothing for a workspace that is not open, also while the deployment sets no platform provisioner', async () => {
@@ -390,6 +536,65 @@ describe('PlatformPools', () => {
     });
   });
 
+  describe('limiting the runs of the platform pool of a workspace', () => {
+    it('enables a pool that started disabled and limits it, in one change', async () => {
+      const { platform, added } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: true, maxRuns: MaxRuns.of(5) }),
+      ).resolves.toEqual({
+        outcome: 'enabled',
+        allowsSecrets: false,
+        allowsReviewWork: false,
+        maxRuns: 5,
+      });
+      expect(added[0]?.maxRuns?.value).toBe(5);
+    });
+
+    it('adds the missing pool disabled where the deployment says so, when the change only limits it', async () => {
+      const { platform, added } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+      });
+
+      await expect(
+        platform.set(WS_1, { maxRuns: MaxRuns.of(5) }),
+      ).resolves.toMatchObject({ outcome: 'disabled', maxRuns: 5 });
+      expect(added.map((each) => each.isDisabled)).toEqual([true]);
+    });
+
+    it('allows no runs that use secrets with it, whether the pool started disabled or is only added now', async () => {
+      const settings = { ...SETTINGS, startsDisabled: true };
+      const started = platformPools({ settings });
+      await started.platform.reconcile();
+
+      for (const stored of [started.added.map(settled), []]) {
+        const { platform, added, saved } = platformPools({ settings, stored });
+
+        await expect(
+          platform.set(WS_1, { enabled: true, maxRuns: MaxRuns.of(1) }),
+        ).resolves.toMatchObject({ outcome: 'enabled', allowsSecrets: false });
+
+        const [pool] = [...added, ...saved];
+
+        expect(pool.canProvision(true)).toBe(true);
+        expect(pool.takes({ kind: 'run', usesSecrets: false })).toBe(true);
+        expect(pool.takes({ kind: 'run', usesSecrets: true })).toBe(false);
+      }
+    });
+
+    it('keeps the limit that the change does not give', async () => {
+      const { platform } = platformPools({
+        stored: [settled(aPlatformPool({ maxRuns: 5 }))],
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: false }),
+      ).resolves.toMatchObject({ outcome: 'disabled', maxRuns: 5 });
+    });
+  });
+
   describe('allowing the platform pool of a workspace work', () => {
     it('allows secrets, keeps review work as it is, and records the change as made by Spotlight', async () => {
       const { platform, saved } = platformPools({
@@ -404,6 +609,7 @@ describe('PlatformPools', () => {
         outcome: 'enabled',
         allowsSecrets: true,
         allowsReviewWork: true,
+        maxRuns: null,
       });
       const events = saved[0]?.pullEvents() ?? [];
 

@@ -321,6 +321,7 @@ describe('a team, created through the resource API (e2e)', () => {
         .map((each) => each.name)
         .sort(),
     ).toEqual([
+      'agents.delete-agents-of-deleted-team',
       'change-review.remove-change-stacks-of-deleted-team',
       'change-review.remove-question-answers-of-deleted-team',
       'change-review.remove-stack-checks-of-deleted-team',

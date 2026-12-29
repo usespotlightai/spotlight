@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAddMyEmail } from '@/hooks/api/useAddMyEmail';
+import { t } from '@/lib/i18n';
 
 const LONGEST_EMAIL = 254;
 
@@ -51,11 +52,9 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add an email</DialogTitle>
+          <DialogTitle>{t('emails.addEmailDialog.title')}</DialogTitle>
           <DialogDescription>
-            Spotlight will send a verification link to this address. Once
-            verified, Spotlight can recognize you by this email across connected
-            services.
+            {t('emails.addEmailDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -65,7 +64,7 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
               htmlFor={emailId}
               className="font-medium text-foreground text-xs"
             >
-              Email
+              {t('emails.addEmailDialog.emailLabel')}
             </label>
             <FieldInput
               id={emailId}
@@ -75,7 +74,7 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
               autoFocus
               autoComplete="email"
               spellCheck={false}
-              placeholder="you@work.example.com"
+              placeholder={'you@work.example.com'}
               maxLength={LONGEST_EMAIL}
               disabled={busy}
               value={email}
@@ -85,10 +84,12 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              Cancel
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!written || busy}>
-              {busy ? 'Sending…' : 'Send verification link'}
+              {busy
+                ? t('emails.addEmailDialog.pending')
+                : t('emails.addEmailDialog.sendVerificationLink')}
             </Button>
           </DialogFooter>
         </form>

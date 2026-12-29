@@ -3,49 +3,19 @@ import {
   type UnusedSkipTokenOptions,
   queryOptions,
   useQuery,
+  useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import { taskKeys, tasksQuery } from '@/hooks/api/taskQueries';
 import { type PagedList, usePagedList } from '@/hooks/api/usePagedList';
+import { useTaskWrites } from '@/hooks/useTaskWrites';
 import { listTasks, readTask, type TaskResponseDto } from '@/lib/api';
 import { liveStaleTime, useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
-
-export const taskKeys = {
-  all: ['tasks'] as const,
-  forTeam: (teamId?: string) => ['tasks', teamId ?? null] as const,
-  completed: (teamId?: string, lineId?: string) =>
-    ['tasks', teamId ?? null, 'completed', lineId ?? null] as const,
-  searchedCompleted: (teamId: string, search: string) =>
-    ['tasks', teamId, 'completed', 'search', search] as const,
-  one: (teamId?: string, taskId?: string) =>
-    ['tasks', teamId ?? null, 'task', taskId ?? null] as const,
-};
+import { addedTask, taskWithWrites, withWrites } from '@/lib/task-writes';
 
 const POLL_MS = 5_000;
-
-type TasksKey = ReturnType<typeof taskKeys.forTeam>;
-
-type TasksQuery = UnusedSkipTokenOptions<
-  TaskResponseDto[],
-  Error,
-  TaskResponseDto[],
-  TasksKey
-> &
-  QueryKeyWithDataTag<TasksKey, TaskResponseDto[]>;
-
-export const tasksQuery = (teamId: string | undefined): TasksQuery =>
-  queryOptions({
-    queryKey: taskKeys.forTeam(teamId),
-    enabled: Boolean(teamId),
-    queryFn: async () => {
-      const { data } = await listTasks({
-        path: { teamId: required(teamId) },
-        throwOnError: true,
-      });
-      return data.items;
-    },
-  });
 
 const SEARCHED_AT_MOST = 10;
 
@@ -80,9 +50,11 @@ export function useTasks(
   teamId: string | undefined,
 ): UseQueryResult<TaskResponseDto[]> {
   const livePollMs = useLivePoll(POLL_MS);
+  const writes = useTaskWrites(teamId);
 
   return useQuery({
     ...tasksQuery(teamId),
+    select: (tasks) => withWrites(tasks, writes),
     refetchInterval: livePollMs,
     staleTime: liveStaleTime,
   });
@@ -93,7 +65,8 @@ export function useCompletedTasks(
   lineId: string | undefined,
   enabled: boolean,
 ): PagedList<TaskResponseDto> {
-  return usePagedList({
+  const writes = useTaskWrites(teamId);
+  const list = usePagedList({
     queryKey: taskKeys.completed(teamId, lineId),
     enabled: enabled && Boolean(teamId) && Boolean(lineId),
     keyOf: (task) => task.id,
@@ -106,6 +79,16 @@ export function useCompletedTasks(
       return data;
     },
   });
+  const deleted = new Set(
+    writes.filter((each) => each.kind === 'delete').map((each) => each.taskId),
+  );
+
+  return {
+    ...list,
+    data: list.data
+      ?.filter((task) => !deleted.has(task.id))
+      .map((task) => taskWithWrites(task, writes)),
+  };
 }
 
 export function useTask(
@@ -113,10 +96,21 @@ export function useTask(
   taskId: string | undefined,
 ): UseQueryResult<TaskResponseDto> {
   const livePollMs = useLivePoll(POLL_MS);
+  const writes = useTaskWrites(teamId);
+  const added = addedTask(writes, taskId);
+  const queryClient = useQueryClient();
 
   return useQuery({
     queryKey: taskKeys.one(teamId, taskId),
-    enabled: Boolean(teamId) && Boolean(taskId),
+    enabled: Boolean(teamId) && Boolean(taskId) && added === undefined,
+    placeholderData: added,
+    initialData: () =>
+      queryClient
+        .getQueryData<TaskResponseDto[]>(taskKeys.forTeam(teamId))
+        ?.find((task) => task.id === taskId),
+    initialDataUpdatedAt: () =>
+      queryClient.getQueryState(taskKeys.forTeam(teamId))?.dataUpdatedAt,
+    select: (task) => taskWithWrites(task, writes),
     refetchInterval: livePollMs,
     staleTime: liveStaleTime,
     queryFn: async () => {

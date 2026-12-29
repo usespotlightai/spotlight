@@ -11,10 +11,11 @@ import type { KeyOverlay } from '@platform/storage/key-overlay';
 import type { S3Clients } from '@platform/storage/s3-clients';
 import { missing } from '@platform/storage/s3-objects';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StorageNotConfiguredError } from '@work/application/errors/storage-not-configured.error';
+import type { ArtifactFilesPort } from '@work/application/ports/artifact-files.port';
 import type {
   AttachmentContent,
   AttachmentStorePort,
@@ -57,9 +58,12 @@ const described = (
     size: head.ContentLength ?? -1,
   });
 
-export class S3AttachmentStore implements AttachmentStorePort {
+export class S3AttachmentStore
+  implements AttachmentStorePort, ArtifactFilesPort
+{
   private readonly store: S3Client;
   private readonly signer: S3Client;
+  private readonly runners: S3Client;
   private readonly bucket: string;
   private readonly keys: KeyOverlay;
 
@@ -68,6 +72,7 @@ export class S3AttachmentStore implements AttachmentStorePort {
     this.keys = clients.keys;
     this.store = clients.store;
     this.signer = clients.signer;
+    this.runners = clients.machineSigner;
   }
 
   async grant(
@@ -84,7 +89,8 @@ export class S3AttachmentStore implements AttachmentStorePort {
     };
 
     const url = await getSignedUrl(
-      this.signer,
+      // A sandbox can reach the storage at another address than a browser.
+      uploader instanceof RunId ? this.runners : this.signer,
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: this.keys.writeKey(pendingKeyOf(workspaceId, file.id)),
@@ -100,6 +106,20 @@ export class S3AttachmentStore implements AttachmentStorePort {
     );
 
     return { url, headers };
+  }
+
+  async uploadedByAnother(
+    workspaceId: WorkspaceId,
+    id: AttachmentId,
+    uploader: UserId,
+  ): Promise<boolean> {
+    this.assertBucket();
+
+    const head =
+      (await this.storedHead(workspaceId, id)) ??
+      (await this.pending(workspaceId, id));
+
+    return head !== null && head.Metadata?.[UPLOADER] !== uploader.value;
   }
 
   async received(
@@ -278,6 +298,29 @@ export class S3AttachmentStore implements AttachmentStorePort {
     this.assertBucket();
 
     await Promise.all(files.map((file) => this.movedIn(workspaceId, file.id)));
+  }
+
+  async discard(
+    workspaceId: WorkspaceId,
+    ids: readonly AttachmentId[],
+  ): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    this.assertBucket();
+
+    await Promise.all(
+      ids.map(async (id) => {
+        const key = await this.storedKey(workspaceId, id);
+
+        if (this.keys.owns(key)) {
+          await this.store
+            .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }))
+            .catch(missing);
+        }
+      }),
+    );
   }
 
   private async movedIn(

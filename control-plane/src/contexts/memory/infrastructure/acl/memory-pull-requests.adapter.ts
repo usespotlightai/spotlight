@@ -1,6 +1,9 @@
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type {
+  CommitMark,
+  RepositoryContentsPort,
+} from '@github/application/ports/repository-contents.port';
 import type {
   DraftedPullRequest,
   MemoryPullRequestDraft,
@@ -10,6 +13,12 @@ import type {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+/** The same text, whichever way its lines end: a checkout may have changed that before the apply that sent it. */
+const sameText = (one: string, other: string): boolean =>
+  one.replaceAll('\r\n', '\n') === other.replaceAll('\r\n', '\n');
+
+const markOf = (line: string): CommitMark => ({ line, sealed: false });
 
 export class MemoryPullRequests implements MemoryPullRequestsPort {
   constructor(
@@ -46,6 +55,18 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
       ? { number: newest.number, url: newest.url.value }
       : null;
     const head = await this.contents.headOf(workspaceId, repository);
+    const changed = await this.changed(draft, head.commit);
+
+    if (changed.paths.length > 0) {
+      return (await this.heldByAPerson(
+        workspaceId,
+        repository,
+        branch,
+        draft.mark,
+      ))
+        ? { kind: 'held', pullRequest: open }
+        : { kind: 'changed', ...changed };
+    }
 
     try {
       await this.contents.committed(workspaceId, repository, {
@@ -61,7 +82,7 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
         deleting: draft.files.flatMap((each) =>
           each.content === null ? [each.path] : [],
         ),
-        mark: draft.mark,
+        mark: markOf(draft.mark),
       });
     } catch (error) {
       if (error instanceof BranchTakenError) {
@@ -99,14 +120,45 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     branch: string,
     mark: string,
   ): Promise<boolean> {
-    return (
-      (await this.contents.headCarries(
+    const head = await this.contents.headOfBranch(
+      workspaceId,
+      repository,
+      branch,
+      markOf(mark),
+    );
+
+    return head?.isMarked === false;
+  }
+
+  /** The files the draft deletes that the commit it is written on no longer holds with the text decided on. */
+  private async changed(
+    { workspaceId, repository, files }: MemoryPullRequestDraft,
+    commit: string,
+  ): Promise<{ paths: string[]; gone: string[] }> {
+    const paths: string[] = [];
+    const gone: string[] = [];
+
+    for (const file of files) {
+      if (file.content !== null) {
+        continue;
+      }
+
+      const found = await this.contents.fileAt(
         workspaceId,
         repository,
-        branch,
-        mark,
-      )) === false
-    );
+        file.path,
+        commit,
+      );
+
+      if (!found) {
+        gone.push(file.path);
+      }
+      if (!found || !sameText(found.content, file.holding)) {
+        paths.push(file.path);
+      }
+    }
+
+    return { paths, gone };
   }
 
   /** The files of the draft the pull request's last commit held as the draft writes them. */
@@ -153,27 +205,52 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     ).state;
   }
 
-  async closeOpenFrom(
+  async newestFrom(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-  ): Promise<void> {
+  ): ReturnType<MemoryPullRequestsPort['newestFrom']> {
     const newest = await this.pullRequests.newestFromBranch(
       workspaceId,
       repository,
       branch,
     );
 
+    return (
+      newest && {
+        number: newest.number,
+        url: newest.url.value,
+        state: newest.state,
+      }
+    );
+  }
+
+  async closeOpenFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<void> {
+    const newest = await this.newestFrom(workspaceId, repository, branch);
+
     if (newest?.state === 'open') {
       await this.close(workspaceId, repository, newest.number);
     }
   }
 
-  close(
+  async comment(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+    body: string,
+  ): Promise<void> {
+    await this.pullRequests.comment({ workspaceId, repository, number }, body);
+  }
+
+  async close(
     workspaceId: WorkspaceId,
     repository: Repository,
     number: number,
   ): Promise<void> {
-    return this.pullRequests.close({ workspaceId, repository, number });
+    await this.pullRequests.close({ workspaceId, repository, number });
   }
 }

@@ -1,12 +1,15 @@
 import {
+  causeReadOf,
   explainsAll,
   isRetryOnly,
   outsideCauseOf,
   outsideCauseOfAnswer,
   outsideCauseOfMessage,
+  type RepositoryPushes,
   STOPS_OUTSIDE,
   stopOutsideOf,
 } from '@maintenance/domain/services/outside-cause';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { describe, expect, it } from 'vitest';
 
 describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => {
@@ -24,6 +27,71 @@ describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => 
 
   it('is the run’s own when the head that held its base is another run’s', () => {
     expect(outsideCauseOf(['bcd2345'], [held])).toBeNull();
+  });
+});
+
+describe('what the repositories of a task say together of a send-back', () => {
+  const API = Repository.of('acme/api');
+  const DOCS = Repository.of('acme/docs');
+  const said = (
+    repository: Repository,
+    baseMoved: boolean,
+  ): RepositoryPushes => ({
+    kind: 'read',
+    repository,
+    pushes: [{ head: 'abc1234', baseMoved }],
+  });
+  const without = (
+    repository: Repository,
+    kind: 'unknown' | 'refused' | 'gone',
+  ): RepositoryPushes => ({ kind, repository });
+  const read = (...answers: readonly RepositoryPushes[]) =>
+    causeReadOf(['abc1234'], answers);
+
+  it('is the base’s once it moved in one of them, also when another no longer has its pull request', () => {
+    expect(read(said(API, true), said(DOCS, false))).toEqual({
+      kind: 'read',
+      cause: 'base-moved',
+      repositories: { read: [API, DOCS], refused: [] },
+    });
+    expect(read(without(DOCS, 'gone'), said(API, true))).toEqual({
+      kind: 'read',
+      cause: 'base-moved',
+      repositories: { read: [API], refused: [] },
+    });
+  });
+
+  it('is the run’s when none says that the base moved', () => {
+    for (const answers of [
+      [],
+      [without(API, 'gone')],
+      [said(API, false), without(DOCS, 'gone')],
+    ]) {
+      expect(read(...answers)).toMatchObject({ kind: 'read', cause: null });
+    }
+  });
+
+  it('waits for one whose activity does not reach the pushes, which GitHub let Spotlight read', () => {
+    expect(
+      read(without(API, 'unknown'), said(DOCS, true), without(API, 'gone')),
+    ).toEqual({
+      kind: 'unknown',
+      repositories: { read: [API, DOCS], refused: [] },
+    });
+  });
+
+  it('waits for one GitHub refuses before any other', () => {
+    expect(
+      read(
+        without(API, 'gone'),
+        without(API, 'unknown'),
+        said(API, true),
+        without(DOCS, 'refused'),
+      ),
+    ).toEqual({
+      kind: 'unpermitted',
+      repositories: { read: [API, API], refused: [DOCS] },
+    });
   });
 });
 

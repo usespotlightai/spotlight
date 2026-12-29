@@ -31,6 +31,9 @@ export const OPEN_TASKS = Tool.of('open-tasks');
 
 export const PROPOSE_TASK = Tool.of('propose-task');
 
+// Of a named agent only. In a run that started from outside it only proposes.
+export const START_TASK = Tool.of('start-task');
+
 export const OPEN_PULL_REQUEST = Tool.of('open-pull-request');
 
 export const REVIEW_COMMENT = Tool.of('review-comment');
@@ -186,7 +189,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
       tool: OPEN_TASKS,
       readOnly: true,
       description:
-        'List the open tasks, each with its id, the start of its description and its last note. A station run sees the other tasks on the line of its task. A chat sees the tasks on the lines of its team, with the line of each. Name one task to read its whole description and last note.',
+        'List the open tasks, each with its id, the start of its description and its last note. A station run sees the other tasks on the line of its task. A chat sees the tasks on the lines of its team, with the line of each, and the tasks completed there in the last 14 days with their pull requests. Name one task to read its whole description and last note.',
       inputs: [
         {
           name: 'task',

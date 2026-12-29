@@ -60,4 +60,10 @@ export class SubmitReviewRequestDto {
       'The repository the review is on; it takes that repository’s drafts and goes to its pull request',
   })
   readonly repository?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment',
+  })
+  readonly changeStack?: string;
 }

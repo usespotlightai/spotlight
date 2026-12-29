@@ -1,0 +1,1 @@
+ALTER TYPE "public"."run_wait_reason" ADD VALUE 'no-default-image' BEFORE 'no-pool-has-room';

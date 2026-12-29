@@ -7,6 +7,7 @@ import type { MemoryProposalId } from '@memory/domain/value-objects/memory-propo
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { MemoryPullRequests } from '@memory/domain/value-objects/memory-pull-request.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import type { SentFolder } from '@memory/domain/value-objects/memory-set-source.vo';
 import {
   proposalRowOf,
   toProposal,
@@ -30,7 +31,17 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 type ProposalSetRow = typeof memoryProposalSet.$inferSelect;
 
@@ -246,14 +257,33 @@ export class DrizzleMemoryProposalSetRepository implements MemoryProposalSetRepo
     return this.allOf(ids.map((each) => each.id));
   }
 
-  async writtenTo(setId: MemorySetId): Promise<readonly MemoryProposalSet[]> {
+  async writtenTo(
+    setId: MemorySetId,
+    folder: SentFolder | null,
+  ): Promise<readonly MemoryProposalSet[]> {
     const ids = await this.context.db
       .selectDistinct({ id: memoryProposal.setId })
       .from(memoryProposal)
+      .innerJoin(
+        memoryProposalSet,
+        eq(memoryProposalSet.id, memoryProposal.setId),
+      )
       .where(
         and(
-          eq(memoryProposal.writtenSetId, setId.value),
-          eq(memoryProposal.state, 'opened'),
+          // In the words of the partial indexes, so the planner can use them.
+          sql`${memoryProposal.state} in ('opened', 'merged') and not ${memoryProposal.applied}`,
+          folder
+            ? and(
+                eq(memoryProposalSet.workspaceId, folder.workspaceId.value),
+                or(
+                  eq(memoryProposal.writtenSetId, setId.value),
+                  and(
+                    sql`lower(${memoryProposal.pullRequestRepository}) = lower(${folder.source.repository.value})`,
+                    eq(memoryProposal.writtenFolder, folder.source.path),
+                  ),
+                ),
+              )
+            : eq(memoryProposal.writtenSetId, setId.value),
         ),
       );
 

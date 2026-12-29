@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import type { CreatedWorkspaceToken } from '@/hooks/api/useCreateWorkspaceToken';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useWorkspaceTokens } from '@/hooks/api/useWorkspaceTokens';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -40,10 +41,7 @@ export function ApiAccess() {
 
   return (
     <>
-      <SettingsPage
-        title="API access"
-        description="Workspace tokens let Terraform or a script act in this workspace. OIDC trusts let CI jobs get short-lived tokens without a stored key."
-      >
+      <SettingsPage title={t('pages.apiAccess.title')}>
         {created && (
           <TokenCreated
             key={created.token}
@@ -54,27 +52,31 @@ export function ApiAccess() {
         )}
 
         <SettingsSection
-          title="Workspace tokens"
-          count={tokens.data?.length}
+          title={t('pages.apiAccess.workspaceTokens')}
+          description={t('pages.apiAccess.workspaceTokensHint')}
           action={
             <Button
               variant="outline"
               onClick={() => dispatch({ type: 'create' })}
               disabled={!nonEmpty(workspaceId)}
             >
-              Create token
+              {t('pages.apiAccess.createToken')}
             </Button>
           }
         >
           {loading(tokens) && (
-            <LoadingStatus label="Loading the tokens">
-              <IconRowSkeleton nameWidth="w-20" aboutWidth="w-64" />
+            <LoadingStatus label={t('pages.apiAccess.loading')}>
+              <IconRowSkeleton
+                icon={false}
+                nameWidth="w-20"
+                aboutWidth="w-64"
+              />
             </LoadingStatus>
           )}
 
           {failed(tokens) && (
             <CouldNotLoad
-              what="Tokens"
+              what={t('pages.apiAccess.loadErrorSubject')}
               retrying={tokens.isFetching}
               onRetry={() => void tokens.refetch()}
               className="px-4 py-6 text-center"
@@ -83,8 +85,7 @@ export function ApiAccess() {
 
           {tokens.data?.length === 0 && (
             <p className="px-4 py-4 text-muted-foreground text-sm">
-              No workspace tokens. Create one to authenticate Terraform or a
-              script.
+              {t('pages.apiAccess.empty')}
             </p>
           )}
 

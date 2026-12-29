@@ -1,5 +1,6 @@
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { CLOSED_UNMERGED } from '@work/domain/value-objects/close-happening';
 import { byTheLine, type Mover } from '@work/domain/value-objects/note-move.vo';
 
 export class DeferredMove {
@@ -16,6 +17,11 @@ export class DeferredMove {
     happening: Happening | null = null,
   ): DeferredMove {
     return new DeferredMove(to, why, happening);
+  }
+
+  // Whether a pull request that closed without a merge deferred it. It then says nothing once the task has another open, or the same one again.
+  get lapsesWithOpenPullRequest(): boolean {
+    return this.happening?.equals(CLOSED_UNMERGED) ?? false;
   }
 
   // The line makes a deferred move, for the happening that deferred it.

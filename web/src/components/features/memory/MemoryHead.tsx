@@ -1,4 +1,5 @@
 import { MEMORY_WIDE_CELL } from '@/components/features/memory/columns';
+import { t } from '@/lib/i18n';
 import type { MemoryDetailHeading } from '@/lib/memory';
 import { cn } from '@/lib/utils';
 
@@ -15,8 +16,10 @@ export function MemoryHead({ columns, details }: MemoryHeadProps) {
         columns,
       )}
     >
-      <span className="truncate">Memory</span>
-      <span className="hidden truncate @md/pane:block">Key</span>
+      <span className="truncate">{t('memory.memoryHead.memory')}</span>
+      <span className="hidden truncate @md/pane:block">
+        {t('memory.memoryHead.key')}
+      </span>
       {details.map((detail) => (
         <span
           key={detail.label}

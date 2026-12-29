@@ -16,6 +16,8 @@ const sent = vi.fn<
   ) => void
 >();
 
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({
     data: [
@@ -62,6 +64,7 @@ const chat = (id: string, overrides: Partial<Chat> = {}): Chat =>
     effort: null,
     repositories: [],
     progress: null,
+    messages: [],
     ...overrides,
   });
 

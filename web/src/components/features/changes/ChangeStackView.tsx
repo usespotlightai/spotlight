@@ -1,5 +1,5 @@
 import { Virtualizer } from '@pierre/diffs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { LayerDetail } from '@/components/features/changes/LayerDetail';
 import { StackNavCohort } from '@/components/features/changes/StackNavCohort';
@@ -15,21 +15,25 @@ import {
   layersOf,
   STACK_NAV_PANE,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ChangeStackViewProps = {
   stack: ChangeStack;
   layerId: string | null;
+  visit: number;
   onPick: (layerId: string) => void;
 };
 
 export function ChangeStackView({
   stack,
   layerId,
+  visit,
   onPick,
 }: ChangeStackViewProps) {
   const located = layerAt(stack, layerId);
   const [listed, setListed] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const {
     resizing: navResizing,
     paneRef: navRef,
@@ -41,7 +45,10 @@ export function ChangeStackView({
   usePreloadedLanguages(stack.files.map((file) => file.path));
 
   const pick = (id: string) => {
-    setListed(false);
+    if (listed) {
+      setListed(false);
+      toggle.current?.focus();
+    }
     onPick(id);
   };
 
@@ -57,6 +64,7 @@ export function ChangeStackView({
       >
         {located && (
           <StackNavToggle
+            ref={toggle}
             layer={located.layer}
             at={layers.findIndex((each) => each.layer.id === shown) + 1}
             count={layers.length}
@@ -72,7 +80,7 @@ export function ChangeStackView({
           )}
         >
           <nav
-            aria-label="Change stack"
+            aria-label={t('changes.changeStackView.navLabel')}
             className="min-h-full flex flex-col gap-8 px-3 pt-1 pb-5 @2xl/pane:py-5"
           >
             {stack.cohorts.map((cohort) => (
@@ -98,7 +106,12 @@ export function ChangeStackView({
 
       <Virtualizer className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         {located && (
-          <LayerDetail stack={stack} located={located} onPick={onPick} />
+          <LayerDetail
+            stack={stack}
+            located={located}
+            visit={visit}
+            onPick={onPick}
+          />
         )}
       </Virtualizer>
     </div>

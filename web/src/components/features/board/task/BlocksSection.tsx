@@ -1,5 +1,6 @@
 import { LinkedTaskRow } from '@/components/features/board/task/LinkedTaskRow';
 import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
+import { t } from '@/lib/i18n';
 import type { Task } from '@/lib/task';
 
 type BlocksSectionProps = {
@@ -14,7 +15,9 @@ export function BlocksSection({ slug, task }: BlocksSectionProps) {
 
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className={TASK_PROPERTIES_HEADING}>Blocks</h2>
+      <h2 className={TASK_PROPERTIES_HEADING}>
+        {t('board.blocksSection.title')}
+      </h2>
 
       {task.blocks.map((waiting) => (
         <LinkedTaskRow key={waiting.id} slug={slug} linked={waiting} />

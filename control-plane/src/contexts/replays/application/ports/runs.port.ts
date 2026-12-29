@@ -1,5 +1,6 @@
 import type { OrderedTrial } from '@replays/application/ports/station-trials.port';
 import type { SearchRunFact } from '@replays/domain/services/search-reconciliation';
+import type { QueuedRunStanding } from '@replays/domain/value-objects/calibration-wait';
 import type { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -12,7 +13,7 @@ export const RUNS = Symbol('REPLAYS_RUNS');
 export type RunEnqueueing =
   | { readonly outcome: 'enqueued' }
   | { readonly outcome: 'refused' }
-  | { readonly outcome: 'harness-unavailable' };
+  | { readonly outcome: 'harness-unknown' };
 
 export type QueuedRunCancellation =
   | { readonly outcome: 'cancelled'; readonly started: boolean }
@@ -52,6 +53,9 @@ export interface RunsPort {
   cancelIfQueued(run: RunId, reason: string): Promise<QueuedRunCancellation>;
 
   statuses(runs: readonly RunId[]): Promise<readonly RunStatus[]>;
+
+  /** Why the queued ones of these runs wait. */
+  waitsOf(runs: readonly RunId[]): Promise<readonly QueuedRunStanding[]>;
 
   leasedBy(run: RunId, runnerId: string): Promise<ReplaysRequester | null>;
 

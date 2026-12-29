@@ -19,6 +19,7 @@ import type {
   UsageExample,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -55,7 +56,7 @@ const fenced = (shown: string): string => {
 };
 
 const codeSpanOf = (text: string): string => {
-  const flat = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  const flat = text.replace(/(?<!\s)\s*[\r\n]\s*/g, ' ');
   const ticks = '`'.repeat(longestTicks(flat) + 1);
   const padded = /^`|`$/.test(flat) ? ` ${flat} ` : flat;
 
@@ -63,7 +64,7 @@ const codeSpanOf = (text: string): string => {
 };
 
 const quoted = (text: string): string =>
-  fenced(text.length > MAX_QUOTED ? `${text.slice(0, MAX_QUOTED)} …` : text);
+  fenced(text.length > MAX_QUOTED ? `${startOf(text, MAX_QUOTED)} …` : text);
 
 // The tasks a brief names, by their titles where it knows them.
 export type TaskNames = ReadonlyMap<string, string>;
@@ -85,7 +86,7 @@ const nameOf = (taskId: TaskId, names: TaskNames): string | null => {
     return null;
   }
 
-  return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)} …` : name;
+  return name.length > MAX_NAME ? `${startOf(name, MAX_NAME)} …` : name;
 };
 
 const taskOf = (taskId: TaskId, names: TaskNames): string => {
@@ -233,7 +234,7 @@ const USAGE_TASKS: Readonly<Record<TaskDetector, UsageTask>> = {
 };
 
 const titled = (title: string): string =>
-  title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 2)} …` : title;
+  title.length > MAX_TITLE ? `${startOf(title, MAX_TITLE - 2)} …` : title;
 
 export const maintenanceTitle = (pattern: Pattern): string =>
   titled(`Stop a repeated correction: ${pattern.summary}`);

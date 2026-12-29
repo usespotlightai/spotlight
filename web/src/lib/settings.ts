@@ -1,9 +1,10 @@
 import { Blocks, Settings2, SquareMousePointer } from 'lucide-react';
 
 import type { CustomSettingsPageDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import type { Role } from '@/lib/role';
 
-export const SETTINGS_TITLE = 'Settings';
+export const SETTINGS_TITLE = t('common.settings.title');
 
 export const settingsPath = (slug: string): string => `/w/${slug}/settings`;
 
@@ -36,9 +37,17 @@ export const customSettingsPagesIn = (
   );
 
 export const TEAM_SETTINGS_PAGES = [
-  { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'integrations', label: 'Integrations', icon: Blocks },
-  { id: 'skills', label: 'Skills', icon: SquareMousePointer },
+  { id: 'general', label: t('common.settings.general'), icon: Settings2 },
+  {
+    id: 'integrations',
+    label: t('common.settings.integrations'),
+    icon: Blocks,
+  },
+  {
+    id: 'skills',
+    label: t('common.settings.skills'),
+    icon: SquareMousePointer,
+  },
 ] as const;
 
 export type TeamSettingsPageId = (typeof TEAM_SETTINGS_PAGES)[number]['id'];

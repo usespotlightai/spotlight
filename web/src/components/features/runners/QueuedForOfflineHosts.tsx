@@ -1,5 +1,7 @@
+import { Translated } from '@/components/shared/Translated';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { isAdmin } from '@/lib/role';
 import { offlineWordsOf, type QuietHosts } from '@/lib/run-waiting';
 import { addHostPath } from '@/lib/runner';
@@ -21,27 +23,33 @@ export function QueuedForOfflineHosts({
   const { data: workspace } = useWorkspace(slug);
   const admin = workspace ? isAdmin(workspace.role) : false;
   const none = quiet.hosts.length === 0;
-  const which = quiet.hosts.length === 1 ? 'it' : 'one';
+  const only = quiet.hosts.length === 1;
+  const add = <TrailLink to={addHostPath(slug)} className={LINK} />;
 
   return (
     <span className="min-w-0 text-muted-foreground">
       {offlineWordsOf(quiet, what)}{' '}
       {admin && none && (
         <TrailLink to={addHostPath(slug)} className={LINK}>
-          Add a host
+          {t('runners.queuedForOfflineHosts.addHost')}
         </TrailLink>
       )}
       {admin && !none && (
-        <>
-          Start {which}, or{' '}
-          <TrailLink to={addHostPath(slug)} className={LINK}>
-            add another host
-          </TrailLink>
-          .
-        </>
+        <Translated
+          message={
+            only
+              ? 'runners.queuedForOfflineHosts.startOrAdd'
+              : 'runners.queuedForOfflineHosts.startOneOrAdd'
+          }
+          parts={{ add }}
+        />
       )}
       {!admin &&
-        (none ? 'Ask an admin to add one.' : `Ask an admin to start ${which}.`)}
+        (none
+          ? t('runners.queuedForOfflineHosts.askToAdd')
+          : only
+            ? t('runners.queuedForOfflineHosts.askToStart')
+            : t('runners.queuedForOfflineHosts.askToStartOne'))}
     </span>
   );
 }

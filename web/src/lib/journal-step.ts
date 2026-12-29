@@ -1,28 +1,29 @@
+import { t } from '@/lib/i18n';
 import type { JournalStep } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 
 const TOOL_VERBS = new Map<string | null, string>([
-  ['read', 'Read'],
-  ['edit', 'Edited'],
-  ['write', 'Wrote'],
-  ['create', 'Created'],
-  ['execute', 'Ran'],
-  ['search', 'Searched'],
-  ['grep', 'Grepped'],
-  ['web', 'Fetched'],
-  ['fetch', 'Fetched'],
-  ['mcp', 'Called'],
+  ['read', t('inbox.journalStep.done.read')],
+  ['edit', t('inbox.journalStep.done.edit')],
+  ['write', t('inbox.journalStep.done.write')],
+  ['create', t('inbox.journalStep.done.create')],
+  ['execute', t('inbox.journalStep.done.execute')],
+  ['search', t('inbox.journalStep.done.search')],
+  ['grep', t('inbox.journalStep.done.grep')],
+  ['web', t('inbox.journalStep.done.fetch')],
+  ['fetch', t('inbox.journalStep.done.fetch')],
+  ['mcp', t('inbox.journalStep.done.mcp')],
 ]);
 
 const KIND_VERBS = new Map<JournalStep['kind'], string>([
-  ['thought', 'Thought'],
-  ['planned', 'Planned'],
-  ['hook', 'Ran'],
-  ['subagent', 'Delegated'],
-  ['waited', 'Waited for'],
-  ['lost', 'Stopped'],
-  ['reminded', 'Reminded'],
-  ['turn', 'Continued on its own'],
+  ['thought', t('inbox.journalStep.done.thought')],
+  ['planned', t('inbox.journalStep.done.planned')],
+  ['hook', t('inbox.journalStep.done.execute')],
+  ['subagent', t('inbox.journalStep.done.subagent')],
+  ['waited', t('inbox.journalStep.done.waited')],
+  ['lost', t('inbox.journalStep.done.lost')],
+  ['reminded', t('inbox.journalStep.done.reminded')],
+  ['turn', t('inbox.journalStep.done.turn')],
 ]);
 
 const PROSE_KINDS = new Set<JournalStep['kind']>([
@@ -33,24 +34,24 @@ const PROSE_KINDS = new Set<JournalStep['kind']>([
 ]);
 
 const TOOL_DOING = new Map<string | null, string>([
-  ['read', 'Reading'],
-  ['edit', 'Editing'],
-  ['write', 'Writing'],
-  ['create', 'Creating'],
-  ['execute', 'Running'],
-  ['search', 'Searching'],
-  ['grep', 'Searching'],
-  ['web', 'Fetching'],
-  ['fetch', 'Fetching'],
-  ['mcp', 'Calling'],
+  ['read', t('inbox.journalStep.doing.read')],
+  ['edit', t('inbox.journalStep.doing.edit')],
+  ['write', t('inbox.journalStep.doing.write')],
+  ['create', t('inbox.journalStep.doing.create')],
+  ['execute', t('inbox.journalStep.doing.execute')],
+  ['search', t('inbox.journalStep.doing.search')],
+  ['grep', t('inbox.journalStep.doing.search')],
+  ['web', t('inbox.journalStep.doing.fetch')],
+  ['fetch', t('inbox.journalStep.doing.fetch')],
+  ['mcp', t('inbox.journalStep.doing.mcp')],
 ]);
 
 const KIND_DOING = new Map<JournalStep['kind'], string>([
-  ['planned', 'Planning'],
-  ['hook', 'Running'],
-  ['subagent', 'Delegating'],
-  ['waited', 'Waiting for'],
-  ['reminded', 'Reminding'],
+  ['planned', t('inbox.journalStep.doing.planned')],
+  ['hook', t('inbox.journalStep.doing.execute')],
+  ['subagent', t('inbox.journalStep.doing.subagent')],
+  ['waited', t('inbox.journalStep.doing.waited')],
+  ['reminded', t('inbox.journalStep.doing.reminded')],
 ]);
 
 const TOOL_TITLES = new Map<string | null, readonly string[]>([
@@ -75,7 +76,9 @@ const withoutToolName = (step: JournalStep): string => {
 };
 
 const verbFor = (step: JournalStep): string =>
-  KIND_VERBS.get(step.kind) ?? TOOL_VERBS.get(step.tool) ?? 'Used';
+  KIND_VERBS.get(step.kind) ??
+  TOOL_VERBS.get(step.tool) ??
+  t('inbox.journalStep.done.fallback');
 
 export interface ShownStep {
   readonly keyword: string;
@@ -88,9 +91,13 @@ export interface ShownStep {
 
 const delegatedOf = (step: JournalStep): string | null =>
   [
-    nonEmpty(step.input) ? `Asked: ${step.input}` : null,
+    nonEmpty(step.input)
+      ? t('inbox.journalStep.asked', { input: step.input })
+      : null,
     step.detail,
-    nonEmpty(step.output) ? `Answered: ${step.output}` : null,
+    nonEmpty(step.output)
+      ? t('inbox.journalStep.answered', { output: step.output })
+      : null,
   ]
     .filter(Boolean)
     .join('\n\n') || null;
@@ -116,7 +123,7 @@ export const shownStep = (step: JournalStep): ShownStep => {
   return {
     keyword,
     detail,
-    label: `${keyword} ${detail}`.trim(),
+    label: t('inbox.journalStep.withDetail', { verb: keyword, detail }).trim(),
     body: bodyOf(step, detail),
     prose,
     terminal: step.kind === 'hook' || step.tool === 'execute',
@@ -128,14 +135,32 @@ const UNNAMED = new Set(['Terminal']);
 const HOOKS: ReadonlyMap<string, { name: string; doing: string }> = new Map([
   [
     'restore',
-    { name: 'Restore the workspace', doing: 'Restoring the workspace' },
+    {
+      name: t('inbox.journalStep.phase.restore'),
+      doing: t('inbox.journalStep.phaseDoing.restore'),
+    },
   ],
   [
     'prepare',
-    { name: 'Prepare the workspace', doing: 'Preparing the workspace' },
+    {
+      name: t('inbox.journalStep.phase.prepare'),
+      doing: t('inbox.journalStep.phaseDoing.prepare'),
+    },
   ],
-  ['setup', { name: 'Run setup', doing: 'Running setup' }],
-  ['archive', { name: 'Save the workspace', doing: 'Saving the workspace' }],
+  [
+    'setup',
+    {
+      name: t('inbox.journalStep.phase.setup'),
+      doing: t('inbox.journalStep.phaseDoing.setup'),
+    },
+  ],
+  [
+    'archive',
+    {
+      name: t('inbox.journalStep.phase.archive'),
+      doing: t('inbox.journalStep.phaseDoing.archive'),
+    },
+  ],
 ]);
 
 export const hookNameOf = (hook: string): string | null =>
@@ -143,20 +168,24 @@ export const hookNameOf = (hook: string): string | null =>
 
 export const doingOf = (step: JournalStep): string => {
   if (step.kind === 'thought') {
-    return 'Thinking';
+    return t('inbox.journalStep.doing.thought');
   }
   const hook = step.kind === 'hook' ? HOOKS.get(step.text)?.doing : undefined;
   if (nonEmpty(hook)) {
     return hook;
   }
   const verb =
-    KIND_DOING.get(step.kind) ?? TOOL_DOING.get(step.tool) ?? 'Using';
+    KIND_DOING.get(step.kind) ??
+    TOOL_DOING.get(step.tool) ??
+    t('inbox.journalStep.doing.fallback');
   const detail = shownStep(step).detail.split('\n')[0]?.trim() ?? '';
   if (!detail || UNNAMED.has(detail)) {
-    return step.tool === 'execute' ? 'Running a command' : verb;
+    return step.tool === 'execute'
+      ? t('inbox.journalStep.doing.unnamedCommand')
+      : verb;
   }
 
-  return `${verb} ${detail}`;
+  return t('inbox.journalStep.withDetail', { verb, detail });
 };
 
 export const stillRunning = (step: JournalStep, live: boolean): boolean =>

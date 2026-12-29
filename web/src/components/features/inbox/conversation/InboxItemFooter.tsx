@@ -3,7 +3,13 @@ import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskCompose
 import { ConfigurationChangedNotice } from '@/components/features/runs/ConfigurationChangedNotice';
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
-import { answerPlaceholder, followed, type InboxItem } from '@/lib/inbox';
+import { t } from '@/lib/i18n';
+import {
+  answerPlaceholder,
+  asksTheTeam,
+  followed,
+  type InboxItem,
+} from '@/lib/inbox';
 import { type Progress, stoppable } from '@/lib/run';
 
 type TaskStation = ReturnType<typeof useTaskStation>;
@@ -40,11 +46,22 @@ function TaskNotices({
   );
 }
 
+const readOnlyBecause = (item: InboxItem): string => {
+  if (item.standing !== null) {
+    return t('inbox.inboxItemFooter.viewerReadOnly');
+  }
+
+  return asksTheTeam(item)
+    ? t('inbox.inboxItemFooter.teamOnly')
+    : t('inbox.inboxItemFooter.assigneeOnly');
+};
+
 type InboxItemFooterProps = {
   slug: string;
   item: InboxItem;
   conversationId: string;
   progress: Progress | null;
+  lastSeen?: number;
 };
 
 export function InboxItemFooter({
@@ -52,6 +69,7 @@ export function InboxItemFooter({
   item,
   conversationId,
   progress,
+  lastSeen,
 }: InboxItemFooterProps) {
   const { line, station, task } = useTaskStation(item.teamId, item.taskId);
   const placeholder = answerPlaceholder(item.station, line?.stations);
@@ -63,9 +81,11 @@ export function InboxItemFooter({
         teamId={item.teamId}
         taskId={item.taskId}
         station={item.station}
-        label={`Answer ${item.station}`}
+        label={t('inbox.inboxItemFooter.label', {
+          station: item.station,
+        })}
         placeholder={placeholder}
-        because="You follow this task. Its assignee answers here."
+        because={t('inbox.inboxItemFooter.followerReadOnly')}
         stopRunId={stoppable({ ...item, progress }) ? item.runId : null}
       />
     );
@@ -74,9 +94,7 @@ export function InboxItemFooter({
   if (!item.resolved && !item.answerable) {
     return (
       <p className="pb-5 text-center text-muted-foreground text-xs">
-        {item.standing === null
-          ? 'Its assignee answers here.'
-          : 'You see the tasks of this team, but do not act on them.'}
+        {readOnlyBecause(item)}
       </p>
     );
   }
@@ -93,6 +111,7 @@ export function InboxItemFooter({
           teamId={item.teamId}
           runId={item.runId}
           stoppable={stoppable({ ...item, progress })}
+          lastSeen={lastSeen}
         />
       </>
     );
@@ -106,12 +125,16 @@ export function InboxItemFooter({
       teamId={item.teamId}
       taskId={item.taskId}
       station={item.station}
-      label={`Answer ${item.station}`}
+      label={t('inbox.inboxItemFooter.label', {
+        station: item.station,
+      })}
       placeholder={placeholder}
       because={
         currentStation.name === item.station
-          ? 'The conversation is closed here. Nothing is left to answer.'
-          : `The task moved on to ${currentStation.name}. Nothing is left to answer.`
+          ? t('inbox.inboxItemFooter.conversationClosed')
+          : t('inbox.inboxItemFooter.movedTo', {
+              name: currentStation.name,
+            })
       }
     />
   );

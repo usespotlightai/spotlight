@@ -1,5 +1,10 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { readRunNotes, type RunNotesResponseDto } from '@/lib/api';
 import { required } from '@/lib/required';
 
@@ -10,14 +15,13 @@ export const runNotesKeys = {
 
 const POLL_MS = 5_000;
 
-export function useRunNotes(
+export const runNotesQuery = (
   teamId?: string,
   runId?: string,
-): UseQueryResult<RunNotesResponseDto> {
-  return useQuery({
+): SharedQuery<RunNotesResponseDto, ReturnType<typeof runNotesKeys.forRun>> =>
+  queryOptions({
     queryKey: runNotesKeys.forRun(runId),
     enabled: Boolean(teamId) && Boolean(runId),
-    refetchInterval: POLL_MS,
     queryFn: async () => {
       const { data } = await readRunNotes({
         path: { teamId: required(teamId), runId: required(runId) },
@@ -25,5 +29,14 @@ export function useRunNotes(
       });
       return data;
     },
+  });
+
+export function useRunNotes(
+  teamId?: string,
+  runId?: string,
+): UseQueryResult<RunNotesResponseDto> {
+  return useQuery({
+    ...runNotesQuery(teamId, runId),
+    refetchInterval: POLL_MS,
   });
 }

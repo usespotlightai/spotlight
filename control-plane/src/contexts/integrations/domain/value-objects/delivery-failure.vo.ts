@@ -1,3 +1,5 @@
+import { startOf } from '@shared-kernel/domain/cut';
+
 const REASON_LIMIT = 1_000;
 
 export class DeliveryFailure {
@@ -7,11 +9,11 @@ export class DeliveryFailure {
   ) {}
 
   static transient(reason: string): DeliveryFailure {
-    return new DeliveryFailure(reason.slice(0, REASON_LIMIT), true);
+    return new DeliveryFailure(startOf(reason, REASON_LIMIT), true);
   }
 
   static permanent(reason: string): DeliveryFailure {
-    return new DeliveryFailure(reason.slice(0, REASON_LIMIT), false);
+    return new DeliveryFailure(startOf(reason, REASON_LIMIT), false);
   }
 
   equals(other: DeliveryFailure): boolean {

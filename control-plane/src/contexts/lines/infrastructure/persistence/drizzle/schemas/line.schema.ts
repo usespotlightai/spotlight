@@ -5,7 +5,7 @@ import {
   type MaintenanceFiling,
 } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -13,7 +13,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -70,6 +69,8 @@ export interface LineSearchRow {
   readonly catastropheMargin?: number;
   readonly gateTasks?: number;
   readonly gateWaitDays?: number;
+  // Missing on a line stored before it was kept.
+  readonly keep?: readonly string[];
 }
 
 export interface StationSearchRow {
@@ -87,6 +88,7 @@ export interface StationSearchRow {
   readonly repeats: number | null;
   readonly objective: string | null;
   readonly requestsPerDay?: number | null;
+  readonly keep?: readonly string[] | null;
 }
 
 export interface ConfigSourceRow {

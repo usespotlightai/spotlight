@@ -1,6 +1,12 @@
 [extend]
 useDefault = true
 
+[[rules]]
+id = "standard-webhooks-secret"
+description = "Standard Webhooks signing secret, which the default rules miss when it has a slash or a plus"
+regex = '''whsec_[A-Za-z0-9+/]{24,}={0,2}'''
+keywords = ["whsec_"]
+
 [[allowlists]]
 description = "Fixture tokens, test push keys and the test secrets key used by tests, mocks and examples"
 regexes = [
@@ -18,4 +24,5 @@ regexes = [
   '''^XAI_API_KEY=xai(-test)?$''',
   '''^delivery/implementation/retries$''',
   '''^-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n''',
+  '''^whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw$''',
 ]

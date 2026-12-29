@@ -49,6 +49,8 @@ const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   heldOutScore: null,
   heldOutInterval: null,
   costPerRun: 1,
+  costAgainstSeed: null,
+  comparableCost: 1,
   spent: Money.none('USD'),
   ...over,
 });
@@ -400,8 +402,11 @@ describe('picking down the cost ladder, as search fd61b050 needed (R11-P2-75)', 
 
   it('passes over the cheaper model that regresses past the limit and picks the next one that holds', () => {
     const scores = scoresOf(
-      heldOut('haiku', { costPerRun: 0.3, regressions: regressionsOf(2, 0) }),
-      heldOut('sonnet', { costPerRun: 0.9 }),
+      heldOut('haiku', {
+        comparableCost: 0.3,
+        regressions: regressionsOf(2, 0),
+      }),
+      heldOut('sonnet', { comparableCost: 0.9 }),
     );
     const screens = new Map([
       ['haiku', drop(4, 0)],
@@ -421,8 +426,8 @@ describe('picking down the cost ladder, as search fd61b050 needed (R11-P2-75)', 
 
   it('picks the cheapest model that passes, even over a stronger sign test', () => {
     const scores = scoresOf(
-      heldOut('haiku', { costPerRun: 0.3 }),
-      heldOut('sonnet', { costPerRun: 0.9 }),
+      heldOut('haiku', { comparableCost: 0.3 }),
+      heldOut('sonnet', { comparableCost: 0.9 }),
     );
     const screens = new Map([
       ['haiku', drop(4, 1)],

@@ -64,7 +64,7 @@ export class Binding {
     if (!isAboutATask(about) && (input.marked || input.routed)) {
       throw new InvalidIntegrationPartError(
         `binding on ${input.event}`,
-        `${EVENT_ABOUT[about]} has no task to mark and no line to route by. Please remove mark and routes`,
+        `${EVENT_ABOUT[about]} has no task to mark and no line to route by. Remove mark and routes`,
       );
     }
 

@@ -23,6 +23,9 @@ export const INVITE_LASTS_FOR_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
 
+// Joining is tried again for a little over four minutes. After ten it has most likely failed, and a second invite then does no harm.
+const JOINING_TAKES_AT_MOST = 10 * 60 * 1000;
+
 export type InviteOffer =
   | { readonly outcome: 'already-a-member' }
   | {
@@ -122,6 +125,10 @@ export class WorkspaceInvite extends EventRecorder implements State {
       return { outcome: 'already-a-member' };
     }
 
+    if (existing?.isBringingSomebodyInAt(input.now)) {
+      return { outcome: 'already-a-member' };
+    }
+
     if (existing && !existing.ended) {
       return {
         outcome: 'resent',
@@ -166,6 +173,13 @@ export class WorkspaceInvite extends EventRecorder implements State {
     return invite.expiresAt <= now ? 'expired' : 'pending';
   }
 
+  static isInvitee(
+    invite: { readonly email: EmailAddress },
+    signedInAs: EmailAddress,
+  ): boolean {
+    return invite.email.equals(signedInAs);
+  }
+
   static rehydrate(input: State): WorkspaceInvite {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -191,6 +205,13 @@ export class WorkspaceInvite extends EventRecorder implements State {
 
   statusAt(now: Date): InviteStatus {
     return WorkspaceInvite.statusOf(this, now);
+  }
+
+  private isBringingSomebodyInAt(now: Date): boolean {
+    return (
+      this.acceptedAt !== null &&
+      now.getTime() - this.acceptedAt.getTime() < JOINING_TAKES_AT_MOST
+    );
   }
 
   get ended(): boolean {
@@ -219,19 +240,20 @@ export class WorkspaceInvite extends EventRecorder implements State {
     return resent;
   }
 
-  acceptBySomeone(
-    who: UserId,
-    signedInAs: EmailAddress,
-    now: Date,
-  ): WorkspaceInvite {
+  acceptBySomeone(input: {
+    who: UserId;
+    signedInAs: EmailAddress;
+    now: Date;
+  }): WorkspaceInvite {
+    const { who, signedInAs, now } = input;
     const kind = WORKSPACE_INVITE_LIFECYCLE.next('accept', this.stage.kind);
 
     if (this.statusAt(now) === 'expired') {
       throw inviteNotPending('expired');
     }
 
-    if (!this.email.equals(signedInAs)) {
-      throw new NotYourInviteError(this.email.value);
+    if (!WorkspaceInvite.isInvitee(this, signedInAs)) {
+      throw new NotYourInviteError();
     }
 
     const accepted = this.with({ stage: { kind, at: now, by: who } });

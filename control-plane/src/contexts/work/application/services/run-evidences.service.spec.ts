@@ -125,6 +125,7 @@ const TASK_RUN = partial<RunFacts>({
   runId: RunId.of('run_1'),
   checkouts: ['api'],
   startedFrom: {
+    attempt: 1,
     archiveId: null,
     archiveRestoredFrom: null,
     at: new Date('2026-09-30T09:01:00.000Z'),

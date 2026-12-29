@@ -60,6 +60,16 @@ export const HarnessProfileProblems = {
     );
   },
 
+  secretsWaitForTheOperator(key: string): ConfigurationProblem {
+    return ConfigurationProblem.of({
+      path: profileAt(key),
+      at: FieldPath.of(['env']),
+      reason:
+        'This profile exposes secret values to runs. No workspace pool or host can run them, and the platform pool blocks secrets. Runs will stay queued until a compatible runner is available.',
+      severity: 'warning',
+    });
+  },
+
   awaitingValue(
     key: string,
     awaiting: readonly SecretReference[],

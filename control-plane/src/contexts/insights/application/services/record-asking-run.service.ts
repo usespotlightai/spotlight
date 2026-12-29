@@ -14,6 +14,8 @@ export interface AskReceived {
   readonly taskId: TaskId;
   readonly drivenByAPerson: boolean;
   readonly runAsked: boolean;
+  // An agent has the question first, so the run asked no person yet.
+  readonly agentFirst: boolean;
 }
 
 export class RecordAskingRun {
@@ -26,7 +28,7 @@ export class RecordAskingRun {
   async asked(ask: AskReceived): Promise<void> {
     const { runId, workspaceId, taskId } = ask;
 
-    if (!runId || !asksAPerson(ask)) {
+    if (!runId || ask.agentFirst || !asksAPerson(ask)) {
       return;
     }
 

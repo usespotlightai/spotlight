@@ -105,7 +105,9 @@ export class OutsideChanges implements PendingJobsPort {
     const lives = new Map<string, StationLive>();
 
     for (const pattern of following) {
-      const stationId = pattern.searchedStation;
+      const stationId = pattern.waitsOnOutsideChange
+        ? pattern.searchedStation
+        : pattern.mainStation;
       const live =
         lives.get(stationId.value) ??
         liveOf(await this.live.liveConfig(lineId, stationId), patterns);
@@ -159,7 +161,7 @@ export class OutsideChanges implements PendingJobsPort {
     const place = {
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
-      stationId: pattern.searchedStation,
+      stationId: pattern.mainStation,
     };
     const evidence = firstOf(
       await this.runs.between(place, {
@@ -220,7 +222,7 @@ export class OutsideChanges implements PendingJobsPort {
     const [beforeRuns, settledRuns, reachingRuns] =
       await this.runCounts.atStation(
         pattern.searchedStation,
-        earlyWindowsOf(since, now),
+        earlyWindowsOf(since, since, now),
       );
 
     return earlyChangeVerdictOf(

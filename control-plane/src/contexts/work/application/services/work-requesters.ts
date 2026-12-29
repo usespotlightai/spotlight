@@ -7,6 +7,7 @@ import {
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 
 const OWNER = 'work';
@@ -95,11 +96,12 @@ export const WorkRequesters = {
     };
   },
 
-  chatWorkingCopy(chatId: ChatId): RunWorkingCopyContract {
+  // An agent keeps its files when its session is renewed.
+  chatWorkingCopy(chatId: ChatId, scope: ChatScope): RunWorkingCopyContract {
     return {
       key: WorkRequesters.chatWorkingCopyKey(chatId),
       rejoinable: true,
-      restores: 'when-continuing',
+      restores: scope.agent ? 'always' : 'when-continuing',
     };
   },
 
@@ -111,6 +113,24 @@ export const WorkRequesters = {
     }
 
     return kind === 'task' ? { task: TaskId.of(id) } : { chat: ChatId.of(id) };
+  },
+
+  // The other way round of taskWorkingCopyKey and chatWorkingCopyKey.
+  workingCopyIn(
+    key: string,
+  ): { readonly kind: 'task' | 'chat'; readonly id: string } | null {
+    const prefix = workingCopyKeyOf(OWNER, '');
+    const holder = key.startsWith(prefix)
+      ? WorkRequesters.heldBy(key.slice(prefix.length))
+      : null;
+
+    if (!holder) {
+      return null;
+    }
+
+    return 'task' in holder
+      ? { kind: 'task', id: holder.task.value }
+      : { kind: 'chat', id: holder.chat.value };
   },
 
   decode(requester: RequesterRef): WorkRequest | null {

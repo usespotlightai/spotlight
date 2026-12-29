@@ -13,7 +13,7 @@ const NOW = new Date(STARTED_AT.getTime() + 1_000);
 
 const OTHER_HOST = '01J8ZQ4Y7N3K5V2W9X6RTBHCD0';
 
-const working = (id: string, enters?: string, host?: string) =>
+const working = (id: string, enters?: string, host?: string | null) =>
   aRunner({ id, enters, host }).claim(RunnerWork.run(`run_${id}`), NOW);
 
 const waiting = (id: string, enters: string) => aRunner({ id, enters });
@@ -108,6 +108,13 @@ describe('HostSlotHolders', () => {
     expect(held.hides(claim)).toBe(true);
     expect(held.hides(run)).toBe(false);
     expect(held.hides(elsewhere)).toBe(false);
-    expect(held.hides(aRunner({ id: 'unhosted', host: null }))).toBe(false);
+  });
+
+  it('gives a provisioned runner with no host no slot, and does not hide it', () => {
+    const provisioned = working('provisioned', undefined, null);
+    const held = HostSlotHolders.on(HOST_ID, [provisioned], [], NOW);
+
+    expect(held.taken).toBe(0);
+    expect(held.hides(provisioned)).toBe(false);
   });
 });

@@ -65,11 +65,6 @@ export interface EntryComparison {
   readonly baseline: readonly EntryOutcome[];
   readonly candidateSuccess: number | null;
   readonly baselineSuccess: number | null;
-  readonly costDelta: number | null;
-  readonly msDelta: number | null;
-  readonly stepsDelta: number | null;
-  readonly scoreDelta: number | null;
-  readonly scoreUncompared: ScoreUncompared | null;
   readonly regressed: boolean;
   readonly pair: PairOutcome | null;
 }
@@ -78,16 +73,6 @@ export interface PairTally {
   readonly wins: number;
   readonly losses: number;
   readonly ties: number;
-}
-
-const SCORES_UNCOMPARED = ['unjudged', 'other-rubric'] as const;
-
-type ScoreUncompared = (typeof SCORES_UNCOMPARED)[number];
-
-interface ScoreComparison {
-  readonly delta: number | null;
-  readonly uncompared: ScoreUncompared | null;
-  readonly worse: boolean;
 }
 
 const median = (values: readonly number[]): number | null => {
@@ -369,51 +354,19 @@ export const totalsOf = (
   };
 };
 
-const meanOver = (
-  repeats: readonly EntryOutcome[],
-  measureOf: (entry: EntryOutcome) => number | null | undefined,
-): number | null =>
-  mean(
-    repeats.flatMap((each) => {
-      const value = measureOf(each);
-
-      return value === null || value === undefined ? [] : [value];
-    }),
-  );
-
-const costIn =
-  (currency: string) =>
-  (entry: EntryOutcome): number | null => {
-    const cost = entry.measures && totalCostOf(entry.measures);
-
-    return cost && cost.currency === currency ? cost.amount : null;
-  };
-
 const verdictsOf = (repeats: readonly EntryOutcome[]) =>
   repeats.flatMap((each) => (each.verdict ? [each.verdict] : []));
 
-const scoresOf = (
+// Whether the judge clearly scored the candidate worse; scores by two rubrics do not compare.
+const isScoredWorse = (
   candidate: { repeats: readonly EntryOutcome[]; rubric: string | null },
   baseline: { repeats: readonly EntryOutcome[]; rubric: string | null },
-): ScoreComparison => {
-  const ours = verdictsOf(candidate.repeats);
-  const theirs = verdictsOf(baseline.repeats);
-
-  if (ours.length === 0 || theirs.length === 0) {
-    return { delta: null, uncompared: 'unjudged', worse: false };
-  }
-  if (candidate.rubric !== baseline.rubric) {
-    return { delta: null, uncompared: 'other-rubric', worse: false };
-  }
-  return {
-    delta: delta(
-      mean(ours.map((each) => each.value)),
-      mean(theirs.map((each) => each.value)),
-    ),
-    uncompared: null,
-    worse: clearlyWorse(scoreTallyOf(ours), scoreTallyOf(theirs)),
-  };
-};
+): boolean =>
+  candidate.rubric === baseline.rubric &&
+  clearlyWorse(
+    scoreTallyOf(verdictsOf(candidate.repeats)),
+    scoreTallyOf(verdictsOf(baseline.repeats)),
+  );
 
 export const pairOutcomeOf = (
   repeats: readonly EntryOutcome[],
@@ -460,31 +413,16 @@ export const taskComparisons = (
   baseline: ReplayOutcome | null,
   runSubset: readonly RunId[] | null = null,
 ): readonly EntryComparison[] => {
-  const cost = costIn(candidate.currency);
   const against = repeatsByOriginal(baseline?.entries ?? []);
 
   return [...repeatsByOriginal(within(candidate.entries, runSubset))]
     .map(([original, repeats]) => {
       const theirs = against.get(original) ?? [];
-      const bothEnded =
-        repeats.every((each) => each.hasEnded) &&
-        theirs.length > 0 &&
-        theirs.every((each) => each.hasEnded);
-      const measured = (
-        measureOf: (entry: EntryOutcome) => number | null | undefined,
-      ): number | null =>
-        bothEnded
-          ? delta(meanOver(repeats, measureOf), meanOver(theirs, measureOf))
-          : null;
-      const scores = scoresOf(
-        { repeats, rubric: candidate.rubricVersion },
-        { repeats: theirs, rubric: baseline?.rubricVersion ?? null },
-      );
       const concluded =
-        bothEnded &&
-        repeats.every((each) => each.concluded) &&
-        baseline !== null &&
-        theirs.every((each) => each.concluded);
+        theirs.length > 0 &&
+        [...repeats, ...theirs].every(
+          (each) => each.hasEnded && each.concluded,
+        );
       const candidateSuccess = successOf(repeats);
       const baselineSuccess = baseline ? successOf(theirs) : null;
       const first = firstOf(repeats);
@@ -501,14 +439,13 @@ export const taskComparisons = (
         baseline: theirs,
         candidateSuccess,
         baselineSuccess,
-        costDelta: measured(cost),
-        msDelta: measured((each) => each.measures?.ms),
-        stepsDelta: measured((each) => each.measures?.steps),
-        scoreDelta: scores.delta,
-        scoreUncompared: scores.uncompared,
         regressed:
           concluded &&
-          (clearlyWorse(tallyOf(repeats), tallyOf(theirs)) || scores.worse),
+          (clearlyWorse(tallyOf(repeats), tallyOf(theirs)) ||
+            isScoredWorse(
+              { repeats, rubric: candidate.rubricVersion },
+              { repeats: theirs, rubric: baseline?.rubricVersion ?? null },
+            )),
         pair: pairOutcomeOf(repeats),
       };
     })

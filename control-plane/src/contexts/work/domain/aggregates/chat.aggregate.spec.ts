@@ -23,9 +23,11 @@ import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/work
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
+import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import { ChatMessagesAcknowledged } from '@work/domain/events/chat-messages-acknowledged.event';
 import { ChatPullRequestOpened } from '@work/domain/events/chat-pull-request-opened.event';
+import { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
@@ -652,7 +654,7 @@ describe('Chat', () => {
 
     expect(picked.model?.value).toBe('opus');
     expect(picked.effort?.value).toBe('high');
-    expect(picked.harness.value).toBe(started().harness.value);
+    expect(picked.harness?.value).toBe(started().harness?.value);
 
     const sameModel = picked.addMessage({
       by: LEON,
@@ -851,7 +853,7 @@ describe('Chat', () => {
     expect(instanceOf(ProposalAccepted, event).title.value).toBe(
       'Back off exponentially',
     );
-    expect(instanceOf(ProposalAccepted, event).acceptedBy.equals(LEON)).toBe(
+    expect(instanceOf(ProposalAccepted, event).acceptedBy?.equals(LEON)).toBe(
       true,
     );
   });
@@ -1097,7 +1099,7 @@ describe('Chat', () => {
       const planned = waiting(proposing(), [1]);
 
       expect(() => planned.accept(THIRD, LEON, LATER)).toThrow(
-        'This proposal waits for proposal 1. Create that task first.',
+        'Create the task for proposal 1 first.',
       );
 
       const first = planned
@@ -1252,13 +1254,16 @@ describe('Chat', () => {
 
       expect(read.resolvedAt).toEqual(LATEST);
       expect(read.readAt).toEqual(LATEST);
-      expect(read.pullEvents()).toEqual([]);
+      expect(read.pullEvents().map((event) => event.constructor)).toEqual([
+        ChatMarkedRead,
+      ]);
     });
 
-    it('takes a follow-up on a chat resolved on read without resolving or reopening it again', () => {
+    it('opens a chat resolved on read again with a follow-up, never having let its working copy go', () => {
       const answered = ended(working());
       answered.pullEvents();
       const read = answered.markRead(LEON, LATEST);
+      read.pullEvents();
       const followedUp = read.addMessage({
         by: LEON,
         body: ChatMessageBody.of('And what about jitter?'),
@@ -1268,7 +1273,7 @@ describe('Chat', () => {
       expect(followedUp.resolvedAt).toBeNull();
       expect(followedUp.keepsNoLiveWorkingCopy).toBe(false);
       expect(followedUp.pullEvents().map((event) => event.constructor)).toEqual(
-        [ChatMessageSent],
+        [ChatReopened, ChatMessageSent],
       );
     });
 
@@ -1436,6 +1441,74 @@ describe('Chat', () => {
       ).toBeNull();
     });
 
+    it('says that it is open again, whatever opens it, and only then', () => {
+      const told = (chat: Chat) =>
+        chat.pullEvents().filter((each) => each instanceof ChatReopened);
+      const reopened = [
+        new ChatReopened(started().id, WorkspaceId.of('ws_1'), LEON, LATEST),
+      ];
+      const resolved = () => working().resolve(LEON, LATER);
+      const message = {
+        body: ChatMessageBody.of('One more thing.'),
+        by: LEON,
+        at: LATEST,
+      };
+      const proposal = {
+        runId: RunId.of('run_1'),
+        placement: ProposalPlacement.of({
+          lineId: LineId.of('line_1'),
+          stationId: StationId.of('station_1'),
+        }),
+        title: TaskTitle.of('Back off exponentially'),
+        description: null,
+        base: null,
+        at: LATEST,
+      };
+      const heard = {
+        task: TaskId.of('task_1'),
+        body: ChatMessageBody.of('Checks failed on web.'),
+        fromOutside: false,
+        at: LATEST,
+      };
+
+      expect(told(resolved().reopen(LEON, LATEST))).toEqual(reopened);
+      expect(told(resolved().addMessage(message))).toEqual(reopened);
+      expect(told(resolved().heard({ ...heard, wakes: true }))).toEqual(
+        reopened,
+      );
+      expect(told(resolved().propose(proposal))).toEqual(reopened);
+      expect(
+        told(
+          resolved().runEnded(RunId.of('run_1'), {
+            session: SESSION,
+            claimedBy: null,
+            lastWordsAt: null,
+            endedAt: LATEST,
+          }).chat,
+        ),
+      ).toEqual(reopened);
+      expect(
+        told(
+          proposing()
+            .accept(SECOND, LEON, LATER)
+            .resolve(LEON, LATER)
+            .recordAcceptanceFailure(SECOND, LATEST),
+        ),
+      ).toEqual(reopened);
+      expect(
+        told(
+          proposing()
+            .dismiss(SECOND, LEON, LATER)
+            .resolve(LEON, LATER)
+            .restoreProposal(SECOND, LEON, LATEST),
+        ),
+      ).toEqual(reopened);
+
+      expect(told(resolved().heard({ ...heard, wakes: false }))).toEqual([]);
+      expect(told(working().addMessage(message))).toEqual([]);
+      expect(told(working().reopen(LEON, LATEST))).toEqual([]);
+    });
+
     it('opens again as of the run end when a run ends after it was resolved', () => {
       const reopened = ended(working().resolve(LEON, NOW));
 
@@ -1579,7 +1652,7 @@ describe('Chat', () => {
       });
 
       expect(sent.pullEvents().slice(-1)[0]).toEqual(
-        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON),
+        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON, LEON),
       );
     });
 
@@ -1803,12 +1876,14 @@ describe('Chat', () => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('The pull request was merged.'),
         wakes: false,
+        fromOutside: false,
         at: LATEST,
       });
       const woken = ended.heard({
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Checks failed on web.'),
         wakes: true,
+        fromOutside: false,
         at: LATEST,
       });
 

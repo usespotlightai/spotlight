@@ -19,6 +19,9 @@ import { SendMessageHandler } from '@work/application/commands/handlers/send-mes
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { LiveTaskDraftsPort } from '@work/application/ports/live-task-drafts.port';
+import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
+import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -40,6 +43,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -124,7 +128,13 @@ const sendMessage = (
   body = 'Rename the flag too.',
   sentBy = OWNER.value,
   runnerFor: string | null = 'run_2',
-  shared: { coAuthors?: string[]; draftGeneration?: number | null } = {},
+  shared: {
+    coAuthors?: string[];
+    draftGeneration?: number | null;
+    messageId?: string;
+    after?: number;
+    processed?: ProcessedEventsPort;
+  } = {},
 ) => {
   const access = workAccessSeeing(
     (_teamId, viewer) => viewer.value !== OUTSIDER,
@@ -195,6 +205,9 @@ const sendMessage = (
       drafts,
       { of: async () => [] },
       { generate: () => 'hold_1' },
+      { endedAt: async () => [] },
+      shared.processed ?? processedEventsInMemory(),
+      new AgentTags({ ofTeam: async () => [] }, access),
     ),
   ).execute(
     new SendMessageCommand(
@@ -204,6 +217,8 @@ const sendMessage = (
       [],
       shared.coAuthors,
       shared.draftGeneration,
+      shared.messageId,
+      shared.after,
     ),
   );
 };
@@ -213,6 +228,93 @@ beforeEach(() => {
   typed = ['teammate', OUTSIDER, BYSTANDER];
   dispatched.length = 0;
   announced.length = 0;
+});
+
+const lastPosition = (task: Task) =>
+  Math.max(-1, ...task.notes.map((note) => note.position.value));
+
+describe('a message with an id from its sender', () => {
+  it('is added once, however often it arrives', async () => {
+    const processed = processedEventsInMemory();
+    const again = { messageId: 'message_1', processed };
+
+    await sendMessage(finished(), undefined, undefined, undefined, again);
+    expect(saved).toBeDefined();
+
+    saved = undefined;
+    await sendMessage(finished(), undefined, undefined, undefined, again);
+    expect(saved).toBeUndefined();
+    expect(dispatched).toHaveLength(1);
+  });
+
+  it('is told apart from the same words with another id, or from another person', async () => {
+    const processed = processedEventsInMemory();
+
+    for (const [person, messageId] of [
+      [OWNER.value, 'message_1'],
+      [OWNER.value, 'message_2'],
+      ['teammate', 'message_1'],
+    ] as const) {
+      saved = undefined;
+      await sendMessage(finished(), undefined, person, undefined, {
+        messageId,
+        processed,
+      });
+      expect(saved).toBeDefined();
+    }
+  });
+});
+
+describe('a message that says what its sender saw', () => {
+  it('is refused when somebody else wrote after that, saving nothing', async () => {
+    const task = finished();
+
+    await expect(
+      sendMessage(task, undefined, undefined, undefined, {
+        after: lastPosition(task) - 1,
+      }),
+    ).rejects.toThrow(/Something new came in/);
+    expect(saved).toBeUndefined();
+  });
+
+  it('is refused when it would stop the run, which a first try may do', async () => {
+    const task = handed();
+
+    await expect(
+      sendMessage(task, undefined, undefined, undefined, {
+        after: lastPosition(task),
+      }),
+    ).rejects.toThrow(/Something new came in/);
+    expect(saved).toBeUndefined();
+
+    await sendMessage(task);
+    expect(saved?.onHold).toBe(true);
+  });
+
+  it('is added when nothing came after that', async () => {
+    const task = finished();
+
+    await sendMessage(task, undefined, undefined, undefined, {
+      after: lastPosition(task),
+    });
+    expect(saved).toBeDefined();
+  });
+
+  it('is added when only its sender wrote after that', async () => {
+    const seen = finished();
+    await sendMessage(seen, 'First.', undefined, null);
+    const withOwn = saved;
+    saved = undefined;
+
+    if (!withOwn) {
+      throw new Error('The first message was not saved.');
+    }
+
+    await sendMessage(withOwn, 'Second.', undefined, undefined, {
+      after: lastPosition(seen),
+    });
+    expect(saved).toBeDefined();
+  });
 });
 
 describe('SendMessageHandler', () => {
@@ -258,7 +360,7 @@ describe('SendMessageHandler', () => {
     ).rejects.toMatchObject({
       kind: 'not-allowed',
       message: expect.stringMatching(
-        /goes on hold when you message it\. A hold assigns the task/,
+        /Sending a message puts the task on hold and assigns it to you/,
       ) as unknown,
     });
     expect(saved).toBeUndefined();
@@ -282,7 +384,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Now the docs.');
@@ -309,7 +411,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Also the docs.', 'teammate');
@@ -337,7 +439,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await expect(

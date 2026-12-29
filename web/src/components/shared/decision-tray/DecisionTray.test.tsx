@@ -15,6 +15,7 @@ const decision = (id: string, label: string): DockedDecision => ({
   id,
   kind: label,
   label,
+  groupId: label,
   group: `${label}s`,
   content: <p>{`Decide ${id}`}</p>,
 });
@@ -23,6 +24,7 @@ const APPROVAL: DockedDecision = {
   id: 'approval',
   kind: 'Approval',
   label: 'Approval',
+  groupId: 'approvals',
   group: 'Approvals',
   content: (
     <>
@@ -47,6 +49,7 @@ const CONNECTION: DockedDecision = {
 const task = (id: string): DockedDecision => ({
   ...decision(id, `Task ${id}`),
   kind: 'Task proposal',
+  groupId: 'tasks',
   group: 'Tasks proposed',
 });
 

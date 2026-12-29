@@ -27,4 +27,22 @@ describe('inThread', () => {
       'too late',
     );
   }, 30_000);
+
+  it('stops a thread that works for longer than it may', async () => {
+    await expect(
+      inThread(THREAD, 'spin', {
+        ...run(20_000),
+        working: { within: 200, over: () => new Error('too much work') },
+      }),
+    ).rejects.toThrow('too much work');
+  }, 30_000);
+
+  it('lets a thread answer that works for as long as it may', async () => {
+    expect(
+      await inThread(THREAD, 'answer', {
+        ...run(20_000),
+        working: { within: 20_000, over: () => new Error('too much work') },
+      }),
+    ).toBe('answered');
+  }, 30_000);
 });

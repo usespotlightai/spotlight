@@ -135,8 +135,10 @@ const work = partial<WorkPort>({
 });
 
 const fixChanges: FixChangesPort = {
-  changedIn: async (_workspaceId, pullRequest) =>
-    changed.get(pullRequest) ?? [],
+  changedIn: async (_workspaceId, pullRequest) => ({
+    files: changed.get(pullRequest) ?? [],
+    complete: true,
+  }),
 };
 
 let maintained: MaintainedLine | null = null;
@@ -198,6 +200,8 @@ const kept = async (): Promise<void> => {
   for (const { fingerprint, parts } of Object.values(CONFIGS)) {
     const runId = randomUUID();
     const taskId = team.list.id.value;
+    // Read once: a run that started even 1 ms before it first started cannot be read.
+    const at = new Date();
 
     await db.insert(schema.run).values({
       id: runId,
@@ -207,13 +211,13 @@ const kept = async (): Promise<void> => {
       state: 'completed',
       ...outcomeOf('completed'),
       spec: SPEC,
-      createdAt: new Date(),
+      createdAt: at,
       ranIn: RAN_IN,
-      startedAt: new Date(),
-      firstStartedAt: new Date(),
+      startedAt: at,
+      firstStartedAt: at,
       queuedMs: 0,
       runningMs: 0,
-      endedAt: new Date(),
+      endedAt: at,
     });
     await db.insert(schema.dispatch).values(
       aDispatch({
@@ -372,6 +376,7 @@ const mergedFix = async (
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Stop a tool call failing in the runs',
+    finishedAt: null,
     pullRequests: [{ url: pullRequest, merged: false, closed: false }],
   });
   await ranAt(stationId, hoursAgo(5), 'old');
@@ -380,7 +385,8 @@ const mergedFix = async (
     workspaceId: team.workspaceId,
     pullRequest,
     merged: true,
-    recordedAt: new Date(),
+    closedAt: null,
+    recordedAt: clock.now(),
   });
 
   return { patternId: pattern.id.value, stationId };

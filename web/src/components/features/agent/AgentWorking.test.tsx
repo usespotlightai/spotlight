@@ -10,6 +10,10 @@ import type { RunWaiting } from '@/lib/run-waiting';
 const fleet = vi.hoisted(() => ({ readyToRun: true }));
 const workspace = vi.hoisted(() => ({ role: 'member' }));
 
+vi.mock('@/hooks/api/useHarnesses', () => ({
+  useHarnesses: () => ({ data: [] }),
+}));
+
 vi.mock('@/hooks/api/useRunners', () => ({
   useRunners: () => ({ data: { hosts: [], pools: [], ...fleet } }),
 }));
@@ -163,7 +167,7 @@ describe('AgentWorking', () => {
     );
 
     expect(
-      screen.getByText('Queued. The agent starts when a runner is free.'),
+      screen.getByText('Queued. Waiting for an available runner.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Running npm test…')).not.toBeInTheDocument();
   });
@@ -185,7 +189,7 @@ describe('AgentWorking', () => {
     );
 
     expect(
-      screen.getByText(/Queued\. No host serves this workspace\./),
+      screen.getByText(/Queued\. This workspace has no host\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add a host' })).toHaveAttribute(
       'href',
@@ -208,9 +212,7 @@ describe('AgentWorking', () => {
     );
 
     expect(
-      screen.getByText(
-        'Queued. No host serves this workspace. Ask an admin to add one.',
-      ),
+      screen.getByText('Queued. Ask an admin to add a host to this workspace.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
@@ -249,7 +251,7 @@ describe('AgentWorking', () => {
 
       expect(
         screen.getByText(
-          `Queued: dev-host, the only host that can take this chat, has been offline since ${at}.`,
+          `Queued. dev-host is the only compatible host for this chat and has been offline since ${at}.`,
           { exact: false },
         ),
       ).toBeInTheDocument();
@@ -275,7 +277,7 @@ describe('AgentWorking', () => {
 
       expect(
         screen.getByText(
-          /^Queued: the 2 hosts that can take this chat have been offline since .+ Ask an admin to start one\.$/,
+          /^Queued\. All 2 compatible hosts for this chat have been offline since .+ Ask an admin to start one\.$/,
         ),
       ).toBeInTheDocument();
     });
@@ -291,7 +293,7 @@ describe('AgentWorking', () => {
       });
 
       expect(
-        screen.getByText('Queued. The agent starts when a runner is free.'),
+        screen.getByText('Queued. Waiting for an available runner.'),
       ).toBeInTheDocument();
     });
   });

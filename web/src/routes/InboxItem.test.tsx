@@ -129,6 +129,7 @@ const note = (over: Record<string, unknown> = {}) => ({
   position: 0,
   kind: 'asked',
   voice: 'station',
+  tagged: [],
   station: 'Triage',
   stationColor: '#edc12b',
   stationPosition: 0,
@@ -238,7 +239,7 @@ describe('InboxItem', () => {
 
       expect(container.querySelector('header')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The message could not be loaded.',
+        'Couldn’t load the message.',
       );
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
       expect(screen.queryByText(/Nothing here/)).not.toBeInTheDocument();
@@ -380,7 +381,7 @@ describe('InboxItem', () => {
       renderItem();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the conversation' }),
+        screen.getByRole('status', { name: 'Loading conversation' }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Nothing here/)).not.toBeInTheDocument();
     });
@@ -391,7 +392,7 @@ describe('InboxItem', () => {
       renderItem();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the conversation' }),
+        screen.getByRole('status', { name: 'Loading conversation' }),
       ).toBeInTheDocument();
       expect(
         screen.queryByText('Which queue should I drain?'),
@@ -520,13 +521,11 @@ describe('InboxItem', () => {
       'Try again, the CI results are readable now.',
     );
     expect(
-      within(htmlElement(shown.closest('[data-note]'))).getByLabelText(
-        'Maya wrote this',
-      ),
+      within(htmlElement(shown.closest('[data-note]'))).getByText('Maya'),
     ).toBeInTheDocument();
   });
 
-  it('shows the message of a person without naming them', () => {
+  it('names the person who wrote a message', () => {
     waiting.mockReturnValue(
       item([
         note(),
@@ -534,6 +533,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'The retry queue.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Maya', image: null },
           coAuthors: [],
         }),
@@ -543,7 +543,7 @@ describe('InboxItem', () => {
     renderItem();
 
     expect(screen.getByText('The retry queue.')).toBeInTheDocument();
-    expect(screen.queryByText('Maya')).not.toBeInTheDocument();
+    expect(screen.getByText('Maya')).toBeInTheDocument();
   });
 
   it('keeps the prompt the station was given behind a disclosure', async () => {
@@ -571,6 +571,7 @@ describe('InboxItem', () => {
         position: 1,
         kind: 'answered',
         voice: 'person',
+        tagged: [],
         runId: null,
         author: { id: 'user_3', name: 'Sam', image: null },
         body: 'Per token.',
@@ -607,7 +608,7 @@ describe('InboxItem', () => {
       expect(visit).toHaveTextContent('Limit per token.');
       expect(visit).not.toHaveTextContent('Return 429.');
       expect(screen.getByText('Per token.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
       expect(
         screen.queryByText('Per workspace or per token?'),
       ).not.toBeInTheDocument();
@@ -657,7 +658,7 @@ describe('InboxItem', () => {
       await waitFor(() =>
         expect(screen.getAllByText('Per token.')).toHaveLength(1),
       );
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
     });
 
     it('says when a visit passed the task back', () => {
@@ -669,7 +670,7 @@ describe('InboxItem', () => {
 
       const passedBack = within(
         screen.getByRole('button', { name: /Triage/ }),
-      ).getByText('Passed it back.');
+      ).getByText('Sent back.');
       expect(passedBack.closest('.hidden')).toBeNull();
     });
 
@@ -766,6 +767,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'A person wrote this.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -815,6 +817,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'The retry queue.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -898,6 +901,7 @@ describe('InboxItem', () => {
             kind: 'answered',
             body: 'Check the cap too.',
             voice: 'person',
+            tagged: [],
             author: { id: 'user_2', name: 'Leon', image: null },
           }),
         ]),
@@ -996,7 +1000,7 @@ describe('InboxItem', () => {
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/do not act on them/)).toBeInTheDocument();
+      expect(screen.getByText(/view-only access/)).toBeInTheDocument();
     });
   });
 
@@ -1006,13 +1010,15 @@ describe('InboxItem', () => {
       waiting.mockReturnValue([{ ...only, standing: null, answerable: false }]);
     });
 
-    it('leaves the answer to its assignee', () => {
+    it('leaves the answer to the team', () => {
       renderItem();
 
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/Its assignee answers here/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Only team members can reply here/),
+      ).toBeInTheDocument();
     });
   });
 
@@ -1031,7 +1037,9 @@ describe('InboxItem', () => {
         'aria-disabled',
         'true',
       );
-      expect(screen.getByText(/Its assignee answers here/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Only the assignee can reply here/),
+      ).toBeInTheDocument();
     });
 
     it('leaves it unread for its assignee', () => {
@@ -1052,9 +1060,7 @@ describe('InboxItem', () => {
       'true',
     );
     expect(
-      screen.getByText(
-        'The task moved on to Code Review. Nothing is left to answer.',
-      ),
+      screen.getByText('The task moved to Code Review. No reply needed.'),
     ).toBeInTheDocument();
   });
 
@@ -1075,7 +1081,7 @@ describe('InboxItem', () => {
 
     renderItem();
 
-    expect(screen.getByText(/closed here/)).toBeInTheDocument();
+    expect(screen.getByText(/This conversation is closed/)).toBeInTheDocument();
     expect(screen.queryByText(/moved on/)).not.toBeInTheDocument();
   });
 
@@ -1087,6 +1093,7 @@ describe('InboxItem', () => {
           body: 'The retry queue.',
           at: '2026-08-29T14:35:00.000Z',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -1118,7 +1125,7 @@ describe('InboxItem', () => {
     renderItem();
 
     expect(
-      screen.getByText('Queued. Implementation starts when a runner is free.'),
+      screen.getByText('Implementation is waiting for an available runner.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/is working/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
@@ -1184,6 +1191,7 @@ describe('InboxItem', () => {
       position: 1,
       kind: 'answered',
       voice: 'person',
+      tagged: [],
       runId: null,
       body: 'Drain webhook-retries first.',
       at: '2026-08-29T12:10:00.000Z',
@@ -1398,8 +1406,11 @@ describe('InboxItem', () => {
       {
         slug: 'acme',
         itemId: 'task_1:0',
+        taskId: 'task_1',
         body: 'The retry queue.',
         attachments: [],
+        files: [],
+        after: 0,
       },
       expect.anything(),
     );

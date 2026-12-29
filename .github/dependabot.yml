@@ -16,6 +16,9 @@ updates:
       - dependency-name: typescript
         versions: ["7.0.x"]
       - dependency-name: ioredis
+      # @tanstack/oracles only supports fast-check 4.
+      - dependency-name: fast-check
+        update-types: ["version-update:semver-major"]
     groups:
       nestjs:
         patterns: ["@nestjs/*"]

@@ -163,6 +163,12 @@ describe('a task’s pushes', () => {
     expect(mine.pushRefusal(API, update(own, THEIRS, FIRST, true))).toBeNull();
   });
 
+  it('leave a tag out of what the branch of the task holds', () => {
+    expect(task.pushedTo(API, [update('refs/tags/v1', NONE, FIRST)], NOW)).toBe(
+      task,
+    );
+  });
+
   it('keep the last commit pushed per repository, and ignore other refs and deletes', () => {
     const pushed = task
       .pushedTo(API, [update(own, NONE, FIRST)], NOW)
@@ -227,6 +233,10 @@ describe('a task stacked on another', () => {
     ).toBe('release/1.x');
     expect(stacked.baseMerged(Branch.of('feat/uploads'), null).base).toBeNull();
     expect(stacked.baseMerged(Branch.of('feat/other'), null)).toBe(stacked);
+
+    const alone = added();
+
+    expect(alone.baseMerged(Branch.of('feat/uploads'), null)).toBe(alone);
   });
 
   it('records where its base moved from and to', () => {

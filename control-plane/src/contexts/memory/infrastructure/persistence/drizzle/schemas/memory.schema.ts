@@ -2,14 +2,13 @@ import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposa
 import { MEMORY_PULL_REQUEST_STATES } from '@memory/domain/lifecycles/memory-pull-request.lifecycle';
 import { MEMORY_RETIREMENT_STATES } from '@memory/domain/lifecycles/memory-retirement.lifecycle';
 import { MEMORY_USES } from '@memory/domain/value-objects/memory-use';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -52,6 +51,11 @@ export const memorySet = pgTable(
     unique('memory_set_place_idx')
       .on(table.teamId, table.lineKey, table.stationKey)
       .nullsNotDistinct(),
+    index('memory_set_source_idx').on(
+      table.workspaceId,
+      sql`lower(${table.sourceRepository})`,
+      table.sourcePath,
+    ),
     check(
       'memory_set_station_on_line',
       sql`(${table.stationKey} is null or ${table.lineKey} is not null) and (${table.lineKey} is null) = (${table.lineId} is null) and (${table.stationKey} is null) = (${table.stationId} is null)`,
@@ -213,6 +217,8 @@ export const memoryProposal = pgTable(
     pullRequestUrl: text('pull_request_url'),
     writtenSetId: text('written_set_id'),
     writtenName: text('written_name'),
+    writtenFolder: text('written_folder'),
+    applied: boolean('applied').notNull().default(false),
     settledAt: timestamptz('settled_at'),
     closedById: text('closed_by_id'),
     acceptedById: text('accepted_by_id'),
@@ -228,6 +234,10 @@ export const memoryProposal = pgTable(
     check(
       'memory_proposal_written_whole',
       sql`(${table.writtenSetId} is null) = (${table.writtenName} is null) and (${table.writtenSetId} is null) = (${table.pullRequestUrl} is null) and (${table.pullRequestUrl} is null) = (${table.pullRequestRepository} is null)`,
+    ),
+    check(
+      'memory_proposal_applied_only_merged',
+      sql`not ${table.applied} or ${table.state} = 'merged'`,
     ),
     check(
       'memory_proposal_opened_has_pull_request',
@@ -260,6 +270,16 @@ export const memoryProposal = pgTable(
       table.settledAt,
     ),
     index('memory_proposal_pull_request_idx').on(table.pullRequestUrl),
+    index('memory_proposal_written_set_idx')
+      .on(table.writtenSetId)
+      .where(
+        sql`${table.state} in ('opened', 'merged') and not ${table.applied}`,
+      ),
+    index('memory_proposal_written_folder_idx')
+      .on(sql`lower(${table.pullRequestRepository})`, table.writtenFolder)
+      .where(
+        sql`${table.state} in ('opened', 'merged') and not ${table.applied}`,
+      ),
     index('memory_proposal_unwritable_idx')
       .on(table.teamId)
       .where(sql`${table.unwritable}`),

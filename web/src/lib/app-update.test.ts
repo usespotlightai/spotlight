@@ -104,7 +104,7 @@ describe('updateApp', () => {
     const { target, reload } = pageWithReload();
 
     const updating = updateApp(target);
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(reload).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);

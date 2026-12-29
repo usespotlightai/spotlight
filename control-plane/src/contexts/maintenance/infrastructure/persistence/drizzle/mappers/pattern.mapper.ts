@@ -27,7 +27,10 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
+// With whether its correction is a revert, which the correction itself keeps.
+type MemberRow = typeof patternMember.$inferSelect & {
+  readonly revert: boolean;
+};
 
 const inconsistent = (reason: string): InconsistentStateError =>
   new InconsistentStateError('pattern', reason);
@@ -73,6 +76,7 @@ const memberOf = (row: MemberRow): PatternMember => ({
   stationId: StationId.of(row.stationId),
   at: row.at,
   by: row.byAgent ? 'agent' : 'person',
+  revert: row.revert,
 });
 
 const historyCheckOf = (row: Row): HistoryCheck | null =>
@@ -182,7 +186,16 @@ const waitsForOf = (row: Row): SearchEndWaitsFor => {
     return 'canary';
   }
 
-  return row.searchEndRetries ? 'retry' : 'team';
+  if (row.searchEndRetries) {
+    return 'retry';
+  }
+
+  // A search that ended without a change leaves none on the pattern.
+  if (!nonEmpty(row.searchFixPullRequest)) {
+    return 'team';
+  }
+
+  return row.searchFixTakenAt === null ? 'apply' : 'applied';
 };
 
 const stageOf = (row: Row): PatternStage => {
@@ -214,6 +227,11 @@ const stageOf = (row: Row): PatternStage => {
     row.fixRevertedAt !== null
       ? {
           at: row.fixRevertedAt,
+          // A pattern sent back while the time of the revert was not known, as every one before Spotlight kept that, has the time it went back in both columns.
+          madeAt:
+            row.fixRevertedAt.getTime() === row.surfacedAt?.getTime()
+              ? null
+              : row.fixRevertedAt,
           by: nonEmpty(row.fixRevertedBy)
             ? PullRequestUrl.of(row.fixRevertedBy)
             : null,
@@ -372,6 +390,10 @@ const stageOf = (row: Row): PatternStage => {
               : { mergedAt, files, unappliedAt, unappliedParts },
         fixRevert,
         handBack,
+        // Kept without a route kind, since it goes nowhere while it waits for the team.
+        cameBackAfter: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
       };
     case 'fixing': {
       if (route?.kind === 'search' && fixingSince === null) {
@@ -431,7 +453,15 @@ const stageOf = (row: Row): PatternStage => {
         );
       }
 
-      return { kind: row.state, surfacedAt, dismissal };
+      return {
+        kind: row.state,
+        surfacedAt,
+        dismissal,
+        // Kept without a route kind, since a dismissed pattern goes nowhere.
+        closedTask: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
+      };
     case 'watching':
       return { kind: row.state };
   }
@@ -455,6 +485,7 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
             mergedAt: row.searchFixMergedAt,
             basedOn: row.searchFixBasedOn,
             fingerprint: row.searchFixFingerprint,
+            takenAt: row.searchFixTakenAt,
             liveSince: row.searchFixLiveSince,
             verdict: row.searchFixVerdict && {
               ...row.searchFixVerdict,
@@ -504,6 +535,8 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
     separatedFrom: row.separatedFrom.map((each) => PatternId.of(each)),
     searchedWith:
       row.searchedWith === null ? null : PatternId.of(row.searchedWith),
+    keptSearchStation:
+      row.searchedStation === null ? null : StationId.of(row.searchedStation),
     merges: row.merges.map((each) => ({
       summary: each.summary,
       reason: each.reason,

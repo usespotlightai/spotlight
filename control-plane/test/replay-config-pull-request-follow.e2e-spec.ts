@@ -14,6 +14,7 @@ import { AdvanceSearches } from '@replays/application/services/advance-searches.
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
+import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
 import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
@@ -24,6 +25,7 @@ import {
 } from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   STATION_CONFIG_CANDIDATES,
@@ -174,6 +176,7 @@ const anOpenedPullRequest = async (input: {
   readonly proposing: string;
   readonly stationId?: string;
   readonly checkedAt?: Date;
+  readonly madeFiles?: readonly string[];
 }): Promise<string> => {
   const id = randomUUID();
   const at = new Date();
@@ -199,6 +202,7 @@ const anOpenedPullRequest = async (input: {
     basedOn: input.basedOn,
     proposing: input.proposing,
     checkedAt: input.checkedAt ?? at,
+    madeFiles: input.madeFiles ? [...input.madeFiles] : null,
     retries: 0,
     createdAt: at,
     updatedAt: at,
@@ -392,6 +396,11 @@ describe('following a config pull request after it opened', () => {
       }, WITHIN),
     ).toMatchObject({ rejected: [], rejectedAgainst: null });
 
+    // The close it reopened after, delivered again.
+    await closedOnGitHub(1, false, { at: new Date(Date.now() - 60_000) });
+
+    expect(await pullRequestRow(opened.id)).toMatchObject({ state: 'opened' });
+
     await closedOnGitHub(1, false);
 
     expect(
@@ -429,7 +438,7 @@ describe('following a config pull request after it opened', () => {
       .update(schema.station)
       .set({ agentPrompt })
       .where(eq(schema.station.id, BUILD));
-  }, 300_000);
+  }, 600_000);
 
   it('declines the pick of a search that finishes while a config pull request of its station is open, and tells nobody', async () => {
     await createSet(await seventeenTasks(POLISH), POLISH);
@@ -454,7 +463,7 @@ describe('following a config pull request after it opened', () => {
     ).toMatchObject({ outcome: 'declined', reason: 'pull-request-open' });
     expect(await pullRequestsOf(search.id)).toEqual([]);
     expect(await silentAfter(searchedFrom)).toEqual([]);
-  }, 300_000);
+  }, 600_000);
 
   it('closes a config pull request on GitHub with a comment once the live config of its station changed, keeps it closed as stale, forgets rejected configs, and records a merge that arrives after', async () => {
     const id = await staleAfterChange(21, 'Build it, differently.');
@@ -580,6 +589,72 @@ describe('following a config pull request after it opened', () => {
     });
   });
 
+  it('names the merged pull requests whose station may lack the config, though one of them cannot be read', async () => {
+    const id = await anOpenedPullRequest({
+      number: 28,
+      basedOn: (await liveAt()).config.fingerprint,
+      proposing: 'f'.repeat(64),
+    });
+    const mergedAt = new Date();
+    await db
+      .update(schema.configPullRequest)
+      .set({
+        stationId: randomUUID(),
+        repository: 'acme/',
+        state: 'merged',
+        mergedAt,
+      })
+      .where(eq(schema.configPullRequest.id, id));
+
+    try {
+      const places = await app
+        .get(DrizzleConfigPullRequestRepository)
+        .mergedNotTaken(new Date(mergedAt.getTime() - HOUR_MS));
+
+      expect(places.map((each) => each.id.value)).toContain(id);
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, id));
+    }
+  });
+
+  it('checks a pull request with GitHub behind one that cannot be read', async () => {
+    const opened = async (number: number) =>
+      anOpenedPullRequest({
+        number,
+        basedOn: (await liveAt()).config.fingerprint,
+        proposing: 'f'.repeat(64),
+      });
+    const longAgo = (hours: number) => ({
+      checkedAt: new Date(Date.now() - hours * HOUR_MS),
+    });
+    const bad = await opened(29);
+    await db
+      .update(schema.configPullRequest)
+      .set({ stationId: randomUUID(), repository: 'acme/', ...longAgo(8) })
+      .where(eq(schema.configPullRequest.id, bad));
+    const good = await opened(30);
+    await db
+      .update(schema.configPullRequest)
+      .set(longAgo(7))
+      .where(eq(schema.configPullRequest.id, good));
+    github.statuses.set(30, { state: 'closed', closedAt: new Date() });
+
+    try {
+      await eventually(async () => {
+        await app.get(ReconcileConfigPullRequests).processDue();
+        return (await pullRequestRow(good))?.state === 'closed';
+      }, WITHIN);
+
+      expect(await pullRequestRow(bad)).toMatchObject({ state: 'opened' });
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, bad));
+    }
+  });
+
   it('never closes a merged config pull request as stale, whether the merge or the change of the live config comes first', async () => {
     const base = await prompted('Build it.');
     const mergedFirst = await prompted('Build it, merged first.');
@@ -630,6 +705,38 @@ describe('following a config pull request after it opened', () => {
     ).toEqual([]);
 
     await prompted('Build it.');
+  });
+
+  it('counts the files a config pull request made for a station once it is merged, and not when it is closed', async () => {
+    const basedOn = (await liveAt()).config.fingerprint;
+    const madeFiles = (station = BUILD, repository = CONFIG.toUpperCase()) =>
+      app
+        .get(DrizzleConfigPullRequestRepository)
+        .madeFilesAt(StationId.of(station), Repository.of(repository));
+    const opened = (number: number) =>
+      anOpenedPullRequest({
+        number,
+        basedOn,
+        proposing: 'f'.repeat(64),
+        madeFiles: [`prompts/build-${number}.md`],
+      });
+
+    await opened(41);
+
+    expect(await madeFiles()).toEqual([]);
+
+    await closedOnGitHub(41, false);
+
+    expect(await madeFiles()).toEqual([]);
+
+    const merged = await opened(42);
+
+    await closedOnGitHub(42, true);
+
+    expect(await pullRequestRow(merged)).toMatchObject({ state: 'merged' });
+    expect(await madeFiles()).toEqual(['prompts/build-42.md']);
+    expect(await madeFiles(POLISH)).toEqual([]);
+    expect(await madeFiles(BUILD, `${CONFIG}-other`)).toEqual([]);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   lineMaintenanceOf,
   patternDetailOf,
   patternTaskDraftOf,
+  patternViewer,
 } from '@/mocks/world/patterns';
 
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
@@ -34,6 +35,7 @@ const taskCorrectionsOf = (taskId: string) =>
         ? { by: 'user_1', at: retracted.get(each.id) ?? '' }
         : null,
       causeUnknown: false,
+      mayChange: patternViewer().mayChange,
     }));
 
 const correctionNamed = (correctionId: string) =>
@@ -62,17 +64,21 @@ const filed = (pattern: Pattern): Pattern => {
         : null,
   };
 
+  // Nothing is fixed before the task or the station search merged something.
+  const isFixed = pattern.filesTo !== 'task' && pattern.filesTo !== 'search';
+  const fixingSince = isFixed ? hoursAgo(0) : null;
+
   if (pattern.source === 'corrections') {
-    return { ...pattern, state, route };
+    return { ...pattern, state, route, fixingSince };
   }
 
   return {
     ...pattern,
     state,
     route,
-    fixingSince: hoursAgo(0),
+    fixingSince,
     settling:
-      pattern.filesTo === 'memory-change'
+      !isFixed || pattern.filesTo === 'memory-change'
         ? null
         : pattern.detector === 'checks-after-hand-over' ||
             pattern.detector === 'failing-tool-call' ||

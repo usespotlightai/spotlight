@@ -10,12 +10,13 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { InMemoryIntegrationConnections } from '@integrations/integrations.connections.fake-spec';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const TEAM = TeamId.of('team_1');
 const LINEAR = IntegrationKey.of('linear');
@@ -28,6 +29,7 @@ const connected = (owner: ConnectionOwner) => {
     owner,
     client: OAuth2ClientId.of('client_1'),
     tokens: OAuthTokens.of({ accessToken: 'lin-1' }),
+    agreed: goingTo('https://api.linear.app'),
     at: new Date('2026-09-01T00:00:00.000Z'),
   });
   connection.pullEvents();
@@ -82,6 +84,24 @@ describe('DisconnectIntegrationHandler', () => {
     expect(
       await connections.of(TEAM, LINEAR, ConnectionOwner.team()),
     ).not.toBeNull();
+  });
+
+  it('disconnects also where another server writes the connection at the same moment', async () => {
+    const { handler, connections } = disconnecting();
+    const owner = ConnectionOwner.person(UserId.of('user_1'));
+    const remove = connections.remove.bind(connections);
+    vi.spyOn(connections, 'remove').mockImplementationOnce((connection) => {
+      connections.bump(TEAM, LINEAR, owner);
+
+      return remove(connection);
+    });
+
+    expect(
+      await handler.execute(
+        new DisconnectIntegrationCommand('team_1', 'linear', 'user_1'),
+      ),
+    ).toBe(true);
+    expect(await connections.of(TEAM, LINEAR, owner)).toBeNull();
   });
 
   it('denies someone off the team', async () => {

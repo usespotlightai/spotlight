@@ -6,7 +6,7 @@ import type { TaskDeletionReactions } from '@change-review/application/events/ha
 import type { TeamDeletionReactions } from '@change-review/application/events/handlers/team-deletion-reactions.handler';
 import type { ReviewWorkRunnersPort } from '@change-review/application/ports/review-work-runners.port';
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
-import type { ApplyPullRequestClose } from '@change-review/application/services/apply-pull-request-close.service';
+import type { FollowPullRequests } from '@change-review/application/services/follow-pull-requests.service';
 import type { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import type { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import type { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
@@ -18,12 +18,15 @@ import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-sta
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
+import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
+import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { changeReviewSubscribers } from '@change-review/presentation/events/change-review.subscribers';
 import {
@@ -72,6 +75,7 @@ const RECEIVED: ReviewCommentReceivedIntegrationEvent = {
   byBot: false,
   outside: false,
   writtenAt: '2026-09-16T09:00:00.000Z',
+  updatedAt: '2026-09-16T09:30:00.000Z',
   commitId: 'abc1234',
 };
 
@@ -86,7 +90,7 @@ const receiving = () => {
     partial<ReceiveReviewComment>({ receive }),
     partial<SignalReviewing>({}),
     partial<StackCheckReactions>({}),
-    partial<ApplyPullRequestClose>({}),
+    partial<FollowPullRequests>({}),
     partial<DecisionReactions>({}),
     partial<ReviewWorkRunnersPort>({}),
     partial<StackPushes>({}),
@@ -123,6 +127,7 @@ describe('change review receiving a review comment on GitHub', () => {
         inReplyToId: null,
         login: 'octocat',
         writtenAt: new Date('2026-09-16T09:00:00.000Z'),
+        updatedAt: new Date('2026-09-16T09:30:00.000Z'),
       },
     });
   });
@@ -145,6 +150,39 @@ describe('change review receiving a review comment on GitHub', () => {
   });
 });
 
+describe('change review knowing a comment on GitHub', () => {
+  it('threads its early answers outside a transaction, so each is saved in its own', async () => {
+    const onKnownOnGitHub = vi.fn(async () => {});
+    const subscriber = changeReviewSubscribers(
+      partial<ChangeStackReactions>({}),
+      partial<StickyCommentPosterPort>({}),
+      partial<TaskDeletionReactions>({}),
+      partial<TeamDeletionReactions>({}),
+      partial<ReviewReactions>({ onKnownOnGitHub }),
+      partial<ReceiveReviewComment>({}),
+      partial<SignalReviewing>({}),
+      partial<StackCheckReactions>({}),
+      partial<FollowPullRequests>({}),
+      partial<DecisionReactions>({}),
+      partial<ReviewWorkRunnersPort>({}),
+      partial<StackPushes>({}),
+      partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
+    ).find((each) => each.name === 'change-review.thread-early-answers');
+    const known = new ReviewCommentKnownOnGitHub(
+      ReviewCommentId.of('comment_1'),
+      WorkspaceId.of('ws_1'),
+      TaskId.of('task_1'),
+    );
+
+    await subscriber?.handle(known, anOutboxRecord());
+
+    expect(subscriber?.kinds).toEqual([known.kind]);
+    expect(subscriber?.callsOut).toBe(true);
+    expect(onKnownOnGitHub).toHaveBeenCalledWith(known);
+  });
+});
+
 describe('change review receiving a run begin and end', () => {
   const signalled = () => {
     const signal = vi.fn(async (_task: TaskId) => {});
@@ -157,7 +195,7 @@ describe('change review receiving a run begin and end', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({ signal }),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -241,7 +279,7 @@ describe('change review receiving a run end', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -272,7 +310,7 @@ describe('change review receiving a settled assist session', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -312,7 +350,7 @@ describe('change review receiving a pull request close', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({ closed }),
+      partial<FollowPullRequests>({ closed }),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -329,6 +367,7 @@ describe('change review receiving a pull request close', () => {
       merged: true,
       mergeCommit: 'c'.repeat(40),
       closedAt: '2026-09-21T09:30:00.000Z',
+      stateAt: '2026-09-21T09:30:00.001Z',
     };
 
     await subscriber?.handle(merged, anOutboxRecord());
@@ -339,6 +378,7 @@ describe('change review receiving a pull request close', () => {
       repository: Repository.of('acme/api'),
       merge: { commit: 'c'.repeat(40) },
       closedAt: new Date('2026-09-21T09:30:00.000Z'),
+      stateAt: new Date('2026-09-21T09:30:00.001Z'),
     });
   });
 });
@@ -355,7 +395,7 @@ describe('change review receiving a stack’s check end', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({ checkReleased: released }),
       partial<StackPushes>({}),
@@ -388,17 +428,38 @@ describe('change review receiving a stack’s check end', () => {
           startedAt: new Date('2026-10-02T09:00:00.000Z'),
         }),
         new Date('2026-10-02T09:30:00.000Z'),
+        RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),
     );
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
       new Date('2026-10-02T09:30:00.000Z'),
     );
   });
 
   it('releases the runner of a stack whose layers failed their check', async () => {
+    const { subscriber, released } = releasing();
+
+    await subscriber.handle(
+      new StackCheckLayersFailed(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunId.of('run_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+      undefined,
+    );
+  });
+
+  it('releases every runner of the stack when the event was recorded before it kept the runner', async () => {
     const { subscriber, released } = releasing();
 
     await subscriber.handle(
@@ -411,13 +472,31 @@ describe('change review receiving a stack’s check end', () => {
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      null,
       undefined,
     );
   });
 });
 
-describe('change review receiving that a check was deleted while a runner leased it', () => {
-  it('releases the runner that was checking it', async () => {
+describe('change review receiving that the lease of a check ended', () => {
+  it.each([
+    [
+      'the check was deleted',
+      'change-review.release-runner-of-deleted-check',
+      new LeasedStackCheckDeleted(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('pooled_1'),
+      ),
+    ],
+    [
+      'another runner claimed it',
+      'change-review.release-runner-of-lapsed-check',
+      new StackCheckLeaseReleased(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('pooled_1'),
+      ),
+    ],
+  ])('releases the runner that had it when %s', async (_, name, event) => {
     const released = vi.fn(async () => {});
     const subscriber = changeReviewSubscribers(
       partial<ChangeStackReactions>({}),
@@ -428,28 +507,25 @@ describe('change review receiving that a check was deleted while a runner leased
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({ checkReleased: released }),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
       partial<HeldStacks>({}),
-    ).find(
-      (each) => each.name === 'change-review.release-runner-of-deleted-check',
-    );
+    ).find((each) => each.name === name);
 
     if (!subscriber) {
-      throw new Error('nobody releases the runner of a deleted check');
+      throw new Error(`nobody is ${name}`);
     }
 
-    await subscriber.handle(
-      new LeasedStackCheckDeleted(
-        StackCheckId.first(ChangeStackId.of('stack_1')),
-      ),
-      anOutboxRecord(),
-    );
+    expect(subscriber.kinds).toEqual([event.kind]);
+    await subscriber.handle(event, anOutboxRecord());
 
-    expect(released).toHaveBeenCalledWith(ChangeStackId.of('stack_1'));
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+    );
   });
 });
 
@@ -465,7 +541,7 @@ describe('change review receiving a check drop the runner reserved for it', () =
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({ reservationDropped }),
       partial<StackPushes>({}),
@@ -513,7 +589,7 @@ describe('change review receiving a push to a pull request', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({ diffReleased, reservationDropped }),
       partial<StackPushes>({ pushed, supersedeEarlier }),
@@ -585,11 +661,22 @@ describe('change review receiving a push to a pull request', () => {
     );
 
     await subscriber.handle(
-      new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+      new PushDiffLeaseReleased(
+        PushDiffId.of('diff_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+    await subscriber.handle(
+      new PushDiffLeaseReleased(PushDiffId.of('diff_2')),
       anOutboxRecord(),
     );
 
-    expect(diffReleased).toHaveBeenCalledWith(PushDiffId.of('diff_1'));
+    expect(diffReleased.mock.calls).toEqual([
+      [PushDiffId.of('diff_1'), RunnerId.of('pooled_1')],
+      // Recorded before the event kept the runner.
+      [PushDiffId.of('diff_2'), null],
+    ]);
   });
 
   it('releases the runner reserved for a push diff that no longer waits', async () => {
@@ -621,7 +708,7 @@ describe('change review removing what a deleted task or team owned', () => {
     partial<ReceiveReviewComment>({}),
     partial<SignalReviewing>({}),
     partial<StackCheckReactions>({}),
-    partial<ApplyPullRequestClose>({}),
+    partial<FollowPullRequests>({}),
     partial<DecisionReactions>({}),
     partial<ReviewWorkRunnersPort>({}),
     partial<StackPushes>({}),
@@ -657,6 +744,7 @@ describe('change review removing what a deleted task or team owned', () => {
     expect(releasing.map((each) => [each.name, each.callsOut])).toEqual([
       ['change-review.release-runner-of-checked-stack', true],
       ['change-review.release-runner-of-deleted-check', true],
+      ['change-review.release-runner-of-lapsed-check', true],
       ['change-review.release-runner-of-push-diff', true],
       ['change-review.release-reserved-runner-of-push-diff', true],
       ['change-review.release-reserved-runner', true],
@@ -674,7 +762,7 @@ describe('change review removing what a deleted task or team owned', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -724,7 +812,7 @@ describe('change review receiving a kept turn', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>(signalling),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -784,7 +872,7 @@ describe('change review drafting held stacks', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({ signal: async () => {} }),
       partial<StackCheckReactions>({ onCompleted: async () => {} }),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({ onPullRequestOpened: async () => {} }),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
@@ -803,6 +891,19 @@ describe('change review drafting held stacks', () => {
 
     return { handled, settled, drafted };
   };
+
+  it.each([
+    'work.task-asked.v1',
+    'work.task-finished.v1',
+    'work.task-moved.v1',
+    'work.task-run-released.v1',
+  ])('looks for the stacks to draft on %s', async (kind) => {
+    const { handled, settled } = holding();
+
+    await handled({ kind, taskId: 'task_1' });
+
+    expect(settled.mock.calls).toEqual([[TaskId.of('task_1')]]);
+  });
 
   it('looks for the stacks to draft when a stack is held, a run ends, a person is asked, or a pull request opens', async () => {
     const { handled, settled } = holding();

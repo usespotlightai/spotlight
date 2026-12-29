@@ -103,6 +103,8 @@ const recording = (stack: ChangeStack | null, check: StackCheck | null) => {
     add: async () => {},
     save: async () => {},
     find: async () => stack,
+    inLineWith: async () => [],
+    ofIds: async () => [],
     nextDueJob: async () => null,
     ofRun: async () => [],
     ofTask: async () => [],
@@ -124,7 +126,7 @@ const recording = (stack: ChangeStack | null, check: StackCheck | null) => {
     waiting: async () => [],
     waitingIn: async () => [],
     workspacesWaiting: async () => [],
-    reserved: async () => [],
+    withExpiredReservations: async () => [],
     reservedFor: async () => [],
   };
 

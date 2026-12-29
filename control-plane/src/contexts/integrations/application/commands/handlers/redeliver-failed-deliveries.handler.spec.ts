@@ -1,6 +1,9 @@
 import { RedeliverFailedDeliveriesHandler } from '@integrations/application/commands/handlers/redeliver-failed-deliveries.handler';
 import { RedeliverFailedDeliveriesCommand } from '@integrations/application/commands/redeliver-failed-deliveries.command';
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import {
+  type DeliveryKey,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
@@ -47,14 +50,19 @@ const gaveUp = (id: string): InboundDelivery => {
 
 const handler = (
   failed: readonly InboundDelivery[],
-  { conflicting = '' } = {},
+  { conflicting = '', now = failed } = {},
 ) => {
   const saved: InboundDelivery[] = [];
   const failedSince = vi.fn(async (_since: Date, max: number) =>
-    failed.slice(0, max),
+    failed.slice(0, max).map((each) => each.key),
+  );
+  const current = vi.fn(
+    async ({ id }: DeliveryKey) =>
+      now.find((each) => each.id.equals(id)) ?? null,
   );
   const deliveries = partial<InboundDeliveryRepository>({
     failedSince,
+    current,
     save: vi.fn(async (delivery: InboundDelivery) => {
       if (delivery.id.value === conflicting) {
         throw new InboundDeliveryVersionConflictError(delivery.id.value);
@@ -69,7 +77,7 @@ const handler = (
     partial<LoggerPort>({ info: vi.fn() }),
   );
 
-  return { redelivering, saved, failedSince };
+  return { redelivering, saved, failedSince, current };
 };
 
 describe('RedeliverFailedDeliveriesHandler', () => {
@@ -101,6 +109,29 @@ describe('RedeliverFailedDeliveriesHandler', () => {
       redelivering.execute(new RedeliverFailedDeliveriesCommand(RECEIVED, 2)),
     ).resolves.toEqual({ queued: 2, truncated: true });
     expect(saved.map((each) => each.id.value)).toEqual(['d_1', 'd_2']);
+  });
+
+  it('loads only those it queues, and leaves one that is gone or no longer failed', async () => {
+    const [gone, again, last, more] = [
+      gaveUp('d_1'),
+      gaveUp('d_2'),
+      gaveUp('d_3'),
+      gaveUp('d_4'),
+    ];
+    const { redelivering, saved, current } = handler(
+      [gone, again, last, more],
+      { now: [again.redelivered(NOW), last, more] },
+    );
+
+    await expect(
+      redelivering.execute(new RedeliverFailedDeliveriesCommand(RECEIVED, 3)),
+    ).resolves.toEqual({ queued: 1, truncated: true });
+    expect(saved.map((each) => each.id.value)).toEqual(['d_3']);
+    expect(current.mock.calls.map(([{ id }]) => id.value)).toEqual([
+      'd_1',
+      'd_2',
+      'd_3',
+    ]);
   });
 
   it('leaves a delivery that changed since it was read, and does not count it', async () => {

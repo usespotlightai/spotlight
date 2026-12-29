@@ -1,0 +1,9 @@
+{
+  "oidcTrustsSection": {
+    "empty": "No OIDC trusts yet. Define one in Terraform.",
+    "title": "OIDC trusts",
+    "loadErrorSubject": "Couldn’t load OIDC trusts.",
+    "loading": "Loading OIDC trusts",
+    "hint": "CI jobs use these to get short-lived tokens without storing a key."
+  }
+}

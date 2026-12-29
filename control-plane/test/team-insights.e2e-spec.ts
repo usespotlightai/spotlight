@@ -46,6 +46,7 @@ import {
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -56,6 +57,8 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
@@ -109,6 +112,7 @@ let elsewhere: Awaited<ReturnType<typeof createTeam>>;
 const TASK = TaskId.of(randomUUID());
 const RUN = RunId.of(randomUUID());
 const NEXT = randomUUID();
+const JUNO = AgentId.of('agent_juno');
 
 const insights = (tab: string, query = 'period=7d') =>
   `/api/teams/${team.teamId.value}/insights/${tab}?${query}`;
@@ -356,6 +360,31 @@ beforeAll(async () => {
     ],
     async () => (await taskActions())?.asks.length === 1,
   );
+  // An agent answers the next question of the task, and a person corrects that. People never have it.
+  await delivered(
+    [
+      new TaskAsked(
+        TASK,
+        workspaceId,
+        station,
+        team.owner,
+        ago(150),
+        null,
+        'line',
+        true,
+        true,
+      ),
+      new TaskAnsweredByAgent(TASK, workspaceId, JUNO, ago(150), ago(149)),
+      new TaskAgentAnswerCorrected(TASK, workspaceId, JUNO, ago(150), ago(148)),
+    ],
+    async () =>
+      (await taskActions())?.questionHandlings.some(
+        (each) =>
+          each.agentFirst &&
+          each.answeredAt !== null &&
+          each.correctedAt !== null,
+      ),
+  );
   await delivered(
     [
       new TaskActedOn(
@@ -444,6 +473,7 @@ beforeAll(async () => {
         workspaceId,
         team.teamId,
         team.owner,
+        team.owner,
         ago(30),
       ),
     ],
@@ -526,7 +556,10 @@ describe('what the insights context receives for a team (e2e)', () => {
 
     expect(taskActions?.opening?.by?.equals(team.owner)).toBe(true);
     expect(taskActions?.opening?.teamId.equals(team.teamId)).toBe(true);
-    expect(taskActions?.asks).toHaveLength(1);
+    expect(taskActions?.asks.map((each) => each.at)).toEqual([
+      ago(230),
+      ago(150),
+    ]);
     expect(
       taskActions?.actions.some((each) => each.by.equals(team.owner)),
     ).toBe(true);
@@ -954,6 +987,11 @@ describe('the team’s insights (e2e)', () => {
       tasks: 1,
       toAnswer: { p50Ms: 30 * MINUTE, count: 1 },
     });
+    expect(body.agentAnswers).toEqual({
+      answered: 1,
+      passedOn: 0,
+      corrected: 1,
+    });
     expect(body.adoption).toMatchObject({
       activeCount: 1,
       newAdopterCount: 0,
@@ -1366,4 +1404,97 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
       expect(await total(`skillEnabled=${skill.key}`)).toBe(skill.enabled);
     }
   });
+});
+
+describe('the runs Insights counts as failed (e2e)', () => {
+  const asOtherOwner = (tab: string, query: string) =>
+    served(app)
+      .get(`/api/teams/${elsewhere.teamId.value}/insights/${tab}?${query}`)
+      .set(TEST_USER_HEADER, elsewhere.owner.value);
+
+  const listed = async (outcome: string) =>
+    bodyOf<InsightsTracesResponseDto>(
+      await asOtherOwner('traces', `range=7d&outcome=${outcome}`),
+    ).matched;
+
+  const ended = async (seed: {
+    readonly outcome: 'failed' | 'exhausted' | 'cancelled';
+    readonly failure: 'exited' | 'timed-out' | 'runner-lost' | 'refused' | null;
+  }) => {
+    const runId = RunId.of(randomUUID());
+    const task = TaskId.of(randomUUID());
+
+    await insertRuns(db, {
+      id: runId.value,
+      workspaceId: elsewhere.workspaceId.value,
+      harness: 'dev',
+      ...requestedByTask(task.value, { teamId: elsewhere.teamId.value }),
+      state: seed.outcome === 'cancelled' ? 'cancelled' : 'failed',
+      spec: SPEC,
+      createdAt: ago(100),
+      ...(seed.failure === 'refused' || seed.outcome === 'cancelled'
+        ? {}
+        : {
+            ranIn: RAN_IN,
+            startedAt: ago(99),
+            firstStartedAt: ago(99),
+            queuedMs: MINUTE,
+            runningMs: 9 * MINUTE,
+          }),
+      endedAt: ago(90),
+      failure: seed.outcome === 'cancelled' ? 'cancelled' : seed.failure,
+      exitCode: seed.failure === 'exited' ? 1 : -1,
+      detail: 'It ended.',
+    });
+    await db.insert(schema.dispatch).values(
+      aDispatch({
+        runId: runId.value,
+        workspaceId: elsewhere.workspaceId.value,
+        teamId: elsewhere.teamId.value,
+        taskId: task.value,
+        stationId: elsewhere.stationId.value,
+        orderedAt: ago(100),
+        endedAt: ago(90),
+        outcome: seed.outcome,
+        failure: seed.failure,
+      }),
+    );
+
+    const event: DispatchEndedIntegrationEvent = {
+      kind: DISPATCH_ENDED,
+      runId: runId.value,
+      workspaceId: elsewhere.workspaceId.value,
+      taskId: task.value,
+      stationId: elsewhere.stationId.value,
+      driver: 'line',
+      handsOver: false,
+      outcome: seed.outcome,
+      failure: seed.failure,
+      stopped: false,
+    };
+
+    await app.get(EventOutbox).record([event]);
+    await eventually(async () => {
+      await app.get(EventDelivery).drain(2_000);
+      return (await app.get(DrizzleRunRecordRepository).of(runId))?.hasEnded;
+    }, 60_000);
+  };
+
+  it('lists under Failed the runs that timed out too, as the Failed number counts them, and a refused one that the number leaves out', async () => {
+    await ended({ outcome: 'failed', failure: 'exited' });
+    await ended({ outcome: 'exhausted', failure: 'timed-out' });
+    await ended({ outcome: 'cancelled', failure: 'timed-out' });
+    await ended({ outcome: 'exhausted', failure: 'runner-lost' });
+    await ended({ outcome: 'cancelled', failure: null });
+    await ended({ outcome: 'failed', failure: 'refused' });
+
+    const stations = bodyOf<InsightsStationsResponseDto>(
+      await asOtherOwner('stations', 'period=7d'),
+    );
+
+    expect(stations.team.failed).toBe(3);
+    expect(await listed('failed')).toBe(4);
+    expect(await listed('exhausted')).toBe(2);
+    expect(await listed('cancelled')).toBe(2);
+  }, 120_000);
 });

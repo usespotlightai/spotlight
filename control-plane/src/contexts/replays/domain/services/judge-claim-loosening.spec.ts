@@ -105,4 +105,19 @@ describe('limiting a judge claim stricter than the team to the task (R11-P2-97)'
     ).toBeNull();
     expect(loosenedClaimOf(`The note says ${'why '.repeat(120)}.`)).toBeNull();
   });
+
+  it('keeps the accents of a claim joined, as the live judge has them', () => {
+    for (const claim of [
+      'The note says how José reaches the café in Zürich.',
+      'The change adds each résumé with its naïve title, its café, and its Übergabe.',
+      'The change adds nothing about Ångström.',
+    ]) {
+      const rewrite = loosenedClaimOf(claim) ?? '';
+
+      expect(rewrite).toBe(rewrite.normalize('NFC'));
+    }
+    expect(
+      loosenedClaimOf('The note says how José reaches the café in Zürich.'),
+    ).toContain('The note says how José reaches the café in Zürich');
+  });
 });

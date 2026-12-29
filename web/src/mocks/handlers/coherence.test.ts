@@ -23,6 +23,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { serveMockApi } from '@/mocks/testing';
 import { DELIVERY_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
 import { ALERT_ID } from '@/mocks/world/inbox';
+import { countsAsFailed } from '@/mocks/world/insights-history';
 import { FINGERPRINTS } from '@/mocks/world/station-history';
 import { everyPage } from '@/test/every-page';
 
@@ -96,9 +97,7 @@ describe('one run history across the mock', () => {
 
     expect(onStation.length).toBeGreaterThan(20);
     expect(onStation.length).toBe(counted?.runs);
-    expect(onStation.filter((run) => run.ending === 'failed').length).toBe(
-      counted?.failed,
-    );
+    expect(onStation.filter(countsAsFailed).length).toBe(counted?.failed);
   });
 
   it('groups station runs under the config versions Insights knows', async () => {

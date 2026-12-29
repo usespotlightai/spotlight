@@ -47,6 +47,7 @@ export const JUDGE_PROPOSAL_ORIGINS = ['proof', 'draft'] as const;
 
 export type JudgeProposalOrigin = (typeof JUDGE_PROPOSAL_ORIGINS)[number];
 
+// unjudged: too few of its marks came in to say, or the station's live config is no longer the one it was proved against.
 // kept: the team enforces every claim the judge is stricter on.
 export const JUDGE_PROPOSAL_DECLINES = [
   'no-better',
@@ -689,6 +690,20 @@ export class JudgeProposal {
       : null;
   }
 
+  // The judge it was proved or drafted against is live only while the station runs that config, scored by that rubric.
+  isFor(
+    live: {
+      readonly fingerprint: StationFingerprint;
+      readonly scoring: { readonly rubricVersion: string | null };
+    } | null,
+  ): boolean {
+    return (
+      live !== null &&
+      live.fingerprint.equals(this.state.fingerprint) &&
+      live.scoring.rubricVersion === this.state.rubricVersion
+    );
+  }
+
   // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).
   holdsWith(reading: Reading, effects: readonly ClaimEffect[]): boolean {
     return BlindLooseningHold.holds(
@@ -947,10 +962,21 @@ export class JudgeProposal {
       : this;
   }
 
-  // A newer hold at the station, read on a newer replay, replaces this one: the station waits on one hold at a time.
+  // Only a person proposes a change that loosens the judge and read no work people sent back: it was held before.
+  private get isSentHold(): boolean {
+    const { stage, before, after } = this.state;
+
+    return (
+      stage === 'proposed' &&
+      after !== null &&
+      BlindLooseningHold.holds(takenOf(this.state), { before, after })
+    );
+  }
+
+  // A newer one at the station, held or just sent by a person, replaces this one: the station waits on one hold at a time.
   supersededBy(newer: JudgeProposal, at: Date): JudgeProposal {
     return this.isHeld &&
-      newer.isHeld &&
+      (newer.isHeld || newer.isSentHold) &&
       !newer.id.equals(this.state.id) &&
       newer.station.stationId.equals(this.state.station.stationId)
       ? this.with({ stage: 'released', concludedAt: at })

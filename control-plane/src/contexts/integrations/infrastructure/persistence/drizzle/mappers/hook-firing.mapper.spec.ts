@@ -51,6 +51,29 @@ describe('toFiring', () => {
     expect(firing.failure?.code).toBe('superseded');
   });
 
+  it('takes the changed paths of a row from before it kept whether they are all for all of them', () => {
+    const merged = (event: Record<string, unknown>) =>
+      toFiring(
+        aRow({
+          on: 'pull-request.merged',
+          event: {
+            url: 'https://github.com/acme/api/pull/7',
+            repository: 'acme/api',
+            mergeCommit: 'abc123',
+            ...event,
+          },
+        }),
+      ).event.mayHaveChangedMore;
+
+    expect(merged({})).toBe(false);
+    expect(merged({ changed: ['a.ts'] })).toBe(false);
+    expect(merged({ changed: ['a.ts'], changedComplete: true })).toBe(false);
+    expect(merged({ changed: ['a.ts'], changedComplete: false })).toBe(true);
+    expect(() => merged({ changed: ['a.ts'], changedComplete: 'no' })).toThrow(
+      InconsistentStateError,
+    );
+  });
+
   it('rejects a failed firing without a failure', () => {
     expect(() => toFiring(aRow({ state: 'failed', handledAt: AT }))).toThrow(
       new InconsistentStateError(

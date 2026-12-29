@@ -39,6 +39,7 @@ const recorded = () =>
         tokens: Tokens.of({ input: 7 }),
         metered: ModelUsage.none(),
         calls: [],
+        sessionTotals: new Map(),
         usageUnreadable: false,
         contextOverflowed: false,
         workingCopyChangedLines: null,

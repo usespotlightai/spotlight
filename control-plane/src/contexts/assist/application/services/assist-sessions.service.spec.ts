@@ -125,14 +125,17 @@ const servicing = ({
   },
   leased = true,
   refusesToCancel = null,
+  unstarted = true,
 }: {
   enqueueing?: AssistRunEnqueueing;
   leased?: boolean;
   refusesToCancel?: string | null;
+  unstarted?: boolean;
 } = {}) => {
   const sessions = new InMemorySessions();
   const enqueued: AssistRunOrder[] = [];
   const cancelled: string[] = [];
+  const cancelledUnstarted: string[] = [];
   const runs: RunsPort = {
     enqueue: async (order) => {
       enqueued.push(order);
@@ -140,12 +143,17 @@ const servicing = ({
     },
     isLeasedBy: async () => leased,
     workOf: async () => [],
+    waitsOf: async () => [],
     cancel: async (run) => {
       if (run.value === refusesToCancel) {
         throw new Error('cancel refused');
       }
 
       cancelled.push(run.value);
+    },
+    cancelUnstarted: async (run) => {
+      cancelledUnstarted.push(run.value);
+      return unstarted;
     },
   };
   let next = 0;
@@ -178,7 +186,14 @@ const servicing = ({
     return state;
   };
 
-  return { service, sessions, enqueued, cancelled, ordered };
+  return {
+    service,
+    sessions,
+    enqueued,
+    cancelled,
+    cancelledUnstarted,
+    ordered,
+  };
 };
 
 const submitted = (result: unknown, runId = 'id_2') => ({
@@ -233,6 +248,20 @@ describe('AssistSessions', () => {
       });
 
       expect(enqueued).toHaveLength(1);
+    });
+
+    it('says what became of a session, and orders none under a key it has not seen', async () => {
+      const { service, sessions } = servicing();
+
+      await expect(service.stateOf(ORDER)).resolves.toBeNull();
+      expect(sessions.stored.size).toBe(0);
+
+      await service.request(ORDER);
+      await expect(service.stateOf(ORDER)).resolves.toEqual(WAITING);
+      await expect(
+        service.stateOf({ ...ORDER, purpose: 'replays.other' }),
+      ).resolves.toBeNull();
+      expect(sessions.stored.size).toBe(1);
     });
 
     it('orders a new session under a new key, and under the same key for another purpose', async () => {
@@ -526,6 +555,53 @@ describe('AssistSessions', () => {
 
       expect(failures.map((each) => each.run.value)).toEqual(['id_2']);
       expect(cancelled).toEqual(['id_4']);
+    });
+  });
+
+  describe('withdrawing a session', () => {
+    it.each([
+      { unstarted: true, queued: true, says: 'withdrawn' },
+      { unstarted: true, queued: false, says: 'withdrawn' },
+      { unstarted: false, queued: true, says: 'under-way' },
+      { unstarted: false, queued: false, says: 'not-queued-yet' },
+    ])(
+      'cancels its run while no runner took it: $says where the run was cancelled: $unstarted, and queued: $queued',
+      async ({ unstarted, queued, says }) => {
+        const { service, sessions, cancelledUnstarted, ordered } = servicing({
+          unstarted,
+        });
+        await (queued ? ordered() : service.request(ORDER));
+        const before = [...sessions.stored.values()];
+
+        await expect(service.withdraw(ORDER)).resolves.toBe(says);
+        expect(cancelledUnstarted).toEqual(['id_2']);
+        // The end of its run fails it, as any other.
+        expect([...sessions.stored.values()]).toEqual(before);
+      },
+    );
+
+    it('has nothing to cancel for a session never ordered or one that failed', async () => {
+      const { service, cancelledUnstarted, ordered } = servicing();
+
+      await expect(service.withdraw(ORDER)).resolves.toBe('withdrawn');
+
+      await ordered();
+      await service.runEnded({ runId: 'id_2', failed: true, endedAt: NOW });
+
+      await expect(service.withdraw(ORDER)).resolves.toBe('withdrawn');
+      await expect(
+        service.withdraw({ ...ORDER, workspaceId: 'ws_2' }),
+      ).resolves.toBe('withdrawn');
+      expect(cancelledUnstarted).toEqual([]);
+    });
+
+    it('leaves a session whose result came as it is', async () => {
+      const { service, cancelledUnstarted, ordered } = servicing();
+      await ordered();
+      await service.submit(submitted({ score: 0.5 }));
+
+      await expect(service.withdraw(ORDER)).resolves.toBe('under-way');
+      expect(cancelledUnstarted).toEqual([]);
     });
   });
 

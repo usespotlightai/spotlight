@@ -26,7 +26,9 @@ export class ChangeMemberRoleHandler implements CommandHandlerPort<
 
       const changed = workspace.changeRole(UserId.of(command.userId), role, by);
 
-      await this.workspaces.save(changed);
+      if (changed !== workspace) {
+        await this.workspaces.save(changed);
+      }
 
       return true;
     } catch (error) {

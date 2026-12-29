@@ -5,6 +5,7 @@ import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTabl
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   CHANGE_HEADINGS,
@@ -17,14 +18,17 @@ import { ignore } from '@/lib/utils';
 
 export function ChangesSkeleton({ names }: { names: StationNames }) {
   return (
-    <LoadingStatus label="Loading the changes" className="flex flex-col gap-10">
+    <LoadingStatus
+      label={t('insights.changesSkeleton.loading')}
+      className="flex flex-col gap-10"
+    >
       <InsightsCardSkeleton
         flat
-        title="Changes this period"
+        title={t('insights.changesSkeleton.changesTitle')}
         description={CHANGES_NOTE}
       >
         <NestedTableSkeleton
-          label="Loading the config changes"
+          label={t('insights.changesSkeleton.changesLoading')}
           headings={CHANGE_HEADINGS}
           rows={4}
           trailing
@@ -35,8 +39,10 @@ export function ChangesSkeleton({ names }: { names: StationNames }) {
       <InsightsCardSkeleton
         flat
         switchable
-        title="Harness, model, effort and profile"
-        description={`${outcomeLabel(DEFAULT_OUTCOME)} against cost per run.`}
+        title={t('insights.changesSkeleton.agentConfigsTitle')}
+        description={t('insights.changesSkeleton.agentConfigsDescription', {
+          measure: outcomeLabel(DEFAULT_OUTCOME),
+        })}
         actions={
           <div inert>
             <AgentConfigFilters

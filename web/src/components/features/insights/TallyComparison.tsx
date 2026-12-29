@@ -1,5 +1,6 @@
 import { ComparisonTable } from '@/components/features/insights/ComparisonTable';
 import { DeltaGlyph } from '@/components/features/insights/DeltaGlyph';
+import { t } from '@/lib/i18n';
 import { comparedRows, type MeasureVerdict } from '@/lib/tally-comparison';
 
 type TallyComparisonProps = {
@@ -23,7 +24,7 @@ export function TallyComparison({
       slot="tally-comparison"
       oneLabel={oneLabel}
       otherLabel={otherLabel}
-      lastLabel="Change"
+      lastLabel={t('insights.tallyComparison.change')}
       rows={comparedRows(runs, verdicts).map((row) => ({
         id: row.id,
         label: row.label,

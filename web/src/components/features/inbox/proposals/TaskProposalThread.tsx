@@ -28,6 +28,7 @@ export function TaskProposalThread({
 
   return (
     <RunThread
+      key={about.runId}
       {...about}
       trail={trail}
       docked={docked}

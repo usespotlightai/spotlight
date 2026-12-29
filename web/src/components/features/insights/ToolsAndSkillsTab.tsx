@@ -5,6 +5,7 @@ import { ToolsTab } from '@/components/features/insights/tools/ToolsTab';
 import { ToolsAndSkillsSkeleton } from '@/components/features/insights/ToolsAndSkillsSkeleton';
 import { useInsightsMemory } from '@/hooks/api/useInsightsMemory';
 import { useInsightsTools } from '@/hooks/api/useInsightsTools';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import { loading } from '@/lib/query';
 
@@ -29,7 +30,7 @@ export function ToolsAndSkillsTab(props: ToolsAndSkillsTabProps) {
     <div className={OVERVIEW_LAYOUT}>
       <ToolsTab {...props} />
 
-      <InsightsSection title="Memory">
+      <InsightsSection title={t('insights.toolsAndSkillsTab.memory')}>
         <MemoryTab
           slug={props.slug}
           teamId={props.teamId}

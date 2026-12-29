@@ -31,6 +31,7 @@ import {
   chartStatusOf,
 } from '@replays/application/queries/views/replayed-chart';
 import { servingBaselineOf } from '@replays/domain/services/baseline';
+import { costsBetween } from '@replays/domain/services/cost-comparison';
 import { frontierOf } from '@replays/domain/services/frontier';
 import {
   gainBetween,
@@ -55,7 +56,6 @@ import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
-import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -97,10 +97,12 @@ interface Placed {
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
 
-const verdictView = (
-  pick: SearchPick | null,
-): ReplayedSearchVerdictDto | null => {
-  if (!pick) {
+const verdictView = ({
+  pick,
+  gateStoppedFor,
+}: ReplayedSearchRow): ReplayedSearchVerdictDto | null => {
+  // A search whose gate was stopped judged nothing.
+  if (!pick || gateStoppedFor !== null) {
     return null;
   }
   if (pick.outcome === 'picked') {
@@ -238,6 +240,8 @@ const gainOverReference = (
   const theirs = live ? scoredOn(live, shared, live.currency) : null;
   const ours =
     replay && live ? scoredOn(replay, shared, replay.currency) : null;
+  // On the same priced tasks where they compare, so one missing price does not hide both.
+  const costs = replay && live ? costsBetween(replay, live, shared) : null;
 
   return {
     live:
@@ -245,14 +249,14 @@ const gainOverReference = (
         ? {
             successRate: theirs.score,
             interval: intervalView(theirs.interval),
-            costPerRun: theirs.costPerRun,
+            costPerRun: costs?.baseline ?? theirs.costPerRun,
             currency: live.currency,
             usage: theirs.usage && usageView(theirs.usage),
           }
         : null,
     successRateOnCompared: ours?.score ?? null,
     intervalOnCompared: intervalView(ours?.interval ?? null),
-    costPerRunOnCompared: ours?.costPerRun ?? null,
+    costPerRunOnCompared: costs?.candidate ?? ours?.costPerRun ?? null,
     usageOnCompared: ours?.usage ? usageView(ours.usage) : null,
     usageChangeOverLive:
       ours?.usage && theirs?.usage
@@ -364,7 +368,7 @@ const searchedOf = (
           objective: search.objective,
           startedAt: search.startedAt.toISOString(),
           stopReason: search.stopReason,
-          verdict: verdictView(search.pick),
+          verdict: verdictView(search),
           proof: proofView(proofFor(search.pick?.proofs, each.candidateId)),
           seed: {
             successRate: scores.seed.searchScore,

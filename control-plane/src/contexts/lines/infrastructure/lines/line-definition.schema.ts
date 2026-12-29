@@ -64,6 +64,7 @@ const stationSearchSchema = z.object({
   repeats: z.number().optional(),
   objective: z.enum(SEARCH_OBJECTIVES).optional(),
   requestsPerDay: z.number().optional(),
+  keep: z.array(z.string()).optional(),
 });
 
 const stationSchema = z.object({
@@ -112,7 +113,7 @@ const reactionSchema = z.object({
 const reviewsSchema = z.object({
   start: z
     .enum(REVIEW_STARTS, {
-      message:
+      error:
         'is opened, to review every pull request as it opens, or mentioned, to review one when Spotlight is mentioned on it',
     })
     .optional(),
@@ -146,6 +147,7 @@ const lineSearchSchema = z.object({
   onAlert: z.boolean().optional(),
   cooldown: z.string().optional(),
   requestsPerDay: z.number().optional(),
+  keep: z.array(z.string()).optional(),
   catastropheMargin: z.number().optional(),
   gateTasks: z.number().optional(),
   gateWaitDays: z.number().optional(),

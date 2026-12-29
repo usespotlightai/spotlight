@@ -37,7 +37,7 @@ export interface ReviewTask {
 const assertConsistent = (record: PullRequestRecord): PullRequestRecord => {
   if (record.removable) {
     throw new InvalidPullRequestRecordError(
-      'must hold what GitHub said, a task, or a tombstone',
+      'must hold what GitHub said, a conflict, a task, or a tombstone',
     );
   }
   if (record.isTombstone && record.seen !== null) {
@@ -48,6 +48,12 @@ const assertConsistent = (record: PullRequestRecord): PullRequestRecord => {
 
   return record;
 };
+
+const openedLater = (one: PullRequestOwner, other: PullRequestOwner): boolean =>
+  one.openedAt.getTime() > other.openedAt.getTime();
+
+const sameOwner = (one: PullRequestOwner, other: PullRequestOwner): boolean =>
+  one.taskId.equals(other.taskId) && one.teamId.equals(other.teamId);
 
 const finished = (state: PullRequestState): boolean => state !== 'open';
 
@@ -61,7 +67,7 @@ export class PullRequestRecord extends EventRecorder {
     readonly owner: PullRequestOwner | null,
     readonly reviewTasks: readonly ReviewTask[],
     readonly githubPurgedAt: Date | null,
-    // When the owner task's pull request conflicted because its base moved after the push (#1351).
+    // When the pull request conflicted because its base moved after the push (#1351), whether or not its owner is known yet.
     readonly baseMovedConflicts: readonly Date[],
     readonly version: number,
   ) {
@@ -84,13 +90,11 @@ export class PullRequestRecord extends EventRecorder {
     );
   }
 
-  // When a task's pull requests conflicted because their base moved.
+  // When a task's pull requests conflicted because their base moved, while it owned them.
   static baseMovedConflictsOf(
     records: readonly PullRequestRecord[],
   ): readonly Date[] {
-    return records.flatMap((each) =>
-      each.owner ? each.baseMovedConflicts : [],
-    );
+    return records.flatMap((each) => each.conflictsWhileOwned);
   }
 
   static taskPullRequestsOf(
@@ -138,7 +142,10 @@ export class PullRequestRecord extends EventRecorder {
 
   get removable(): boolean {
     return (
-      this.seen === null && this.githubPurgedAt === null && !this.outlivesGitHub
+      this.seen === null &&
+      this.githubPurgedAt === null &&
+      this.baseMovedConflicts.length === 0 &&
+      !this.outlivesGitHub
     );
   }
 
@@ -177,17 +184,28 @@ export class PullRequestRecord extends EventRecorder {
         : this;
     }
 
-    if (this.seen && seen.version <= this.seen.version) {
+    if (this.seen && !seen.saidAfter(this.seen)) {
       return this;
     }
 
     return this.seenNow(seen, this.githubPurgedAt);
   }
 
+  private get conflictsWhileOwned(): readonly Date[] {
+    const { owner } = this;
+
+    return owner
+      ? this.baseMovedConflicts.filter(
+          (at) => at.getTime() >= owner.openedAt.getTime(),
+        )
+      : [];
+  }
+
+  // The task that opened it later owns it, however late Spotlight hears of an earlier one.
   assignOwner(owner: PullRequestOwner): PullRequestRecord {
     if (
-      this.owner?.taskId.equals(owner.taskId) &&
-      this.owner.teamId.equals(owner.teamId)
+      this.owner &&
+      (openedLater(this.owner, owner) || sameOwner(this.owner, owner))
     ) {
       return this;
     }
@@ -207,14 +225,13 @@ export class PullRequestRecord extends EventRecorder {
     return finished(owned.state) ? owned.closedFor(owner) : owned;
   }
 
-  // Only a conflict its base moving caused is kept, and only while a task owns it: one of the head as pushed is the run's own.
+  // Only a conflict its base moving caused is kept: one of the head as pushed is the run's own. It can arrive before the task that owns it, so it is kept without one.
   conflicted(conflict: { baseMoved: boolean; at: Date }): PullRequestRecord {
     const { owner } = this;
     const { at } = conflict;
 
     if (
       !conflict.baseMoved ||
-      !owner ||
       this.baseMovedConflicts.some((each) => each.getTime() === at.getTime())
     ) {
       return this;
@@ -226,13 +243,15 @@ export class PullRequestRecord extends EventRecorder {
       ),
     });
 
-    conflicted.record(
-      new PullRequestBaseMovedConflict(
-        this.workspaceId,
-        this.pullRequest,
-        owner.taskId,
-      ),
-    );
+    if (owner) {
+      conflicted.record(
+        new PullRequestBaseMovedConflict(
+          this.workspaceId,
+          this.pullRequest,
+          owner.taskId,
+        ),
+      );
+    }
 
     return conflicted;
   }

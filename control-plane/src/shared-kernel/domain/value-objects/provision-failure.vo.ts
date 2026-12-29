@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { Retry } from '@shared-kernel/domain/value-objects/retry.vo';
 
@@ -38,7 +39,7 @@ export class ProvisionFailure {
       );
     }
 
-    return new ProvisionFailure(kind, detail.trim().slice(0, MAX_DETAIL));
+    return new ProvisionFailure(kind, startOf(detail.trim(), MAX_DETAIL));
   }
 
   static expired(until: Date): ProvisionFailure {

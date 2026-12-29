@@ -9,11 +9,14 @@ import {
 import { StopRunning } from '@/components/features/stations/activity/StopRunning';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { t } from '@/lib/i18n';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   calibrationTitleOf,
+  calibrationWaitOf,
   capsOpenWork,
   checkDetailOf,
   checkPlanOf,
@@ -64,7 +67,7 @@ export function StationOpenWork({
     ) : null;
   const couldNotLoad = failed ? (
     <CouldNotLoad
-      what="The station’s patterns and tests"
+      what={t('stations.stationOpenWork.loadErrorSubject')}
       retrying={retrying}
       onRetry={onRetry}
       className="py-2"
@@ -141,6 +144,8 @@ function OpenWorkRow({
   stationId: string;
   onStopped: (note: string | null) => void;
 }) {
+  const { data: harnesses } = useHarnesses();
+
   switch (work.kind) {
     case 'search':
       return (
@@ -167,6 +172,7 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={calibrationTitleOf(work.calibration)}
           detail={calibrationDetailOf(work.calibration)}
+          notes={nonNull(calibrationWaitOf(work.calibration, harnesses))}
           action={
             <StopRunning
               target={{

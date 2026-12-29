@@ -7,11 +7,12 @@ import type {
   SpecRead,
   SpecReaderPort,
 } from '@integrations/application/ports/spec-reader.port';
-import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { ApiSpec } from '@integrations/domain/value-objects/api-spec.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { ContentHash } from '@integrations/domain/value-objects/content-hash.vo';
 import {
   type ReadOperations,
+  SpecHostNotAgreed,
   SpecUnreadable,
 } from '@integrations/infrastructure/specs/operation-record';
 import { operationsRead } from '@integrations/infrastructure/specs/operations-read';
@@ -75,6 +76,10 @@ export class ThreadedSpecReader implements SpecReaderPort {
         ? answered
         : this.parsed(spec, text, answered.read);
     } catch (error) {
+      if (error instanceof SpecHostNotAgreed) {
+        return { kind: 'host-not-agreed', problem: error.because };
+      }
+
       if (error instanceof SpecUnreadable) {
         return { kind: 'unread', problem: error.because };
       }
@@ -117,13 +122,13 @@ export class ThreadedSpecReader implements SpecReaderPort {
   private fetched(
     spec: ApiSpec,
     callAuth: CallAuth,
-    connection: AccessToken | null,
+    connection: ConnectionToken | null,
   ): Promise<string> {
     const url = spec.url ?? '';
     const injection = {
       apiHost: hostOf(spec.kind === 'graphql' ? url : spec.baseUrl),
       secrets: spec.injectedSecrets,
-      connection: connection?.value ?? null,
+      connection,
       credentials: callAuth.credentials,
     };
 

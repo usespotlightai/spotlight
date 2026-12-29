@@ -45,6 +45,7 @@ const conversing: HolderState = {
 const owned: ArchiveFacts = {
   holder: carryingOn,
   supersededAt: null,
+  olderStored: false,
   lastStartedFromAt: null,
   pinned: false,
 };
@@ -52,6 +53,7 @@ const owned: ArchiveFacts = {
 const factsOf = (holder: HolderState): ArchiveFacts => ({
   holder,
   supersededAt: null,
+  olderStored: false,
   lastStartedFromAt: null,
   pinned: false,
 });
@@ -145,6 +147,7 @@ describe('WorkingCopyArchive', () => {
       aCompletedArchive().removableAt(later(1), {
         holder: null,
         supersededAt: null,
+        olderStored: false,
         lastStartedFromAt: null,
         pinned: false,
       }),
@@ -206,6 +209,43 @@ describe('WorkingCopyArchive', () => {
     ).toBe(true);
   });
 
+  describe('while an older archive of the same work is stored', () => {
+    const newest: ArchiveFacts = { ...finished, olderStored: true };
+
+    it('is stored past the week after its task finished, so a task opened again never goes back to the older files', () => {
+      expect(aCompletedArchive().removableAt(later(365 * DAY), newest)).toBe(
+        false,
+      );
+    });
+
+    it('is removed once the older one is gone and the week is over', () => {
+      const alone = { ...newest, olderStored: false };
+
+      expect(aCompletedArchive().removableAt(later(9 * DAY - 1), alone)).toBe(
+        false,
+      );
+      expect(aCompletedArchive().removableAt(later(9 * DAY), alone)).toBe(true);
+    });
+
+    it('is still removed an hour after an even newer one is completed', () => {
+      const facts = { ...newest, supersededAt: later(20 * DAY) };
+
+      expect(
+        aCompletedArchive().removableAt(later(20 * DAY + HOUR), facts),
+      ).toBe(true);
+    });
+
+    it('is removed at once when its task is gone', () => {
+      expect(
+        aCompletedArchive().removableAt(later(1), { ...newest, holder: null }),
+      ).toBe(true);
+    });
+
+    it('is removed a day after it was granted, if it was never completed', () => {
+      expect(anArchive().removableAt(later(DAY), newest)).toBe(true);
+    });
+  });
+
   describe('once a task run started from it', () => {
     const startedFrom = (
       at: Date,
@@ -256,6 +296,7 @@ describe('WorkingCopyArchive', () => {
           startedFrom(later(DAY), {
             holder: null,
             supersededAt: null,
+            olderStored: false,
             lastStartedFromAt: null,
             pinned: false,
           }),
@@ -287,6 +328,7 @@ describe('WorkingCopyArchive', () => {
           pinned({
             holder: null,
             supersededAt: null,
+            olderStored: false,
             lastStartedFromAt: null,
             pinned: false,
           }),
@@ -322,6 +364,7 @@ describe('WorkingCopyArchive', () => {
     const gone: ArchiveFacts = {
       holder: null,
       supersededAt: null,
+      olderStored: false,
       lastStartedFromAt: null,
       pinned: false,
     };
@@ -333,6 +376,7 @@ describe('WorkingCopyArchive', () => {
     const gone: ArchiveFacts = {
       holder: null,
       supersededAt: null,
+      olderStored: false,
       lastStartedFromAt: null,
       pinned: false,
     };
@@ -374,6 +418,7 @@ describe('WorkingCopyArchive', () => {
       aCompletedArchive().removableAt(later(8 * DAY), {
         holder: { released: true, changedAt: later(DAY) },
         supersededAt: null,
+        olderStored: false,
         lastStartedFromAt: null,
         pinned: false,
       }),
@@ -382,6 +427,7 @@ describe('WorkingCopyArchive', () => {
       aCompletedArchive().removableAt(later(8 * DAY), {
         holder: carryingOn,
         supersededAt: later(8 * DAY - HOUR),
+        olderStored: false,
         lastStartedFromAt: null,
         pinned: false,
       }),
@@ -410,6 +456,7 @@ describe('WorkingCopyArchive as a snapshot', () => {
   const removable = {
     holder: null,
     supersededAt: null,
+    olderStored: false,
     lastStartedFromAt: null,
     pinned: false,
   };

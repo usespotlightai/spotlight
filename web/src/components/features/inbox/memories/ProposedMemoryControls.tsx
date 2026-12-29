@@ -1,6 +1,8 @@
 import { MemoryCopyButton } from '@/components/features/inbox/memories/MemoryCopyButton';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
+import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
+import { t } from '@/lib/i18n';
 import {
   copyable,
   dismissable,
@@ -12,6 +14,7 @@ type ProposedMemoryControlsProps = {
   memory: ProposedMemory;
   position: number;
   pending: boolean;
+  blocked: string | null;
   bodyId: string;
   onAccept: () => void;
   onReject: () => void;
@@ -21,47 +24,71 @@ export function ProposedMemoryControls({
   memory,
   position,
   pending,
+  blocked,
   bodyId,
   onAccept,
   onReject,
 }: ProposedMemoryControlsProps) {
-  const verb = memory.forgets ? 'Forget' : 'Remember';
+  const describedAs = (reasonId: string | undefined) =>
+    reasonId === undefined ? bodyId : `${bodyId} ${reasonId}`;
 
   return (
     <DecisionControls>
-      <DecisionButton
-        disabled={pending || !dismissable(memory)}
-        onClick={onReject}
-        aria-label={`Dismiss memory ${position}`}
-        aria-describedby={bodyId}
-      >
-        Dismiss
-      </DecisionButton>
+      <DisabledReasonTooltip reason={blocked}>
+        {(reasonId) => (
+          <DecisionButton
+            disabled={pending || blocked !== null || !dismissable(memory)}
+            onClick={onReject}
+            aria-label={t('inbox.proposedMemoryControls.dismissLabel', {
+              position,
+            })}
+            aria-describedby={describedAs(reasonId)}
+          >
+            {t('inbox.proposedMemoryControls.dismiss')}
+          </DecisionButton>
+        )}
+      </DisabledReasonTooltip>
       {undecided(memory) && (
-        <DecisionButton
-          variant="default"
-          disabled={pending}
-          onClick={onAccept}
-          aria-label={`${verb} memory ${position}`}
-          aria-describedby={bodyId}
-        >
-          {verb}
-        </DecisionButton>
+        <DisabledReasonTooltip reason={blocked}>
+          {(reasonId) => (
+            <DecisionButton
+              variant="default"
+              disabled={pending || blocked !== null}
+              onClick={onAccept}
+              aria-label={
+                memory.forgets
+                  ? t('inbox.proposedMemoryControls.forgetLabel', { position })
+                  : t('inbox.proposedMemoryControls.rememberLabel', {
+                      position,
+                    })
+              }
+              aria-describedby={describedAs(reasonId)}
+            >
+              {memory.forgets
+                ? t('inbox.proposedMemoryControls.forget')
+                : t('inbox.proposedMemoryControls.remember')}
+            </DecisionButton>
+          )}
+        </DisabledReasonTooltip>
       )}
       {copyable(memory) && (
         <>
           <MemoryCopyButton
             text={memory.draft.hcl}
-            label={`Copy memory ${position} as HCL`}
+            label={t('inbox.proposedMemoryControls.copyHclLabel', {
+              position,
+            })}
           >
-            Copy as HCL
+            {t('inbox.proposedMemoryControls.copyHcl')}
           </MemoryCopyButton>
           <MemoryCopyButton
             primary
             text={memory.draft.text}
-            label={`Copy the file of memory ${position}`}
+            label={t('inbox.proposedMemoryControls.copyLabel', {
+              position,
+            })}
           >
-            Copy
+            {t('inbox.proposedMemoryControls.copy')}
           </MemoryCopyButton>
         </>
       )}

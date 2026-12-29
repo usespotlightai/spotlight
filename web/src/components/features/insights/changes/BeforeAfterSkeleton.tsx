@@ -1,12 +1,16 @@
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PillSkeleton } from '@/components/shared/skeleton/PillSkeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 
 const ROWS = 6;
 
 export function BeforeAfterSkeleton() {
   return (
-    <LoadingStatus label="Loading the change" className="flex flex-col gap-3">
+    <LoadingStatus
+      label={t('insights.beforeAfterSkeleton.loading')}
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-col gap-1">
         <SkeletonLine className="w-24 text-xs" />
         <SkeletonLine className="w-56 text-xs" />

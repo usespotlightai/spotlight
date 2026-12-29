@@ -41,6 +41,7 @@ describe('RunnerLeases', () => {
     expect(workEnded).toHaveBeenCalledWith(
       { kind: 'run', id: 'run_1' },
       endedAt,
+      null,
     );
   });
 

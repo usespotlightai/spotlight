@@ -1,33 +1,43 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { QUIET } from '@replays/application/services/replays.fake-spec';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import {
   REPLAY_SET_SIZE,
   ReplaySet,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
 import { StationHasReplaySetError } from '@replays/domain/exceptions/station-has-replay-set.error';
 import {
+  finishedUndecided,
+  gatingAgain,
+} from '@replays/domain/reopened-gates.fake-spec';
+import {
   AT,
   aBudget,
   aCheck,
+  aReplay,
   aSearch,
   aSet,
   BY,
   candidateOf,
+  concludedAll,
+  endOf,
   FINGERPRINT,
   HASHES,
   LIVE_FINGERPRINT,
   later,
+  measuresOf,
   NOW,
   replayedAs,
   replayFor,
   SEARCH_ID,
   STATION,
   searchRunIds,
+  slots,
   UNSCORED,
 } from '@replays/domain/replays.fake-spec';
 import { type RefreshCutoff } from '@replays/domain/services/replay-set-refresh';
@@ -36,6 +46,7 @@ import { referenced } from '@replays/domain/value-objects/accepted-reference.fak
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -57,8 +68,11 @@ import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/dri
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -92,6 +106,7 @@ beforeAll(async () => {
     context,
     dispatcher,
     new DrizzleReplayOutcomes(context),
+    QUIET,
   );
   checks = new DrizzleReplayCheckRepository(context, dispatcher);
 });
@@ -315,6 +330,7 @@ describe('DrizzleSearchRepository', () => {
       set: aSet(30),
       calibrates: true,
       budget: aBudget({ ceiling: 10 }),
+      keep: ['model'],
     })
       .recordReplayEndState(
         SEED,
@@ -341,6 +357,7 @@ describe('DrizzleSearchRepository', () => {
     const found = present(await searches.find(SEARCH_ID));
 
     expect(found.seed.replay.measured).toBe(37);
+    expect(found.keep).toEqual(['model']);
     expect(found.perRunCost.equals(search.perRunCost)).toBe(true);
     expect(found.proposals[0]?.replay.ceiling?.equals(funded)).toBe(true);
 
@@ -411,6 +428,69 @@ describe('DrizzleSearchRepository', () => {
       (await searches.find(SEARCH_ID))?.plannedReplay(SEED, null)?.ceiling,
     ).toEqual(sized);
     expect((await replays.find(SEED))?.ceiling).toEqual(sized);
+  });
+
+  it('loads a calibration whose first checks were stored as running beside a recheck, those runs as not scored, and logs the replay once', async () => {
+    const passes = JudgeVerdict.of({
+      claimResults: [true],
+      claims: ['It drains the queue.'],
+      passThreshold: 1,
+      model: 'judge/model',
+      reference: true,
+      reasons: [],
+      guidance: null,
+    });
+    const unjudged = concludedAll(
+      aReplay({
+        count: 1,
+        repeats: 2,
+        calibration: true,
+        candidate: candidateOf('live'),
+      }),
+      { judged: false },
+    );
+    const calibrated = unjudged.entries.reduce(
+      (built, each) =>
+        built.recordVerdict(present(each.run), passes, later(64_000)),
+      unjudged,
+    );
+
+    await replays.add(calibrated);
+    await database.db.execute(
+      sql`update replay_entry set checks = '{"state":"checking","failedAt":[],"why":null}', recheck = '{"state":"checking","failedAt":[],"why":null}', succeeded = null where replay_id = ${calibrated.id.value} and position in (0, 1)`,
+    );
+
+    const warned: object[] = [];
+    const context = new DrizzleContext(database.db);
+    const found = present(
+      await new DrizzleReplayRepository(
+        context,
+        { dispatch: async () => {} },
+        new DrizzleReplayOutcomes(context),
+        {
+          ...QUIET,
+          warn: (fields: object) => {
+            warned.push(fields);
+          },
+        },
+      ).find(calibrated.id),
+    );
+    const lost = found
+      .outcome()
+      .entries.filter((each) => each.checks?.state === 'unchecked');
+
+    expect(found.current).toBe('finished');
+    expect(lost).toHaveLength(2);
+    expect(warned).toEqual([{ replayId: calibrated.id.value, runs: 2 }]);
+    expect(lost[0]).toMatchObject({
+      concluded: true,
+      succeeded: null,
+      recheck: null,
+    });
+    expect(lost[0]?.reasons[0]).toMatchObject({
+      code: 'check-skipped',
+      detail: 'result-lost',
+    });
   });
 
   it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {
@@ -496,6 +576,229 @@ describe('DrizzleSearchRepository', () => {
     await searches.save(current.delete());
 
     expect(await searches.find(SEARCH_ID)).toBeNull();
+  });
+});
+
+describe('a finished search whose gate reopened, as stored', () => {
+  it('keeps why its gate was stopped, and reads a gate stored without a reason as not stopped', async () => {
+    await searches.add(gatingAgain(aSet(10)));
+    await database.db.execute(
+      sql`update replay_search set gate = gate - 'stoppedFor'`,
+    );
+
+    const open = present(await searches.find(SEARCH_ID));
+
+    expect(open.gateStoppedFor).toBeNull();
+    expect(open.runsReplays).toBe(true);
+
+    await searches.save(open.turnOff(later(30)));
+
+    const stopped = present(await searches.find(SEARCH_ID));
+
+    expect(stopped.current).toBe('finished');
+    expect(stopped.gateStoppedFor).toBe('turned-off');
+    expect(stopped.runsReplays).toBe(false);
+    expect(stopped.gateShort).toBe(false);
+    expect(stopped.pick).toEqual({
+      outcome: 'declined',
+      reason: 'inconclusive',
+      decidedAt: later(30),
+    });
+    expect(
+      await searches.runningReplays({ teamId: STATION.teamId }),
+    ).toHaveLength(0);
+  });
+
+  it('is found with the searches that still run replays, in its team, line, station and set, and no other is', async () => {
+    const waitingOf = (search: Search): Search =>
+      Search.rehydrate({
+        id: search.id,
+        station: search.station,
+        setId: search.setId,
+        agent: search.agent,
+        budget: search.budget,
+        objective: search.objective,
+        aim: search.aim,
+        gate: search.gate,
+        split: search.split,
+        calibrates: search.calibrates,
+        seed: search.seed,
+        iterations: search.iterations,
+        stage: {
+          kind: 'waiting',
+          stopReason: 'iterations-spent',
+          heldOut: [],
+          dropped: [],
+        },
+        asks: search.asks,
+        trigger: search.trigger,
+        startedAt: search.startedAt,
+        version: 0,
+        judgeSpends: [],
+      });
+    const undecided = (id: string, station = STATION) =>
+      finishedUndecided(aSet(10, `set_of_${id}`, station), SearchId.of(id));
+    const nextLine = {
+      ...STATION,
+      lineId: LineId.of('line_2'),
+      stationId: StationId.of('station_2'),
+    };
+    const otherTeam = {
+      ...STATION,
+      teamId: TeamId.of('team_2'),
+      lineId: LineId.of('line_3'),
+      stationId: StationId.of('station_3'),
+    };
+
+    for (const search of [
+      searchAt('seeding'),
+      waitingOf(undecided('waiting')),
+      undecided('open-gate'),
+      gatingAgain(aSet(10, 'set_of_replaying'), SearchId.of('replaying')),
+      undecided('next-line', nextLine),
+      undecided('other-team', otherTeam),
+      // These run nothing more.
+      undecided('gate-stopped').judgeChanged(later(5)),
+      undecided('gate-short').gateTimedOut(later(40 * DAY_MS)),
+      waitingOf(undecided('stopped')).turnOff(later(5)),
+    ]) {
+      await searches.add(search);
+    }
+
+    const found = async (
+      scope: Parameters<typeof searches.runningReplays>[0],
+    ) =>
+      (await searches.runningReplays(scope))
+        .map((each) => each.id.value)
+        .sort();
+    const here = ['open-gate', 'replaying', 'seeding', 'waiting'];
+
+    expect((await searches.find(SearchId.of('gate-short')))?.gateShort).toBe(
+      true,
+    );
+    expect(await found({ teamId: STATION.teamId })).toEqual([
+      'next-line',
+      ...here,
+    ]);
+    expect(await found({ lineId: STATION.lineId })).toEqual(here);
+    expect(await found({ stationId: STATION.stationId })).toEqual(here);
+    for (const id of here) {
+      expect(await found({ setId: ReplaySetId.of(`set_of_${id}`) })).toEqual([
+        id,
+      ]);
+    }
+    expect(await found({ teamId: otherTeam.teamId })).toEqual(['other-team']);
+    expect(
+      await found({ setId: ReplaySetId.of('set_of_gate-stopped') }),
+    ).toEqual([]);
+  });
+});
+
+describe('the searches that Spotlight looks at again', () => {
+  const DAY_AGO = later(0);
+
+  // Its seed finished, so its agent runs and no replay is left.
+  const researching = (id: string): Search =>
+    searchAt(id)
+      .recordReplayEndState(
+        SEED,
+        'finished',
+        charged(5),
+        NOW,
+        () => RunId.of(`agent_of_${id}`),
+        true,
+      )
+      .queueRun(RunId.of(`agent_of_${id}`));
+
+  const lookedAt = async () =>
+    (await searches.advancing(DAY_AGO)).map((each) => each.id.value).sort();
+
+  it('are also those that ended since that moment while their agent run goes on, and none that ended before it or whose agent run ended', async () => {
+    await searches.add(researching('left').turnOff(later(1)));
+    await searches.add(researching('long-ago').turnOff(DAY_AGO));
+    await searches.add(
+      researching('over')
+        .turnOff(later(1))
+        .recordRunEnd(
+          RunId.of('agent_of_over'),
+          { failed: true, started: false },
+          later(2),
+          searchRunIds(),
+        ),
+    );
+
+    expect((await searches.find(SearchId.of('left')))?.unendedReplays).toEqual(
+      [],
+    );
+    expect(await lookedAt()).toEqual(['left']);
+  });
+
+  it('are also those that ended, or whose reopened gate did, since that moment while a replay at its ceiling still has runs', async () => {
+    const atItsCeiling = (search: Search, run: 'going' | 'ended'): Replay => {
+      const replayId = `seed_of_${search.id.value}`;
+      const runId = RunId.of(`run_of_${replayId}`);
+      const over = Replay.start({
+        judge: A_TEAM_JUDGE,
+        id: ReplayId.of(replayId),
+        set: aSet(10, search.setId.value).snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(3, 'USD'),
+        at: NOW,
+        by: BY,
+        searchId: search.id,
+      })
+        .reserving(slots(1), () => runId, NOW)
+        .spentSoFarAt(usd(3), usd(3), NOW);
+
+      expect(over.current).toBe('ceiling-reached');
+
+      return run === 'going'
+        ? over
+        : over
+            .recordRunEnd(runId, endOf('completed'))
+            .measure(runId, measuresOf(1), later(3));
+    };
+    const gated = ['gate_seed', 'gate_asked'].reduce(
+      (search, replayId) =>
+        search.recordReplayEndState(
+          ReplayId.of(replayId),
+          'ceiling-reached',
+          charged(1),
+          later(100),
+          searchRunIds(),
+          false,
+        ),
+      gatingAgain(aSet(10, 'set_of_gate'), SearchId.of('gate')).stop(
+        later(100),
+        BY,
+      ),
+    );
+    const ended = (search: Search): Search =>
+      search.recordRunEnd(
+        RunId.of(`agent_of_${search.id.value}`),
+        { failed: true, started: false },
+        later(2),
+        searchRunIds(),
+      );
+
+    for (const [search, run] of [
+      [ended(researching('stopped').stop(later(60), BY)), 'going'],
+      [ended(researching('idle').stop(later(60), BY)), 'ended'],
+      [ended(researching('earlier').stop(later(50), BY)), 'going'],
+      [gated, 'going'],
+    ] as const) {
+      await searches.add(search);
+      await replays.add(atItsCeiling(search, run));
+    }
+
+    const found = await searches.advancing(later(50));
+
+    expect(found.map((each) => each.id.value).sort()).toEqual([
+      'gate',
+      'stopped',
+    ]);
+    expect(found.every((each) => each.unendedReplays.length === 0)).toBe(true);
   });
 });
 

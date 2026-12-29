@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -93,6 +94,33 @@ describe('why a queued run waits', () => {
       until: null,
       harness: null,
     });
+  });
+
+  it('writes no new row when a later look finds the same reason', async () => {
+    const runId = await queued();
+    const noted = {
+      runId,
+      reason: 'no-pool-matches',
+      quiet: null,
+      image: null,
+      queuedAt: QUEUED_AT,
+    } as const;
+    const rowAt = () =>
+      database.db
+        .select({ at: sql<string>`${schema.runWait}.ctid::text` })
+        .from(schema.runWait)
+        .where(eq(schema.runWait.runId, runId.value));
+
+    await waits.note([noted], NOTED_AT);
+    const first = await rowAt();
+    await waits.note([noted], LATER);
+
+    expect(first).toHaveLength(1);
+    expect(await rowAt()).toEqual(first);
+
+    await waits.note([{ ...noted, reason: 'hosts-pull' }], LATER);
+
+    expect(await rowAt()).not.toEqual(first);
   });
 
   it('starts the time again for a new reason', async () => {
@@ -235,6 +263,116 @@ describe('why a queued run waits', () => {
       until: null,
       harness: null,
     });
+  });
+
+  it('keeps that no online host has a default image ready', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'no-default-image',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'no-default-image',
+      since: NOTED_AT,
+      quiet: null,
+      image: null,
+      until: null,
+      harness: null,
+    });
+  });
+
+  it('keeps that the platform pool is off', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'platform-pool-disabled',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toMatchObject({
+      reason: 'platform-pool-disabled',
+      since: NOTED_AT,
+    });
+  });
+
+  it('keeps that no online host has the harness of the run, and names that harness', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'harness-unavailable',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'harness-unavailable',
+      since: NOTED_AT,
+      quiet: null,
+      image: null,
+      until: null,
+      harness: HarnessId.of('dev'),
+    });
+  });
+
+  it('reads the waits alone as the facts of the runs say them', async () => {
+    const waiting = await queued();
+    const reserved = await queued();
+    const claimed = await queued();
+    const quiet = await queued();
+
+    await waits.note(
+      [waiting, reserved, claimed].map((runId) => ({
+        runId,
+        reason: 'no-pool-matches',
+        quiet: null,
+        image: null,
+        queuedAt: QUEUED_AT,
+      })),
+      NOTED_AT,
+    );
+    await database.db
+      .update(schema.run)
+      .set({
+        reservedFor: 'runner_1',
+        reservedPool: 'pool_1',
+        reservedUntil: LATER,
+      })
+      .where(eq(schema.run.id, reserved.value));
+    await database.db
+      .update(schema.run)
+      .set({ state: 'claimed' })
+      .where(eq(schema.run.id, claimed.value));
+
+    expect(await waitingOf(reserved)).toBeNull();
+    expect(await facts.waitsOf([waiting, reserved, claimed, quiet])).toEqual([
+      { ...(await waitingOf(waiting)), itsTurn: false },
+    ]);
+    expect(await facts.waitsOf([])).toEqual([]);
   });
 
   it('says nothing for a run that is no longer queued', async () => {

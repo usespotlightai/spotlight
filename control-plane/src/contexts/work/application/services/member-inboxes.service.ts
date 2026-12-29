@@ -1,3 +1,4 @@
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   InboxEntrySummary,
@@ -7,6 +8,7 @@ import type {
   MemberInbox,
   MemberInboxesPort,
   MemberInboxItem,
+  MemberItem,
 } from '@work/application/ports/member-inboxes.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 
@@ -27,7 +29,14 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
             ? (entry.lastNote?.body ?? entry.description)
             : entry.description,
         unread: part.unread,
-        askedAt: part.interactedAt,
+        openedAt: part.openedAt,
+        seenByThem: part.seenByViewer,
+        waitsForThem: part.waitsForViewer,
+        // A message of a person moves the item, but asks nothing.
+        askedAt: part.arrivedAt,
+        toldAt: part.toldAt,
+        movedAt: part.interactedAt,
+        standsIn: part.standsIn,
       }));
     case 'notice':
       return [
@@ -38,7 +47,13 @@ const itemsOf = (entry: InboxEntrySummary): MemberInboxItem[] => {
           title: entry.headline,
           summary: entry.points[0] ?? null,
           unread: entry.unread,
+          openedAt: null,
+          seenByThem: !entry.unread,
+          waitsForThem: !entry.resolved,
           askedAt: entry.askedAt,
+          toldAt: entry.askedAt,
+          movedAt: entry.askedAt,
+          standsIn: false,
         },
       ];
     case 'chat':
@@ -73,5 +88,24 @@ export class MemberInboxes implements MemberInboxesPort {
     }
 
     return inboxes;
+  }
+
+  async itemOf({
+    workspaceId,
+    personId,
+    kind,
+    id,
+  }: MemberItem): Promise<MemberInboxItem | null> {
+    const scope = await this.access.inboxOfMember(
+      WorkspaceId.of(workspaceId),
+      UserId.of(personId),
+    );
+    const entry = scope && (await this.inbox.openWith(scope, { kind, id }));
+
+    return (
+      (entry ? itemsOf(entry) : []).find(
+        (each) => each.kind === kind && each.id === id,
+      ) ?? null
+    );
   }
 }

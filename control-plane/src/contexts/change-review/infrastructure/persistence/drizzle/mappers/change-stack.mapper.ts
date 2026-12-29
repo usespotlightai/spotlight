@@ -25,6 +25,7 @@ import {
 } from '@change-review/domain/value-objects/stack-ids';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
+  StoredBinaryPatch,
   StoredCohort,
   StoredFacts,
   StoredFile,
@@ -32,6 +33,7 @@ import type {
   StoredStep,
 } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.rows';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const stepOf = (raw: string): StepId =>
   raw === WHOLE_STEP ? WHOLE_STEP : LayerId.of(raw);
@@ -51,16 +53,34 @@ export const entryOf = (stored: {
   layer: LayerId.of(stored.layer),
 });
 
-export const diffOf = (files: readonly StoredFile[]): Diff =>
-  Diff.of(
-    files.map((file) => ({
-      path: file.path,
-      previousPath: file.previousPath,
-      status: file.status,
-      binary: file.binary,
-      hunks: file.hunks.map((hunk) => ({ ...hunk, id: HunkId.of(hunk.id) })),
-    })),
+export const diffOf = (
+  files: readonly StoredFile[],
+  binaryPatches: readonly StoredBinaryPatch[] = [],
+): Diff => {
+  if (files.length === 0) {
+    return Diff.unread();
+  }
+
+  const patches = new Map(
+    binaryPatches.map((each) => [each.file, each.patch] as const),
   );
+
+  return Diff.of(
+    files.map((file, at) => {
+      const binaryPatch = patches.get(at);
+
+      return {
+        path: file.path,
+        previousPath: file.previousPath,
+        status: file.status,
+        binary: file.binary,
+        ...(file.modes && { modes: file.modes }),
+        ...(nonEmpty(binaryPatch) && { binaryPatch }),
+        hunks: file.hunks.map((hunk) => ({ ...hunk, id: HunkId.of(hunk.id) })),
+      };
+    }),
+  );
+};
 
 export const factsOf = (stored: StoredFacts): StackFacts =>
   StackFacts.of({
@@ -213,8 +233,16 @@ export const fileRows = (files: readonly DiffFile[]): StoredFile[] =>
     previousPath: file.previousPath,
     status: file.status,
     binary: file.binary,
+    ...(file.modes && { modes: { ...file.modes } }),
     hunks: file.hunks.map((hunk) => ({ ...hunk })),
   }));
+
+export const binaryPatchRows = (
+  files: readonly DiffFile[],
+): StoredBinaryPatch[] =>
+  files.flatMap(({ binaryPatch }, file) =>
+    nonEmpty(binaryPatch) ? [{ file, patch: binaryPatch }] : [],
+  );
 
 export const factRows = (facts: DiffFacts): StoredFacts => ({
   hunks: facts.hunks.map((each) => ({ ...each })),

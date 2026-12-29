@@ -1,5 +1,8 @@
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
-import type { ListeningHook } from '@integrations/application/ports/hook-runtime.port';
+import type {
+  HookCondition,
+  ListeningHook,
+} from '@integrations/application/ports/hook-runtime.port';
 import {
   brokenHook,
   clock,
@@ -28,9 +31,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 const setUp = (
   hooks: ListeningHook[],
-  whenHolds: () => boolean = () => true,
+  condition: () => HookCondition = () => 'holds',
 ) => {
-  const runtime = runtimeOf(hooks, whenHolds);
+  const runtime = runtimeOf(hooks, condition);
   const inMemory = firingsInMemory();
   const causation = causationInMemory();
   const telemetry = telemetryInMemory();
@@ -128,7 +131,7 @@ describe('QueueHookFirings', () => {
     const broken = setUp([brokenHook('a', false)]);
     const unmatched = setUp(
       [hookNamed('a', ['x'], { on: 'task.moved' })],
-      () => false,
+      () => 'does-not-hold',
     );
     const happened = HookOccurrence.taskMoved(TASK.taskId, {
       from: 'triage',
@@ -144,7 +147,7 @@ describe('QueueHookFirings', () => {
   it('queues a firing matched only later without matching it now', async () => {
     const { queueing, firings, runtime } = setUp(
       [hookNamed('dba', ['tell'], { on: 'pull-request.merged' })],
-      () => false,
+      () => 'does-not-hold',
     );
 
     await expect(
@@ -157,7 +160,7 @@ describe('QueueHookFirings', () => {
         ),
       ),
     ).resolves.toBe(1);
-    expect(runtime.whenHolds).not.toHaveBeenCalled();
+    expect(runtime.condition).not.toHaveBeenCalled();
     expect(vi.mocked(firings.add).mock.calls[0]?.[0]?.matched).toBe(false);
   });
 
@@ -178,5 +181,24 @@ describe('QueueHookFirings', () => {
       ),
     ).resolves.toBe(0);
     expect(telemetry.counted).toEqual([]);
+  });
+
+  it('queues a firing that asks the condition again where it had no answer', async () => {
+    const { queueing, firings } = setUp(
+      [hookNamed('a', ['x'], { on: 'task.moved' })],
+      () => ({ unanswered: 'took too long', code: 'timeout' }),
+    );
+
+    await expect(
+      queueing.queue(
+        TASK,
+        HookOccurrence.taskMoved(TASK.taskId, {
+          from: 'triage',
+          to: 'build',
+          at: 'moved_1',
+        }),
+      ),
+    ).resolves.toBe(1);
+    expect(vi.mocked(firings.add).mock.calls[0]?.[0].matched).toBe(false);
   });
 });

@@ -5,8 +5,9 @@ import {
   SHORTCUT_IDS,
   shortcutOf,
 } from '@/lib/commands/shortcuts';
+import { t } from '@/lib/i18n';
 
-const DESKTOP_GROUP = 'Desktop app';
+const DESKTOP_GROUP = t('shell.sheet.desktopApp');
 
 type ShortcutRow = {
   readonly title: string;
@@ -30,10 +31,10 @@ export const shortcutSections = (
   desktop: boolean,
 ): ShortcutSection[] => {
   const shown = matching(query);
-  const grouped = SHORTCUT_GROUPS.map((heading) => ({
+  const grouped = SHORTCUT_GROUPS.map(({ id, heading }) => ({
     heading,
     rows: SHORTCUT_IDS.map(shortcutOf).filter(
-      (shortcut) => shortcut.group === heading,
+      (shortcut) => shortcut.group === id,
     ),
   }));
   const sections = desktop

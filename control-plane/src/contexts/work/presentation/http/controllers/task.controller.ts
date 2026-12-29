@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -52,7 +53,9 @@ import {
 import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
+import type { BoardChangesDto } from '@work/application/dto/board-changes.dto';
 import type { NoteDto } from '@work/application/dto/inbox.dto';
+import type { ListChangesDto } from '@work/application/dto/list-changes.dto';
 import type { RunConfigDto } from '@work/application/dto/run-config.dto';
 import type { RunNotesDto } from '@work/application/dto/run-notes.dto';
 import type { TaskMoveDto } from '@work/application/dto/task-move.dto';
@@ -86,6 +89,8 @@ import {
   ListTeamRunsQuery,
   ReadTeamRunQuery,
 } from '@work/application/queries/list-team-runs.query';
+import { ReadBoardChangesQuery } from '@work/application/queries/read-board-changes.query';
+import { ReadRunChangesQuery } from '@work/application/queries/read-run-changes.query';
 import { ReadRunConfigQuery } from '@work/application/queries/read-run-config.query';
 import { ReadRunNotesQuery } from '@work/application/queries/read-run-notes.query';
 import { ReadTaskNotesQuery } from '@work/application/queries/read-task-notes.query';
@@ -93,6 +98,7 @@ import { ReadTaskTraceQuery } from '@work/application/queries/read-task-trace.qu
 import { AddTaskRequestDto } from '@work/presentation/http/dto/add-task.request.dto';
 import { AssignTaskRequestDto } from '@work/presentation/http/dto/assign-task.request.dto';
 import { BlockTaskRequestDto } from '@work/presentation/http/dto/block-task.request.dto';
+import { DismissProposalRequestDto } from '@work/presentation/http/dto/dismiss-proposal.request.dto';
 import { NoteResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
 import { MoveTaskRequestDto } from '@work/presentation/http/dto/move-task.request.dto';
 import { ResumeLineRequestDto } from '@work/presentation/http/dto/resume-line.request.dto';
@@ -103,9 +109,13 @@ import {
   BoardPullRequestResponseDto,
   TaskPullRequestResponseDto,
 } from '@work/presentation/http/dto/task-pull-request.response.dto';
-import { SendMessageRequestDto } from '@work/presentation/http/dto/task-run.request.dto';
+import {
+  SendMessageRequestDto,
+  SendTaskMessageRequestDto,
+} from '@work/presentation/http/dto/task-run.request.dto';
 import {
   LatestRunResponseDto,
+  RunChangesResponseDto,
   RunNotesResponseDto,
   runSpendToResponse,
   RunStationResponseDto,
@@ -116,10 +126,19 @@ import {
 import { TaskServerResponseDto } from '@work/presentation/http/dto/task-server.response.dto';
 import { TaskTraceResponseDto } from '@work/presentation/http/dto/task-trace.response.dto';
 import {
+  BoardChangesResponseDto,
+  BoardTaskResponseDto,
   TaskPageResponseDto,
   TaskResponseDto,
 } from '@work/presentation/http/dto/task.response.dto';
+import {
+  listChangesOf,
+  SINCE_QUERY,
+} from '@work/presentation/http/list-changes';
+import { afterInput } from '@work/presentation/http/mappers/after-input';
 import { AttachmentHttpMapper } from '@work/presentation/http/mappers/attachment.http.mapper';
+import { choiceInput } from '@work/presentation/http/mappers/choice-input';
+import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 import { draftGenerationInput } from '@work/presentation/http/mappers/draft-generation-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { NoteHttpMapper } from '@work/presentation/http/mappers/note.http.mapper';
@@ -204,6 +223,49 @@ export class TaskController {
     return mapPage(tasks, (each) => TaskHttpMapper.toResponse(each));
   }
 
+  @Get('board-changes')
+  @ApiOperation({
+    operationId: 'readBoardChanges',
+    summary:
+      'The tasks on the team’s board that changed since a position, or every task on the board',
+  })
+  @ApiQuery({
+    name: 'since',
+    required: false,
+    type: String,
+    description:
+      'The `position` of the last answer. Without it, or when the changes since then are not known, the answer is the whole board',
+  })
+  @ApiOkResponse({ type: BoardChangesResponseDto })
+  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  async boardChanges(
+    @Param('teamId') teamId: string,
+    @Query('since') since: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<BoardChangesResponseDto> {
+    const changes = await this.queryBus.execute<
+      ReadBoardChangesQuery,
+      BoardChangesDto | null
+    >(new ReadBoardChangesQuery(teamId, user.id, since ?? null));
+
+    if (!changes) {
+      throw new NotFoundException();
+    }
+
+    return new BoardChangesResponseDto({
+      whole: changes.whole,
+      tasks: changes.tasks.map(
+        (each) =>
+          new BoardTaskResponseDto(
+            each.rank,
+            TaskHttpMapper.toResponse(each.task),
+          ),
+      ),
+      removed: [...changes.removed],
+      position: changes.position,
+    });
+  }
+
   @Get('tasks/:taskId')
   @ApiOperation({
     operationId: 'readTask',
@@ -270,6 +332,34 @@ export class TaskController {
     );
 
     return mapPage(runs, (each) => TaskRunHttpMapper.teamToResponse(each));
+  }
+
+  @Get('run-changes')
+  @ApiOperation({
+    operationId: 'readRunChanges',
+    summary:
+      'The runs of the team that changed since a position, or the first page of its runs',
+  })
+  @ApiQuery(SINCE_QUERY)
+  @ApiOkResponse({ type: RunChangesResponseDto })
+  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  async runChanges(
+    @Param('teamId') teamId: string,
+    @Query('since') since: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListChangesDto<TeamRunResponseDto>> {
+    const changes = await this.queryBus.execute<
+      ReadRunChangesQuery,
+      ListChangesDto<TeamRunDto> | null
+    >(new ReadRunChangesQuery(teamId, user.id, since ?? null));
+
+    if (!changes) {
+      throw new NotFoundException();
+    }
+
+    return listChangesOf(changes, (each) =>
+      TaskRunHttpMapper.teamToResponse(each),
+    );
   }
 
   @Get('runs/:runId')
@@ -390,7 +480,7 @@ export class TaskController {
   @ApiNotFoundResponse({ description: 'No such run for this caller' })
   @ApiConflictResponse({
     description:
-      'The task has moved on from that station, or the message answers a question that another person is the assignee of',
+      'The task has moved on from that station, somebody wrote after the note that the sender saw last, a late message would stop the run, or the message answers a question that another person is the assignee of',
   })
   @ApiForbiddenResponse({
     description:
@@ -409,6 +499,8 @@ export class TaskController {
         idsInput(body.attachments),
         idsInput(body.coAuthors),
         draftGenerationInput(body.draftGeneration),
+        clientIdInput(body.id),
+        afterInput(body.after),
       ),
     );
   }
@@ -644,6 +736,7 @@ export class TaskController {
     );
   }
 
+  @ApiBody({ type: DismissProposalRequestDto, required: false })
   @Post('tasks/:taskId/proposals/:number/dismissal')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -664,9 +757,16 @@ export class TaskController {
     @Param('taskId') taskId: string,
     @Param('number', ParseIntPipe) number: number,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() body?: DismissProposalRequestDto,
   ): Promise<void> {
     await this.commandBus.execute(
-      new DismissTaskProposalCommand(teamId, taskId, number, user.id),
+      new DismissTaskProposalCommand(
+        teamId,
+        taskId,
+        number,
+        user.id,
+        choiceInput(body?.because, 'because') ?? null,
+      ),
     );
   }
 
@@ -731,6 +831,13 @@ export class TaskController {
     name: 'taskId',
     example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
   })
+  @ApiQuery({
+    name: 'onlyWithoutAgent',
+    required: false,
+    type: Boolean,
+    description:
+      'True to refuse the request with 422 when it would stop an agent or start one. Use it for a request that waited for a connection',
+  })
   @ApiNoContentResponse({ description: 'The task is gone' })
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -741,10 +848,16 @@ export class TaskController {
   async remove(
     @Param('teamId') teamId: string,
     @Param('taskId') taskId: string,
+    @Query('onlyWithoutAgent') onlyWithoutAgent: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     await this.commandBus.execute<DeleteTaskCommand, void>(
-      new DeleteTaskCommand(teamId, taskId, user.id),
+      new DeleteTaskCommand(
+        teamId,
+        taskId,
+        user.id,
+        onlyWithoutAgent === 'true',
+      ),
     );
   }
 
@@ -763,6 +876,7 @@ export class TaskController {
   @ApiUnprocessableEntityResponse({
     description: 'Invalid title or description',
   })
+  @ApiConflictResponse({ description: 'A task with this id was added already' })
   @ApiForbiddenResponse({
     description:
       'The caller is not a member of the team, nor a workspace admin',
@@ -787,6 +901,8 @@ export class TaskController {
         body.blockedBy === undefined
           ? []
           : requiredIdsInput(body.blockedBy, 'blockedBy'),
+        clientIdInput(body.id),
+        body.onlyWithoutAgent === true,
       ),
     );
 
@@ -833,6 +949,7 @@ export class TaskController {
         body.afterTaskId ?? null,
         user.id,
         body.reason ?? null,
+        body.onlyWithoutAgent === true,
       ),
     );
 
@@ -844,9 +961,16 @@ export class TaskController {
     operationId: 'assignTask',
     summary: 'Assign a task to a team member, or clear its assignee',
   })
+  @ApiConflictResponse({
+    description: 'The task has another assignee than the expected one',
+  })
   @ApiParam({
     name: 'taskId',
     example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The assignee is not on the team, or no longer has access to the workspace',
   })
   @ApiOkResponse({ type: TaskResponseDto })
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
@@ -862,7 +986,13 @@ export class TaskController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<TaskResponseDto> {
     await this.commandBus.execute<AssignTaskCommand, void>(
-      new AssignTaskCommand(teamId, taskId, body.assigneeId ?? null, user.id),
+      new AssignTaskCommand(
+        teamId,
+        taskId,
+        body.assigneeId ?? null,
+        user.id,
+        body.expectedAssigneeId,
+      ),
     );
 
     return this.readBack(teamId, taskId, user);
@@ -890,7 +1020,7 @@ export class TaskController {
   })
   @ApiConflictResponse({
     description:
-      'The task has left Backlog, or a blocking task already waits for it',
+      'The task has left Backlog, a blocking task already waits for it, or the blocking tasks are not the expected ones',
   })
   @HttpCode(HttpStatus.OK)
   @ApiForbiddenResponse({
@@ -909,6 +1039,9 @@ export class TaskController {
         taskId,
         requiredIdsInput(body.blockedBy, 'blockedBy'),
         user.id,
+        body.expectedBlockedBy === undefined
+          ? undefined
+          : requiredIdsInput(body.expectedBlockedBy, 'expectedBlockedBy'),
       ),
     );
 
@@ -974,7 +1107,7 @@ export class TaskController {
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
   @ApiConflictResponse({
     description:
-      'The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)',
+      'Somebody wrote after the note that the sender saw last, the task is at another station than the sender saw, the message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)',
   })
   @ApiForbiddenResponse({
     description:
@@ -983,7 +1116,7 @@ export class TaskController {
   async sendTaskMessage(
     @Param('teamId') teamId: string,
     @Param('taskId') taskId: string,
-    @Body() body: SendMessageRequestDto,
+    @Body() body: SendTaskMessageRequestDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<TaskResponseDto> {
     const sent = await this.commandBus.execute<
@@ -998,6 +1131,10 @@ export class TaskController {
         idsInput(body.attachments),
         idsInput(body.coAuthors),
         draftGenerationInput(body.draftGeneration),
+        clientIdInput(body.id),
+        afterInput(body.after),
+        body.stationId ?? null,
+        body.corrects ?? false,
       ),
     );
 

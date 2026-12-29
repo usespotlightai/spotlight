@@ -1,6 +1,7 @@
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
@@ -115,7 +116,7 @@ const cohort = (
   })),
 });
 
-const stack = () =>
+const stack = (diff = DIFF) =>
   ChangeStack.startGeneration({
     id: ChangeStackId.of('stack-1'),
     origin: StackOrigin.run(RunId.of('run-1')),
@@ -127,7 +128,7 @@ const stack = () =>
     owner: 'acme',
     repository: null,
     base: null,
-    diff: DIFF,
+    diff,
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
     request: CheckRequest.of('npx tsc --noEmit', null),
     now: NOW,
@@ -168,7 +169,11 @@ const checking = () => {
 
 const planned = () => {
   const ready = stack();
-  return { steps: ready.checkSteps(ready.entries()), layers: ready.layers() };
+  return {
+    steps: ready.checkSteps(ready.entries()),
+    layers: ready.layers(),
+    leftOut: [],
+  };
 };
 
 const step = (id: string, passes: boolean, output = ''): CheckedStep => ({
@@ -252,6 +257,21 @@ describe('StackCheck', () => {
     ).toBeNull();
   });
 
+  it('is skipped at once for a change whose secret values were removed', () => {
+    const begun = StackCheck.beginFor(
+      stack(DIFF.redactedWith(['schema.ts'])),
+      LATER,
+    );
+
+    expect(begun?.status).toBe('skipped');
+    expect(begun?.skippedAt(LATER)).toEqual({
+      code: 'secret-redacted',
+      detail: null,
+    });
+    expect(begun?.claimableAt(LATER)).toBe(false);
+    expect(begun && kinds(begun)).toEqual(['stack-check.checked']);
+  });
+
   it('plans its steps from its own stack only', () => {
     const check = waiting();
 
@@ -330,14 +350,16 @@ describe('StackCheck', () => {
       throw new Error('the ready stack began no check');
     }
 
-    const checked = begun
-      .claimedFor(RUNNER, ANY, LATER)
-      .recordResult(
-        RUNNER,
-        { steps: ready.checkSteps(ready.entries()), layers: ready.layers() },
-        [step(WHOLE_STEP, true)],
-        LATER,
-      );
+    const checked = begun.claimedFor(RUNNER, ANY, LATER).recordResult(
+      RUNNER,
+      {
+        steps: ready.checkSteps(ready.entries()),
+        layers: ready.layers(),
+        leftOut: [],
+      },
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
     const event = checked
       .pullEvents()
       .find((each): each is StackChecked => each instanceof StackChecked);
@@ -359,6 +381,68 @@ describe('StackCheck', () => {
     expect(checked.skippedAt(LATER)).toBeNull();
   });
 
+  it('does not blame a change that fails without the binary files the runner left out', () => {
+    const left = { ...planned(), leftOut: ['key.bin', 'video.mp4'] };
+    const failed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, false, 'ENOENT: key.bin')],
+      LATER,
+    );
+    const passed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
+
+    expect(failed.wholeFailed).toBe(false);
+    expect(failed.skippedAt(LATER)).toEqual({
+      code: 'content-left-out',
+      detail: 'key.bin\nvideo.mp4',
+    });
+    expect(passed.outcome?.status).toBe('checked');
+  });
+
+  it('knows which binary files of its stack the runner left out', () => {
+    const binary = (path: string, more: Partial<DiffFile>): DiffFile => ({
+      ...changed(path, 0),
+      binary: true,
+      ...more,
+    });
+    const check = waiting();
+    const plannedOf = (files: DiffFile[]) =>
+      check.plannedFrom(
+        ChangeStack.startGeneration({
+          id: check.stackId,
+          origin: StackOrigin.run(RunId.of('run-1')),
+          taskId: null,
+          teamOfRun: TeamId.of('team_1'),
+          trial: false,
+          checkouts: 1,
+          workspaceId: WorkspaceId.of('workspace-1'),
+          owner: 'acme',
+          repository: null,
+          base: null,
+          diff: Diff.of(files),
+          facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
+          request: null,
+          now: NOW,
+        }),
+      ).leftOut;
+
+    expect(
+      plannedOf([
+        changed('app.ts', 1),
+        binary('key.bin', {}),
+        {
+          ...binary('logo.png', { binaryPatch: 'GIT binary patch\n' }),
+          hunks: changed('logo.png', 2).hunks,
+        },
+      ]),
+    ).toEqual(['key.bin']);
+  });
+
   it('rejects steps the stack does not have, a missing whole, and a second report', () => {
     const check = checking();
 
@@ -367,7 +451,7 @@ describe('StackCheck', () => {
     ).toThrow(InvalidChangeStackError);
     expect(() =>
       check.recordResult(RUNNER, planned(), [step('c1.l1', true)], LATER),
-    ).toThrow(InvalidStackCheckError);
+    ).toThrow('checks nothing without checking the whole change');
 
     const checked = check.recordResult(
       RUNNER,
@@ -379,6 +463,56 @@ describe('StackCheck', () => {
     expect(() =>
       checked.recordResult(RUNNER, planned(), [step(WHOLE_STEP, true)], LATER),
     ).toThrow(InvalidStackCheckError);
+    expect(() =>
+      checked.skip(RUNNER, skipOf('working-copy-failed', null), LATER),
+    ).toThrow(InvalidStackCheckError);
+  });
+
+  it('names each step it was told of that the stack does not have', () => {
+    expect(() =>
+      checking().recordResult(
+        RUNNER,
+        planned(),
+        [step(WHOLE_STEP, true), step('c8.l1', true), step('c9.l1', true)],
+        LATER,
+      ),
+    ).toThrow(
+      'checks c8.l1, which is not a step of this stack; checks c9.l1, which is not a step of this stack',
+    );
+  });
+
+  it('takes what it found of the whole change for a layer with no step of its own', () => {
+    const only = LayerId.of('c1.l1');
+    const whole = planned().steps.filter((each) => each.id === WHOLE_STEP);
+    const checked = checking().recordResult(
+      RUNNER,
+      { steps: whole, layers: [only], leftOut: [] },
+      [step(WHOLE_STEP, true, 'fine')],
+      LATER,
+    );
+
+    expect(checked.outcome?.layers).toEqual([
+      { ...step(WHOLE_STEP, true, 'fine'), step: only },
+    ]);
+  });
+
+  it('keeps the end of a long output, and a duration in whole milliseconds that is never below zero', () => {
+    const keptOf = (output: string, durationMs: number) => {
+      const whole = checking().recordResult(
+        RUNNER,
+        planned(),
+        [{ ...step(WHOLE_STEP, false), output, durationMs }],
+        LATER,
+      ).outcome?.whole;
+
+      return [whole?.output, whole?.durationMs];
+    };
+
+    expect(keptOf(`cut${'x'.repeat(16_000)}`, 1200.6)).toEqual([
+      'x'.repeat(16_000),
+      1201,
+    ]);
+    expect(keptOf('', -5)).toEqual(['', 0]);
   });
 
   it('says why a runner could not check it, in its own words', () => {
@@ -418,7 +552,9 @@ describe('StackCheck', () => {
     );
 
     expect(checked.redrafting).toBe(true);
-    expect(kinds(checked)).toEqual(['stack-check.layers-failed']);
+    expect(checked.pullEvents()).toMatchObject([
+      { kind: 'stack-check.layers-failed', runner: RUNNER },
+    ]);
   });
 
   it('takes the redrafted layers and waits to be checked afresh', () => {
@@ -429,11 +565,16 @@ describe('StackCheck', () => {
       LATER,
     );
     redrafting.pullEvents();
-    const again = redrafting.redrafted(stack().entries(), LATER);
+    const entries = [{ hunk: HunkId.at(1), layer: LayerId.of('c1.l1') }];
+    const redraftedAt = new Date(LATER.getTime() + 60_000);
+    const again = redrafting.redrafted(entries, redraftedAt);
 
+    expect(again.entries).toEqual(entries);
     expect(again.status).toBe('waiting');
     expect(again.redraftCount).toBe(1);
     expect(again.outcome).toBeNull();
+    expect(again.waitingSince).toEqual(redraftedAt);
+    expect(again.claim.attempts).toBe(0);
     expect(kinds(again)).toEqual(['stack-check.redrafted']);
   });
 
@@ -452,6 +593,53 @@ describe('StackCheck', () => {
 
     expect(checked.statusAt(LATER)).toBe('checked');
     expect(kinds(checked)).toEqual(['stack-check.checked']);
+  });
+
+  it('names the runner that had it last, and none where nobody did', () => {
+    const passed = checking().recordResult(
+      RUNNER,
+      planned(),
+      [step(WHOLE_STEP, true), step('c1.l1', true)],
+      LATER,
+    );
+    const skipped = checking().skip(
+      RUNNER,
+      skipOf('setup-failed', null),
+      LATER,
+    );
+    const tooLate = new Date(LATER.getTime() + 2 * WAITING_LIMIT_MS);
+    const expired = waiting().expireWait(tooLate);
+    const lapsed = checking().expireWait(tooLate);
+
+    expect(passed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+    expect(skipped.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+    expect(expired.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: null },
+    ]);
+    expect(lapsed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+  });
+
+  it('names the runner whose lease ran out where no other could be provisioned', () => {
+    const lapsed = checking();
+    const at = new Date((lapsed.claim.leaseExpiresAt?.getTime() ?? 0) + 1000);
+    const failed = lapsed
+      .reservedFor(OTHER, PoolId.of('pool_burst'), at)
+      .provisionFailed(
+        OTHER,
+        ProvisionFailure.of('not-allowed', 'the pool refused'),
+        at,
+      );
+
+    expect(failed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.reservation-dropped', runner: OTHER },
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
   });
 
   it('redrafts at most once', () => {
@@ -515,6 +703,16 @@ describe('StackCheck', () => {
       ).toThrow(InvalidStackCheckError);
     });
 
+    it('is stored state nobody can load when it belongs to both a task and a team, or to neither', () => {
+      const refused =
+        'must belong to either a task or, without a task, to a team';
+
+      expect(() => rehydrated({ taskId: TaskId.of('task_1') })).toThrow(
+        refused,
+      );
+      expect(() => rehydrated({ teamId: null })).toThrow(refused);
+    });
+
     it('is stored state nobody can load when it belongs to no task', () => {
       expect(() => rehydrated({ runId: null })).toThrow(InconsistentStateError);
     });
@@ -544,6 +742,18 @@ describe('StackCheck', () => {
       expect(leased.claimedFor(OTHER, ANY, expired).claim.claimedBy).toEqual(
         OTHER,
       );
+    });
+
+    it('lets go of the runner whose lease ran out once another claims it', () => {
+      const leased = checking();
+      const expired = new Date(
+        (leased.claim.leaseExpiresAt?.getTime() ?? 0) + 1000,
+      );
+
+      expect(leased.claimedFor(OTHER, ANY, expired).pullEvents()).toEqual([
+        new StackCheckLeaseReleased(leased.id, RUNNER),
+      ]);
+      expect(leased.claimedFor(RUNNER, ANY, expired).pullEvents()).toEqual([]);
     });
 
     it('counts every claim and stops handing it out', () => {
@@ -886,6 +1096,16 @@ describe('StackCheck', () => {
       );
     });
 
+    it('takes back a skip for content the runner left out, which no runner may report', () => {
+      expect(parseStoredSkip('content-left-out', 'key.bin', null)).toEqual({
+        code: 'content-left-out',
+        detail: 'key.bin',
+      });
+      expect(() => skipOf('content-left-out', null)).toThrow(
+        InvalidStackCheckError,
+      );
+    });
+
     it('never lets a runner say no runner could be provisioned', () => {
       expect(() => skipOf('provision-failed', null)).toThrow(
         InvalidStackCheckError,
@@ -1202,7 +1422,7 @@ describe('StackCheck', () => {
     it('releases the runner reserved for it', () => {
       const deleted = waiting()
         .reservedFor(RUNNER, PoolId.of('pool_burst'), LATER)
-        .delete(LATER);
+        .delete();
 
       expect(deleted.reservation).toBeNull();
       expect(deleted.pullEvents()).toEqual([
@@ -1215,27 +1435,19 @@ describe('StackCheck', () => {
     });
 
     it('releases nobody where no runner was reserved for it', () => {
-      expect(kinds(waiting().delete(LATER))).toEqual([]);
+      expect(kinds(waiting().delete())).toEqual([]);
     });
 
-    it('releases the runner still checking it', () => {
-      const deleted = checking().delete(LATER);
+    it('releases the runner that was checking it, also when its lease ran out', () => {
+      const deleted = checking().delete();
 
       expect(deleted.claim.claimedBy).toBeNull();
       expect(deleted.pullEvents()).toEqual([
         new LeasedStackCheckDeleted(
           StackCheckId.first(ChangeStackId.of('stack-1')),
+          RUNNER,
         ),
       ]);
-    });
-
-    it('releases nobody once the checking runner’s lease ran out', () => {
-      const check = checking();
-      const expired = new Date(
-        (check.claim.leaseExpiresAt?.getTime() ?? 0) + 1000,
-      );
-
-      expect(kinds(check.delete(expired))).toEqual([]);
     });
   });
 });

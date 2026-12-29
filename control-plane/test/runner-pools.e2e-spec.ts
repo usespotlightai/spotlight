@@ -559,7 +559,7 @@ describe('runner pools (e2e)', () => {
           expect.objectContaining({
             path: 'token',
             message: expect.stringContaining(
-              'Each pool token is single-use',
+              'Provide a new single-use pool token',
             ) as unknown,
           }),
         ]);
@@ -586,7 +586,7 @@ describe('runner pools (e2e)', () => {
         expect.objectContaining({
           path: 'token',
           message: expect.stringContaining(
-            'Each pool token is single-use',
+            'Provide a new single-use pool token',
           ) as unknown,
         }),
       ]);
@@ -619,7 +619,7 @@ describe('runner pools (e2e)', () => {
           expect.objectContaining({
             path: 'token',
             message: expect.stringContaining(
-              'is in use by another pool',
+              'is already in use. Use a separate token for each pool',
             ) as unknown,
           }),
         ]);
@@ -647,7 +647,7 @@ describe('runner pools (e2e)', () => {
         expect.objectContaining({
           path: 'token',
           message: expect.stringContaining(
-            'is in use by another pool',
+            'is already in use. Use a separate token for each pool',
           ) as unknown,
         }),
       ]);
@@ -1169,6 +1169,7 @@ describe('runner pools (e2e)', () => {
             resume: {},
             injectedSecrets: ['LINEAR_API_KEY'],
           },
+          injectsSecrets: true,
         });
         const plain = await queue([['sandbox']]);
 
@@ -1191,6 +1192,16 @@ describe('runner pools (e2e)', () => {
           .from(schema.run)
           .where(eq(schema.run.id, withSecrets));
         expect(waiting).toEqual({ state: 'queued', reservedFor: null });
+
+        const wait = await eventually(async () =>
+          firstOf(
+            await db
+              .select({ reason: schema.runWait.reason })
+              .from(schema.runWait)
+              .where(eq(schema.runWait.runId, withSecrets)),
+          ),
+        );
+        expect(wait).toEqual({ reason: 'no-pool-matches' });
       } finally {
         endpoint.server.close();
       }

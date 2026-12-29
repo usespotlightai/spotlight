@@ -9,29 +9,39 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const allowances = (deployment: string, ...workspace: string[]) =>
-  new HookAllowancesService(
-    partial<IntegrationDefinitionRepository>({
-      ofTeam: async () => [],
-    }),
-    partial<HookTokensPort>({ signs: false }),
-    HostAllowList.listed(deployment),
-    onlyHosts(...workspace),
-  ).onTeam(TeamId.of('team_1'), WorkspaceId.of('ws_1'));
+const allowedBy = async (service: HookAllowancesService) =>
+  service.onTeam(
+    TeamId.of('team_1'),
+    await service.hostsOf(WorkspaceId.of('ws_1')),
+  );
 
-describe('HookAllowancesService', () => {
-  it('checks against the workspace list as it is now, not as it was cached', async () => {
-    const allowed = await new HookAllowancesService(
+const allowances = (deployment: string, ...workspace: string[]) =>
+  allowedBy(
+    new HookAllowancesService(
       partial<IntegrationDefinitionRepository>({
         ofTeam: async () => [],
       }),
       partial<HookTokensPort>({ signs: false }),
-      HostAllowList.listed(''),
-      {
-        of: async () => HostAllowList.of(['old.example.com']),
-        fresh: async () => HostAllowList.of(['new.example.com']),
-      } as WorkspaceHostsPort,
-    ).onTeam(TeamId.of('team_1'), WorkspaceId.of('ws_1'));
+      HostAllowList.listed(deployment),
+      onlyHosts(...workspace),
+    ),
+  );
+
+describe('HookAllowancesService', () => {
+  it('checks against the workspace list as it is now, not as it was cached', async () => {
+    const allowed = await allowedBy(
+      new HookAllowancesService(
+        partial<IntegrationDefinitionRepository>({
+          ofTeam: async () => [],
+        }),
+        partial<HookTokensPort>({ signs: false }),
+        HostAllowList.listed(''),
+        {
+          of: async () => HostAllowList.of(['old.example.com']),
+          fresh: async () => HostAllowList.of(['new.example.com']),
+        } as WorkspaceHostsPort,
+      ),
+    );
 
     expect(allowed.allowsHost('new.example.com')).toBe(true);
     expect(allowed.allowsHost('old.example.com')).toBe(false);

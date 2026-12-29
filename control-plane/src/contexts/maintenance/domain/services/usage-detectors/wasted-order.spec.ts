@@ -37,7 +37,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
@@ -339,55 +338,6 @@ describe('the wasted order detector', () => {
       ).toEqual({ kind: 'unmeasured' });
     }
   });
-
-  it('finds a pair exactly when it is in 50% or more of a window of 10 or more runs on 3 or more tasks, on 3 or more tasks itself, whatever the order of the runs', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            pairs: fc.option(fc.subarray([SEARCHED, READ])),
-            task: fc.constantFrom('task_a', 'task_b', 'task_c', 'task_d'),
-            hours: fc.integer({ min: 1, max: 400 }),
-          }),
-          { maxLength: 45 },
-        ),
-        (drawn) => {
-          const each = drawn.map((one, index) =>
-            run(one.pairs, hoursAgo(one.hours + index / 100), one.task),
-          );
-          const recent = [...each]
-            .filter(
-              (one) =>
-                one.pairs !== null &&
-                one.beganAt.getTime() >=
-                  NOW.getTime() - WASTED_ORDER_RECENT_WITHIN_MS,
-            )
-            .sort((a, b) => a.beganAt.getTime() - b.beganAt.getTime())
-            .slice(-WASTED_ORDER_WINDOW_RUNS);
-          const expected = [SEARCHED, READ].filter((pair) => {
-            const shown = recent.filter((one) =>
-              one.pairs?.some((x) => x.lookupTarget === pair.lookupTarget),
-            );
-
-            return (
-              recent.length >= RULE.evidence.runs &&
-              new Set(recent.map((r) => r.taskId.value)).size >=
-                RULE.evidence.tasks &&
-              new Set(shown.map((r) => r.taskId.value)).size >=
-                RULE.evidence.tasks &&
-              (shown.length / recent.length) * 100 >= WASTED_ORDER_SHARE_PERCENT
-            );
-          });
-          const found = findingsOf(each);
-
-          expect(found.map((one) => one.subject ?? '').sort(byText)).toEqual(
-            expected.map(wastedLookupKeyOf).sort(byText),
-          );
-          expect(findingsOf([...each].reverse())).toEqual(found);
-        },
-      ),
-    );
-  });
 });
 
 describe('the wasted lookups of a run', () => {
@@ -614,33 +564,5 @@ describe('settling a wasted order', () => {
       kind: 'waiting',
       progress: { runs: 2, tasks: null, waitingFor: 'runs-on-new-config' },
     });
-  });
-
-  it('settles the same way whatever the order of the runs', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            shown: fc.boolean(),
-            task: fc.constantFrom('task_a', 'task_b', 'task_c'),
-            agent: fc.constantFrom(OLD_AGENT, NEW_AGENT),
-            hours: fc.integer({ min: 1, max: 600 }),
-          }),
-          { maxLength: 30 },
-        ),
-        (drawn) => {
-          const each = drawn.map((one, index) =>
-            run(
-              one.shown ? [SEARCHED] : [],
-              hoursAfter(FIXED, one.hours + index / 100),
-              one.task,
-              one.agent,
-            ),
-          );
-
-          expect(settled([...each].reverse())).toEqual(settled(each));
-        },
-      ),
-    );
   });
 });

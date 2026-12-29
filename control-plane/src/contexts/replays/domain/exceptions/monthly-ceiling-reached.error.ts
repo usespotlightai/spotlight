@@ -13,6 +13,8 @@ export class MonthlyCeilingReachedError extends DomainError {
     readonly committed: Money,
     readonly ceiling: Money,
     readonly planned: Money,
+    // Whether it would have fitted once the second judgings under way have their verdicts.
+    readonly fitsOnceJudged = false,
   ) {
     super(
       `Line ${lineId.value} has no room left in the monthly ${pool} ceiling of its search policy.`,

@@ -1,3 +1,7 @@
+import type {
+  AgentsPort,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -5,6 +9,7 @@ import type { CommandHandlerPort } from '@shared-kernel/application/ports/comman
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -19,11 +24,18 @@ import type { FilesLoader } from '@work/application/services/files-loader.servic
 import type { TracesLoader } from '@work/application/services/traces-loader.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { UnknownChatAgentError } from '@work/domain/exceptions/unknown-chat-agent.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
+
+const modelOf = (model: string | null): HarnessModel | null =>
+  model === null ? null : HarnessModel.of(model);
+
+const effortOf = (effort: string | null): Effort | null =>
+  effort === null ? null : Effort.of(effort);
 
 export class StartChatHandler implements CommandHandlerPort<
   StartChatCommand,
@@ -37,6 +49,7 @@ export class StartChatHandler implements CommandHandlerPort<
     private readonly lines: LineMapsPort,
     private readonly dispatch: ChatDispatching,
     private readonly launch: HarnessLaunchPort,
+    private readonly agents: AgentsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -54,11 +67,15 @@ export class StartChatHandler implements CommandHandlerPort<
         return null;
       }
 
-      const harness = HarnessCatalogue.of(
-        this.launch.catalogue().map((each) => HarnessId.of(each.id)),
-      ).chosen(command.harness);
-
       const { workspaceId, teamId } = member;
+      const agent = nonEmpty(command.agentId)
+        ? await this.agentOf(teamId, command.agentId)
+        : null;
+      const harness =
+        agent?.harness ??
+        HarnessCatalogue.of(
+          this.launch.catalogue().map((each) => HarnessId.of(each.id)),
+        ).chosen(command.harness);
 
       const attachments = await this.files.handedOver(
         workspaceId,
@@ -73,9 +90,10 @@ export class StartChatHandler implements CommandHandlerPort<
         teamId,
         lines: await this.lines.ofTeam(teamId),
         startedBy,
+        agent: agent?.id ?? null,
         harness,
-        model: command.model === null ? null : HarnessModel.of(command.model),
-        effort: command.effort === null ? null : Effort.of(command.effort),
+        model: agent?.harness ? agent.model : modelOf(command.model),
+        effort: agent?.harness ? agent.effort : effortOf(command.effort),
         repositories: command.repositories.map((each) => Repository.of(each)),
         body: ChatMessageBody.fromInput(
           command.body,
@@ -86,6 +104,7 @@ export class StartChatHandler implements CommandHandlerPort<
         attachments,
         traces,
         targetStation,
+        timeZone: command.timeZone,
         now: this.clock.now(),
         newId: () => this.ids.generate(),
       });
@@ -102,6 +121,16 @@ export class StartChatHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async agentOf(teamId: TeamId, agentId: string): Promise<TeamAgent> {
+    const agent = await this.agents.find(AgentId.of(agentId));
+
+    if (!agent?.teamId.equals(teamId)) {
+      throw new UnknownChatAgentError(agentId);
+    }
+
+    return agent;
   }
 
   private async targetStationOf(stationId: string): Promise<TargetStation> {

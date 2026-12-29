@@ -4,6 +4,7 @@ import {
   judgingCost,
 } from '@replays/domain/services/judging-price';
 import {
+  type CalibrationMonthShare,
   calibrationMonthShareOf,
   calibrationShareCeilingOf,
   type SearchMonthLeft,
@@ -43,6 +44,8 @@ export type CalibrationPause =
       readonly raise: CeilingRaise | null;
       // When the month renews; null when even a whole month cannot hold the rest.
       readonly renews: Date | null;
+      // Whether the room returns with the verdicts of the second judgings under way, so no ceiling needs raising.
+      readonly awaitsVerdicts: boolean;
     }
   | {
       readonly kind: 'ceiling';
@@ -77,8 +80,10 @@ export type CalibrationResume =
 
 export interface ResumeTerms {
   readonly paused: PausedCalibration;
-  // The live config is the one it replays, scored as it was.
+  // The live config is the one it replays.
   readonly sameConfig: boolean;
+  // The live rubric version is the one its runs were judged by. It covers the team's judge, so under another judge, or none, it says nothing of the config.
+  readonly sameRubric: boolean;
   // The team's judge now, set or not; null when the team has none.
   readonly judge: string | null;
   // Whether that judge can judge now; judging held, the calibration waits.
@@ -134,12 +139,12 @@ const restOf = (
   };
 };
 
-// A pause on the month names the monthly_ceiling that holds the rest now, and the renewal while a whole month holds it.
+// A pause on the month names the monthly_ceiling that holds the rest now, and the renewal while a whole month holds it. One only second judgings cause proposes no raise.
 const monthPauseOf = (
-  month: { readonly needed: Money; readonly left: Money },
+  month: Extract<CalibrationMonthShare, { readonly kind: 'over-month' }>,
   terms: Pick<ResumeTerms, 'month' | 'search' | 'renews'>,
 ): Extract<CalibrationPause, { readonly kind: 'month' }> => {
-  const { needed, left } = month;
+  const { needed, left, awaitsVerdicts } = month;
   const ceiling = terms.month?.ceiling ?? left;
   // A month spent past its ceiling has none left, so the raise covers what it committed, not just its ceiling.
   const committed =
@@ -154,8 +159,11 @@ const monthPauseOf = (
     needed,
     left,
     raiseTo,
-    raise: terms.search?.monthRaiseTo(raiseTo) ?? null,
+    raise: awaitsVerdicts
+      ? null
+      : (terms.search?.monthRaiseTo(raiseTo) ?? null),
     renews: needed.isWithin(ceiling) ? terms.renews : null,
+    awaitsVerdicts,
   };
 };
 
@@ -173,6 +181,9 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
   }
   if (terms.judge !== null && terms.judge !== paused.judgedBy) {
     return { kind: 'judge-changed' };
+  }
+  if (terms.judge !== null && !terms.sameRubric) {
+    return { kind: 'stale' };
   }
   if (!terms.judging || terms.searching || !threshold) {
     return { kind: 'waits' };

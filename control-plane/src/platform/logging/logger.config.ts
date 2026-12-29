@@ -97,20 +97,42 @@ const spelledParamsOf = (error: Error): string[] => {
   return spelled;
 };
 
-// An Error's message and stack are not its own enumerable fields, so a line would show one under `error` as `{}`.
-// pino-http hands its error serializer one already serialized, with the Error as `raw`.
-const errorSerializer = (value: unknown): unknown => {
-  const raw: unknown =
-    typeof value === 'object' && value !== null && !(value instanceof Error)
-      ? Reflect.get(value, 'raw')
-      : value;
+const readable = (value: unknown, key: string): string | null => {
+  try {
+    const text: unknown = Reflect.get(Object(value), key);
 
-  if (!(raw instanceof Error)) {
+    return typeof text === 'string' ? text : null;
+  } catch {
+    return null;
+  }
+};
+
+const isStackFrame = (line: string): boolean => /^\s+at /.test(line);
+
+// What can be read of an error that cannot be serialized. Its message and its stack, which begins with the message, stay out when they may spell the parameters of a query.
+const unreadableError = (value: unknown): Record<string, string> => {
+  const message = readable(value, 'message');
+  const stack = readable(value, 'stack') ?? '';
+  const isShown =
+    message !== null &&
+    !message.includes(FAILED_QUERY) &&
+    !stack.includes(FAILED_QUERY);
+
+  return {
+    type: readable(value, 'name') ?? 'Error',
+    message: isShown ? message : 'An error that cannot be read',
+    stack: isShown ? stack.split('\n').filter(isStackFrame).join('\n') : '',
+  };
+};
+
+// An Error's message and stack are not its own enumerable fields, so a line would show one under `error` as `{}`.
+const serializedError = (value: unknown): unknown => {
+  if (!(value instanceof Error)) {
     return value;
   }
 
-  const serialized = pino.stdSerializers.err(raw);
-  const spelled = spelledParamsOf(raw);
+  const serialized = pino.stdSerializers.err(value);
+  const spelled = spelledParamsOf(value);
 
   if (spelled.length === 0) {
     return serialized;
@@ -128,6 +150,15 @@ const errorSerializer = (value: unknown): unknown => {
     stack: unspelled(serialized.stack),
     ...('params' in serialized ? { params: '[redacted]' } : {}),
   };
+};
+
+// It never throws, because code that has just caught an error logs it before it goes on. pino's own serializer marks the error while it reads it, so it throws for a frozen one, and any reading can throw for a proxy or a getter.
+const errorSerializer = (value: unknown): unknown => {
+  try {
+    return serializedError(value);
+  } catch {
+    return unreadableError(value);
+  }
 };
 
 const serializers = { err: errorSerializer, error: errorSerializer };
@@ -152,19 +183,21 @@ function buildOptions(env: LoggerEnv): Options {
     },
 
     redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    // pino-http would run pino's own error serializer before this one, and that one can throw.
+    wrapSerializers: false,
     serializers: {
       err: errorSerializer,
-      req: (req: Record<string, unknown>) => ({
+      req: pino.stdSerializers.wrapRequestSerializer((req) => ({
         ...req,
         url: undefined,
         query: undefined,
         params: undefined,
         headers: picked(req.headers, LOGGED_REQUEST_HEADERS),
-      }),
-      res: (res: Record<string, unknown>) => ({
+      })),
+      res: pino.stdSerializers.wrapResponseSerializer((res) => ({
         ...res,
         headers: picked(res.headers, LOGGED_RESPONSE_HEADERS),
-      }),
+      })),
     },
     customSuccessObject: (
       req: IncomingMessage,

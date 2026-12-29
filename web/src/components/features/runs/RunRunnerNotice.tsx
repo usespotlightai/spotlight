@@ -1,7 +1,9 @@
 import { useParams } from 'react-router';
 
 import { HoldFix } from '@/components/features/runs/HoldFix';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, waitReason } from '@/lib/run';
 import { heldHarnessOf, pausedWordsOf } from '@/lib/run-waiting';
@@ -13,7 +15,8 @@ type RunRunnerNoticeProps = {
 
 export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const { slug } = useParams();
-  const reason = waitReason(run);
+  const { data: harnesses } = useHarnesses();
+  const reason = waitReason(run, harnesses);
   const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
   const held = heldHarnessOf(run.waiting);
 
@@ -21,7 +24,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
     return (
       <p
         role="status"
-        aria-label="Why the run waits"
+        aria-label={t('runs.runRunnerNotice.label')}
         data-slot="run-runner"
         className="px-3 pb-2 text-muted-foreground text-xs"
       >
@@ -40,11 +43,14 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
     return (
       <p
         role="status"
-        aria-label="Why the run waits"
+        aria-label={t('runs.runRunnerNotice.label')}
         data-slot="run-runner"
         className="px-3 pb-2 text-muted-foreground text-xs"
       >
-        <span className="font-medium text-foreground">Waiting:</span> {reason}{' '}
+        <span className="font-medium text-foreground">
+          {t('runs.runRunnerNotice.waiting')}
+        </span>{' '}
+        {reason}{' '}
         <time
           dateTime={run.waiting.since}
           title={formatDate(new Date(run.waiting.since), {

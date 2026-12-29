@@ -46,7 +46,10 @@ const (
 	EgressCABundleDir = "/etc/spotlight/trust"
 	EgressAlias       = "egress"
 
-	heartbeatEvery  = 20 * time.Second
+	heartbeatEvery = 20 * time.Second
+	stoppingWait   = 5 * time.Second
+	// goodbyeWait limits the last report and the sign-off together: docker stop kills a host after ten seconds.
+	goodbyeWait     = 9 * time.Second
 	readyBeat       = 90 * time.Second
 	refreshEvery    = time.Minute
 	imageGrace      = 15 * time.Minute
@@ -195,6 +198,7 @@ type Host struct {
 	reloaded         chan struct{}
 	loops            sync.WaitGroup
 	sandboxes        sync.WaitGroup
+	departure        *departure
 	responding       sync.WaitGroup
 	refreshes        sync.WaitGroup
 	workspace        string
@@ -247,6 +251,7 @@ func New(opts Options, pool Pool, engine sandbox.Engine, mirrors *mirror.Mirrors
 		repositories: map[string]bool{},
 		networks:     map[string]int{},
 		handover:     make(chan struct{}),
+		departure:    newDeparture(),
 	}
 	h.live.Store(new(settingsOf(opts)))
 
@@ -311,14 +316,15 @@ func (h *Host) Serve(ctx context.Context) error {
 		tunnel.Go(func() { h.opts.Tunnel.Serve(tunneling, h.openStream) })
 	}
 
-	beating, stopBeating := context.WithCancel(ctx)
-	var reporting sync.WaitGroup
+	holding, stopHolding := context.WithCancel(context.WithoutCancel(ctx))
+	var reporting, watching sync.WaitGroup
 	defer func() {
 		stopClaiming()
-		stopBeating()
+		stopHolding()
 		reporting.Wait()
+		watching.Wait()
 	}()
-	reporting.Go(func() { h.report(beating, claiming, stop) })
+	reporting.Go(func() { h.report(ctx, holding, claiming, stop) })
 
 	if err := retried(claiming, h.log, "could not read what to serve, still trying", func() error {
 		return h.refresh(claiming, claiming, ctx, stop)
@@ -335,9 +341,9 @@ func (h *Host) Serve(ctx context.Context) error {
 		h.log.Info("serving", "name", h.now().Name, "capacity", h.slots.size(), "sandboxMemoryBytes", h.now().SandboxMemory,
 			"runtime", h.opts.Runtime, "default", h.now().Images.Default, "tookOver", len(left.taken))
 
-		reporting.Go(func() { h.watch(claiming, ctx, stop) })
-		reporting.Go(func() { h.sweep(claiming) })
-		reporting.Go(func() { h.removeSnapshots(claiming) })
+		watching.Go(func() { h.watch(claiming, ctx, stop) })
+		watching.Go(func() { h.sweep(claiming) })
+		watching.Go(func() { h.removeSnapshots(claiming) })
 		h.loops.Go(func() {
 			if err := h.calls(claiming, ctx, stop); err != nil {
 				stop(err)
@@ -349,20 +355,40 @@ func (h *Host) Serve(ctx context.Context) error {
 
 	<-claiming.Done()
 	h.loops.Wait()
+	finished := make(chan struct{})
+	var departing sync.WaitGroup
+	departing.Go(func() {
+		select {
+		case <-h.handover:
+		case <-finished:
+			return
+		}
+		h.departure.allReady(ctx)
+		h.responding.Wait()
+		h.refreshes.Wait()
+		h.letGo(ctx)
+	})
 	h.sandboxes.Wait()
+	close(finished)
+	departing.Wait()
 	h.responding.Wait()
 	h.refreshes.Wait()
-	stopBeating()
+	h.letGo(ctx)
+
+	goodbye, cancel := context.WithTimeout(context.WithoutCancel(ctx), goodbyeWait)
+	defer cancel()
+	stopHolding()
 	reporting.Wait()
 
 	if !h.current().handsOver() {
-		deregistering, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		if err := h.pool.Deregister(deregistering); err != nil {
+		if err := h.pool.Deregister(goodbye); err != nil {
 			h.log.Warn("could not deregister", "error", err)
 		}
 	}
+	// These may wait for a hook that does not end, which must not hold up the sign-off.
+	watching.Wait()
 
+	h.stopIfAsked(ctx)
 	if failure == nil && h.current().restarts() {
 		return ErrRestart
 	}
@@ -526,7 +552,12 @@ func (h *Host) watch(claiming, serving context.Context, stop func(error)) {
 	}
 }
 
-func (h *Host) report(ctx, claiming context.Context, stop func(error)) {
+// report sends the heartbeats as long as the host holds sandboxes. Once serving ends, they say that the host stops.
+func (h *Host) report(serving, holding, claiming context.Context, stop func(error)) {
+	beating, stopBeating := context.WithCancel(serving)
+	defer stopBeating()
+	defer context.AfterFunc(holding, stopBeating)()
+
 	every := h.opts.HeartbeatEvery
 	if every <= 0 {
 		every = heartbeatEvery
@@ -537,23 +568,62 @@ func (h *Host) report(ctx, claiming context.Context, stop func(error)) {
 
 	for {
 		select {
-		case <-ctx.Done():
-			return
+		case <-beating.Done():
 		case <-ticker.C:
 		case <-stopped:
 			stopped = nil
 			h.claimingEnded()
 		}
 
-		if _, err := h.sendHeartbeat(ctx); err != nil {
+		if serving.Err() != nil {
+			ticker.Reset(every)
+			h.reportStopping(serving, holding, ticker.C)
+			return
+		}
+		if beating.Err() != nil {
+			return
+		}
+
+		if _, err := h.sendHeartbeat(beating); err != nil {
 			if final(err) {
 				stop(err)
 				h.drainEvery()
 				return
 			}
-			if ctx.Err() == nil {
+			if beating.Err() == nil {
 				h.log.Warn("could not send a heartbeat", "error", err)
 			}
+		}
+	}
+}
+
+// reportStopping says at once that the host stops, and again on every tick while its sandboxes do, as they may take
+// longer than the control plane waits for a silent host. Serve waits for the last report before it signs off, so that the
+// sign-off is the last that Spotlight hears of the host.
+func (h *Host) reportStopping(serving, holding context.Context, tick <-chan time.Time) {
+	h.stopIfAsked(serving)
+	if h.current().handsOver() {
+		return
+	}
+
+	for {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(serving), stoppingWait)
+		_, err := h.sendHeartbeat(ctx)
+		cancel()
+		if err != nil {
+			h.log.Warn("could not say that the host stops", "error", err)
+		}
+		if final(err) {
+			return
+		}
+
+		select {
+		case <-holding.Done():
+			return
+		case <-tick:
+		}
+		if holding.Err() != nil {
+			return
 		}
 	}
 }
@@ -673,7 +743,7 @@ func (h *Host) claim(ctx, serving context.Context, image string) error {
 		}
 
 		backoff = retryFloor
-		h.sandboxes.Go(func() {
+		h.holdSandbox(func() {
 			defer h.slots.give()
 			h.sandbox(telemetry.WithTrace(serving, trace), ctx, image, *assignment)
 		})
@@ -1051,8 +1121,26 @@ func (h *Host) supervise(
 		case err := <-broken:
 			log.Warn("the sandbox stops, because a run could not be delivered into it", "error", err)
 		default:
-			log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
-			return ended{kept: true}
+			drained := false
+			h.departure.count(0, 1)
+			defer h.departure.count(0, -1)
+			select {
+			case <-h.departure.decided:
+			case code := <-exited:
+				return finished(code)
+			case <-holding.draining():
+				drained = true
+			case <-ctx.Done():
+			}
+			if h.current() == hostHandedOver {
+				log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
+				return ended{kept: true}
+			}
+			if drained {
+				log.Info("the control plane drains the sandbox")
+			} else {
+				log.Info("the host does not hand over after all, so the sandbox stops")
+			}
 		}
 	}
 	close(gone)

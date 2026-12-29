@@ -1,10 +1,12 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +15,6 @@ import (
 	"usespotlight.ai/data-plane/console"
 	"usespotlight.ai/data-plane/flagset"
 	"usespotlight.ai/data-plane/host/internal/config"
-	"usespotlight.ai/data-plane/host/internal/install"
 )
 
 func restart(version string, args []string) error {
@@ -33,7 +34,7 @@ func restart(version string, args []string) error {
 		return err
 	}
 	if pid == 0 {
-		return install.Start(os.Stdout)
+		return here().Start(os.Stdout)
 	}
 
 	return restartHost(os.Stdout, cfg, pid, *now)
@@ -73,7 +74,7 @@ func logs(args []string) error {
 		return fmt.Errorf("%s", logsHelp.Synopsis())
 	}
 
-	read, err := install.Logs(*follow, *lines)
+	read, err := here().Logs(*follow, *lines)
 	if err != nil {
 		return err
 	}
@@ -98,8 +99,8 @@ func uninstall(version string, args []string) error {
 	}
 
 	cfg, _ := config.Load(version)
-	if _, installed := install.Installed(); installed {
-		if err := install.Uninstall(os.Stdout); err != nil {
+	if _, installed := here().Installed(); installed {
+		if err := here().Uninstall(os.Stdout); err != nil {
 			return err
 		}
 	} else {
@@ -141,4 +142,29 @@ func purgeState(state string) error {
 	}
 	console.Step(os.Stdout, "Deleted "+state)
 	return nil
+}
+
+const harmfulStopWhy = ", but saving a large workspace may take up to 4 minutes"
+
+// harmfulStopAdvice is the command that ends a harmful stop, and how to restart until then.
+func harmfulStopAdvice() (string, string) {
+	return here().Advised("spotlight host update-service"),
+		"Until then, restart with " + here().Advised("spotlight host restart") + ", without --now"
+}
+
+// harmfulStop names how a stop of the service may lose a workspace that the hook is still saving, or nothing.
+func harmfulStop(ctx context.Context, cfg config.Config) string {
+	if cfg.WorkingCopyHook == "" {
+		return ""
+	}
+	return here().StopInEffect(ctx).Faults()
+}
+
+func warnOfHarmfulStop(ctx context.Context, cfg config.Config, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if faults := harmfulStop(ctx, cfg); faults != "" {
+		fix, safe := harmfulStopAdvice()
+		log.Warn("the service " + faults + harmfulStopWhy + ". To fix it, run " + fix + ". " + safe)
+	}
 }

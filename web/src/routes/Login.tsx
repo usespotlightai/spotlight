@@ -1,12 +1,13 @@
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
 import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
+import { t } from '@/lib/i18n';
 
 export function Login() {
   return (
     <AuthScreen className="w-72">
-      <h1 className="sr-only">Log in</h1>
+      <h1 className="sr-only">{t('pages.login.title')}</h1>
       <p className="text-center text-muted-foreground text-sm">
-        Welcome back. Log in to continue.
+        {t('pages.login.description')}
       </p>
 
       <SignInToContinue callbackURL="/" />

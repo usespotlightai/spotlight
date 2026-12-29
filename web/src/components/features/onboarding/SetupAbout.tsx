@@ -1,4 +1,5 @@
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type SetupAboutProps = {
@@ -15,8 +16,8 @@ export function SetupAbout({ title, description }: SetupAboutProps) {
         <MarkdownEditor
           readOnly
           initialValue={description}
-          placeholder=""
-          ariaLabel="Description"
+          placeholder={''}
+          ariaLabel={t('onboarding.setupAbout.description')}
           className="border-none bg-transparent p-0"
         />
       )}

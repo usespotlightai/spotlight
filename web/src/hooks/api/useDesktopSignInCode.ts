@@ -1,6 +1,7 @@
 import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
+import { t } from '@/lib/i18n';
 
 export function useDesktopSignInCode(
   challenge: string,
@@ -15,9 +16,7 @@ export function useDesktopSignInCode(
       );
 
       if (error !== null) {
-        throw new Error(
-          'Sorry, the Spotlight app could not be logged in. Please log in from the app again.',
-        );
+        throw new Error(t('common.useDesktopSignInCode.error'));
       }
 
       return data.code;

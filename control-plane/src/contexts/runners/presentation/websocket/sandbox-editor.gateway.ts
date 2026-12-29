@@ -25,6 +25,10 @@ import {
   type EditorSessionsPort,
 } from '@runners/application/ports/editor-sessions.port';
 import { EditorSession } from '@runners/presentation/websocket/editor-session';
+import {
+  CLOSED_FOR,
+  SandboxDoors,
+} from '@runners/presentation/websocket/sandbox-doors';
 import { upgradePerson } from '@runners/presentation/websocket/upgrade-person';
 import {
   LOGGER,
@@ -58,6 +62,7 @@ export class SandboxEditorGateway
     private readonly adapters: HttpAdapterHost,
     @Inject(EDITOR_SESSIONS) private readonly editors: EditorSessionsPort,
     @Inject(SESSION_READER) private readonly people: SessionReaderPort,
+    private readonly doors: SandboxDoors,
     @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
@@ -71,7 +76,7 @@ export class SandboxEditorGateway
 
   beforeApplicationShutdown(): void {
     for (const session of this.sessions) {
-      session.close(1001, 'Spotlight restarts. Please connect again.');
+      session.close(1001, 'Spotlight is restarting. Reconnect in a moment.');
     }
     this.sockets.close();
   }
@@ -101,14 +106,14 @@ export class SandboxEditorGateway
       return;
     }
 
-    const person = await upgradePerson(request, this.people, this.logger);
+    const person = await upgradePerson(
+      request,
+      socket,
+      this.people,
+      this.logger,
+    );
 
     if (!person) {
-      refuseUpgrade(
-        socket,
-        401,
-        'Your session is missing or expired. Please sign in, or run spotlight login.',
-      );
       return;
     }
 
@@ -116,7 +121,7 @@ export class SandboxEditorGateway
       refuseUpgrade(
         socket,
         409,
-        `The editor lease ${held.holder} has a socket already. Please connect again.`,
+        `Editor lease ${held.holder} is already in use. Reconnect to continue.`,
       );
       return;
     }
@@ -124,19 +129,18 @@ export class SandboxEditorGateway
     this.connected.add(held.holder);
 
     let admitted: boolean;
+    let mayOpen: boolean;
     try {
       admitted = await this.editors.admits(held);
+      mayOpen =
+        admitted && (await this.doors.opensTo(person.id, held.sandboxId));
     } catch (error) {
       this.connected.delete(held.holder);
       this.logger.warn(
         { sandboxId: held.sandboxId, error },
         'Could not read the editor lease of a sandbox',
       );
-      refuseUpgrade(
-        socket,
-        503,
-        'Sorry, the sandbox could not be opened. Please try again.',
-      );
+      refuseUpgrade(socket, 503, 'Couldn’t open the sandbox. Try again.');
       return;
     }
 
@@ -145,8 +149,14 @@ export class SandboxEditorGateway
       refuseUpgrade(
         socket,
         404,
-        `No editor lease ${held.holder} on sandbox ${held.sandboxId}. Please connect again.`,
+        `Editor lease ${held.holder} not found on sandbox ${held.sandboxId}. Reconnect to continue.`,
       );
+      return;
+    }
+
+    if (!mayOpen) {
+      this.connected.delete(held.holder);
+      refuseUpgrade(socket, 403, CLOSED_FOR.refused.reason);
       return;
     }
 
@@ -171,6 +181,7 @@ export class SandboxEditorGateway
         websocket,
         held,
         this.editors,
+        this.doors.visit(request, person.id, held.sandboxId),
         this.logger,
       );
       this.sessions.add(session);

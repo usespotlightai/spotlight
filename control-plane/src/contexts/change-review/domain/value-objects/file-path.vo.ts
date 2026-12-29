@@ -6,13 +6,19 @@ export class FilePath {
   private constructor(readonly value: string) {}
 
   static of(raw: string): FilePath {
-    const value = raw.trim().replace(/^\/+/, '');
+    const path = FilePath.parsed(raw);
 
-    if (!value) {
+    if (!path) {
       throw new InvalidFilePathError('must not be empty');
     }
 
-    return new FilePath(value);
+    return path;
+  }
+
+  static parsed(raw: string): FilePath | null {
+    const value = raw.trimEnd().replace(/^[\s/]+/, '');
+
+    return value ? new FilePath(value) : null;
   }
 
   equals(other: FilePath): boolean {

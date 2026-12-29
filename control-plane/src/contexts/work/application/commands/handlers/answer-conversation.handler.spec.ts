@@ -19,7 +19,9 @@ import { AnswerConversationCommand } from '@work/application/commands/answer-con
 import { AnswerConversationHandler } from '@work/application/commands/handlers/answer-conversation.handler';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
@@ -43,6 +45,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -177,7 +180,7 @@ const askingInATurn = () =>
         voice: Voice.person(UserId.of('user_1')),
       },
       StationId.of('station_1'),
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
     )
     .assignRun(TURN, line())
     .clearFor(
@@ -207,6 +210,7 @@ const tasks = (found: Task) =>
       saved = each;
     }),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => [found]),
@@ -218,6 +222,7 @@ const tasks = (found: Task) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -242,6 +247,7 @@ const dispatch: TaskDispatching = {
 
 const store = {
   grant: vi.fn(),
+  uploadedByAnother: vi.fn(async () => false),
   received: vi.fn(async (_at, ids: readonly AttachmentId[]) =>
     ids.map((id) =>
       Attachment.of({
@@ -281,6 +287,7 @@ const answer = (
     'Cap it at 500.',
   ),
   access = workAccessSeeing(() => true),
+  processed = processedEventsInMemory(),
 ) =>
   new AnswerConversationHandler(
     new ConversationLoader(tasks(found), lines(), access),
@@ -290,6 +297,8 @@ const answer = (
     clock,
     files,
     sending(access),
+    processed,
+    new AgentTags({ ofTeam: async () => [] }, access),
   ).execute(command);
 
 describe('AnswerConversation', () => {
@@ -304,6 +313,51 @@ describe('AnswerConversation', () => {
     expect(last?.body.value).toBe('Cap it at 500.');
     expect(last?.voice.author?.value).toBe('user_1');
     expect(last?.station?.value).toBe('Triage');
+  });
+
+  it('adds an answer with an id once, however often it arrives', async () => {
+    const processed = processedEventsInMemory();
+    const command = new AnswerConversationCommand(
+      'task_1:0',
+      'user_1',
+      'Cap it at 500.',
+      [],
+      null,
+      null,
+      [],
+      null,
+      null,
+      'message_1',
+    );
+
+    await answer(waiting(), command, undefined, processed);
+    expect(saved).toBeDefined();
+
+    saved = undefined;
+    await answer(waiting(), command, undefined, processed);
+    expect(saved).toBeUndefined();
+  });
+
+  it('refuses an answer when somebody else wrote after what the person saw', async () => {
+    await expect(
+      answer(
+        waiting(),
+        new AnswerConversationCommand(
+          'task_1:0',
+          'user_1',
+          'Cap it at 500.',
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null,
+          -1,
+        ),
+      ),
+    ).rejects.toMatchObject({ kind: 'conflict' });
+    expect(saved).toBeUndefined();
   });
 
   it('names the people who wrote the answer with the person it was put to', async () => {
@@ -615,7 +669,7 @@ describe('AnswerConversation', () => {
           },
         ),
       ),
-    ).rejects.toThrow(/A dismissed request cannot run with changes/);
+    ).rejects.toThrow(/You can’t run a dismissed request with changes/);
     expect(saved).toBeUndefined();
   });
 

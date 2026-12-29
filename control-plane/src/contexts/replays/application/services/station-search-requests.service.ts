@@ -61,7 +61,7 @@ const pullRequestOf = (
 
   switch (pullRequest.current) {
     case 'merged':
-      if (url === null || !repository || !path || !mergedAt) {
+      if (url === null || !repository || path === null || !mergedAt) {
         throw new InconsistentStateError(
           'config pull request',
           'merged without its link, file or merge time',
@@ -424,12 +424,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
   async withdraw(withdrawal: StationSearchWithdrawal): Promise<void> {
     const workspaceId = WorkspaceId.of(withdrawal.workspaceId);
     const stationId = StationId.of(withdrawal.stationId);
-    const active = await this.searches.activeAtStation(stationId);
-    const waiting = (await this.searches.waiting()).filter((each) =>
-      each.station.stationId.equals(stationId),
-    );
-
-    for (const search of [...(active ? [active] : []), ...waiting]) {
+    for (const search of await this.searches.runningReplays({ stationId })) {
       if (search.workspaceId.equals(workspaceId)) {
         await this.withdrawn(search.id, withdrawal.names, workspaceId);
       }

@@ -7,8 +7,9 @@ import type {
   ReplayedStationResponseDto,
 } from '@/lib/api';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
-import { formatCount } from '@/lib/insights';
+import { formatCount, runsCounted } from '@/lib/insights';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
 import { formatPercent } from '@/lib/percent';
@@ -23,20 +24,25 @@ export type SetCandidate = ReplayedCandidateResponseDto;
 export const formatCostPerRun = (
   cost: number | null,
   currency: string,
-): string => (cost === null ? 'Unpriced' : spentIn(cost, currency));
+): string =>
+  cost === null
+    ? t('insights.insightsCandidates.unpriced')
+    : spentIn(cost, currency);
 
-export const LIVE_REPLAYED = 'Live config, replayed';
+export const LIVE_REPLAYED = t('insights.insightsCandidates.liveReplayed');
 
 const liveOverSearch = (startedAt: string, searches: number): string =>
   searches === 1
-    ? `${LIVE_REPLAYED} (the search’s tasks)`
-    : `${LIVE_REPLAYED} (tasks of the search on ${formatDay(startedAt.slice(0, 10))})`;
+    ? t('insights.insightsCandidates.liveInSearch')
+    : t('insights.insightsCandidates.liveInSearchOn', {
+        startedAt: formatDay(startedAt.slice(0, 10)),
+      });
 
 export type ReplayedMark = 'baseline' | 'searched';
 
 const SOURCES: Record<ReplayedMark, string> = {
-  baseline: 'Live',
-  searched: 'Search',
+  baseline: t('insights.insightsCandidates.live'),
+  searched: t('insights.insightsCandidates.search'),
 };
 
 export const formatSource = (mark: ReplayedMark): string => SOURCES[mark];
@@ -174,22 +180,35 @@ export const stationReplayedPoints = (
 export const changeLinkOf = (candidate: SetCandidate): string | null =>
   candidate.pullRequest?.url ?? null;
 
-const formatRuns = (runs: number): string =>
-  `${formatCount(runs)} ${runs === 1 ? 'run' : 'runs'}`;
+export const replayedTasksOf = (tasks: number, runs: number): string => {
+  if (tasks === 0) {
+    return t('insights.insightsCandidates.noTasksReplayed');
+  }
 
-export const replayedTasksOf = (tasks: number, runs: number): string =>
-  tasks === 0
-    ? 'No tasks replayed yet'
-    : `${formatCount(tasks)} ${tasks === 1 ? 'task' : 'tasks'} replayed${runs === tasks ? '' : `, ${formatRuns(runs)}`}`;
+  return runs === tasks
+    ? t('insights.insightsCandidates.tasksReplayed', {
+        count: tasks,
+        tasks: formatCount(tasks),
+      })
+    : t('insights.insightsCandidates.tasksReplayedInRuns', {
+        count: tasks,
+        tasks: formatCount(tasks),
+        runs: runsCounted(runs),
+      });
+};
 
 export const replayedNote = (points: readonly ReplayedPoint[]): string => {
   const scored = Math.max(0, ...points.map((each) => each.scored));
 
-  return `Replayed points show replay success on up to ${formatRuns(scored)} of past tasks, not live outcomes. Each candidate’s own checks and judge decide whether it succeeded. The task-size filter doesn’t apply.`;
+  return t('insights.insightsCandidates.replayedPointsHint', {
+    count: scored,
+    runs: formatCount(scored),
+  });
 };
 
-export const CANDIDATES_TRUNCATED =
-  'Only the latest replays in this period are counted.';
+export const CANDIDATES_TRUNCATED = t(
+  'insights.insightsCandidates.replaysTruncated',
+);
 
 export const heldOutBrief = (candidate: SetCandidate): string => {
   const heldOut = candidate.heldOut;
@@ -202,26 +221,34 @@ export const heldOutBrief = (candidate: SetCandidate): string => {
   }
 
   return heldOut.state === 'queued' || heldOut.state === 'running'
-    ? 'Replaying'
+    ? t('insights.insightsCandidates.replaying')
     : '–';
 };
 
 export const costBasisNote = ({ shown }: SetCandidate): string | null =>
   shown.costBasis === shown.basis
     ? null
-    : 'Cost is over all its scored runs. The live config is priced in another currency.';
+    : t('insights.insightsCandidates.costBasis');
 
 const SOURCES_NOTE: TooltipNote = {
-  title: 'Source',
+  title: t('insights.insightsCandidates.source'),
   rows: [
-    ['Search', 'A search agent proposed it and Spotlight replayed it'],
-    ['Live', 'The station’s current config, replayed to compare'],
+    [
+      t('insights.insightsCandidates.search'),
+      t('insights.insightsCandidates.searchDescription'),
+    ],
+    [
+      t('insights.insightsCandidates.live'),
+      t('insights.insightsCandidates.liveDescription'),
+    ],
   ],
 };
 
+export const BEST_VALUE = t('insights.insightsCandidates.bestValue');
+
 const CONFIG_NOTE: TooltipNote = {
-  title: 'Best for the cost',
-  body: 'The indigo dot marks a config that no other from the same search, or the live config, matches for less. It can still do worse than live. Gain over live says how it compares.',
+  title: BEST_VALUE,
+  body: t('insights.insightsCandidates.bestValueDescription'),
 };
 
 const GAIN_STEP = 0.1;
@@ -250,39 +277,71 @@ export const gainExtentOf = (
 const gainNote = (extent: number): string => {
   const points = Math.round(extent * 100);
 
-  return `Success points over the live config on the same tasks, from −${points} to +${points}. The middle line is live. The dot is the gain, the line its likely range, and the dashed line the minimum real gain.`;
+  return t('insights.insightsCandidates.gainOverLiveTooltip', { points });
 };
 
 export const candidateHeadings = (
   heldOut: boolean,
   extent: number,
 ): readonly NestedHeading[] => [
-  { label: 'Config', indent: 'inner', tooltip: CONFIG_NOTE },
-  { label: 'What changed', size: 'minmax(7rem,1fr)' },
-  { label: 'Source', tooltip: SOURCES_NOTE },
-  { label: 'Candidate', numeric: true },
-  { label: 'Live', numeric: true },
   {
-    label: 'Gain over live',
+    label: t('insights.insightsCandidates.config'),
+    indent: 'inner',
+    tooltip: CONFIG_NOTE,
+  },
+  {
+    label: t('insights.insightsCandidates.whatChanged'),
+    size: 'minmax(7rem,1fr)',
+  },
+  { label: t('insights.insightsCandidates.source'), tooltip: SOURCES_NOTE },
+  { label: t('insights.insightsCandidates.candidate'), numeric: true },
+  { label: t('insights.insightsCandidates.live'), numeric: true },
+  {
+    label: t('insights.insightsCandidates.gainOverLive'),
     size: 'minmax(8rem,1fr)',
     tooltip: gainNote(extent),
   },
-  { label: 'Cost per run', numeric: true },
-  { label: 'Live cost', numeric: true },
-  ...(heldOut ? [{ label: 'Held out', numeric: true }] : []),
-  { label: 'Runs', numeric: true },
+  { label: t('insights.insightsCandidates.costPerRun'), numeric: true },
+  { label: t('insights.insightsCandidates.liveCost'), numeric: true },
+  ...(heldOut
+    ? [{ label: t('insights.insightsCandidates.heldOut'), numeric: true }]
+    : []),
+  { label: t('insights.insightsCandidates.runs'), numeric: true },
 ];
 
 export const REPLAYED_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Config', indent: 'outer', size: 'minmax(12rem,2fr)' },
-  { label: 'Source', tooltip: SOURCES_NOTE, size: SPREAD },
-  { label: 'Runs scored', numeric: true, size: SPREAD },
-  { label: 'Cost per run', numeric: true, size: SPREAD },
-  { label: 'Replay success', numeric: true, size: SPREAD },
-  { label: 'Held out', numeric: true, size: SPREAD },
+  {
+    label: t('insights.insightsCandidates.config'),
+    indent: 'outer',
+    size: 'minmax(12rem,2fr)',
+  },
+  {
+    label: t('insights.insightsCandidates.source'),
+    tooltip: SOURCES_NOTE,
+    size: SPREAD,
+  },
+  {
+    label: t('insights.insightsCandidates.runsScored'),
+    numeric: true,
+    size: SPREAD,
+  },
+  {
+    label: t('insights.insightsCandidates.costPerRun'),
+    numeric: true,
+    size: SPREAD,
+  },
+  {
+    label: t('insights.insightsCandidates.replaySuccess'),
+    numeric: true,
+    size: SPREAD,
+  },
+  {
+    label: t('insights.insightsCandidates.heldOut'),
+    numeric: true,
+    size: SPREAD,
+  },
 ];
 
-export const CANDIDATES_NOTE =
-  'Each candidate config replayed on past tasks, compared with the live config on the same runs. The candidate’s own checks and judge decide success. Replays don’t change the station’s config.';
+export const CANDIDATES_NOTE = t('insights.insightsCandidates.description');
 
 export const GainScale = createContext(0.5);

@@ -25,7 +25,7 @@ export class StopMispricedCalibrations {
       this.replays,
       this.transaction,
       this.clock,
-      () => this.replays.find(seen.id),
+      () => this.replays.locked(seen.id),
       (replay) =>
         replay.isStoppable && outpricedPlanOf(replay)
           ? replay.stop(

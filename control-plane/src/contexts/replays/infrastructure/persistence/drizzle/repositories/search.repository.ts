@@ -8,7 +8,12 @@ import {
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
-import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { SEARCH_ITERATION_LIFECYCLE } from '@replays/domain/lifecycles/search-iteration.lifecycle';
+import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
+import type {
+  SearchRepository,
+  SearchScope,
+} from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
@@ -45,6 +50,8 @@ import {
   storedAim,
 } from '@replays/infrastructure/persistence/drizzle/pattern-aim.mapper';
 import {
+  replay,
+  replayEntry,
   replaySearch,
   replaySearchIteration,
   type StoredFailureCause,
@@ -80,10 +87,12 @@ import {
   desc,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNotNull,
   isNull,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -96,6 +105,26 @@ type SearchRow = typeof replaySearch.$inferSelect;
 type IterationRow = typeof replaySearchIteration.$inferSelect;
 
 const active = eq(replaySearch.active, true);
+
+// A finished search that has yet to pick, whose gate may have reopened.
+const unpickedGate = and(
+  eq(replaySearch.state, 'finished'),
+  isNull(replaySearch.pick),
+  isNotNull(replaySearch.gate),
+);
+
+const withinScope = (scope: SearchScope): SQL => {
+  if ('teamId' in scope) {
+    return eq(replaySearch.teamId, scope.teamId.value);
+  }
+  if ('lineId' in scope) {
+    return eq(replaySearch.lineId, scope.lineId.value);
+  }
+
+  return 'stationId' in scope
+    ? eq(replaySearch.stationId, scope.stationId.value)
+    : eq(replaySearch.setId, scope.setId.value);
+};
 
 const searchReplayOf = (
   stored: StoredSearchReplay,
@@ -200,6 +229,7 @@ const toIteration = (row: IterationRow, currency: string): SearchIteration =>
         }),
       ),
       attempts: row.attempts,
+      unwritable: row.unwritable,
       incumbent: nonEmpty(row.incumbent) ? CandidateId.of(row.incumbent) : null,
       result: row.result,
       reflectedOn: row.reflectedOn.map(reflectedTaskOf),
@@ -267,6 +297,7 @@ const gateOf = (
       replay: searchReplayOf(each.replay, currency),
     })),
     closed: stored.closed ?? false,
+    stoppedFor: stored.stoppedFor ?? null,
     keep: (stored.keep ?? []).map((each) => CandidateId.of(each)),
     earlier: gateOf(stored.earlier ?? null, currency),
     probe: stored.probe
@@ -290,6 +321,7 @@ const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
       replay: storedReplay(each.replay),
     })),
     closed: gate.isClosed,
+    stoppedFor: gate.stoppedFor,
     keep: gate.keep.map((each) => each.value),
     earlier: storedGate(gate.earlier),
     probe: gate.probe && {
@@ -332,6 +364,7 @@ const toSearch = (
       sizedFrom: row.sizedFrom,
     }),
     objective: row.objective,
+    keep: row.keep,
     aim: aimOf(row.aim),
     gate: gateOf(row.gate, row.ceilingCurrency),
     split: HeldOutSplit.rehydrate({
@@ -367,6 +400,12 @@ const toSearch = (
     judgeSpends,
     version: row.version,
   });
+
+// The end of a search, or of the gate it reopened later.
+const LAST_ENDED_AT =
+  sql<Date>`greatest(${replaySearch.endedAt}, (${replaySearch.pick}->>'decidedAt')::timestamptz)`.mapWith(
+    replaySearch.endedAt,
+  );
 
 // A pick that waits for another config pull request, one ended as superseded before R11-P1-105, or one made again whose config pull request is to open.
 const REPICK = sql`(${replaySearch.pick}->>'reason' = 'pull-request-open' or (${replaySearch.pick}->>'reason' = 'superseded' and ${replaySearch.pick}->>'decidedAt' is null) or (${replaySearch.pick}->>'outcome' = 'picked' and ${replaySearch.pick}->>'repicked' = 'true'))`;
@@ -445,15 +484,32 @@ export class DrizzleSearchRepository implements SearchRepository {
     return found ?? null;
   }
 
-  activeOfLine(lineId: LineId): Promise<readonly Search[]> {
-    return this.withIterations(
-      and(eq(replaySearch.lineId, lineId.value), active),
-    );
-  }
-
   activeOfTeam(teamId: TeamId): Promise<readonly Search[]> {
     return this.withIterations(
       and(eq(replaySearch.teamId, teamId.value), active),
+    );
+  }
+
+  async runningReplays(scope: SearchScope): Promise<readonly Search[]> {
+    return (
+      await this.withIterations(
+        and(
+          withinScope(scope),
+          or(
+            notInArray(replaySearch.state, [...SEARCH_LIFECYCLE.terminal]),
+            unpickedGate,
+          ),
+        ),
+      )
+    ).filter((each) => each.runsReplays);
+  }
+
+  awaitingReplaysOfTeam(teamId: TeamId): Promise<readonly Search[]> {
+    return this.withIterations(
+      and(
+        eq(replaySearch.teamId, teamId.value),
+        eq(replaySearch.awaitsReplays, true),
+      ),
     );
   }
 
@@ -486,14 +542,7 @@ export class DrizzleSearchRepository implements SearchRepository {
   async waiting(): Promise<readonly Search[]> {
     return (
       await this.withIterations(
-        or(
-          eq(replaySearch.state, 'waiting'),
-          and(
-            eq(replaySearch.state, 'finished'),
-            isNull(replaySearch.pick),
-            isNotNull(replaySearch.gate),
-          ),
-        ),
+        or(eq(replaySearch.state, 'waiting'), unpickedGate),
       )
     ).filter((each) => each.waitsForGateTasks);
   }
@@ -563,12 +612,41 @@ export class DrizzleSearchRepository implements SearchRepository {
     return this.withIterations(eq(replaySearch.teamId, teamId.value));
   }
 
-  advancing(): Promise<readonly Search[]> {
+  advancing(endedAfter: Date): Promise<readonly Search[]> {
     return this.withIterations(
       or(
         active,
         eq(replaySearch.awaitsReplays, true),
         eq(replaySearch.awaitsAgentSpend, true),
+        and(
+          gt(replaySearch.endedAt, endedAfter),
+          exists(
+            this.context.db
+              .select({ one: replaySearchIteration.number })
+              .from(replaySearchIteration)
+              .where(
+                and(
+                  eq(replaySearchIteration.searchId, replaySearch.id),
+                  isNotNull(replaySearchIteration.runId),
+                  notInArray(replaySearchIteration.state, [
+                    ...SEARCH_ITERATION_LIFECYCLE.terminal,
+                  ]),
+                ),
+              ),
+          ),
+        ),
+        // Its replays still have runs; whether they are to be cancelled, the search says.
+        and(
+          gt(LAST_ENDED_AT, endedAfter),
+          inArray(
+            replaySearch.id,
+            this.context.db
+              .select({ id: replay.searchId })
+              .from(replay)
+              .innerJoin(replayEntry, eq(replayEntry.replayId, replay.id))
+              .where(eq(replayEntry.occupying, true)),
+          ),
+        ),
       ),
     );
   }
@@ -644,6 +722,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       repeats: aggregate.budget.repeats,
       agentRuns: aggregate.budget.agentRuns,
       objective: aggregate.objective,
+      keep: aggregate.keep,
       aim: storedAim(aggregate.aim),
       gate: storedGate(aggregate.gate),
       split: {
@@ -695,6 +774,7 @@ export class DrizzleSearchRepository implements SearchRepository {
             requestedBy: proposal.requestedBy?.value ?? null,
           })),
           attempts: each.attempts,
+          unwritable: each.unwritable,
           agentSpent: optionalStoredSpent(each.agentSpent),
           incumbent: each.incumbent?.value ?? null,
           result: each.result,

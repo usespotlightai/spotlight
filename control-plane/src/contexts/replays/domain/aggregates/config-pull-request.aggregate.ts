@@ -87,6 +87,8 @@ export interface OpenedPullRequest {
 export interface HostClose {
   readonly merged: boolean;
   readonly at: Date;
+  // Its place among the pull request's closes, merges and reopens, as the GitHub context gives it. When Replays asked GitHub itself there is none, so the second GitHub closed it in stands in.
+  readonly stateAt?: Date;
 }
 
 // How a merged config pull request was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
@@ -114,6 +116,8 @@ export interface ConfigPullRequestSource {
 export interface PullRequestOnHost extends OpenedPullRequest {
   readonly path: ConfigPath;
   readonly checkedAt: Date;
+  // When it last closed, merged or reopened, in the order the GitHub context gives them, to know one that is heard of late by.
+  readonly stateAt: Date | null;
 }
 
 // Why Spotlight closes it: the live config moved on, or its canary did worse than live. For a stale one, the fields it writes that the live config moved on from; null when Spotlight could not tell which fields it writes.
@@ -140,6 +144,9 @@ export type ClosedAs =
       readonly closeFailure: ConfigPullRequestReason | null;
       readonly movedFields: null;
     };
+
+// Where the live config is, seen from a config pull request: still where merging it makes its change, already at what it writes, or moved on, so that merging would undo what is live.
+export type LiveStanding = 'pending' | 'live' | 'stale';
 
 // The station's live config now, compared with the change a pull request proposes.
 export interface LiveComparison {
@@ -195,6 +202,7 @@ const onHostOf = (
   basedOn: stage.basedOn,
   proposing: stage.proposing,
   checkedAt: stage.checkedAt,
+  stateAt: stage.stateAt,
 });
 
 // A search's pick, or the claims a judge proposal would give the station's judge.
@@ -229,6 +237,8 @@ interface State {
   readonly stage: ConfigPullRequestStage;
   readonly retries: number;
   readonly lastCommit: CommitSha | null;
+  // The files that commit adds to the repository for the station.
+  readonly madeFiles: readonly string[];
   // Fixed when it opens, for a change proposed for a canary.
   readonly canaryRoute: CanaryRoute | null;
   readonly createdAt: Date;
@@ -241,6 +251,14 @@ const slugOf = (name: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'candidate';
+
+// What waits for its pull request, in the words a person reads.
+const WAITING = {
+  search: 'the pick',
+  revert: 'the revert',
+  judge: "the judge's claims",
+  ceiling: 'the ceiling',
+} as const satisfies Record<ConfigPullRequestOrigin['kind'], string>;
 
 export class ConfigPullRequest extends EventRecorder {
   private constructor(
@@ -285,6 +303,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -324,6 +343,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -364,6 +384,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -409,6 +430,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -578,6 +600,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.onHost?.checkedAt ?? null;
   }
 
+  get stateAt(): Date | null {
+    return this.onHost?.stateAt ?? null;
+  }
+
   get closedBecause(): ConfigPullRequestCloseReason | null {
     const { stage } = this.state;
 
@@ -643,6 +669,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.state.lastCommit;
   }
 
+  get madeFiles(): readonly string[] {
+    return this.state.madeFiles;
+  }
+
   get dueAt(): Date | null {
     const { stage } = this.state;
 
@@ -693,16 +723,68 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ stage: { ...due, dueAt: until } });
   }
 
-  commit(commit: CommitSha, at: Date): ConfigPullRequest {
+  commit(
+    commit: CommitSha,
+    madeFiles: readonly string[],
+    at: Date,
+  ): ConfigPullRequest {
     this.stageIn(['opening', 'blocked']);
 
-    return this.with({ lastCommit: commit, updatedAt: at });
+    return this.with({ lastCommit: commit, madeFiles, updatedAt: at });
+  }
+
+  // Another commit of Spotlight's than the one it kept, as another server wrote it: nobody can tell which files that one made.
+  holding(commit: CommitSha, at: Date): ConfigPullRequest {
+    return commit === this.lastCommit ? this : this.commit(commit, [], at);
+  }
+
+  // Once its pull request may hold another commit than the one that made them. The next change then makes a new file, rather than write into one that may be somebody else's.
+  withoutMadeFiles(): ConfigPullRequest {
+    return this.with({ madeFiles: [] });
+  }
+
+  // Its commit is the one thing kept since this claim; anything more means that another server took it over, or that it was deleted.
+  isStillClaimed(now: ConfigPullRequest | null): boolean {
+    return now?.version === this.version + 1;
   }
 
   open(
     opened: OpenedPullRequest,
     at: Date,
     canaryRoute: CanaryRoute | null = null,
+  ): ConfigPullRequest {
+    const { station } = this.state;
+
+    return this.knownOnHost(
+      opened,
+      at,
+      canaryRoute,
+      new ConfigPullRequestOpened(
+        this.state.id,
+        station.workspaceId,
+        station.teamId,
+        station.stationId,
+        opened.proposing,
+        opened.url,
+        at,
+      ),
+    );
+  }
+
+  // Somebody closed or merged it before Spotlight knew of it: nobody hears that it opened, and no canary of it starts.
+  openedAndSettled(
+    opened: OpenedPullRequest,
+    close: HostClose,
+    at: Date,
+  ): ConfigPullRequest {
+    return this.knownOnHost(opened, at, null, null).recordHostClose(close);
+  }
+
+  private knownOnHost(
+    opened: OpenedPullRequest,
+    at: Date,
+    canaryRoute: CanaryRoute | null,
+    news: ConfigPullRequestOpened | null,
   ): ConfigPullRequest {
     const { path, kind: was } = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions.open.from,
@@ -718,35 +800,30 @@ export class ConfigPullRequest extends EventRecorder {
         basedOn: opened.basedOn,
         proposing: opened.proposing,
         checkedAt: at,
+        stateAt: null,
       },
       canaryRoute,
       updatedAt: at,
     });
-    const { station } = this.state;
 
-    next.record(
-      new ConfigPullRequestOpened(
-        this.state.id,
-        station.workspaceId,
-        station.teamId,
-        station.stationId,
-        opened.proposing,
-        opened.url,
-        at,
-      ),
-    );
-
+    if (news) {
+      next.record(news);
+    }
     if (was === 'blocked') {
       next.record(
-        new ConfigPullRequestUnblocked(this.state.id, station.workspaceId, at),
+        new ConfigPullRequestUnblocked(
+          this.state.id,
+          this.state.station.workspaceId,
+          at,
+        ),
       );
     }
 
     return next;
   }
 
-  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale.
-  isStale(live: LiveComparison | null): boolean {
+  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale. Null once it is not open.
+  standingAgainst(live: LiveComparison | null): LiveStanding | null {
     const { stage } = this.state;
 
     if (
@@ -755,19 +832,25 @@ export class ConfigPullRequest extends EventRecorder {
         CONFIG_PULL_REQUEST_LIFECYCLE.transitions.closeAsStale.from,
       )
     ) {
-      return false;
+      return null;
     }
     if (!live) {
-      return true;
+      return 'stale';
     }
-    if (
-      live.fingerprint.equals(stage.basedOn) ||
-      live.fingerprint.equals(stage.proposing)
-    ) {
-      return false;
+    if (live.fingerprint.equals(stage.basedOn)) {
+      return 'pending';
+    }
+    if (live.fingerprint.equals(stage.proposing)) {
+      return 'live';
     }
 
-    return live.status === null || live.status.kind === 'drift';
+    return live.status === null || live.status.kind === 'drift'
+      ? 'stale'
+      : live.status.kind;
+  }
+
+  isStale(live: LiveComparison | null): boolean {
+    return this.standingAgainst(live) === 'stale';
   }
 
   closeIfStale(live: LiveComparison | null, at: Date): ConfigPullRequest {
@@ -834,24 +917,46 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   closeFailed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
-    return this.ended('giveUpClosing', at, reason);
+    return this.ended('giveUpClosing', at, reason, null);
   }
 
-  closed(at: Date): ConfigPullRequest {
-    return this.ended('close', at, null);
+  // Spotlight closed it on the code host, which says at what time.
+  closed(at: Date, closedAt: Date | null): ConfigPullRequest {
+    return this.ended('close', at, null, closedAt);
   }
 
+  // Closes and reopens can be heard of late, twice or in any order. Only one later than the last it knows of says something new. A merge is always the last.
   recordHostClose(close: HostClose): ConfigPullRequest {
-    const event = close.merged ? 'mergeOnHost' : 'closeOnHost';
+    const { stage } = this.state;
+    const { at, stateAt = this.placeOfClose(at) } = close;
 
-    return CONFIG_PULL_REQUEST_LIFECYCLE.can(event, this.state.stage.kind)
-      ? this.ended(event, close.at, null)
+    if (close.merged) {
+      return CONFIG_PULL_REQUEST_LIFECYCLE.can('mergeOnHost', stage.kind)
+        ? this.ended('mergeOnHost', at, null, stateAt)
+        : this;
+    }
+    if (!this.isNews(stateAt)) {
+      return this;
+    }
+    if (stage.kind === 'closed') {
+      return this.with({ stage: { ...stage, stateAt } });
+    }
+
+    return CONFIG_PULL_REQUEST_LIFECYCLE.can('closeOnHost', stage.kind)
+      ? this.ended('closeOnHost', at, null, stateAt)
       : this;
   }
 
-  reopened(at: Date): ConfigPullRequest {
+  reopened(at: Date, stateAt: Date = at): ConfigPullRequest {
     const { stage, station } = this.state;
 
+    if (!this.isNews(stateAt)) {
+      return this;
+    }
+    // The close it followed is still to come.
+    if (stage.kind === 'opened' || stage.kind === 'closing') {
+      return this.with({ stage: { ...stage, stateAt } });
+    }
     if (
       !isStageAt(stage, CONFIG_PULL_REQUEST_LIFECYCLE.transitions.reopen.from)
     ) {
@@ -863,6 +968,7 @@ export class ConfigPullRequest extends EventRecorder {
         ...onHostOf(stage),
         kind: this.next('reopen'),
         checkedAt: at,
+        stateAt,
       },
       updatedAt: at,
     });
@@ -880,6 +986,21 @@ export class ConfigPullRequest extends EventRecorder {
     );
 
     return reopened;
+  }
+
+  // GitHub answers with whole seconds. One it still shows as closed after a reopen in that second closed after the reopen.
+  private placeOfClose(at: Date): Date {
+    const last = this.stateAt;
+
+    return last !== null &&
+      this.isOpen &&
+      Math.floor(last.getTime() / 1000) === Math.floor(at.getTime() / 1000)
+      ? new Date(Math.max(last.getTime() + 1, at.getTime()))
+      : at;
+  }
+
+  private isNews(stateAt: Date): boolean {
+    return this.stateAt === null || stateAt.getTime() > this.stateAt.getTime();
   }
 
   // The live config of a merged pull request's station: the first time it has the proposed change, the change took effect; once it did, a live config back at what the change was proved on undoes it. Where Spotlight can tell which fields the change writes, only those fields count, so a team's edit to another field before the merge does not hide either (R11-P2-95).
@@ -942,12 +1063,17 @@ export class ConfigPullRequest extends EventRecorder {
     event: ConfigPullRequestEndEvent,
     at: Date,
     closeFailure: ConfigPullRequestReason | null,
+    // Null when nothing closed on GitHub, or GitHub did not say when.
+    stateAt: Date | null,
   ): ConfigPullRequest {
     const from = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions[event].from,
     );
     const { station } = this.state;
-    const onHost = onHostOf(from);
+    const onHost = {
+      ...onHostOf(from),
+      stateAt: stateAt && this.isNews(stateAt) ? stateAt : this.stateAt,
+    };
 
     if (event === 'mergeOnHost') {
       const merged = this.with({
@@ -1035,7 +1161,7 @@ export class ConfigPullRequest extends EventRecorder {
       return this.failed(
         ConfigPullRequestReason.of({
           code: reason.code,
-          message: `Spotlight kept the pick for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
+          message: `Spotlight kept ${WAITING[this.state.origin.kind]} for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
           attribute: reason.attribute,
           expression: reason.expression,
           wanted: reason.wanted,
@@ -1074,13 +1200,15 @@ export class ConfigPullRequest extends EventRecorder {
     return blocked;
   }
 
-  // The live config of the station is no longer the one the search tested the pick against.
+  // The live config of the station is no longer the one the search tested the pick against, or the judge's claims were written for.
   liveMovedOn(at: Date): ConfigPullRequest {
     return this.failed(
       ConfigPullRequestReason.of({
         code: 'live-changed',
         message:
-          "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
+          this.state.origin.kind === 'judge'
+            ? "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs."
+            : "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
       }),
       at,
     );

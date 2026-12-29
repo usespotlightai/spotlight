@@ -12,6 +12,12 @@ export interface ReplayRepository {
 
   findMany(ids: readonly ReplayId[]): Promise<readonly Replay[]>;
 
+  /** As it is once the save in progress ends, and held from others until the transaction ends. */
+  locked(id: ReplayId): Promise<Replay | null>;
+
+  /** As `locked`, one after the other in the order of their ids: whoever locks several locks them together, so no two wait in a circle. */
+  lockedMany(ids: readonly ReplayId[]): Promise<readonly Replay[]>;
+
   ranAs(run: RunId): Promise<Replay | null>;
 
   ofSet(setId: ReplaySetId): Promise<readonly Replay[]>;

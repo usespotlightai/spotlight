@@ -52,7 +52,7 @@ export const waitingFor = (
             quiet: null,
             image: null,
             until: null,
-            harness: null,
+            harness: reason === 'harness-unavailable' ? 'codex' : null,
           },
         },
         ...before,

@@ -21,6 +21,7 @@ const provided = (taskId: string | null) =>
       teamId="team_1"
       taskId={taskId}
       repository={null}
+      changeStack={null}
       alone
       review={undefined}
     >

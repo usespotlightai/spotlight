@@ -11,6 +11,7 @@ import type { IntegrationLogo } from '@integrations/domain/value-objects/integra
 import type { Poll } from '@integrations/domain/value-objects/poll.vo';
 import type { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import type { Schedule } from '@integrations/domain/value-objects/schedule.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import type { Webhook } from '@integrations/domain/value-objects/webhook.vo';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
@@ -62,6 +63,7 @@ export class Integration {
     readonly actsAs: ActsAs,
     readonly writtenTools: readonly ProvidedTool[],
     readonly apiSpec: ApiSpecKind | null,
+    readonly tokenGoesTo: TokenDestinations,
   ) {}
 
   static of(input: {
@@ -78,6 +80,7 @@ export class Integration {
     actsAs?: ActsAs;
     apiSpecs?: readonly ApiSpecKind[];
     writtenTools?: readonly ProvidedTool[];
+    tokenGoesTo?: TokenDestinations;
   }): Integration {
     const key = input.key;
     const webhook = input.webhook ?? null;
@@ -193,6 +196,7 @@ export class Integration {
       actsAs,
       tools,
       apiSpecs[0] ?? null,
+      input.tokenGoesTo ?? TokenDestinations.nowhere(),
     );
   }
 

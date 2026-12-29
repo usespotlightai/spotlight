@@ -31,6 +31,7 @@ export function MemoryThread({
 
   return (
     <RunThread
+      key={about.runId}
       {...about}
       trail={trail}
       docked={docked}

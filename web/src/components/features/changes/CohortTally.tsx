@@ -4,6 +4,7 @@ import {
   cohortTallyOf,
   type StackCohort,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 type CohortTallyProps = {
   stack: ChangeStack;
@@ -15,9 +16,7 @@ export function CohortTally({ stack, cohort }: CohortTallyProps) {
 
   return (
     <span className="flex items-center gap-1.5 text-muted-foreground">
-      <span>
-        {tally.files} {tally.files === 1 ? 'file' : 'files'}
-      </span>
+      <span>{t('changes.files.count', { count: tally.files })}</span>
       <DiffStat added={tally.added} removed={tally.removed} always />
     </span>
   );

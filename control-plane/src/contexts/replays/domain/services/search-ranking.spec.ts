@@ -11,7 +11,7 @@ const point = (
     heldOutScore: number | null;
     searchedSignificance: GainSignificance | null;
     heldOutSignificance: GainSignificance | null;
-    costPerRun: number | null;
+    comparableCost: number | null;
   }> = {},
 ) => ({
   candidateId: CandidateId.of(id),
@@ -26,7 +26,7 @@ const point = (
     over.heldOutSignificance === undefined
       ? 'within-noise'
       : over.heldOutSignificance,
-  costPerRun: over.costPerRun ?? null,
+  comparableCost: over.comparableCost ?? null,
 });
 
 const names = (points: readonly { candidateId: CandidateId }[]) =>
@@ -39,8 +39,8 @@ describe('rankedOf', () => {
         rankedOf(
           [
             point('seed', { seed: true, searchScore: 0.5, heldOutScore: 1 }),
-            point('terse', { searchScore: 0.8, costPerRun: 2 }),
-            point('firmer', { searchScore: 0.8, costPerRun: 1 }),
+            point('terse', { searchScore: 0.8, comparableCost: 2 }),
+            point('firmer', { searchScore: 0.8, comparableCost: 1 }),
             point('unscored'),
           ],
           'success',
@@ -72,7 +72,7 @@ describe('rankedOf', () => {
           [
             point('b', { searchScore: 1 }),
             point('a', { searchScore: 1 }),
-            point('c', { searchScore: 1, costPerRun: 3 }),
+            point('c', { searchScore: 1, comparableCost: 3 }),
           ],
           'success',
         ),
@@ -85,16 +85,16 @@ describe('rankedOf', () => {
       names(
         rankedOf(
           [
-            point('seed', { seed: true, searchScore: 0.96, costPerRun: 2 }),
+            point('seed', { seed: true, searchScore: 0.96, comparableCost: 2 }),
             point('cheap-but-worse', {
               searchScore: 0.7,
-              costPerRun: 0.5,
+              comparableCost: 0.5,
               searchedSignificance: 'worse',
             }),
-            point('cheaper', { searchScore: 0.94, costPerRun: 1 }),
+            point('cheaper', { searchScore: 0.94, comparableCost: 1 }),
             point('better-and-dear', {
               searchScore: 1,
-              costPerRun: 3,
+              comparableCost: 3,
               searchedSignificance: 'better',
             }),
             point('uncompared', { searchScore: 1, searchedSignificance: null }),
@@ -114,18 +114,18 @@ describe('rankedOf', () => {
               seed: true,
               searchScore: 0.9,
               heldOutScore: 0.9,
-              costPerRun: 2,
+              comparableCost: 2,
             }),
             point('overfit', {
               searchScore: 0.9,
               heldOutScore: 0.6,
-              costPerRun: 0.5,
+              comparableCost: 0.5,
               heldOutSignificance: 'worse',
             }),
             point('steady', {
               searchScore: 0.9,
               heldOutScore: 0.88,
-              costPerRun: 1,
+              comparableCost: 1,
               searchedSignificance: 'worse',
             }),
           ],

@@ -9,6 +9,7 @@ import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/drizzle/repositories/network-call.repository';
 import { networkCall } from '@runs/infrastructure/persistence/drizzle/schemas/network-call.schema';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -16,7 +17,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { pushSchema } from 'drizzle-kit/api';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -49,6 +50,7 @@ const queued = async (
       headers: { 'content-type': 'application/json' },
       body: new TextEncoder().encode(`{"call":${ids}}`),
       timeoutMs: 10_000,
+      confidentialHeaders: [],
     }),
     placement: over.placement ?? RunnerPlacement.anywhere(),
     expiresAt: over.expiresAt ?? new Date(at.getTime() + 15_000),
@@ -104,6 +106,88 @@ describe('DrizzleNetworkCallRepository', () => {
     );
     expect(found?.stateAt(NOW)).toBe('waiting');
     expect(found?.expiresAt).toEqual(call.expiresAt);
+  });
+
+  it('claims, expires and purges a call that was stored with a longer address', async () => {
+    const long = await queued();
+    const other = await queued({ at: later(1) });
+    await database.db
+      .update(networkCall)
+      .set({ url: 'https://a.example.com/'.padEnd(10_000, 'x') })
+      .where(eq(networkCall.id, long.id.value));
+
+    for (const { id } of [long, other]) {
+      const claimed = await claims.next(
+        WorkspaceId.of('ws_1'),
+        HOST,
+        NO_LABELS,
+        NOW,
+        TOKEN,
+      );
+
+      expect(claimed?.id).toEqual(id);
+    }
+
+    await calls.save(present(await calls.find(long.id)).expire(later(60_000)));
+    const expired = present(await calls.find(long.id));
+
+    expect(expired.stateAt(later(60_000))).toBe('expired');
+    await calls.save(expired.purge(later(8 * 24 * 60 * 60_000)));
+    await expect(calls.find(long.id)).resolves.toBeNull();
+  });
+
+  it('stores which headers are confidential, and no password once it is answered', async () => {
+    const call = NetworkCall.queue({
+      id: NetworkCallId.of(`call_${++ids}`),
+      workspaceId: WorkspaceId.of('ws_1'),
+      request: NetworkRequest.of({
+        method: 'POST',
+        url: 'http://me:pa55word@audit.internal/hooks',
+        headers: { 'x-token': 'token_1234' },
+        body: new Uint8Array(),
+        timeoutMs: 10_000,
+        confidentialHeaders: ['x-token'],
+      }),
+      placement: RunnerPlacement.anywhere(),
+      expiresAt: later(15_000),
+      now: NOW,
+    });
+    await calls.add(call);
+
+    const claimed = present(
+      await claims.next(WorkspaceId.of('ws_1'), HOST, NO_LABELS, NOW, TOKEN),
+    );
+    expect(claimed.request.confidentialHeaders).toEqual(['x-token']);
+    await calls.save(
+      present(await calls.find(call.id)).recordResponse(
+        HOST,
+        NetworkResponse.of({
+          status: 200,
+          body: Buffer.from('token_1234 pa55word'),
+          ms: 5,
+        }),
+        NOW,
+      ),
+    );
+
+    const stored = present(
+      firstOf(await database.db.select().from(networkCall)),
+    );
+    expect(stored.url).toBe('http://audit.internal/hooks');
+    expect(Buffer.from(stored.responseBody ?? '', 'base64').toString()).toBe(
+      '[secret] [secret]',
+    );
+  });
+
+  it('takes a call that a version before the column queues', async () => {
+    const call = await queued();
+    await database.db.execute(
+      sql`update network_call set confidential_headers = default where id = ${call.id.value}`,
+    );
+
+    expect((await calls.find(call.id))?.request.confidentialHeaders).toEqual(
+      [],
+    );
   });
 
   it('hands the oldest waiting call of the workspace to a host', async () => {
@@ -201,6 +285,7 @@ describe('DrizzleNetworkCallRepository', () => {
         calls,
         { generate: () => 'unused' },
         clock,
+        entriesApart(clock.now).apart,
       ).stateOf(claimed.id.value),
     ).toEqual({
       kind: 'answered',
@@ -208,6 +293,7 @@ describe('DrizzleNetworkCallRepository', () => {
         status: 200,
         headers: { 'content-type': 'application/json' },
         body: new TextEncoder().encode('{"deny":"not today"}'),
+        mayBeCut: false,
         ms: 84,
         error: null,
       },
@@ -231,12 +317,13 @@ describe('DrizzleNetworkCallRepository', () => {
       ),
     );
     const expired = await queued({ at: later(-20_000), expiresAt: later(-1) });
-    const [expiring, ...more] = await calls.expiringBy(NOW, 10);
+    const [expiring, ...more] = await calls.expiringBy(NOW, 10, []);
 
     expect(expiring.id).toEqual(expired.id);
     expect(more).toEqual([]);
+    expect(await calls.expiringBy(NOW, 10, [expiring.id.value])).toEqual([]);
 
-    await calls.save(expiring.expire(NOW));
+    await calls.save(expired.expire(NOW));
 
     const stored = await database.db
       .select({
@@ -303,16 +390,25 @@ describe('DrizzleNetworkCallRepository', () => {
     });
 
     const week = 7 * 24 * 60 * 60_000;
-    expect(await calls.completedBy(later(1_000 - 1), 10)).toEqual([]);
+    expect(await calls.completedBy(later(1_000 - 1), 10, [])).toEqual([]);
 
-    const completed = firstOf(await calls.completedBy(later(1_000), 10));
+    const completed = firstOf(await calls.completedBy(later(1_000), 10, []));
 
     if (completed === undefined) {
       throw new Error('expected a completed call');
     }
     expect(completed.id).toEqual(waited.id);
 
-    await calls.save(completed.purge(later(1_000 + week)));
+    expect(
+      await calls.completedBy(later(1_000), 10, [completed.id.value]),
+    ).toEqual([]);
+
+    const loaded = await calls.find(completed.id);
+
+    if (!loaded) {
+      throw new Error('expected the completed call');
+    }
+    await calls.save(loaded.purge(later(1_000 + week)));
 
     expect(await calls.find(waited.id)).toBeNull();
   });

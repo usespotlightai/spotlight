@@ -84,7 +84,7 @@ const refreshing = (
 ) =>
   refreshOf(
     set,
-    runs,
+    { recent: runs, held: runs.filter((each) => set.includes(each.runId)) },
     {
       outcomes,
       references: new Map(
@@ -198,6 +198,22 @@ describe('refreshOf', () => {
     ]);
   });
 
+  it('fills a free place with a run whose outcome is known before a newer one nobody knows the outcome of', () => {
+    const accepted = runsNamed('accepted', REPLAY_SET_SIZE - 1);
+    const changes = refreshing(
+      setOf(accepted.map((run) => entry(run, NOW))),
+      [recent('unknown'), recent('accepted_later')],
+      outcomesOf(
+        Object.fromEntries(
+          [...accepted, 'accepted_later'].map((run) => [run, 'accepted']),
+        ),
+      ),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['accepted_later']);
+  });
+
   it('takes only runs whose task has an accepted change, lets go of kept ones without, and evens out the rest', () => {
     const changes = refreshing(
       setOf([entry('kept_failed', NOW), entry('kept_unaccepted', daysAgo(1))]),
@@ -232,7 +248,7 @@ describe('refreshOf', () => {
     ]);
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([
@@ -264,7 +280,7 @@ describe('refreshOf', () => {
     const set = setOf([entry('kept', NOW), entry('stackless', daysAgo(1))]);
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([
@@ -302,7 +318,7 @@ describe('refreshOf', () => {
     const refreshedAs = (outcome: 'sent-back' | 'accepted') =>
       refreshOf(
         set,
-        [],
+        { recent: [], held: [] },
         {
           outcomes: outcomesOf({ first: outcome }),
           references: new Map([
@@ -341,7 +357,7 @@ describe('refreshOf', () => {
     });
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([['run_1', fresh]]),
@@ -399,6 +415,92 @@ describe('refreshOf', () => {
 
     expect(removed(changes)).toEqual(['run_1']);
     expect(added(changes)).toEqual(['run_3']);
+  });
+
+  it.each(['archive-gone', 'task-gone'] as const)(
+    'lets go of a kept run that can never be replayed again: %s',
+    (unreplayableReason) => {
+      const changes = refreshing(
+        setOf([entry('run_1', NOW)]),
+        [{ ...recent('run_1'), unreplayableReason, reason: 'It is gone.' }],
+        NO_OUTCOMES,
+        NOW,
+      );
+
+      expect(removed(changes)).toEqual(['run_1']);
+      expect(added(changes)).toEqual([]);
+    },
+  );
+
+  it('keeps a run while a file of its briefing cannot be found', () => {
+    const changes = refreshing(
+      setOf([entry('run_1', NOW)]),
+      [
+        {
+          ...recent('run_1'),
+          unreplayableReason: 'attachments-gone',
+          reason: 'A file is gone.',
+        },
+      ],
+      NO_OUTCOMES,
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual([]);
+  });
+
+  it('lets go of a held run that went on with an answer though it is not among the recent ones, and keeps one nothing is known of', () => {
+    const set = setOf([entry('answered', NOW), entry('unknown', NOW)]);
+    const changes = refreshOf(
+      set,
+      {
+        recent: [],
+        held: [
+          {
+            runId: RunId.of('answered'),
+            unreplayableReason: 'asked-a-person',
+          },
+        ],
+      },
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map(
+          set.runs.map((run) => [run.value, acceptedOf(run)]),
+        ),
+        firstRuns: firstRunsAmong(set.runs),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['answered']);
+  });
+
+  it('lets go of a kept run that asked a person, though its pinned reference gives the judge nothing either', () => {
+    const set = setOf([entry('run_1', NOW)]);
+    const changes = refreshOf(
+      set,
+      {
+        recent: [],
+        held: [
+          {
+            runId: RunId.of('run_1'),
+            unreplayableReason: 'asked-a-person',
+          },
+        ],
+      },
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([
+          ['run_1', acceptedOf(RunId.of('run_1'), ['cs_own'])],
+        ]),
+        firstRuns: firstRunsAmong(set.runs),
+        unresolved: new Set(['run_1']),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['run_1']);
+    expect(added(changes)).toEqual([]);
   });
 
   it('lets go of a run whose task a reflection blamed, and never takes that task back', () => {
@@ -539,6 +641,26 @@ describe('refreshOf', () => {
     expect(removed(changes)).toEqual([...accepted].reverse().slice(0, 3));
   });
 
+  it('gives up a run for one people sent back though that one is older', () => {
+    const accepted = runsNamed('accepted', REPLAY_SET_SIZE);
+    const changes = refreshing(
+      setOf(accepted.map((run) => entry(run, daysAgo(1)))),
+      [
+        recent('sent_newer', 'task_newer', daysAgo(40)),
+        recent('sent_older', 'task_older', daysAgo(50)),
+      ],
+      outcomesOf({
+        ...Object.fromEntries(accepted.map((run) => [run, 'accepted'])),
+        sent_newer: 'sent-back',
+        sent_older: 'sent-back',
+      }),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['sent_newer', 'sent_older']);
+    expect(removed(changes)).toEqual(['accepted_0', 'accepted_1']);
+  });
+
   it('stops giving up runs once that would no longer even the set out', () => {
     const accepted = runsNamed('accepted', 16);
     const sentBack = runsNamed('kept_sent', 14);
@@ -571,7 +693,7 @@ describe('refreshOf', () => {
 
     const changes = refreshOf(
       set,
-      runs,
+      { recent: runs, held: [] },
       {
         outcomes: outcomesOf({
           ...Object.fromEntries(sentBack.map((run) => [run, 'sent-back'])),

@@ -1,10 +1,9 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -22,6 +21,20 @@ export const liveChannel = pgTable(
       sql`${table.lastSequence} > 0`,
     ),
   ],
+);
+
+export const livePendingNotice = pgTable(
+  'live_pending_notice',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    channel: text('channel').notNull(),
+    topic: text('topic').notNull(),
+    ids: jsonb('ids').$type<Record<string, string>>().notNull(),
+    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+  },
+  (table) => [index('live_pending_notice_channel_idx').on(table.channel)],
 );
 
 export const liveNotice = pgTable(

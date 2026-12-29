@@ -1,9 +1,11 @@
 import {
   keepPreviousData,
+  queryOptions,
   useQuery,
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import {
   type BoardPullRequestResponseDto,
   listBoardPullRequests,
@@ -23,16 +25,16 @@ const taskPullRequestKeys = {
 
 const POLL_MS = 30_000;
 
-export function useTaskPullRequests(
+export const taskPullRequestsQuery = (
   teamId: string | undefined,
   taskId: string | null | undefined,
-): UseQueryResult<TaskPullRequestResponseDto[]> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return useQuery({
+): SharedQuery<
+  TaskPullRequestResponseDto[],
+  ReturnType<typeof taskPullRequestKeys.forTask>
+> =>
+  queryOptions({
     queryKey: taskPullRequestKeys.forTask(taskId ?? undefined),
     enabled: Boolean(teamId) && Boolean(taskId),
-    refetchInterval: livePollMs,
     queryFn: async () => {
       const { data } = await listTaskPullRequests({
         path: { teamId: required(teamId), taskId: required(taskId) },
@@ -40,6 +42,17 @@ export function useTaskPullRequests(
       });
       return data;
     },
+  });
+
+export function useTaskPullRequests(
+  teamId: string | undefined,
+  taskId: string | null | undefined,
+): UseQueryResult<TaskPullRequestResponseDto[]> {
+  const livePollMs = useLivePoll(POLL_MS);
+
+  return useQuery({
+    ...taskPullRequestsQuery(teamId, taskId),
+    refetchInterval: livePollMs,
   });
 }
 

@@ -113,10 +113,11 @@ describe('UserEmail', () => {
     expect(email.verify({ by: ada, owner: null, now: NEXT_DAY })).toBe(email);
   });
 
-  it('refuses verification by another account', () => {
+  it('refuses verification by another account, without naming the address', () => {
     expect(() =>
       added().verify({ by: grace, owner: null, now: LATER }),
-    ).toThrow(NotYourEmailError);
+    ).toThrow(new NotYourEmailError());
+    expect(new NotYourEmailError().message).not.toContain('@');
   });
 
   it('refuses verification after the link runs out', () => {

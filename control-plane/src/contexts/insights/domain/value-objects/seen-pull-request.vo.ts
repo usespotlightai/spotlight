@@ -135,4 +135,11 @@ export class SeenPullRequest implements SeenPullRequestFields {
       }),
     });
   }
+
+  // GitHub's record starts its versions again once it was purged and recorded anew, so its time decides before its version.
+  saidAfter(other: SeenPullRequest): boolean {
+    const later = this.updatedAt.getTime() - other.updatedAt.getTime();
+
+    return later > 0 || (later === 0 && this.version > other.version);
+  }
 }

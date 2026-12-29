@@ -19,6 +19,8 @@ export interface OwnOAuth2Client {
 export interface OAuth2ClientSource {
   readonly own: OwnOAuth2Client | null;
   readonly server: AuthorizationServer | null;
+  readonly authorize: string;
+  readonly token: string;
 }
 
 export interface OAuth2ClientsPort {
@@ -27,4 +29,12 @@ export interface OAuth2ClientsPort {
     integration: IntegrationKey,
     source: OAuth2ClientSource,
   ): Promise<OAuth2Client | null>;
+
+  // The client for a token address that was agreed to, where the server names another one now.
+  // An unbound one can be used again once the deployment names its addresses.
+  existingAt(
+    teamId: TeamId,
+    integration: IntegrationKey,
+    tokenUrl: string,
+  ): Promise<OAuth2Client | 'unbound' | null>;
 }

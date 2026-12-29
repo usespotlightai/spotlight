@@ -14,6 +14,10 @@ import {
   plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
+import {
+  countFrom,
+  countThrough,
+} from '@maintenance/domain/services/usage-detectors/run-window';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
 import type {
   EarlyReadsRead,
@@ -544,9 +548,7 @@ export const rediscoveryFindings = (input: {
         station: input.station,
         runs: recent,
         found,
-        read: inWindow.filter(
-          (each) => each.beganAt.getTime() >= first.beganAt.getTime(),
-        ).length,
+        read: countFrom(inWindow, first),
         threshold: REDISCOVERY_SHARE_PERCENT,
         afterFix: false,
       }),
@@ -636,9 +638,7 @@ export const rediscoverySettling = (input: {
       station: input.station,
       runs: window,
       found,
-      read: inWindow.filter(
-        (each) => each.beganAt.getTime() <= last.beganAt.getTime(),
-      ).length,
+      read: countThrough(inWindow, last),
       threshold: REDISCOVERY_SETTLE_PERCENT,
       afterFix: true,
     }),

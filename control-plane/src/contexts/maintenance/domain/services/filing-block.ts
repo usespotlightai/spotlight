@@ -1,8 +1,12 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
-import { searchAskerOf } from '@maintenance/domain/services/pattern-links';
+import {
+  filingKindOf,
+  searchAskerOf,
+} from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
+  'may-not-file',
   'not-waiting',
   'search-asked',
   'search-refused',
@@ -22,7 +26,12 @@ export const filingBlockOf = (
   line: FilingLine,
   onLine: readonly Pattern[],
   now: Date,
+  mayAct: boolean,
 ): FilingBlock | null => {
+  if (!mayAct) {
+    return 'may-not-file';
+  }
+
   const own = pattern.filingBlock(now);
 
   if (own !== null) {
@@ -33,7 +42,8 @@ export const filingBlockOf = (
     return 'search-refused';
   }
 
-  if (pattern.type !== 'codebase') {
+  // One linked under a pattern that goes to a search goes there with it, and a search holds no task slot.
+  if (filingKindOf(pattern, onLine) !== 'task') {
     return null;
   }
 

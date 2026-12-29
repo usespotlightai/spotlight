@@ -66,7 +66,7 @@ const leaseOf = (record: SandboxLeaseRecord): SandboxLease =>
         : null,
     ),
     new Date(record.renewedAt),
-    record.attempt ?? null,
+    record.attempt ?? record.runAttempt ?? null,
   );
 
 const sourceOf = (row: SandboxRow): CredentialSource | null => {
@@ -205,9 +205,14 @@ export const columnsOf = (saved: Sandbox): SandboxColumns => ({
           port: each.holder.forwarded.port,
         }),
     renewedAt: each.renewedAt.toISOString(),
-    ...(each.attempt === null ? {} : { attempt: each.attempt }),
+    ...(each.attempt === null
+      ? {}
+      : each.isForRun
+        ? { runAttempt: each.attempt }
+        : { attempt: each.attempt }),
   })),
   idleSince: saved.idleSince,
+  hostMissedSince: saved.hostMissedSince,
   goneAt: saved.goneAt,
   warm: warmRecordOf(saved.warm),
   base: baseRecordOf(saved.base),
@@ -298,6 +303,7 @@ export const toSandbox = (row: SandboxRow): Sandbox =>
     stage: stageOf(row),
     leases: row.leases.map(leaseOf),
     idleSince: row.idleSince,
+    hostMissedSince: row.hostMissedSince,
     startedAt: row.startedAt,
     base: baseOf(row.base),
     version: row.version,

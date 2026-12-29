@@ -20,6 +20,7 @@ import {
 } from '@work/application/services/run-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -106,18 +107,21 @@ const asDto = ({
 
 const reader = (result: TaskSummary[]): TaskReaderPort => ({
   listForTeam: vi.fn().mockResolvedValue({ items: result, next: null }),
+  onBoard: vi.fn(),
   findInTeam: vi.fn(),
 });
 
 const seeing = (sees = true, acts = sees, joined = acts): WorkAccess =>
   partial<WorkAccess>({
-    standingOn: vi.fn(async () =>
-      TeamStanding.of({
+    viewerOn: vi.fn<WorkAccess['viewerOn']>(async (_teamId, person) => ({
+      person,
+      team: TeamStanding.of({
         seesTeam: sees,
         actsOnTeam: acts,
         memberOfTeam: joined,
       }),
-    ),
+      actors: everybodyActs,
+    })),
   });
 
 const ALICE = { id: 'user_alice', name: 'Alice', image: null };
@@ -270,13 +274,15 @@ describe('ListTasksHandler', () => {
       ],
     } satisfies TaskSummary;
     const access = partial<WorkAccess>({
-      standingOn: vi.fn(async () =>
-        TeamStanding.of({
+      viewerOn: vi.fn<WorkAccess['viewerOn']>(async (_teamId, person) => ({
+        person,
+        team: TeamStanding.of({
           seesTeam: true,
           actsOnTeam: true,
           memberOfTeam: true,
         }),
-      ),
+        actors: everybodyActs,
+      })),
       seesTeam: vi.fn(async (teamId: TeamId) => teamId.value === 'team_1'),
     });
 

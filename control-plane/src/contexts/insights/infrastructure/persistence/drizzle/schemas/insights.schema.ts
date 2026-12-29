@@ -26,6 +26,7 @@ import { STATION_OUTCOMES } from '@insights/domain/value-objects/station-outcome
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
@@ -36,7 +37,6 @@ import {
   doublePrecision,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -91,6 +91,25 @@ export interface StoredDismissal {
 export interface StoredAsk {
   readonly stationId: string;
   readonly at: string;
+}
+
+// What became of the question that the task asked at that time and that agents had to do with.
+export interface StoredQuestionHandling {
+  readonly askedAt: string;
+  readonly agentFirst: boolean;
+  readonly leftAt: string | null;
+  readonly takenAt: string | null;
+  readonly answeredAt: string | null;
+  readonly correctedAt: string | null;
+  readonly runId: string | null;
+  // What is below follows from the others. Null while people do not have it, and when they never got it.
+  readonly reachedPeopleAt: string | null;
+  // A person took it while the agent had it, so nobody waited for that person.
+  readonly takenByAPerson: boolean;
+  // Null unless its agent had it first and left it to people.
+  readonly passedOnAt: string | null;
+  // Null unless an agent answered it and people never got it.
+  readonly answeredBeforePeopleAt: string | null;
 }
 
 export interface StoredTaskAction {
@@ -394,6 +413,10 @@ export const taskAction = pgTable(
     openedAt: timestamptz('opened_at'),
     asks: jsonb('asks').$type<StoredAsk[]>().notNull().default([]),
     actions: jsonb('actions').$type<StoredTaskAction[]>().notNull().default([]),
+    questionHandlings: jsonb('question_handlings')
+      .$type<StoredQuestionHandling[]>()
+      .notNull()
+      .default([]),
     lastActionAt: timestamptz('last_action_at'),
     version: integer('version').notNull().default(0),
   },
@@ -673,7 +696,9 @@ export const stationAlert = pgTable(
     firedAt: timestamptz('fired_at').notNull(),
     resolvedAt: timestamptz('resolved_at'),
     clearRuns: integer('clear_runs').notNull().default(0),
+    // Written for instances that do not read seen_run_ids yet.
     lastSeenRunId: text('last_seen_run_id'),
+    seenRunIds: text('seen_run_ids').array().notNull().default([]),
   },
   (table) => [
     check(

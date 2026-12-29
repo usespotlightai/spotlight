@@ -23,6 +23,7 @@ import {
   JUDGE,
   NOW,
   runOf,
+  SEARCH_ID,
 } from '@replays/domain/replays.fake-spec';
 import { PairVerdict } from '@replays/domain/value-objects/entry-pairing.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -78,6 +79,7 @@ beforeEach(async () => {
         count: 2,
         candidate: proposed,
         pairwiseReferenceId: 'baseline_1',
+        searchId: SEARCH_ID,
       }),
     ),
   );
@@ -119,6 +121,7 @@ describe('PairReplayEntries', () => {
         count: 2,
         candidate: proposed,
         pairwiseReferenceId: 'baseline_1',
+        searchId: SEARCH_ID,
       }).stop(NOW, BY, 'search-ended'),
     );
     const baseline = present(
@@ -141,6 +144,28 @@ describe('PairReplayEntries', () => {
     expect(wanted.map((each) => [each.run.value, each.other.value])).toEqual([
       ['replay_1_run_0', 'baseline_1_run_0'],
     ]);
+  });
+
+  it('requests nothing for the replay of a check, whichever of the two replays concludes last', async () => {
+    const checked = concludedAll(
+      aReplay({
+        id: 'replay_1',
+        count: 2,
+        candidate: proposed,
+        pairwiseReferenceId: 'baseline_1',
+      }),
+    );
+    memory.replays.set('replay_1', checked);
+
+    await concludedOwn();
+    await pairing().concluded(
+      concludedEvent(
+        present(await memory.replayRepository.find(ReplayId.of('baseline_1'))),
+      ),
+    );
+
+    expect(memory.events).toEqual([]);
+    expect(memory.replays.get('replay_1')).toBe(checked);
   });
 
   it('requests nothing for a replay with no baseline to be set beside', async () => {

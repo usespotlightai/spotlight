@@ -113,10 +113,51 @@ describe('a run completion', () => {
     expect(turnOf('setup-failed', -1)).toBe('unprepared');
   });
 
+  it('ends a turn whose credential the provider rejected as such, and one whose secrets the operator allows no more as that, with the words of the harness', () => {
+    const completion = RunCompletion.of({
+      outcome: 'failed',
+      exitCode: 1,
+      message: 'Failed to authenticate',
+      credentialRejected: true,
+    });
+
+    expect(completion.mayLackItsSecrets).toBe(true);
+    expect(completion.turnOutcome().failure?.code).toBe('credential-rejected');
+    expect(completion.turnOutcome(true)).toMatchObject({
+      failure: { code: 'secrets-not-allowed' },
+      detail: 'Failed to authenticate',
+    });
+    expect(
+      RunCompletion.of({
+        outcome: 'setup-failed',
+        exitCode: -1,
+        message: 'Failed to authenticate',
+        credentialRejected: true,
+      }).mayLackItsSecrets,
+    ).toBe(false);
+  });
+
   it('leaves a timed-out run to its lease rather than ending a turn', () => {
     const completion = RunCompletion.of({ outcome: 'timed-out', exitCode: -1 });
 
     expect(completion.timedOut).toBe(true);
     expect(() => completion.turnOutcome()).toThrow(InvalidRunOutcomeError);
+  });
+
+  it('takes a turn that egress turned away for one without its secrets only when its runner may use them no more', () => {
+    const completion = RunCompletion.of({
+      outcome: 'failed',
+      exitCode: 1,
+      message: 'API Error: 407 Egress does not know this sandbox.',
+      refusedByEgress: true,
+    });
+
+    expect(completion.mayLackItsSecrets).toBe(true);
+    expect(completion.turnOutcome(true)).toMatchObject({
+      failure: { code: 'secrets-not-allowed' },
+    });
+    expect(completion.turnOutcome(false)).toMatchObject({
+      failure: { code: 'exited' },
+    });
   });
 });

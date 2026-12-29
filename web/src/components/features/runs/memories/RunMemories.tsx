@@ -2,6 +2,7 @@ import { Spool } from 'lucide-react';
 
 import { IconAction } from '@/components/shared/IconAction';
 import { useRunMemories } from '@/hooks/api/useRunMemories';
+import { t } from '@/lib/i18n';
 import { hasNoMemories, memoryCounts } from '@/lib/memory';
 import { failed } from '@/lib/query';
 import { useRunSidePanel } from '@/lib/run-side-panel';
@@ -26,10 +27,10 @@ export function RunMemories({ slug, teamId, runId }: RunMemoriesProps) {
 
   return (
     <IconAction
-      label="Memories"
+      label={t('runs.runMemories.label')}
       tip={
         <span className="flex flex-col gap-1">
-          <span className="font-medium">Memories</span>
+          <span className="font-medium">{t('runs.runMemories.label')}</span>
           {memories && !failed(query) && (
             <dl className="grid grid-cols-[auto_auto] gap-x-4">
               {memoryCounts(memories).map(({ what, count }) => (

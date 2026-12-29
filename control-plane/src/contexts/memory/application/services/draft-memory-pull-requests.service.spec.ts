@@ -15,11 +15,13 @@ import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
+import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
@@ -60,7 +62,7 @@ const QUIET = partial<LoggerPort>({
 const gitHub = () => {
   const commits = new Map<string, string>([['main_1', 'Initial']]);
   const trees = new Map<string, ReadonlyMap<string, string>>([
-    ['main_1', new Map()],
+    ['main_1', new Map([['memory/queues.md', 'Queues drain.\n']])],
   ]);
   const branches = new Map<string, string>();
   const pulls: {
@@ -100,12 +102,17 @@ const gitHub = () => {
 
   const contents = partial<RepositoryContentsPort>({
     headOf: async () => ({ commit: 'main_1', defaultBranch: 'main' }),
-    headCarries: async (_workspace, repository, branch, mark) => {
+    headOfBranch: async (_workspace, repository, branch, mark) => {
       const head = branches.get(`${repository.value} ${branch}`);
 
       return head === undefined
         ? null
-        : (commits.get(head) ?? '').trimEnd().endsWith(`\n${mark}`);
+        : {
+            commit: head,
+            isMarked: (commits.get(head) ?? '')
+              .trimEnd()
+              .endsWith(`\n${mark.line}`),
+          };
     },
     fileAt: async (_workspace, _repository, path, ref) => {
       const content = trees.get(ref ?? 'main_1')?.get(path);
@@ -134,7 +141,7 @@ const gitHub = () => {
       const head = branches.get(key);
       const message = (commits.get(head ?? '') ?? '').trimEnd();
 
-      commits.set(sha, `${commit.message}\n\n${commit.mark ?? ''}`);
+      commits.set(sha, `${commit.message}\n\n${commit.mark?.line ?? ''}`);
       const tree = new Map(trees.get(commit.base));
       for (const file of commit.files) {
         tree.set(file.path, file.content);
@@ -148,7 +155,7 @@ const gitHub = () => {
         head !== undefined &&
         head !== commit.base &&
         head !== commit.replacing &&
-        !(commit.mark !== null && message.endsWith(`\n${commit.mark}`))
+        !(commit.mark !== null && message.endsWith(`\n${commit.mark.line}`))
       ) {
         throw new BranchTakenError(commit.branch);
       }
@@ -236,6 +243,8 @@ const gitHub = () => {
       if (pull?.state === 'open') {
         pull.state = 'closed';
       }
+
+      return null;
     },
   });
 
@@ -245,6 +254,28 @@ const gitHub = () => {
     failing,
     lagging,
     hooks,
+    /** The team merges a change of a file of the default branch, or the removal of it. */
+    changedOnMain: (path: string, text: string | null) => {
+      const main = new Map(trees.get('main_1'));
+
+      if (text === null) {
+        main.delete(path);
+      } else {
+        main.set(path, text);
+      }
+
+      trees.set('main_1', main);
+    },
+    /** The files the newest commit of the branch changes or deletes, against the default branch. */
+    changedOn: (branch: string, repository = HANDBOOK): string[] => {
+      const main = trees.get('main_1') ?? new Map<string, string>();
+      const tree =
+        trees.get(branches.get(`${repository.value} ${branch}`) ?? '') ?? main;
+
+      return [...new Set([...main.keys(), ...tree.keys()])]
+        .filter((path) => main.get(path) !== tree.get(path))
+        .sort();
+    },
     /** A person pushes a commit of their own onto the branch. */
     pushedByAPerson: (branch: string, repository = HANDBOOK) => {
       next += 1;
@@ -287,7 +318,15 @@ const proposalSets = () => {
   const repository = partial<MemoryProposalSetRepository>({
     nextDueJob: async (now) => (stored?.isDue(now) ? stored : null),
     withId: async () => stored,
+    forTaskLocked: async () => stored,
     writtenTo: async () => (stored ? [stored] : []),
+    add: async (set) => {
+      if (stored !== null) {
+        throw new MemoryProposalSetAlreadyOpenError(set.taskId.value);
+      }
+
+      stored = saved(set);
+    },
     save: async (set) => {
       if (stored === null || stored.version !== set.version) {
         throw new MemoryProposalSetVersionConflictError(set.id.value);
@@ -313,6 +352,9 @@ const proposalSets = () => {
     put: (set: MemoryProposalSet) => {
       stored = saved(set);
     },
+    remove: () => {
+      stored = null;
+    },
   };
 };
 
@@ -325,18 +367,26 @@ const fileOf = (text: string) =>
     paths: [],
   });
 
-const memorySet = (writable: boolean, teamId = TEAM, repository = HANDBOOK) =>
+const memorySet = (
+  writable: boolean,
+  teamId = TEAM,
+  repository = HANDBOOK,
+  holds = 'queues',
+  path = 'memory',
+  id = `set_${teamId.value}`,
+  text = 'Queues drain.',
+) =>
   MemorySet.create({
-    id: MemorySetId.of(`set_${teamId.value}`),
+    id: MemorySetId.of(id),
     workspaceId: WORKSPACE,
     teamId,
     keys: { line: null, station: null },
     source: MemorySetSource.of({
       repository: repository.value,
-      path: 'memory',
+      path,
     }),
     writable,
-    files: [{ name: MemoryName.of('queues'), file: fileOf('Queues drain.') }],
+    files: [{ name: MemoryName.of(holds), file: fileOf(text) }],
     lines: [],
     revisions: () => MemoryRevisionId.of('revision_1'),
     at: new Date('2026-12-01T00:00:00Z'),
@@ -352,6 +402,24 @@ const proposalOf = (id: string, text: string, teamId = TEAM) =>
       taskId: TASK,
       runId: RUN,
       steps: [1],
+      notes: [],
+    }),
+    recordedAt: new Date('2026-12-01T00:00:00Z'),
+  });
+
+const wishOf = (id: string, text = 'Queues drain.') =>
+  MemoryProposal.forgetting({
+    id: MemoryProposalId.of(id),
+    forgotten: {
+      key: MemoryKey.parse('queues'),
+      body: MemoryBody.of(text),
+      scope: MemoryScope.of({ teamId: TEAM }),
+    },
+    reason: 'The queue is gone.',
+    provenance: MemoryProvenance.of({
+      taskId: TASK,
+      runId: RUN,
+      steps: [2],
       notes: [],
     }),
     recordedAt: new Date('2026-12-01T00:00:00Z'),
@@ -373,20 +441,39 @@ const drafting = () => {
   const host = gitHub();
   const sets = proposalSets();
   const writable = { now: true };
+  /** The folder the team's memory set sends, and the memory it holds. */
+  const folder = {
+    path: 'memory',
+    holds: 'queues',
+    set: `set_${TEAM.value}`,
+    text: 'Queues drain.',
+  };
   const reported: unknown[] = [];
   const read: { hook: () => void } = { hook: () => undefined };
+  /** Memory sets of teams that remember nothing here. */
+  const sharing: { now: readonly MemorySet[] } = { now: [] };
   const memorySets = partial<MemorySetRepository>({
     ofTeam: async (teamId) => {
       const found = [
         teamId.equals(OTHER_TEAM)
           ? memorySet(writable.now, OTHER_TEAM, API)
-          : memorySet(writable.now),
+          : memorySet(
+              writable.now,
+              TEAM,
+              HANDBOOK,
+              folder.holds,
+              folder.path,
+              folder.set,
+              folder.text,
+            ),
       ];
 
       read.hook();
 
       return found;
     },
+    sending: async ({ source }) =>
+      sharing.now.filter((each) => each.source?.equals(source)),
   });
   const service = new DraftMemoryPullRequests(
     sets.repository,
@@ -411,18 +498,43 @@ const drafting = () => {
     ),
   );
 
+  const drafts = new MemoryDrafts(
+    partial<TeamDirectoryPort>({ find: async () => null }),
+    memorySets,
+    partial<LinesPort>({ ofTeam: async () => [] }),
+    sets.repository,
+  );
+
   return {
     host,
     sets,
     writable,
+    folder,
+    sharing,
     reported,
     read,
-    drafts: new MemoryDrafts(
-      partial<TeamDirectoryPort>({ find: async () => null }),
-      memorySets,
-      partial<LinesPort>({ ofTeam: async () => [] }),
-      sets.repository,
-    ),
+    /** The file the review page shows for each proposal, in order. */
+    shownFiles: async (): Promise<(string | null)[]> => {
+      const current = sets.current;
+
+      if (!current) {
+        return [];
+      }
+
+      const team = await drafts.teamOf(TEAM);
+      const placements = await drafts.placementsOf(current, current.proposals, [
+        team,
+      ]);
+
+      return current.proposals.map(
+        (each) =>
+          drafts.draftOf(
+            each,
+            team,
+            placements.find((one) => one.proposal.id.equals(each.id)),
+          ).file,
+      );
+    },
     /** Runs every drafting due, letting time pass between them, until none is left. */
     settle: async (rounds = 12) => {
       for (let round = 0; round < rounds; round += 1) {
@@ -436,6 +548,27 @@ const drafting = () => {
 
       if (current) {
         sets.put(accepted(current, proposalOf(id, text, teamId)));
+      }
+    },
+    wish: (id: string) => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(accepted(current, wishOf(id)));
+      }
+    },
+    accept: (id: string) => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(
+          current.accept({
+            runId: RUN,
+            id: MemoryProposalId.of(id),
+            by: UserId.of('user_1'),
+            at: new Date('2026-12-01T00:00:00Z'),
+          }),
+        );
       }
     },
     proposeOnly: (id: string, text: string) => {
@@ -469,34 +602,13 @@ describe('drafting memory pull requests', () => {
   });
 
   it('shows each accepted proposal at the file its drafting then writes, twins of one batch apart', async () => {
-    const { sets, settle, remember, drafts } = drafting();
+    const { sets, settle, remember, shownFiles } = drafting();
     const same = 'Uploads retry in the request and not from a queue';
 
     remember('proposal_2', `${same}, ever.`);
     remember('proposal_3', `${same}, at all.`);
 
-    const shownOf = async (): Promise<(string | null)[]> => {
-      const current = sets.current;
-
-      if (!current) {
-        return [];
-      }
-
-      const team = await drafts.teamOf(TEAM);
-      const placements = await drafts.placementsOf(current, current.proposals, [
-        team,
-      ]);
-
-      return current.proposals.map(
-        (each) =>
-          drafts.draftOf(
-            each,
-            team,
-            placements.find((one) => one.proposal.id.equals(each.id)),
-          ).file,
-      );
-    };
-    const shown = await shownOf();
+    const shown = await shownFiles();
 
     await settle();
 
@@ -511,7 +623,98 @@ describe('drafting memory pull requests', () => {
       ),
     ).toEqual(shown);
     expect(new Set(shown).size).toBe(3);
-    expect(await shownOf()).toEqual(shown);
+    expect(await shownFiles()).toEqual(shown);
+  });
+
+  it('shows an applied memory under its own name after its memory set moved with its files, and beside it the file a new one is then written to', async () => {
+    const work = drafting();
+    const { host, sets, settle, folder, writable, shownFiles } = work;
+    const name = 'uploads-retry-in-the-request';
+
+    await settle();
+    host.merged(1);
+    const merged = sets.current
+      ?.pullRequestSettled({
+        url: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
+        merged: true,
+        at: new Date(),
+      })
+      .applied({
+        set: {
+          id: MemorySetId.of(`set_${TEAM.value}`),
+          source: MemorySetSource.of({
+            repository: HANDBOOK.value,
+            path: 'memory',
+          }),
+        },
+        stood: [MemoryName.of(name)],
+        gone: [],
+        at: new Date(),
+      });
+    if (merged) {
+      sets.put(merged);
+    }
+    folder.path = 'memory/moved';
+    folder.holds = name;
+    work.proposeOnly('proposal_2', 'Uploads retry in the request!');
+
+    const shown = await shownFiles();
+    expect(shown).toEqual([
+      `memory/moved/${name}.md`,
+      `memory/moved/${name}-2.md`,
+    ]);
+
+    writable.now = false;
+    expect((await shownFiles())[0]).toBe(shown[0]);
+    writable.now = true;
+
+    // The team deletes its memory set and creates it anew at the same place.
+    folder.set = 'set_new';
+    expect((await shownFiles())[0]).toBe(shown[0]);
+    folder.set = `set_${TEAM.value}`;
+
+    work.accept('proposal_2');
+    await settle();
+    expect(await shownFiles()).toEqual(shown);
+    expect(sets.current?.proposals[1]?.written).toMatchObject({
+      name: MemoryName.of(`${name}-2`),
+      folder: 'memory/moved',
+    });
+  });
+
+  it('shows a memory in the file its open pull request holds after its memory set moved, and one proposed before it in the file the next drafting writes', async () => {
+    const work = drafting();
+    const { sets, settle, folder, writable, shownFiles } = work;
+
+    work.proposeOnly('proposal_2', 'Queues drain oldest first.');
+    work.remember('proposal_3', 'Queues drain oldest first!');
+    await settle();
+    folder.path = 'memory/moved';
+
+    const shown = await shownFiles();
+    expect(shown).toEqual([
+      'memory/uploads-retry-in-the-request.md',
+      'memory/moved/queues-drain-oldest-first-2.md',
+      'memory/queues-drain-oldest-first.md',
+    ]);
+
+    writable.now = false;
+    const readOnly = await shownFiles();
+    expect([readOnly[0], readOnly[2]]).toEqual([shown[0], shown[2]]);
+    writable.now = true;
+
+    work.accept('proposal_2');
+    await settle();
+    expect(await shownFiles()).toEqual([
+      'memory/moved/uploads-retry-in-the-request.md',
+      shown[1],
+      'memory/moved/queues-drain-oldest-first.md',
+    ]);
+    expect(statesOf(sets.current).map(([, state]) => state)).toEqual([
+      'opened',
+      'opened',
+      'opened',
+    ]);
   });
 
   it('waits without stalling while no memory set can take an accepted proposal', async () => {
@@ -785,6 +988,37 @@ describe('drafting memory pull requests', () => {
     ]);
   });
 
+  it('writes a memory into another file than one of its task that merged and is not applied yet', async () => {
+    const { host, sets, settle, remember } = drafting();
+
+    await settle();
+    host.merged(1);
+    remember('proposal_2', 'Uploads retry: in the request.');
+    await settle();
+
+    expect(
+      sets.current?.proposals.map((each) => [
+        each.state,
+        each.written?.name.value,
+      ]),
+    ).toEqual([
+      ['merged', 'uploads-retry-in-the-request'],
+      ['opened', 'uploads-retry-in-the-request-2'],
+    ]);
+  });
+
+  it('writes a memory into another file than one that another team’s memory set of the same folder holds', async () => {
+    const { sets, settle, remember, sharing } = drafting();
+
+    sharing.now = [memorySet(true, OTHER_TEAM, HANDBOOK, 'deploys-wait')];
+    remember('proposal_2', 'Deploys wait.');
+    await settle();
+
+    expect(sets.current?.proposals[1]?.written?.name.value).toBe(
+      'deploys-wait-2',
+    );
+  });
+
   it('opens no second pull request from a branch whose pull request merged while it drafted, and settles what it held', async () => {
     const { host, sets, settle, remember } = drafting();
 
@@ -840,6 +1074,101 @@ describe('drafting memory pull requests', () => {
     expect(host.pulls.map((each) => [each.number, each.state])).toEqual([
       [1, 'closed'],
     ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('closes a pull request a drafting opened after another drafting took its only proposal out', async () => {
+    const { host, sets, settle } = drafting();
+    host.hooks.opened = () => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(
+          current
+            .reject({
+              runId: RUN,
+              id: MemoryProposalId.of('proposal_1'),
+              by: UserId.of('user_1'),
+              at: new Date(),
+            })
+            .drafted({
+              opened: [],
+              found: [],
+              held: [],
+              emptied: [],
+              unwritable: [],
+              failed: [],
+              at: new Date(),
+            }),
+        );
+      }
+    };
+
+    await settle();
+
+    expect(host.pulls.map((each) => [each.number, each.state])).toEqual([
+      [1, 'closed'],
+    ]);
+    expect(statesOf(sets.current)).toEqual([['proposal_1', 'closed']]);
+    expect(sets.current?.stalled).toBe(false);
+  });
+
+  it('closes every pull request a drafting opened after the set of its deleted task went, though the code host does not answer at first', async () => {
+    const { host, sets, settle, remember } = drafting();
+    remember('proposal_2', 'Deploys wait for the queue.', OTHER_TEAM);
+    host.hooks.opened = (number) => {
+      if (number === 2) {
+        sets.remove();
+      }
+    };
+    host.failing.close = 2;
+
+    await settle();
+
+    expect(
+      host.pulls.map((each) => [each.repository, each.number, each.state]),
+    ).toEqual([
+      ['acme/handbook', 1, 'closed'],
+      ['acme/api', 2, 'closed'],
+    ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('closes the pull request in each repository when a task is deleted before Spotlight stored that it opened them', async () => {
+    const { host, sets, settle, remember } = drafting();
+    remember('proposal_2', 'Deploys wait for the queue.', OTHER_TEAM);
+    sets.failing.save = 1;
+
+    await settle(1);
+
+    expect(host.pulls.map((each) => each.state)).toEqual(['open', 'open']);
+    expect(sets.current?.pullRequests.all).toEqual([]);
+
+    const current = sets.current;
+
+    if (current) {
+      sets.put(current.discard(new Date()));
+    }
+
+    await settle();
+
+    expect(
+      host.pulls.map((each) => [each.repository, each.number, each.state]),
+    ).toEqual([
+      ['acme/handbook', 1, 'closed'],
+      ['acme/api', 2, 'closed'],
+    ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('leaves nothing behind when a drafting that opened nothing ends after the set of its deleted task went', async () => {
+    const { host, sets, read, writable, settle } = drafting();
+    writable.now = false;
+    read.hook = () => sets.remove();
+
+    await settle();
+
+    expect(host.pulls).toEqual([]);
     expect(sets.current).toBeNull();
   });
 
@@ -968,5 +1297,241 @@ describe('drafting memory pull requests', () => {
         at: new Date(),
       }),
     ).toThrow(MemoryInHeldPullRequestError);
+  });
+
+  describe('an accepted wish to forget a memory', () => {
+    const BRANCH = 'spotlight/memory-task0001';
+    const wished = async (state: 'accepted' | 'opened') => {
+      const run = drafting();
+
+      run.wish('wish_1');
+      if (state === 'opened') {
+        await run.settle();
+        expect(run.host.changedOn(BRANCH)).toContain('memory/queues.md');
+        // Something else to write, so that the pull request is drafted again.
+        run.remember('proposal_2', 'Deploys wait for the queue.');
+      }
+
+      return run;
+    };
+    const wishIn = (set: MemoryProposalSet | null) => {
+      const wish = set?.proposals.find((each) => each.id.value === 'wish_1');
+
+      return wish?.teamWasFirst ? 'let go' : wish?.state;
+    };
+
+    it('deletes its file in the pull request of the task', async () => {
+      const { host, sets, settle } = await wished('accepted');
+
+      await settle();
+
+      expect(host.changedOn(BRANCH)).toEqual([
+        'memory/queues.md',
+        'memory/uploads-retry-in-the-request.md',
+      ]);
+      expect(wishIn(sets.current)).toBe('opened');
+    });
+
+    it('deletes it although its lines end another way on the default branch', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      host.changedOnMain('memory/queues.md', 'Queues drain.\r\n');
+
+      await settle();
+
+      expect(host.changedOn(BRANCH)).toContain('memory/queues.md');
+      expect(wishIn(sets.current)).toBe('opened');
+    });
+
+    it.each(['accepted', 'opened'] as const)(
+      'is let go while %s, with nothing deleted, once the team rewrote the memory',
+      async (state) => {
+        const { host, sets, folder, settle } = await wished(state);
+        folder.text = 'Queues drain oldest first.';
+        host.changedOnMain('memory/queues.md', 'Queues drain oldest first.\n');
+
+        await settle();
+
+        expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
+        expect(wishIn(sets.current)).toBe('let go');
+        expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+      },
+    );
+
+    it.each(['accepted', 'opened'] as const)(
+      'is let go while %s once the team merged a rewrite that no apply brought in yet',
+      async (state) => {
+        const { host, sets, settle } = await wished(state);
+        host.changedOnMain('memory/queues.md', 'Queues drain oldest first.\n');
+
+        await settle();
+
+        expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
+        expect(wishIn(sets.current)).toBe('let go');
+        expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+      },
+    );
+
+    it.each(['accepted', 'opened'] as const)(
+      'waits while %s for the apply that tells what became of a file gone from the default branch, and is then let go',
+      async (state) => {
+        const { host, sets, folder, settle } = await wished(state);
+        host.changedOnMain('memory/queues.md', null);
+
+        await settle();
+
+        expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
+        expect(wishIn(sets.current)).toBe('accepted');
+        expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+        expect(sets.current?.failures).toEqual([]);
+        expect(sets.current?.hasPendingJob).toBe(false);
+
+        folder.holds = 'pipelines';
+        const heard = sets.current?.foldersChangedIn(TEAM);
+        if (heard) {
+          sets.put(heard);
+        }
+        await settle();
+
+        expect(wishIn(sets.current)).toBe('let go');
+      },
+    );
+
+    it('is looked at again by the hourly check while its file is gone, and deletes it once the team brought it back before any apply', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      const alone = sets.current?.reject({
+        runId: RUN,
+        id: MemoryProposalId.of('proposal_1'),
+        by: UserId.of('user_1'),
+        at: new Date(),
+      });
+      if (alone) {
+        sets.put(alone);
+      }
+      host.changedOnMain('memory/queues.md', null);
+
+      await settle();
+
+      expect(host.pulls).toEqual([]);
+      expect(wishIn(sets.current)).toBe('accepted');
+      expect(sets.current?.stalled).toBe(true);
+
+      host.changedOnMain('memory/queues.md', 'Queues drain.\n');
+      const revived = sets.current?.revive();
+      if (revived) {
+        sets.put(revived);
+      }
+      await settle();
+
+      expect(host.changedOn(BRANCH)).toEqual(['memory/queues.md']);
+      expect(wishIn(sets.current)).toBe('opened');
+      expect(sets.current?.stalled).toBe(false);
+    });
+
+    it('is no reason to write the pull request of the task anew every hour while its file is gone', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      host.changedOnMain('memory/queues.md', null);
+
+      await settle();
+
+      expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+      expect(wishIn(sets.current)).toBe('accepted');
+      expect(sets.current?.stalled).toBe(false);
+    });
+
+    it('deletes the file the team brought back before any apply, in one new pull request, once the shared one closed', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      host.changedOnMain('memory/queues.md', null);
+      await settle();
+      expect(host.pulls.map((each) => each.state)).toEqual(['open']);
+
+      host.changedOnMain('memory/queues.md', 'Queues drain.\n');
+      for (const pull of host.pulls) {
+        pull.state = 'closed';
+      }
+      const current = sets.current;
+      for (const { url } of current?.pullRequests.open ?? []) {
+        const closed = current?.pullRequestSettled({
+          url,
+          merged: false,
+          at: new Date(),
+        });
+        if (closed) {
+          sets.put(closed);
+        }
+      }
+      await settle();
+
+      expect(host.pulls.map((each) => each.state)).toEqual(['closed', 'open']);
+      expect(host.changedOn(`${BRANCH}-2`)).toEqual(['memory/queues.md']);
+      expect(wishIn(sets.current)).toBe('opened');
+    });
+
+    it('is let go once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
+      const { sets, folder, settle } = await wished('accepted');
+      folder.holds = 'pipelines';
+
+      await settle();
+
+      expect(wishIn(sets.current)).toBe('let go');
+    });
+
+    it('waits while Spotlight may not write to the folder of a memory that stands as it was', async () => {
+      const { sets, writable, settle } = await wished('accepted');
+      writable.now = false;
+
+      await settle();
+
+      expect(wishIn(sets.current)).toBe('accepted');
+    });
+
+    it('closes its pull request when it was all it held', async () => {
+      const { host, sets, folder, settle } = await wished('accepted');
+      const current = sets.current;
+      if (current) {
+        sets.put(
+          current.reject({
+            runId: RUN,
+            id: MemoryProposalId.of('proposal_1'),
+            by: UserId.of('user_1'),
+            at: new Date(),
+          }),
+        );
+      }
+      await settle();
+      expect(host.changedOn(BRANCH)).toEqual(['memory/queues.md']);
+
+      folder.text = 'Queues drain oldest first.';
+      const opened = sets.current;
+      if (opened) {
+        sets.put(
+          accepted(
+            opened,
+            proposalOf('proposal_4', 'Deploys wait.', OTHER_TEAM),
+          ),
+        );
+      }
+      await settle();
+
+      expect(host.pulls[0]?.state).toBe('closed');
+      expect(wishIn(sets.current)).toBe('let go');
+    });
+
+    it.each(['rewrote it', 'merged a rewrite'] as const)(
+      'stays in a pull request a person pushed to, when the team %s',
+      async (how) => {
+        const { host, sets, folder, settle } = await wished('opened');
+        host.pushedByAPerson(BRANCH);
+        host.changedOnMain('memory/queues.md', 'Queues drain oldest first.\n');
+        if (how === 'rewrote it') {
+          folder.text = 'Queues drain oldest first.';
+        }
+
+        await settle();
+
+        expect(host.pulls.map((each) => each.state)).toEqual(['open']);
+        expect(wishIn(sets.current)).toBe('opened');
+        expect(sets.current?.pullRequests.isHeld(HANDBOOK)).toBe(true);
+      },
+    );
   });
 });

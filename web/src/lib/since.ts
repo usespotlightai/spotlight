@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -8,13 +9,13 @@ export const since = (at: string): string => {
   const ago = Date.now() - new Date(at).getTime();
 
   if (ago < MINUTE) {
-    return 'just now';
+    return t('common.since.justNow');
   }
   if (ago < HOUR) {
-    return `${Math.floor(ago / MINUTE)}m ago`;
+    return t('common.since.minutesAgo', { minutes: Math.floor(ago / MINUTE) });
   }
   if (ago < DAY) {
-    return `${Math.floor(ago / HOUR)}h ago`;
+    return t('common.since.hoursAgo', { hours: Math.floor(ago / HOUR) });
   }
 
   return formatDate(new Date(at), {

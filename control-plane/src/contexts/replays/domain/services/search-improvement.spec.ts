@@ -86,7 +86,7 @@ const replayOf = (
   id: string,
   candidate: string,
   succeeds: (original: string) => boolean,
-  cost = 1,
+  cost: Parameters<typeof replayedAs>[2] = 1,
 ) =>
   replayedAs(
     replayFor(
@@ -177,6 +177,39 @@ describe('improvedOnBestBefore', () => {
         0.05,
       ),
     ).toBe(false);
+  });
+
+  it('in a search for cost, still counts a cheaper one when a run of the best before it has no price', () => {
+    const search = searchWith('cost');
+    const [first] = search.split.searchedRuns;
+    const exceptFirst = (original: string) =>
+      original === first.value ? null : 2;
+    const replays = [
+      replayOf(
+        search,
+        'replay_seed',
+        'candidate_live',
+        () => true,
+        exceptFirst,
+      ),
+      replayOf(
+        search,
+        'replay_firmer',
+        'candidate_firmer',
+        () => true,
+        exceptFirst,
+      ),
+      replayOf(search, 'replay_terse', 'candidate_terse', () => true, 1),
+    ];
+
+    expect(
+      improvedOnBestBefore(
+        search,
+        TERSE,
+        replays.map((each) => each.outcome()),
+        0.05,
+      ),
+    ).toBe(true);
   });
 
   it('counts no improvement from a candidate whose replay did not finish, or that the search never proposed', () => {

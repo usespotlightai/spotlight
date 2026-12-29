@@ -1,10 +1,12 @@
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { LessonRepository } from '@maintenance/domain/repositories/lesson.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -35,6 +37,7 @@ const pattern = Pattern.ofCorrection({
     stationId: StationId.of('station_build'),
     at: NOW,
     by: 'person',
+    revert: false,
   },
   surfaces: true,
 });
@@ -57,6 +60,7 @@ describe('erasing the maintenance of a deleted line', () => {
       }),
       partial<TaskGroupingRepository>({ ofLine: async () => [] }),
       partial<GroupingSpendRepository>({}),
+      partial<RepositoryRefusalsRepository>({}),
       partial<RunDigestRepository>({}),
       partial<LessonRepository>({}),
       { now: () => NOW, sleep: async () => {} },
@@ -67,5 +71,70 @@ describe('erasing the maintenance of a deleted line', () => {
 
     expect(locked).toEqual([LINE.value]);
     expect(saved).toEqual([pattern.withdrawn(NOW)]);
+  });
+});
+
+describe('erasing the maintenance of a deleted task', () => {
+  it.each([
+    {
+      keeps: 'whose dismissal kept the task, so no late merge there fixes it',
+      dismissed: aFiledPattern('pattern_closed', NOW).followed(
+        [{ merged: false, closed: true }],
+        NOW,
+      ),
+      state: 'dismissed',
+    },
+    {
+      keeps: 'that came back after the fix of the task',
+      dismissed: aFiledPattern('pattern_closed', NOW)
+        .followed([{ merged: true, closed: true }], NOW)
+        .joined(
+          {
+            correctionId: CorrectionId.of('corr_broke'),
+            taskId: TaskId.of('task_9'),
+            stationId: StationId.of('station_build'),
+            at: new Date(NOW.getTime() + 1),
+            by: 'person',
+            revert: false,
+          },
+          true,
+        ),
+      state: 'surfaced',
+    },
+  ])('lets a pattern go $keeps', async ({ dismissed, state }) => {
+    const locked: string[] = [];
+    const saved: Pattern[] = [];
+    const erase = new EraseMaintenance(
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
+      partial<PatternRepository>({
+        allFixedIn: async () => [],
+        cameBackAfter: async (taskId) =>
+          dismissed.cameBackAfter?.equals(taskId) ? [dismissed] : [],
+        allClosedIn: async (taskId) =>
+          dismissed.closedTask?.equals(taskId) ? [dismissed] : [],
+        withTask: async () => [],
+        lock: async (ids) => {
+          locked.push(...ids.map((each) => each.value));
+        },
+        save: async (each) => {
+          saved.push(each);
+        },
+      }),
+      partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
+      partial<GroupingSpendRepository>({}),
+      partial<RepositoryRefusalsRepository>({}),
+      partial<RunDigestRepository>({ ofTask: async () => [] }),
+      partial<LessonRepository>({}),
+      { now: () => NOW, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+    await erase.taskDeleted(TaskId.of('fix_pattern_closed'));
+
+    expect(locked).toEqual([dismissed.id.value]);
+    expect(
+      saved.map((each) => [each.state, each.closedTask, each.cameBackAfter]),
+    ).toEqual([[state, null, null]]);
   });
 });

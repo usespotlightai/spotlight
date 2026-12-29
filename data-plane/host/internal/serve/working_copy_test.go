@@ -22,6 +22,8 @@ import (
 
 // workingCopies keeps working copies as directories, or as Docker volumes when volumes is set, and records what the host asks of the store.
 type workingCopies struct {
+	// removing, when set, runs before each removal of a snapshot.
+	removing  func()
 	mu        sync.Mutex
 	root      string
 	unfit     error
@@ -93,6 +95,9 @@ func (w *workingCopies) Left() []string {
 }
 
 func (w *workingCopies) RemoveSnapshot(_ context.Context, _ protocol.WorkingCopyStore, snapshot string) error {
+	if w.removing != nil {
+		w.removing()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.removed = append(w.removed, snapshot)
@@ -571,5 +576,37 @@ func TestOpensNoWorkingCopyWhenTheAssignmentNamesNoStore(t *testing.T) {
 
 	if len(copies.opened) != 0 {
 		t.Errorf("opened working copies %q in the store it last heard of, though the assignment named none", copies.opened)
+	}
+}
+
+func TestAHookThatDoesNotEndHoldsUpNoSignOff(t *testing.T) {
+	engine, pool, copies := harnessed(), newPool(), newWorkingCopies(t)
+	inStore(pool)
+	store := "s3://team-a"
+	pool.removals = protocol.SnapshotRemovals{Store: &store, Removals: []protocol.SnapshotRemoval{
+		{ArchiveID: "archive_1", Snapshot: "spotlight-archive_1"},
+	}}
+	removing, ends := make(chan struct{}), make(chan struct{})
+	copies.removing = func() { close(removing); <-ends }
+	end := sync.OnceFunc(func() { close(ends) })
+	opts := options(t)
+	opts.WorkingCopies = copies
+	cancel, stopped := serving(t, opts, engine, pool)
+	t.Cleanup(end)
+
+	select {
+	case <-removing:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no snapshot was removed")
+	}
+	cancel()
+	eventually(t, "the host signs off", func() bool { off, _ := pool.signedOff(); return off })
+
+	end()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if _, afterwards := pool.signedOff(); afterwards != 0 {
+		t.Errorf("sent %d reports after it signed off", afterwards)
 	}
 }

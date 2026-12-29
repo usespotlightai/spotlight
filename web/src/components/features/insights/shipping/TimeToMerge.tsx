@@ -6,6 +6,7 @@ import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { DayChart } from '@/components/features/insights/shipping/DayChart';
 import { PercentilePicker } from '@/components/features/insights/shipping/PercentilePicker';
 import { Segmented } from '@/components/shared/Segmented';
+import { t } from '@/lib/i18n';
 import {
   formatDuration,
   formatDurationOrNone,
@@ -36,13 +37,13 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
   return (
     <InsightsCard
       flat
-      title="Time to merge"
+      title={t('insights.timeToMerge.title')}
       description={TIME_TO_MERGE_NOTE}
       actions={
         <div className="flex items-center gap-1.5">
           <PercentilePicker value={percentile} onChange={setPercentile} />
           <Segmented
-            label="Smoothing"
+            label={t('insights.timeToMerge.smoothingLabel')}
             segments={SMOOTHINGS}
             value={smoothing}
             onChange={setSmoothing}
@@ -72,7 +73,7 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
                   <span className="text-sm">
                     <DeltaGlyph
                       delta={delta}
-                      tooltip="Against the previous period"
+                      tooltip={t('insights.timeToMerge.deltaTooltip')}
                     />
                   </span>
                 )}
@@ -83,7 +84,11 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
       </dl>
 
       <DayChart
-        label={`Time to merge at ${percentile}, ${smoothing === 'rolling' ? 'over the 7 days before each day' : 'day by day'}`}
+        label={
+          smoothing === 'rolling'
+            ? t('insights.timeToMerge.chartLabelRolling', { percentile })
+            : t('insights.timeToMerge.chartLabelDaily', { percentile })
+        }
         points={mergePoints(days, smoothing, percentile)}
         series={AUTHOR_SERIES.map((author) => ({
           ...author,

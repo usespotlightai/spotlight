@@ -261,6 +261,9 @@ func TestASandboxDoesNotArchiveWhatARunThatFailedChangedBeforeItsAgentHeard(t *t
 	own := &sandboxArchives{archives: archives}
 	options := sandboxOptions(root, own)
 	options.WorkingCopy = fallback
+	if err := sandbox.DiskFailed(); err != nil {
+		t.Fatal(err)
+	}
 	sandbox.Archive(context.Background(), options)
 
 	if own.grants != 0 {

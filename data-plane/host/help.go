@@ -10,7 +10,7 @@ const docs = "spotlight-command"
 var hostHelp = help.Command{
 	Path:    "host",
 	Group:   true,
-	Summary: "Run sandboxes for your workspace's runs and checks on this machine.",
+	Summary: "Host sandboxes for workspace runs and checks on this machine.",
 	Usage:   []string{"spotlight host <command> [flags]"},
 	Examples: []help.Example{
 		{Comment: "Connect this machine and install the host as a service", Command: "spotlight host init"},
@@ -26,7 +26,7 @@ var hostHelp = help.Command{
 
 var serveHelp = help.Command{
 	Path:    "host serve",
-	Summary: "Serve in the foreground until SIGINT or SIGTERM. The service runs it this way.",
+	Summary: "Run the host in the foreground until it receives SIGINT or SIGTERM.",
 	Usage:   []string{"spotlight host serve"},
 	Exits: []help.Exit{
 		{Code: 0, Means: "Stopped on SIGINT or SIGTERM."},
@@ -38,7 +38,7 @@ var serveHelp = help.Command{
 
 var initHelp = help.Command{
 	Path:    "host init",
-	Summary: "Connect this machine to Spotlight, and install the host as a service.",
+	Summary: "Connect this machine to Spotlight and install the host service.",
 	Usage: []string{
 		"spotlight host init",
 		"spotlight host init [--url <address>] [--token <token> | --token-stdin] [flags]",
@@ -73,7 +73,7 @@ var initHelp = help.Command{
 
 var statusHelp = help.Command{
 	Path:     "host status",
-	Summary:  "Show the service, the sandboxes in use, the settings and the checks.",
+	Summary:  "Show service status, active sandboxes, settings and checks.",
 	Usage:    []string{"spotlight host status [--json]"},
 	Flags:    []help.Flag{{Name: "json", Usage: "Print the status as JSON."}},
 	Examples: []help.Example{{Command: "spotlight host status"}},
@@ -82,7 +82,7 @@ var statusHelp = help.Command{
 
 var baseHelp = help.Command{
 	Path:    "host base",
-	Summary: "Build a base for the working copies of the pool or trust: a snapshot of a line's checkouts, set up.",
+	Summary: "Create a base snapshot for a pool or trust from a line’s prepared checkouts.",
 	Usage:   []string{"spotlight host base <name> --line <team/line> [--from <base>] [--wait <duration>]"},
 	Flags: []help.Flag{
 		{Name: "line", Value: "<team/line>", Usage: "The line whose repositories and setup the base holds."},
@@ -127,7 +127,7 @@ var configGetHelp = help.Command{
 
 var configSetHelp = help.Command{
 	Path:    "host config set",
-	Summary: "Change settings, and apply them to the running host.",
+	Summary: "Update settings and apply them to the running host.",
 	Usage:   []string{"spotlight host config set <key>=<value>... [--now]", "spotlight host config set <key> --stdin [--now]"},
 	Flags: []help.Flag{
 		{Name: "now", Usage: "Restart at once if a setting needs a restart. Default: restart when the sandboxes finish."},
@@ -169,6 +169,7 @@ var stopHelp = help.Command{
 	Path:    "host stop",
 	Summary: "Stop the service.",
 	Usage:   []string{"spotlight host stop"},
+	Notes:   []string{"Running sandboxes stop too. Saving a large workspace may take up to 4 minutes."},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 
@@ -183,7 +184,7 @@ var restartHelp = help.Command{
 	Path:    "host restart",
 	Summary: "Restart the service when its running sandboxes finish.",
 	Usage:   []string{"spotlight host restart [--now]"},
-	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop."}},
+	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop, and saving a large workspace may take up to 4 minutes."}},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 
@@ -197,6 +198,18 @@ var logsHelp = help.Command{
 	},
 	Examples: []help.Example{{Command: "spotlight host logs -f"}},
 	Docs:     docs + "#spotlight-host-logs",
+}
+
+var updateServiceHelp = help.Command{
+	Path:    "host update-service",
+	Summary: "Give an installed service the stop limit of this release.",
+	Usage:   []string{"spotlight host update-service"},
+	Notes: []string{
+		"The host then has 4 minutes to stop and save its workspaces. It does not restart. On macOS the new limit counts only once the file is loaded again: when no run works and nobody uses a sandbox in an editor, run spotlight host stop and then spotlight host start.",
+		"On Linux without root, systemd may still end the host about 2 minutes after the computer starts to shut down.",
+		"If the service file was edited, the command changes nothing and prints the lines to set.",
+	},
+	Docs: docs + "#spotlight-host-start-stop-and-restart",
 }
 
 var uninstallHelp = help.Command{
@@ -224,5 +237,5 @@ var updateHelp = help.Command{
 
 var Commands = []help.Command{
 	hostHelp, serveHelp, initHelp, statusHelp, baseHelp, configHelp, configGetHelp, configSetHelp, configUnsetHelp, configKeysHelp,
-	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, uninstallHelp, updateHelp, homeHelp,
+	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, updateServiceHelp, uninstallHelp, updateHelp, homeHelp,
 }

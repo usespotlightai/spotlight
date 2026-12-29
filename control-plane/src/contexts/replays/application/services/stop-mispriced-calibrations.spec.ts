@@ -5,6 +5,7 @@ import {
 import { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
+import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import {
   aReplay,
   aSet,
@@ -48,10 +49,19 @@ const calibrationAt = (cost: number, runs: number, plannedRate = 0.076) => {
 
 const stopping = (replay: Replay) => {
   const saved: Replay[] = [];
+  let locked = false;
   const service = new StopMispricedCalibrations(
     partial<ReplayRepository>({
       find: async () => replay,
+      locked: async () => {
+        locked = true;
+        return replay;
+      },
+      // Its runs start and end, so another save comes between a read and its save.
       save: async (each: Replay) => {
+        if (!locked) {
+          throw new ReplayVersionConflictError(each.id.value);
+        }
         saved.push(each);
       },
     }),

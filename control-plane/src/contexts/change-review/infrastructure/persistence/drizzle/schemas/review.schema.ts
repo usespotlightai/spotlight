@@ -4,7 +4,7 @@ import { REVIEW_COMMENT_STATES } from '@change-review/domain/lifecycles/review-c
 import { REVIEW_STATES } from '@change-review/domain/lifecycles/review.lifecycle';
 import { DELIVERY_FAILURE_CODES } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { REVIEW_SIDES } from '@change-review/domain/value-objects/review-anchor.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -13,7 +13,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -69,6 +68,8 @@ export const reviewComment = pgTable(
     pendingOwnEdits: jsonb('pending_own_edits').$type<string[]>().notNull(),
     createdAt: timestamptz('created_at').notNull(),
     editedAt: timestamptz('edited_at'),
+    changedOnGitHubAt: timestamptz('changed_on_github_at'),
+    answersOnGitHub: bigint('answers_on_github', { mode: 'number' }),
     failureCode: deliveryFailureCode('failure_code'),
     failureDetail: text('failure_detail'),
     version: integer('version').notNull(),
@@ -100,6 +101,7 @@ export const review = pgTable(
     authorName: text('author_name'),
     verdict: reviewVerdict('verdict').notNull(),
     body: text('body').notNull(),
+    reviewedCommit: text('reviewed_commit'),
     state: reviewState('state').notNull(),
     githubId: bigint('github_id', { mode: 'number' }),
     verdictOnGitHub: reviewVerdict('verdict_on_github'),

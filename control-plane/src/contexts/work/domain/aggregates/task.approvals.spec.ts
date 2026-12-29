@@ -30,6 +30,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -99,7 +100,11 @@ const MEMBER = TeamStanding.of({
   memberOfTeam: true,
 });
 
-const member = (who = 'user_1') => ({ person: UserId.of(who), team: MEMBER });
+const member = (who = 'user_1') => ({
+  person: UserId.of(who),
+  team: MEMBER,
+  actors: everybodyActs,
+});
 
 const runningAt = (task: Task, at: StationId = task.stationId): Task =>
   Task.rehydrate({ ...task, stationId: at, currentRunId: RUN });
@@ -148,7 +153,7 @@ describe('clearing a tool call that needs approval', () => {
 
     expect(kindOf(check)).toBe('pending');
     expect(current?.approval.open).toBe(true);
-    expect(current?.approval.at.equals(IMPLEMENTATION)).toBe(true);
+    expect(current?.approval.at?.equals(IMPLEMENTATION)).toBe(true);
     expect(task.awaitingReview).toBe(true);
     expect(task.hasCurrentRun(RUN)).toBe(true);
     expect(task.working).toBe(false);
@@ -202,7 +207,17 @@ describe('clearing a tool call that needs approval', () => {
     const { task, at } = decided('approved');
     const claimed = clear(runningAt(task)).task;
 
-    const returned = runningAt(claimed.returnApproval(at));
+    expect(claimed.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.approval-claimed', at }),
+    );
+
+    const handedBack = claimed.returnApproval(at);
+
+    expect(handedBack.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.approval-returned', at }),
+    );
+
+    const returned = runningAt(handedBack);
 
     expect(returned.approvalFor(CALL)?.approval.grants).toBe(true);
     expect(kindOf(clear(returned).check)).toBe('approved');
@@ -696,7 +711,7 @@ describe('an approval asked of a person by name', () => {
     const { asked, at } = askedOfAlice();
 
     return asked.answerAs(
-      { person: ALICE, team },
+      { person: ALICE, team, actors: everybodyActs },
       at,
       person('Approved.', 'user_alice'),
       'approved',
@@ -728,7 +743,7 @@ describe('an approval asked of a person by name', () => {
 
     expect(() =>
       asked.answerAs(
-        { person: ALICE, team: standing(true, true) },
+        { person: ALICE, team: standing(true, true), actors: everybodyActs },
         at,
         person('Approved.', 'user_bob'),
         'approved',
@@ -747,5 +762,62 @@ describe('a message to a task whose run waits on an approval', () => {
     expect(() =>
       asked.receiveMessage(null, person('Go ahead.'), null, member()),
     ).toThrow(/run_1/);
+  });
+});
+
+describe('telling the agent what a person decided (R11-I-24)', () => {
+  const heard = (decision: 'approved' | 'dismissed', words?: string) => {
+    const { task } = decided(decision, words);
+
+    return {
+      pending: task.pendingFor(RUN).map((note) => task.tells(note, line).value),
+      briefed: task.briefedOn(line).notes.slice(-1)[0]?.body,
+      written: task.notes.slice(-1)[0]?.body.value,
+    };
+  };
+
+  it('says it was dismissed before the reason, and keeps the person’s own words', () => {
+    const told = 'Dismissed.\n\nThe report is still late.';
+
+    expect(heard('dismissed', 'The report is still late.')).toEqual({
+      pending: [told],
+      briefed: told,
+      written: 'The report is still late.',
+    });
+  });
+
+  it('tells each of two requests with its own decision', () => {
+    const { task } = decided('dismissed', 'Use another issue.');
+    const other = ApprovalSubject.toolCall(
+      ToolCall.of(Tool.of('linear.close'), ToolInputs.of({ issue: 'ENG-13' })),
+    );
+    const again = clear(task, other).task;
+    const at = again.pendingConversation?.from;
+
+    if (!at) {
+      throw new Error('nothing was asked');
+    }
+
+    const both = again.answerAs(
+      member(),
+      at,
+      person('Yes, that one.'),
+      'approved',
+    );
+    const told = both.briefedOn(line).notes.map((each) => each.body);
+
+    expect(told).toContain('Dismissed.\n\nUse another issue.');
+    expect(told).toContain('Approved.\n\nYes, that one.');
+  });
+
+  it('says it was approved before a comment', () => {
+    expect(heard('approved', 'Mention the PR.').pending).toEqual([
+      'Approved.\n\nMention the PR.',
+    ]);
+  });
+
+  it('says it once where the person gave no words', () => {
+    expect(heard('approved').pending).toEqual(['Approved.']);
+    expect(heard('dismissed').pending).toEqual(['Dismissed.']);
   });
 });

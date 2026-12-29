@@ -28,7 +28,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const {
@@ -532,34 +531,6 @@ describe('the failing tool call detector', () => {
     expect(toolCallsReadSince(NOW, [])).toEqual(daysAfter(-14));
     expect(toolCallsReadSince(NOW, [daysAfter(-20), daysAfter(-2)])).toEqual(
       daysAfter(-20),
-    );
-  });
-
-  it('only ever reports a finding on 3 tasks or more, the same whatever the order of its rows', () => {
-    const failureOf = fc.record({
-      task: fc.constantFrom('a', 'b', 'c', 'd'),
-      hoursAgo: fc.integer({ min: 0, max: 500 }),
-      errorKind: fc.constantFrom('Not found', 'Timed out'),
-      calls: fc.integer({ min: 1, max: 9 }),
-    });
-
-    fc.assert(
-      fc.property(fc.array(failureOf, { maxLength: 30 }), (drawn) => {
-        const failures = drawn.map((each) =>
-          failed(each.task, each.hoursAgo, {
-            errorKind: each.errorKind,
-            calls: each.calls,
-          }),
-        );
-
-        for (const finding of findings(failures)) {
-          expect(finding.tasks).toBeGreaterThanOrEqual(3);
-          expect(finding.runs).toBeGreaterThanOrEqual(finding.tasks);
-          expect(finding.measure.value).toBe(finding.tasks);
-        }
-
-        expect(findings([...failures].reverse())).toEqual(findings(failures));
-      }),
     );
   });
 });

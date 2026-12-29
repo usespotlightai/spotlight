@@ -40,6 +40,7 @@ type conversation struct {
 	unrestored   *unrestored
 	servers      []KeptServer
 	lease        *lease
+	prices       *prices
 	log          *slog.Logger
 }
 
@@ -111,12 +112,20 @@ func (c *conversation) request(ctx context.Context) string {
 	case received && resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + message
 	case received:
-		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + message
+		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + lostHandoverNote(c.run.Spec.Resume.Asked) + message
 	case resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + resumeAfterLostRunner
 	default:
 		return strings.TrimSuffix(briefing+"\n\n"+changedToolsNote(c.run.Spec.ChangedTools), "\n\n")
 	}
+}
+
+// lostHandoverNote gives an agent without the last conversation what it said last, which the message after it is about.
+func lostHandoverNote(asked *protocol.Ask) string {
+	if asked == nil || strings.TrimSpace(asked.Note) == "" {
+		return ""
+	}
+	return "Your last conversation on this was lost. In it you handed over to `" + asked.Next + "` with this note:\n\n" + asked.Note + "\n\nNow you got this message:\n\n"
 }
 
 func checkoutsNote(notes []string) string {
@@ -160,6 +169,7 @@ func (c *conversation) work(ctx context.Context) error {
 	go func() {
 		select {
 		case <-c.lease.stopping():
+			c.prices.stop()
 			_ = c.harness.Close()
 		case <-watching.Done():
 		}
@@ -190,7 +200,7 @@ func (c *conversation) converse(ctx context.Context, prompt string) Ending {
 			c.unrestored.heard.Store(true)
 		}
 		c.touches.saw(event)
-		c.journal.append(event)
+		c.journal.append(c.prices.checked(event))
 	})
 
 	// A stop while the opening was built leaves the agent unprompted.
@@ -311,7 +321,8 @@ func (c *conversation) waitForBackground(ctx context.Context, until time.Time) w
 		case c.lease.wasStopped(), ctx.Err() != nil, c.escalated.Load():
 			c.settledBackground(started, protocol.WaitStopped)
 			return waited{stop: true}
-		case !c.owesHandover():
+		// The harness reports what a turn cost when the turn ends, so a turn that handed over ends first.
+		case !work.Busy && !c.owesHandover():
 			c.settledBackground(started, protocol.WaitHandedOver)
 			return waited{}
 		case settled:

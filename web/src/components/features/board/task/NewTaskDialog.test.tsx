@@ -52,7 +52,7 @@ beforeEach(() => {
   localStorage.clear();
   created.mockReset();
   uploaded.mockReset();
-  uploaded.mockResolvedValue({ id: 'att_1' });
+  uploaded.mockResolvedValue(undefined);
 });
 
 describe('NewTaskDialog', () => {
@@ -150,7 +150,9 @@ describe('NewTaskDialog', () => {
     await user.click(create());
 
     expect(created).toHaveBeenCalledWith(
-      expect.objectContaining({ attachments: ['att_1'] }),
+      expect.objectContaining({
+        attachments: [expect.objectContaining({ name: 'notes.txt', size: 5 })],
+      }),
     );
   });
 

@@ -1,4 +1,5 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
+import type { StoredLine } from '@lines/application/contracts/stored-line.contract';
 import { LineViewMapper } from '@lines/application/mappers/line-view.mapper';
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
 import type { LineCompilerPort } from '@lines/application/ports/line-compiler.port';
@@ -11,6 +12,8 @@ import type {
 } from '@lines/application/ports/lines.port';
 import type { PublishedLineViewsPort } from '@lines/application/ports/published-line-views.port';
 import type { CatalogDenials } from '@lines/application/services/catalog-denials.service';
+import { lineRejection } from '@lines/application/services/line-rejections';
+import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import { reconcileLine } from '@lines/domain/services/reconcile-line';
 import { TaskCounts } from '@lines/domain/value-objects/stranded-station';
@@ -93,6 +96,10 @@ export class PublishedLines implements LinesPort {
     return this.views.all();
   }
 
+  stored(lineIds: readonly LineId[]): Promise<readonly StoredLine[]> {
+    return this.views.stored(lineIds);
+  }
+
   async preview(request: StationPreviewRequest): Promise<StationPreview> {
     const key = request.stationKey.value;
     const line = await this.lines.find(request.lineId);
@@ -135,13 +142,25 @@ export class PublishedLines implements LinesPort {
       return { ok: false, problems: denied.map(rerooted(place)) };
     }
 
-    const candidate = reconcileLine({
-      existing: line,
-      plan: compiled.line,
-      taskCounts: TaskCounts.NONE,
-      newId: () => this.ids.generate(),
-      by: ChangeActor.spotlight(line.workspaceId),
-    });
+    let candidate: Line;
+
+    try {
+      candidate = reconcileLine({
+        existing: line,
+        plan: compiled.line,
+        taskCounts: TaskCounts.NONE,
+        newId: () => this.ids.generate(),
+        by: ChangeActor.spotlight(line.workspaceId),
+      });
+    } catch (error) {
+      const rejected = lineRejection(line.key.value, error);
+
+      if (rejected?.outcome === 'invalid') {
+        return { ok: false, problems: rejected.problems };
+      }
+
+      throw error;
+    }
 
     return candidate.stationAt(station.id)
       ? {

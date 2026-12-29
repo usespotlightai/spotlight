@@ -1,4 +1,5 @@
 import type { MeasureVerdictResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { amountIn } from '@/lib/inbox';
 import {
   formatCount,
@@ -37,14 +38,16 @@ const formatValue = (verdict: MeasureVerdict, value: number | null): string => {
 
 const verdictDelta = (verdict: MeasureVerdict): ShownDelta => {
   if (verdict.verdict === 'insufficient') {
-    return { shown: 'Too few runs', tone: 'flat' };
+    return { shown: t('insights.tallyComparison.tooFewRuns'), tone: 'flat' };
   }
 
   const moved = shownDeltaOf(verdict.change);
 
   return {
     shown:
-      verdict.verdict === 'unchanged' || !moved ? 'No change' : moved.shown,
+      verdict.verdict === 'unchanged' || !moved
+        ? t('insights.tallyComparison.noChange')
+        : moved.shown,
     tone: TONES[verdict.verdict],
   };
 };
@@ -55,7 +58,7 @@ export const comparedRows = (
 ): ComparedRow[] => [
   {
     id: 'runs',
-    label: 'Runs',
+    label: t('insights.tallyComparison.runs'),
     one: formatCount(runs.one),
     other: formatCount(runs.other),
     delta: null,

@@ -110,6 +110,13 @@ export type TallyCounts = Omit<
   'failedRate' | 'resolutionShares' | 'successRate'
 >;
 
+export const pricedRunsOf = (tally: TallyCounts): number =>
+  tally.runs - tally.unpriced;
+
+// Only the runs with a price count, or the ones without would make each look cheaper.
+export const costPerRunOf = (tally: TallyCounts): number | null =>
+  tally.cost ? rateOf(tally.cost.amount, pricedRunsOf(tally)) : null;
+
 export const NO_RUNS: TallyCounts = {
   runs: 0,
   cancelled: 0,

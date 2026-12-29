@@ -14,8 +14,13 @@ export function IntegrationLogo({
 }) {
   if (!nonEmpty(logo)) {
     return (
+      // Padded, so that its lines are as thin as those of the other icons.
       <Blocks
-        className={cn('size-5 shrink-0 text-muted-foreground', className)}
+        strokeWidth={1.75}
+        className={cn(
+          'size-5 shrink-0 p-0.5 text-muted-foreground/70',
+          className,
+        )}
         aria-hidden
       />
     );

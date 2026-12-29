@@ -122,6 +122,10 @@ func (s sandboxEnv) overlay(env map[string]string) map[string]string {
 	return with
 }
 
+func (s sandboxEnv) holds(text string) bool {
+	return s.redactor.Text(text) != text
+}
+
 func redactedEvent(redactor *inject.Redactor, event protocol.Event) protocol.Event {
 	event.Message = redactor.Text(event.Message)
 	event.Data = redactedJSON(redactor, event.Data)
@@ -263,8 +267,14 @@ func (r redactingJournal) UseTool(ctx context.Context, runID, name string, input
 	return r.Journal.UseTool(ctx, runID, name, redactedJSON(r.redactor, input))
 }
 
-func (r redactingJournal) GenerateChangeStack(ctx context.Context, runID, repository, diff, base string) error {
-	return r.Journal.GenerateChangeStack(ctx, runID, repository, r.redactor.Text(diff), base)
+func (r redactingJournal) GenerateChangeStack(
+	ctx context.Context, runID string, request protocol.ChangeStackGenerationRequest,
+) error {
+	if request.Diff != nil {
+		diff, standIns := r.redactor.Swapped(*request.Diff)
+		request.Diff, request.Redacted = &diff, standIns
+	}
+	return r.Journal.GenerateChangeStack(ctx, runID, request)
 }
 
 func (r redactingJournal) ProposeCandidate(

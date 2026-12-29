@@ -1,5 +1,6 @@
 import { ReplayedAgentConfigRow } from '@/components/features/insights/changes/ReplayedAgentConfigRow';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { t } from '@/lib/i18n';
 import {
   REPLAYED_HEADINGS,
   type ReplayedPoint,
@@ -16,7 +17,10 @@ export function ReplayedAgentConfigTable({
 }: ReplayedAgentConfigTableProps) {
   return (
     <div className="mt-4">
-      <NestedTable label="Replayed configs" headings={REPLAYED_HEADINGS}>
+      <NestedTable
+        label={t('insights.replayedAgentConfigTable.label')}
+        headings={REPLAYED_HEADINGS}
+      >
         {points.map((point) => (
           <ReplayedAgentConfigRow
             key={point.key}

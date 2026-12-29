@@ -4,11 +4,14 @@ import type { ChangeStackRepository } from '@change-review/domain/repositories/c
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
+import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
 import {
+  binaryPatchRows,
   cohortRows,
   cohortsOf,
   diffOf,
@@ -37,7 +40,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 
 type Row = typeof changeStack.$inferSelect;
 
@@ -86,6 +89,46 @@ const originOf = (row: Row): StackOrigin => {
   return StackOrigin.push(head, Pusher.of(row.pushedBy));
 };
 
+// What tells where a stack stands on its way to a session: none of the columns that grow with its change.
+const IN_LINE = {
+  id: changeStack.id,
+  workspaceId: changeStack.workspaceId,
+  runId: changeStack.runId,
+  taskId: changeStack.taskId,
+  repository: changeStack.repository,
+  state: changeStack.state,
+  held: changeStack.held,
+  redrafting: changeStack.redrafting,
+  jobAttempts: changeStack.jobAttempts,
+  jobDueAt: changeStack.jobDueAt,
+  waitingSince: changeStack.waitingSince,
+  sessionNumber: changeStack.sessionNumber,
+};
+
+const jobOf = (
+  row: Pick<Row, 'jobAttempts' | 'jobDueAt' | 'waitingSince'>,
+): PendingJob =>
+  PendingJob.rehydrate({
+    attempts: row.jobAttempts,
+    nextAttemptAt: row.jobDueAt,
+    waitingSince: row.waitingSince,
+  });
+
+const toStackInLine = (row: Pick<Row, keyof typeof IN_LINE>): StackInLine =>
+  StackInLine.of({
+    id: ChangeStackId.of(row.id),
+    workspaceId: WorkspaceId.of(row.workspaceId),
+    runId: nonEmpty(row.runId) ? RunId.of(row.runId) : null,
+    taskId: nonEmpty(row.taskId) ? TaskId.of(row.taskId) : null,
+    repository: nonEmpty(row.repository)
+      ? RepositoryName.of(row.repository)
+      : null,
+    state: row.state,
+    held: row.held,
+    redrafting: row.redrafting,
+    drafting: DraftingJob.rehydrate(jobOf(row), row.sessionNumber),
+  });
+
 const toChangeStack = (row: Row): ChangeStack =>
   ChangeStack.rehydrate({
     id: ChangeStackId.of(row.id),
@@ -99,7 +142,7 @@ const toChangeStack = (row: Row): ChangeStack =>
       ? RepositoryName.of(row.repository)
       : null,
     base: nonEmpty(row.baseCommit) ? baseOf(row.baseCommit) : null,
-    diff: diffOf(row.files),
+    diff: diffOf(row.files, row.binaryPatches),
     facts: factsOf(row.facts),
     stage: stageOf({
       ...row,
@@ -107,11 +150,8 @@ const toChangeStack = (row: Row): ChangeStack =>
       removed: removedOf(row.removedLayers),
     }),
     startedAt: row.startedAt,
-    job: PendingJob.rehydrate({
-      attempts: row.jobAttempts,
-      nextAttemptAt: row.jobDueAt,
-      waitingSince: row.waitingSince,
-    }),
+    job: jobOf(row),
+    session: row.sessionNumber,
     request: nonEmpty(row.checkCommand)
       ? CheckRequest.of(
           row.checkCommand,
@@ -167,6 +207,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       baseCommit: added.base?.value ?? null,
       state: added.state,
       files: fileRows(added.diff.files),
+      binaryPatches: binaryPatchRows(added.diff.files),
       cohorts: cohortRows(added.cohorts),
       failure: added.failure,
       startedAt: added.startedAt,
@@ -175,6 +216,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       jobAttempts: added.job.attempts,
       jobDueAt: added.job.nextAttemptAt,
       waitingSince: added.job.waitingSince,
+      sessionNumber: added.session,
       checkCommand: added.request?.command ?? null,
       checkSetup: added.request?.setup ?? null,
       checkPlacement: added.request?.placement.labelGroups ?? [],
@@ -209,6 +251,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
         jobAttempts: saved.job.attempts,
         jobDueAt: saved.job.nextAttemptAt,
         waitingSince: saved.job.waitingSince,
+        sessionNumber: saved.session,
         redrafting: saved.redrafting,
         pendingJob: saved.hasPendingJob,
         held: saved.held,
@@ -239,6 +282,51 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
     );
 
     return row ? toChangeStack(row) : null;
+  }
+
+  async inLineWith(
+    ids: readonly ChangeStackId[],
+  ): Promise<readonly StackInLine[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const { db } = this.context;
+    const wanted = inArray(
+      changeStack.id,
+      ids.map((each) => each.value),
+    );
+    const tasks = db
+      .select({ taskId: changeStack.taskId })
+      .from(changeStack)
+      .where(wanted);
+    // Each half finds its rows by an index. With `or` between them, Postgres reads the whole table.
+    const rows = await db
+      .select(IN_LINE)
+      .from(changeStack)
+      .where(wanted)
+      .union(
+        db
+          .select(IN_LINE)
+          .from(changeStack)
+          .where(inArray(changeStack.taskId, tasks)),
+      );
+
+    return rows.map(toStackInLine);
+  }
+
+  async ofIds(ids: readonly ChangeStackId[]): Promise<readonly ChangeStack[]> {
+    const rows = await this.context.db
+      .select()
+      .from(changeStack)
+      .where(
+        inArray(
+          changeStack.id,
+          ids.map((each) => each.value),
+        ),
+      );
+
+    return rows.map(toChangeStack);
   }
 
   async ofRun(runId: RunId): Promise<readonly ChangeStack[]> {

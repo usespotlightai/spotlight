@@ -3,6 +3,7 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { GateBar } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
+import type { SearchCutShort } from '@replays/domain/value-objects/search-stop-reason';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -36,6 +37,12 @@ export interface GateReplay {
   readonly replay: SearchReplay;
 }
 
+// What stops a finished search's gate before it could decide, as it would stop the search while it ran.
+export type GateStop = Extract<
+  SearchCutShort,
+  'requested' | 'turned-off' | 'judge-changed' | 'station-gone'
+>;
+
 interface GateState {
   readonly needed: number;
   readonly waitDays: number;
@@ -43,8 +50,10 @@ interface GateState {
   readonly tasks: readonly GateTask[];
   readonly seed: SearchReplay | null;
   readonly replays: readonly GateReplay[];
-  // Ended short of tasks when its wait ran out.
+  // Ended before it could decide: short of tasks when its wait ran out, or stopped.
   readonly closed?: boolean;
+  // Why it was stopped; none while it was not.
+  readonly stoppedFor?: GateStop | null;
   // Opened after the search finished, for these candidates, since its own tasks could not decide gate (a).
   readonly keep?: readonly CandidateId[];
   // The gate it replaced when it reopened, whose replays and tasks stay spent.
@@ -130,11 +139,12 @@ export class SearchGate {
       tasks.size !== state.tasks.length ||
       (state.from === null && state.tasks.length > 0) ||
       (state.seed === null) !== (state.replays.length === 0) ||
+      ((state.stoppedFor ?? null) !== null && state.closed !== true) ||
       !probeHolds(state)
     ) {
       throw new InconsistentStateError(
         'search gate',
-        'records distinct tasks only once frozen, and replays its candidates with its seed',
+        'records distinct tasks only once frozen, replays its candidates with its seed, and is closed once stopped',
       );
     }
 
@@ -251,13 +261,32 @@ export class SearchGate {
     return this.state.closed === true;
   }
 
-  // It still waits for tasks, or replays them.
-  get isPending(): boolean {
-    return this.collects || (this.hasReplayed && !this.replaysEnded);
+  get stoppedFor(): GateStop | null {
+    return this.state.stoppedFor ?? null;
   }
 
-  close(): SearchGate {
-    return this.with({ closed: true });
+  // It still waits for tasks, or replays them.
+  get isPending(): boolean {
+    return (
+      this.collects ||
+      (this.hasReplayed && !this.isClosed && !this.replaysEnded)
+    );
+  }
+
+  // Closed short of the tasks it needs, with those it could replay; the others are dropped.
+  closedWith(replayable: readonly GateTask[]): SearchGate {
+    return this.with({ closed: true, tasks: [...replayable] });
+  }
+
+  // Closed while it waits for its tasks or replays them.
+  stopped(why: GateStop): SearchGate {
+    if (!this.isPending) {
+      throw new InvalidSearchError(
+        'stops its gate only while it waits for tasks or replays them',
+      );
+    }
+
+    return this.with({ closed: true, stoppedFor: why });
   }
 
   get isFrozen(): boolean {
@@ -282,21 +311,30 @@ export class SearchGate {
   }
 
   get hasEnough(): boolean {
-    return this.missing === 0;
+    return this.isEnough(this.state.tasks);
+  }
+
+  // Whether it can decide on these tasks.
+  isEnough(tasks: readonly GateTask[]): boolean {
+    return tasks.length >= this.needed;
   }
 
   get replaysEnded(): boolean {
     return this.allReplays.every((each) => each.hasEnded);
   }
 
-  // Its wait ran out before enough tasks came; one with enough waits on for its station.
-  timedOut(at: Date): boolean {
+  // Its wait ran out before enough tasks came that can be replayed; one with enough waits on for its station, and one whose probe is still to be read, for how many it needs.
+  timedOut(
+    at: Date,
+    replayable: readonly GateTask[] = this.state.tasks,
+  ): boolean {
     const { until } = this;
 
     return (
       this.collects &&
-      !this.hasEnough &&
+      !this.isEnough(replayable) &&
       !this.probing &&
+      !this.probeUnread &&
       until !== null &&
       at.getTime() >= until.getTime()
     );

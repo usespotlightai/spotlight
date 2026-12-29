@@ -1,8 +1,9 @@
+import { t } from '@/lib/i18n';
 import { fieldOf } from '@/lib/record';
 
 export function messageOf(
   thrown: unknown,
-  fallback = 'Sorry, the request failed.',
+  fallback = t('common.error.requestFailed'),
 ): string {
   if (typeof thrown === 'string') {
     return thrown;

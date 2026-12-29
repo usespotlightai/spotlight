@@ -4,8 +4,10 @@ import type {
   FailureCauseKind,
 } from '@replays/domain/value-objects/failure-cause.vo';
 import type { ReflectionResult } from '@replays/domain/value-objects/reflection-result';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+// Chosen here, not the limits of a notice, which fits whatever it is given: a cause is clipped so that each task still has its place, also in the body of a pull request.
 const MAX_POINTS = 20;
 
 const MAX_POINT = 1_000;
@@ -28,9 +30,9 @@ const CAUSES: Readonly<Record<OutsideConfig, string>> = {
 
 const FIXES: Readonly<Record<OutsideConfig, string>> = {
   task: 'Spotlight takes the task out of the replay set.',
-  judge: 'Please fix the claims of the judge.',
-  check: 'Please fix the check of the station.',
-  infra: 'Please fix the setup that the run needs.',
+  judge: 'Update the judge’s claims.',
+  check: 'Fix the station’s check.',
+  infra: 'Fix the run’s environment.',
 };
 
 const tasksCounted = (count: number): string =>
@@ -50,8 +52,17 @@ const HAPPENINGS: Readonly<
     `A config change could fix some of the ${tasksCounted(looked)} still failing. No budget was left to try one.`,
 };
 
+const happeningOf = ({
+  result,
+  endedSearch,
+  looked,
+}: ReflectionNotice): string =>
+  result === 'no-config-cause' && !endedSearch
+    ? `Two iterations in a row found nothing better, and no config change could fix the ${tasksCounted(looked)} still failing then. The search went on with what was asked of it meanwhile.`
+    : HAPPENINGS[result](looked);
+
 const clipped = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, Math.max(max - 1, 0))}…` : text;
+  text.length > max ? `${startOf(text, Math.max(max - 1, 0))}…` : text;
 
 const UNTITLED = 'Untitled task';
 
@@ -86,7 +97,7 @@ export const ReflectionNoticeWording = {
     titles: ReadonlyMap<string, string | null>,
   ): readonly string[] {
     return cappedAtMax([
-      HAPPENINGS[notice.result](notice.looked),
+      happeningOf(notice),
       ...notice.fixes.map(pointOf(titles)),
     ]);
   },

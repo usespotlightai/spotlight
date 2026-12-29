@@ -51,7 +51,7 @@ describe('MemberByMail', () => {
     await mail.send({ ...base, kind: 'unsuspended' });
 
     expect(delivered[0]?.subject).toBe(
-      'Your access to Acme on Spotlight is back',
+      'Your access to Acme on Spotlight has been restored',
     );
   });
 
@@ -61,7 +61,7 @@ describe('MemberByMail', () => {
     await mail.send({ ...base, kind: 'left', by: null });
 
     expect(delivered[0]?.subject).toBe('You left Acme on Spotlight');
-    expect(delivered[0]?.text).toContain('You left the workspace');
+    expect(delivered[0]?.text).toContain('You left Acme on Spotlight');
   });
 
   it('names an admin where it does not know who acted', async () => {

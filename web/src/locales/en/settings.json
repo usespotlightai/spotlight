@@ -1,0 +1,29 @@
+{
+  "addTeamMember": {
+    "workspaceMembers": "In the workspace",
+    "loadError": "Couldn’t load workspace members.",
+    "empty": "Everyone in the workspace is on this team.",
+    "onlySuspended": "Everyone else in the workspace is suspended.",
+    "invite": "Invite someone new",
+    "pending": "Adding…",
+    "add": "Add a member",
+    "loading": "Loading workspace members"
+  },
+  "avatarSetting": {
+    "upload": "Upload a new image",
+    "remove": "Remove",
+    "change": "Change avatar for {{name}}",
+    "fileLabel": "Avatar image for {{name}}",
+    "label": "Avatar"
+  },
+  "memberRole": {
+    "label": "Role of {{name}}"
+  },
+  "teamMembers": {
+    "title": "Members",
+    "loadErrorSubject": "Couldn’t load members.",
+    "loading": "Loading members",
+    "emptyForAdmin": "No members yet. Add one to get started.",
+    "emptyForMember": "No members yet. Ask an admin to add people."
+  }
+}

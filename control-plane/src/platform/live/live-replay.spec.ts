@@ -62,4 +62,15 @@ describe('sinceOf', () => {
       ]),
     );
   });
+
+  it('reads no position where nothing follows the @, and keeps an earlier one', () => {
+    const channels = ['workspace:ws_1', 'person:user_1'] as const;
+
+    expect(sinceOf(['workspace:ws_1@,person:user_1@ '], channels)).toEqual(
+      new Map(),
+    );
+    expect(sinceOf(['workspace:ws_1@4', 'workspace:ws_1@'], channels)).toEqual(
+      new Map([['workspace:ws_1', 4]]),
+    );
+  });
 });

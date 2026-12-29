@@ -1,32 +1,58 @@
 import type { QuietHostsResponseDto, RunWaitingResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { workspacePath } from '@/lib/workspace';
 
 export type RunWaiting = RunWaitingResponseDto;
 
+// A wait of other work than a run may say less of it.
+type WaitWith<K extends keyof RunWaiting> = Pick<RunWaiting, K> &
+  Partial<RunWaiting>;
+
 export type QuietHosts = QuietHostsResponseDto;
+
+// The queued work a wait is about, as its words name it.
+export type WaitingWork =
+  | 'chat'
+  | 'run'
+  | 'judging run'
+  | 'replay run'
+  | 'drafting run';
+
+const WORK_NAMES: Record<WaitingWork, string> = {
+  chat: t('runs.runWaiting.work.chat'),
+  run: t('runs.runWaiting.work.run'),
+  'judging run': t('runs.runWaiting.work.judgingRun'),
+  'replay run': t('runs.runWaiting.work.replayRun'),
+  'drafting run': t('runs.runWaiting.work.draftingRun'),
+};
+
+export const workName = (work: WaitingWork): string => WORK_NAMES[work];
 
 // The control plane says a queued run waits for hosts that are all offline, and names them.
 export const quietHostsOf = (
-  waiting: RunWaiting | null | undefined,
+  waiting: WaitWith<'reason' | 'quiet'> | null | undefined,
 ): QuietHosts | null =>
   waiting?.reason === 'hosts-offline' ? waiting.quiet : null;
 
 const sameDay = (one: Date, other: Date): boolean =>
   one.toDateString() === other.toDateString();
 
+export const isToday = (at: Date): boolean => sameDay(at, new Date());
+
 const offlineAt = (at: string): string => {
   const since = new Date(at);
 
-  return sameDay(since, new Date())
+  return isToday(since)
     ? formatDate(since, { hour: '2-digit', minute: '2-digit' })
     : formatDate(since, { month: 'short', day: 'numeric' });
 };
 
-const resetAt = (at: string): string => {
+// The time, with its day unless that is today.
+export const untilOf = (at: string): string => {
   const until = new Date(at);
 
-  return sameDay(until, new Date())
+  return isToday(until)
     ? formatDate(until, { hour: '2-digit', minute: '2-digit' })
     : formatDate(until, {
         month: 'short',
@@ -38,14 +64,16 @@ const resetAt = (at: string): string => {
 
 // A queued run whose model account met its usage limit says when it starts by itself; one whose credential the model provider rejected says so (R11-P3-14).
 export const pausedWordsOf = (
-  waiting: RunWaiting | null | undefined,
+  waiting: WaitWith<'reason' | 'until'> | null | undefined,
 ): string | null => {
   if (waiting?.reason === 'rejected-credential') {
-    return 'Paused: the model provider rejected the runner’s credential.';
+    return t('runs.runWaiting.pausedCredentialRejected');
   }
 
   return waiting?.reason === 'usage-limit' && waiting.until !== null
-    ? `Paused: usage limit until ${resetAt(waiting.until)}.`
+    ? t('runs.runWaiting.pausedUsageLimit', {
+        until: untilOf(waiting.until),
+      })
     : null;
 };
 
@@ -71,16 +99,29 @@ export const secretsPath = (slug: string): string =>
 
 export const offlineWordsOf = (
   quiet: QuietHosts,
-  what: 'chat' | 'run',
+  work: WaitingWork,
 ): string => {
+  const what = workName(work);
+  const count = quiet.hosts.length;
   const only = quiet.hosts.at(0);
-  const since = quiet.since === null ? '' : ` since ${offlineAt(quiet.since)}`;
 
   if (only === undefined) {
-    return `Queued: no host that can take this ${what} is online.`;
+    return t('runs.runWaiting.noHostOnline', { what });
   }
 
-  return quiet.hosts.length === 1
-    ? `Queued: ${only}, the only host that can take this ${what}, has been offline${since}.`
-    : `Queued: the ${quiet.hosts.length} hosts that can take this ${what} have been offline${since}.`;
+  if (quiet.since === null) {
+    return count === 1
+      ? t('runs.runWaiting.onlyHostOffline', { host: only, what })
+      : t('runs.runWaiting.hostsOffline', { count, what });
+  }
+
+  const since = offlineAt(quiet.since);
+
+  return count === 1
+    ? t('runs.runWaiting.onlyHostOfflineSince', {
+        host: only,
+        what,
+        since,
+      })
+    : t('runs.runWaiting.hostsOfflineSince', { count, what, since });
 };

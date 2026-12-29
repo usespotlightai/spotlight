@@ -72,6 +72,14 @@ describe('ReviewIntake', () => {
     ).toBe(false);
   });
 
+  it('accepts no mention that only a hidden comment holds', () => {
+    const takes = (body: string) => reviewsOf({}).takes(mentioned(body));
+
+    expect(takes('Thanks @bob! <!-- ask @spotlight later -->')).toBe(false);
+    expect(takes('<!-- a template --> @spotlight have a look')).toBe(true);
+    expect(takes('One <!-- is not closed, @spotlight')).toBe(true);
+  });
+
   it('skips a pull request Spotlight opened, unless told not to', () => {
     expect(
       reviewsOf({ start: 'opened' }).takes(requested({ ours: true })),

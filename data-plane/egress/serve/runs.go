@@ -46,6 +46,8 @@ type run struct {
 
 	mu        sync.Mutex
 	fetched   bool
+	denied    []protocol.DeniedSecret
+	recheck   bool
 	triedAt   time.Time
 	injector  *inject.Injector
 	bound     map[string]bool
@@ -182,7 +184,8 @@ func (e *Egress) fetchedSecrets(ctx context.Context, r *run, now bool) error {
 
 	at := e.now()
 	r.mu.Lock()
-	done := r.fetched || r.evicted || (!now && !r.triedAt.IsZero() && at.Sub(r.triedAt) < fetchAgain)
+	again := r.fetched && r.recheck
+	done := (r.fetched && !again) || r.evicted || (!now && !r.triedAt.IsZero() && at.Sub(r.triedAt) < fetchAgain)
 	r.mu.Unlock()
 	if done {
 		return nil
@@ -203,8 +206,23 @@ func (e *Egress) fetchedSecrets(ctx context.Context, r *run, now bool) error {
 		}
 		return nil
 	}
+	if err != nil && again {
+		r.mu.Lock()
+		r.triedAt = at
+		r.mu.Unlock()
+		e.log.Info("could not ask again for the secrets that the control plane denied a run", "error", err)
+		return nil
+	}
 	if err != nil {
 		return err
+	}
+
+	var denied []protocol.DeniedSecret
+	if len(fetched.Secrets) == 0 {
+		denied = fetched.Denied
+	}
+	if again && r.stillDenied(denied) {
+		return nil
 	}
 
 	log := e.log.With("run", fetched.RunID)
@@ -227,11 +245,36 @@ func (e *Egress) fetchedSecrets(ctx context.Context, r *run, now bool) error {
 	r.allowed = allowed
 	r.bound = bound
 	r.injector = injector
-	r.transport = e.transportFor()
+	if r.transport == nil {
+		r.transport = e.transportFor()
+	}
 	r.fetched = true
+	r.denied = denied
+	r.recheck = false
 	log.Info("fetched a run's secrets", "bound", r.boundHosts())
 
 	return nil
+}
+
+// stillDenied says whether the control plane denied the run the same secrets as before, so that nothing changes for it.
+func (r *run) stillDenied(denied []protocol.DeniedSecret) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if len(denied) == 0 || !slices.Equal(denied, r.denied) {
+		return false
+	}
+	r.recheck = false
+
+	return true
+}
+
+// recheckDenied lets the next request of a run that got no secret, because the control plane denied them, ask again. The control plane names such a run as active, also once it may use its secrets again.
+func (r *run) recheckDenied() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.recheck = r.fetched && len(r.denied) > 0
 }
 
 func (e *Egress) transportFor() *http.Transport {
@@ -383,6 +426,9 @@ func (e *Egress) checkActiveRuns(ctx context.Context) {
 		e.evict(ctx, slices.DeleteFunc(slices.Clone(batch), func(found *run) bool {
 			return slices.Contains(active, found.credential)
 		}), "their runs are no longer active")
+		for _, found := range batch {
+			found.recheckDenied()
+		}
 	}
 }
 

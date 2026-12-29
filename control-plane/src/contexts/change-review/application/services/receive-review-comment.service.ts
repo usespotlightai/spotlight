@@ -45,30 +45,25 @@ export class ReceiveReviewComment {
     await this.transaction.inTransaction(async () => {
       const known = await this.comments.onGitHub(workspaceId, comment.id);
 
-      if (received.action === 'edited') {
-        if (known) {
-          await this.comments.save(
-            known.editedOnGitHub(comment.body, this.clock.now()),
-          );
-        }
-        return;
-      }
-
-      if (received.action === 'deleted') {
-        if (known) {
-          await this.comments.save(known.deletedOnGitHub());
-        }
-        return;
-      }
-
       if (!known) {
         await this.received(received);
+      } else if (received.action === 'edited') {
+        await this.comments.save(
+          known.editedOnGitHub(
+            comment.body,
+            this.clock.now(),
+            comment.updatedAt,
+          ),
+        );
+      } else if (received.action === 'deleted') {
+        await this.comments.save(known.deletedOnGitHub());
       }
     });
   }
 
   private async received({
     workspaceId,
+    action,
     pullRequest,
     comment,
   }: ReceivedReviewComment): Promise<void> {
@@ -81,9 +76,15 @@ export class ReceiveReviewComment {
       return;
     }
 
-    const siblings = await this.comments.ofTask(task.id);
+    const onTask = await this.comments.ofTask(task.id);
+    const told = {
+      action,
+      anchor,
+      body: comment.body,
+      answers: comment.inReplyToId !== null,
+    };
 
-    if (siblings.some((each) => each.isOwnPostedCopy(anchor, comment.body))) {
+    if (onTask.some((each) => each.isCopiedBy(told))) {
       return;
     }
 
@@ -91,6 +92,8 @@ export class ReceiveReviewComment {
       comment.inReplyToId === null
         ? null
         : await this.comments.onGitHub(workspaceId, comment.inReplyToId);
+
+    const now = this.clock.now();
 
     await this.comments.add(
       ReviewComment.receive({
@@ -101,8 +104,11 @@ export class ReceiveReviewComment {
         body: comment.body,
         author: ReviewAuthor.onGitHub(comment.login),
         inReplyTo: parent,
+        answersOnGitHub: comment.inReplyToId,
         github: { id: comment.id, url: comment.url },
-        at: comment.writtenAt ?? this.clock.now(),
+        at: comment.writtenAt ?? now,
+        heardBy: { action, at: now },
+        changedOnGitHubAt: comment.updatedAt,
       }),
     );
   }

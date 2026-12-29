@@ -4,6 +4,8 @@ import { ReplyBox } from '@/components/features/review/ReplyBox';
 import { ReviewCommentItem } from '@/components/features/review/ReviewCommentItem';
 import { Collapsible } from '@/components/shared/Collapsible';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
+import { t } from '@/lib/i18n';
+import { commentText, useKeptTexts } from '@/lib/kept-texts';
 import { linesOf, type ReviewThread } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
 
@@ -19,7 +21,10 @@ export function ReviewThreadCard({
   onPointedAt,
 }: ReviewThreadCardProps) {
   const reviewing = useReviewing();
-  const [replying, setReplying] = useState(false);
+  const kept = useKeptTexts();
+  const replyTo = thread.root.id;
+  const keepAs = commentText(reviewing?.repository ?? null, { replyTo });
+  const [replying, setReplying] = useState(() => kept?.has(keepAs) ?? false);
   const draft = useDraftReviewComment();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 
@@ -47,13 +52,19 @@ export function ReviewThreadCard({
   return (
     <Collapsible open={!gone} appear={appear} className="px-3 py-2">
       <section
-        aria-label={`Comments on ${linesOf(thread.root)}`}
+        aria-label={t('review.reviewThreadCard.label', {
+          lines: linesOf(thread.root),
+        })}
         onPointerEnter={() => onPointedAt?.(true)}
         onPointerLeave={() => onPointedAt?.(false)}
         className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
       >
         {thread.root.startLine !== null && (
-          <p className="-mb-1 text-faint text-xs">On {linesOf(thread.root)}</p>
+          <p className="-mb-1 text-faint text-xs">
+            {t('review.reviewThreadCard.lines', {
+              lines: linesOf(thread.root),
+            })}
+          </p>
         )}
 
         <ol className="flex flex-col">
@@ -69,7 +80,8 @@ export function ReviewThreadCard({
 
         {answerable && (
           <ReplyBox
-            label="Reply"
+            label={t('review.reviewThreadCard.replyLabel')}
+            keepAs={keepAs}
             open={replying}
             onOpenChange={setReplying}
             pending={draft.isPending}
@@ -80,7 +92,7 @@ export function ReviewThreadCard({
                   taskId: reviewing.taskId,
                   repository: reviewing.repository,
                   body,
-                  on: { replyTo: thread.root.id },
+                  on: { replyTo },
                 },
                 { onSuccess: () => setReplying(false) },
               )

@@ -21,18 +21,20 @@ import {
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
 const NOW = new Date('2026-09-27T10:00:00.000Z');
 
 interface ReviewBody {
+  readonly mayDecide: boolean;
   readonly runId: string;
   readonly memories: readonly {
     readonly id: string;
@@ -109,15 +111,48 @@ const proposing = async (
   return runId;
 };
 
-const rejecting = (runId: RunId, id: string | undefined) =>
+const rejecting = (
+  runId: RunId,
+  id: string | undefined,
+  person = team.owner.value,
+) =>
   served(app)
     .post(`${reviewPath(runId)}/${id}/reject`)
-    .set(TEST_USER_HEADER, team.owner.value);
+    .set(TEST_USER_HEADER, person);
 
-const accepting = (runId: RunId, id: string | undefined) =>
+const accepting = (
+  runId: RunId,
+  id: string | undefined,
+  person = team.owner.value,
+) =>
   served(app)
     .post(`${reviewPath(runId)}/${id}/accept`)
-    .set(TEST_USER_HEADER, team.owner.value);
+    .set(TEST_USER_HEADER, person);
+
+const reviewSeenBy = async (runId: RunId, person: string) =>
+  bodyOf<ReviewBody>(
+    await served(app)
+      .get(reviewPath(runId))
+      .set(TEST_USER_HEADER, person)
+      .expect(200),
+  );
+
+const joinsTeam = (person: string) =>
+  db.insert(schema.teamMember).values({
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    userId: person,
+  });
+
+const leavesTeam = (person: string) =>
+  db
+    .delete(schema.teamMember)
+    .where(
+      and(
+        eq(schema.teamMember.teamId, team.teamId.value),
+        eq(schema.teamMember.userId, person),
+      ),
+    );
 
 const proposalsOf = async (runId: RunId) =>
   bodyOf<ReviewBody>(
@@ -364,6 +399,75 @@ describe('reviewing the memories a run proposed', () => {
       ).status,
     ).toBe(404);
     expect(firstOf(await proposalsOf(first))?.state).toBe('proposed');
+  });
+
+  it('lets a member of the team and an admin who is not on it decide, each in their name', async () => {
+    const member = await insertReader(db, team.workspaceId);
+    const admin = await insertReader(db, team.workspaceId);
+    await joinsTeam(member);
+    await db
+      .update(schema.workspaceMember)
+      .set({ role: 'admin' })
+      .where(eq(schema.workspaceMember.userId, admin));
+
+    for (const person of [member, admin]) {
+      const runId = await proposing([`Accept me, ${person}.`, 'Dismiss me.']);
+      const { mayDecide, memories } = await reviewSeenBy(runId, person);
+
+      expect(mayDecide).toBe(true);
+      await accepting(runId, itemAt(memories, 0)?.id, person).expect(200);
+      expect(
+        bodyOf<ReviewBody>(
+          await rejecting(runId, itemAt(memories, 1)?.id, person).expect(200),
+        ).memories.map((each) => [
+          each.state,
+          each.acceptedBy?.id ?? each.closedBy?.id,
+        ]),
+      ).toEqual([
+        ['accepted', person],
+        ['closed', person],
+      ]);
+    }
+  });
+
+  it('shows them to a person who only reads the workspace, and refuses their decisions', async () => {
+    const reader = await insertReader(db, team.workspaceId);
+    const runId = await proposing(['The team decides.']);
+    const { mayDecide, memories } = await reviewSeenBy(runId, reader);
+    const id = firstOf(memories)?.id;
+
+    expect(mayDecide).toBe(false);
+
+    for (const decide of [accepting, rejecting]) {
+      const refused = await decide(runId, id, reader).expect(403);
+
+      expect(JSON.stringify(refused.body)).toContain(
+        'Only members of the team and workspace admins can decide on its memories.',
+      );
+    }
+    expect(firstOf(await proposalsOf(runId))).toMatchObject({
+      state: 'proposed',
+      acceptedBy: null,
+      closedBy: null,
+    });
+  });
+
+  it('refuses a person from the moment they are taken off the team', async () => {
+    const person = await insertReader(db, team.workspaceId);
+    await joinsTeam(person);
+    const runId = await proposing(['Before I left.', 'After I left.']);
+    const { memories } = await reviewSeenBy(runId, person);
+
+    await accepting(runId, itemAt(memories, 0)?.id, person).expect(200);
+    await leavesTeam(person);
+
+    await accepting(runId, itemAt(memories, 1)?.id, person).expect(403);
+    await rejecting(runId, itemAt(memories, 0)?.id, person).expect(403);
+    expect((await reviewSeenBy(runId, person)).mayDecide).toBe(false);
+    expect((await proposalsOf(runId)).map((each) => each.state)).toEqual([
+      'accepted',
+      'proposed',
+    ]);
   });
 
   it('shows nothing to anyone outside the task’s workspace', async () => {

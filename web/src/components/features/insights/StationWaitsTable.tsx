@@ -6,6 +6,7 @@ import {
 } from '@/components/features/insights/InsightsTable';
 import { SpreadShown } from '@/components/features/insights/SpreadShown';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import {
   formatCount,
   formatMedian,
@@ -33,7 +34,7 @@ export function StationWaitsTable({
   const columns: InsightsColumn<StationFlow>[] = [
     {
       id: 'station',
-      header: 'Station',
+      header: t('insights.stationWaitsTable.station'),
       cell: (station) => (
         <TrailLink
           to={stationPath(slug, teamId, station.lineId, station.stationId)}
@@ -45,7 +46,7 @@ export function StationWaitsTable({
     },
     {
       id: 'tasks',
-      header: 'Tasks',
+      header: t('insights.stationWaitsTable.tasks'),
       numeric: true,
       cell: (station) => {
         const delta = shownDeltaOf(station.tasksChange);
@@ -65,13 +66,13 @@ export function StationWaitsTable({
     },
     {
       id: 'runs',
-      header: 'Runs',
+      header: t('insights.stationWaitsTable.runs'),
       numeric: true,
       cell: (station) => formatCount(station.runs),
     },
     {
       id: 'queued',
-      header: 'Queued',
+      header: t('insights.stationWaitsTable.queued'),
       numeric: true,
       cell: (station) => (
         <SpreadShown tail={formatTail(station.queued)}>
@@ -81,7 +82,7 @@ export function StationWaitsTable({
     },
     {
       id: 'running',
-      header: 'Running',
+      header: t('insights.stationWaitsTable.running'),
       numeric: true,
       cell: (station) => (
         <SpreadShown tail={formatTail(station.running)}>
@@ -91,7 +92,7 @@ export function StationWaitsTable({
     },
     {
       id: 'inbox',
-      header: 'In the inbox',
+      header: t('insights.stationWaitsTable.inInbox'),
       numeric: true,
       cell: (station) => (
         <SpreadShown tail={formatTail(station.inbox)}>
@@ -101,13 +102,13 @@ export function StationWaitsTable({
     },
     {
       id: 'asks',
-      header: 'Conversations',
+      header: t('insights.stationWaitsTable.conversations'),
       numeric: true,
       cell: (station) => formatCount(station.asks),
     },
     {
       id: 'unanswered',
-      header: 'Unanswered',
+      header: t('insights.stationWaitsTable.unanswered'),
       numeric: true,
       cell: (station) => formatCount(station.unanswered),
     },
@@ -115,7 +116,7 @@ export function StationWaitsTable({
 
   return (
     <InsightsTable
-      label="Where tasks wait, by station"
+      label={t('insights.stationWaitsTable.label')}
       columns={columns}
       rows={stations}
       rowKey={(station) => station.stationId}

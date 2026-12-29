@@ -30,6 +30,10 @@ import { describe, expect, it } from 'vitest';
 
 const BASED_ON = StationFingerprint.of('d'.repeat(64));
 
+const OPENED_WITH = 'c'.repeat(40);
+
+const PUSHED = 'b'.repeat(40);
+
 const openedWith = (route: CanaryRoute): ConfigPullRequest =>
   ConfigPullRequest.pick({
     id: ConfigPullRequestId.of('pr_1'),
@@ -46,7 +50,7 @@ const openedWith = (route: CanaryRoute): ConfigPullRequest =>
     at: NOW,
     by: BY,
   })
-    .commit(CommitSha.of('c'.repeat(40)), later(4))
+    .commit(CommitSha.of('c'.repeat(40)), [], later(4))
     .open(
       {
         url: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
@@ -62,15 +66,21 @@ const openedWith = (route: CanaryRoute): ConfigPullRequest =>
 
 const proposed = (input: {
   route: CanaryRoute;
-  status?: ConfigPullRequestStatus['state'];
+  status?: ConfigPullRequestStatus['state'] | 'no answer';
+  // Its newest commit before Spotlight tries to merge, and after that.
+  heads?: readonly [string, string];
   live?: StationFingerprint;
   started?: CanaryStart;
   merging?: Error;
+  // What GitHub says of it once it did not merge.
+  afterwards?: ConfigPullRequestStatus['state'] | 'no answer';
 }) => {
   const pullRequest = openedWith(input.route);
   const merged: string[] = [];
   const comments: string[] = [];
   const starts: unknown[] = [];
+  const heads = input.heads ?? [OPENED_WITH, OPENED_WITH];
+  let tried = false;
   const service = new StartProposedCanaries(
     partial<ConfigPullRequestRepository>({ find: async () => pullRequest }),
     partial<StartCanary>({
@@ -86,11 +96,17 @@ const proposed = (input: {
       },
     }),
     partial<ConfigRepositoryPort>({
-      statusOf: async () => ({
-        state: input.status ?? 'open',
-        closedAt: null,
-      }),
+      statusOf: async () => {
+        const state = (tried ? input.afterwards : input.status) ?? 'open';
+
+        if (state === 'no answer') {
+          throw new Error('GitHub is down');
+        }
+
+        return { state, closedAt: null, head: heads[tried ? 1 : 0] };
+      },
       merged: async (_workspace, _at, head) => {
+        tried = true;
         if (input.merging) {
           throw input.merging;
         }
@@ -138,7 +154,7 @@ describe('StartProposedCanaries (DOP-16)', () => {
 
     expect(starts).toEqual([[expect.anything(), { by: 'spotlight' }]]);
     expect(comments).toEqual([
-      'Spotlight did not start the canary this pull request describes: another canary already runs at this station. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.',
+      'Spotlight did not start the canary this pull request describes: this station already tries another config on a share of its tasks, and is free again when that ends. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.',
     ]);
   });
 
@@ -168,6 +184,79 @@ describe('StartProposedCanaries (DOP-16)', () => {
     expect(moved.merged).toEqual([]);
     expect(moved.comments).toHaveLength(1);
     expect(refused.comments).toEqual(moved.comments);
+  });
+
+  it.each(['merged', 'closed'] as const)(
+    'does not say that it could not merge a removal that GitHub has %s by then',
+    async (afterwards) => {
+      const refused = proposed({
+        route: REMOVAL,
+        merging: new Error('Pull Request is not mergeable'),
+        afterwards,
+      });
+
+      await refused.opened();
+
+      expect(refused.comments).toEqual([]);
+    },
+  );
+
+  it('does not say that it could not merge a removal when GitHub does not say whether it did', async () => {
+    const unanswered = proposed({
+      route: REMOVAL,
+      merging: new Error('No answer came'),
+      afterwards: 'no answer',
+    });
+
+    await unanswered.opened();
+
+    expect(unanswered.comments).toEqual([
+      'Spotlight asked GitHub to merge this pull request and could not tell whether it did. If it is still open, Spotlight tries again every few hours; merge it yourself sooner, or close it.',
+    ]);
+  });
+
+  it('says that it did not try to merge a removal when GitHub does not say how it stands', async () => {
+    const unread = proposed({ route: REMOVAL, status: 'no answer' });
+
+    await unread.opened();
+
+    expect(unread.merged).toEqual([]);
+    expect(unread.comments).toEqual([
+      'Spotlight could not read how this pull request or the live config stands, so it did not try to merge it when it opened. Spotlight tries again every few hours while it stays open; merge it yourself sooner, or close it.',
+    ]);
+  });
+
+  it.each([
+    { when: 'before Spotlight looks', heads: [PUSHED, PUSHED] },
+    { when: 'just before Spotlight merges', heads: [OPENED_WITH, PUSHED] },
+  ] as const)(
+    'does not promise to try again on a removal that somebody pushed to $when',
+    async ({ heads }) => {
+      const pushed = proposed({
+        route: REMOVAL,
+        heads,
+        merging: new Error('Head branch was modified'),
+      });
+
+      await pushed.opened();
+
+      expect(pushed.comments).toEqual([
+        'Spotlight did not merge this pull request: it has a newer commit than the one Spotlight opened it with, and Spotlight merges only that one. Merge it yourself if you trust that commit, or close it.',
+      ]);
+    },
+  );
+
+  it('starts no canary and says why on a pull request that holds another commit than Spotlight wrote', async () => {
+    const theirs = proposed({
+      route: { kind: 'person', because: 'other-commit', days: 9 },
+    });
+
+    await theirs.opened();
+
+    expect(theirs.starts).toEqual([]);
+    expect(theirs.comments).toEqual([
+      'Spotlight did not start the canary this pull request describes: its latest commit is not the one Spotlight wrote, so the canary would not test what you merge. Judge the change yourself and merge it, or close it.',
+    ]);
   });
 
   it('does nothing for a removal the line only suggests, a change left to a person, or one GitHub already settled', async () => {

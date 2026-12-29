@@ -80,7 +80,7 @@ import {
   ReplayRunDecision,
   type ReplayRunOwner,
 } from '@replays/domain/aggregates/replay-run-decision.aggregate';
-import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
@@ -107,7 +107,11 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
-import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type {
+  ConfigPullRequestPlace,
+  ConfigPullRequestRepository,
+} from '@replays/domain/repositories/config-pull-request.repository';
 import type {
   JudgeProposalRepository,
   JudgeProposalSpend,
@@ -137,6 +141,7 @@ import type {
   JudgedHunk,
   PinnedHunk,
 } from '@replays/domain/services/judge-evidence';
+import { isCountedInMonth } from '@replays/domain/services/month-judging';
 import { isDueForRefresh } from '@replays/domain/services/replay-set-refresh';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -144,6 +149,7 @@ import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -155,8 +161,10 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
+import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -378,6 +386,41 @@ export class InMemoryReplays {
 
   readonly proposalSpends = new Map<string, JudgeProposalSpend>();
 
+  private heldProposals(stationId: StationId): readonly JudgeProposal[] {
+    return [...this.proposals.values()]
+      .filter((each) => each.isHeld && each.station.stationId.equals(stationId))
+      .sort(
+        (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
+      );
+  }
+
+  // Transactions that run one after another; one that fails leaves the judge proposals as they were.
+  proposalTransactions(): TransactionPort {
+    let last: Promise<unknown> = Promise.resolve();
+
+    return {
+      inTransaction: <T>(work: () => Promise<T>): Promise<T> => {
+        const run = last.then(async () => {
+          const before = [...this.proposals];
+
+          try {
+            return await work();
+          } catch (error) {
+            this.proposals.clear();
+            for (const [id, proposal] of before) {
+              this.proposals.set(id, proposal);
+            }
+            throw error;
+          }
+        });
+
+        last = run.catch(() => undefined);
+
+        return run;
+      },
+    };
+  }
+
   readonly proposalRepository: JudgeProposalRepository = {
     find: async (id) => this.proposals.get(id.value) ?? null,
     marking: async (run) =>
@@ -390,14 +433,8 @@ export class InMemoryReplays {
       [...this.proposals.values()].find(
         (each) => each.isProving && each.station.stationId.equals(stationId),
       ) ?? null,
-    heldAt: async (stationId) =>
-      [...this.proposals.values()]
-        .filter(
-          (each) => each.isHeld && each.station.stationId.equals(stationId),
-        )
-        .sort(
-          (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
-        )[0] ?? null,
+    heldAt: async (stationId) => this.heldProposals(stationId)[0] ?? null,
+    allHeldAt: async (stationId) => this.heldProposals(stationId),
     noBetterOn: async (stationId, replayId) =>
       [...this.proposals.values()]
         .filter(
@@ -533,14 +570,27 @@ export class InMemoryReplays {
       [...this.replaySpends.values()].filter((each) =>
         ids.some((id) => id.equals(each.replayId)),
       ),
-    ofLineCalibrationsSince: async (lineId, since) =>
-      [...this.replaySpends.values()].filter(
-        (each) =>
+    ofLineCountedSince: async (lineId, since) =>
+      [...this.replaySpends.values()].filter((each) => {
+        const replay = this.replays.get(each.replayId.value);
+        const round = changeRoundOf({
+          workspaceId: each.workspaceId.value,
+          purpose: each.purpose,
+          key: each.key,
+        });
+
+        return (
           each.lineId.equals(lineId) &&
           each.at >= since &&
-          this.replays.get(each.replayId.value)?.calibratesOutsideSearch ===
-            true,
-      ),
+          replay !== undefined &&
+          isCountedInMonth(replay, round?.judging ?? null)
+        );
+      }),
+  };
+
+  // The change judgings the month reads, none until a test sets them.
+  judgings: Pick<ChangeJudgingRepository, 'secondJudgingsOut'> = {
+    secondJudgingsOut: async () => [],
   };
 
   months(): SearchMonths {
@@ -562,22 +612,37 @@ export class InMemoryReplays {
       this.proposalRepository,
       this.proposalSpendRepository,
       this.replaySpendRepository,
+      this.budgetRepository,
+      {
+        secondJudgingsOut: (lineId, askedAfter) =>
+          this.judgings.secondJudgingsOut(lineId, askedAfter),
+      },
     );
   }
 
+  // What another process commits just before the next lock on the month is granted.
+  beforeMonthLock: (() => Promise<void>) | null = null;
+
   readonly budgetRepository: LineSearchBudgetRepository = {
+    opened: async (budget) => {
+      const meanwhile = this.beforeMonthLock;
+
+      this.beforeMonthLock = null;
+      await meanwhile?.();
+
+      const key = this.budgetKey(budget);
+      const found = this.budgets.get(key) ?? budget;
+
+      this.budgets.set(key, found);
+
+      return found;
+    },
     locked: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     of: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     ofTeam: async (teamId) =>
       [...this.budgets.values()].filter((each) => each.teamId.equals(teamId)),
-    add: async (budget) => {
-      if (this.budgets.has(this.budgetKey(budget))) {
-        throw new LineSearchBudgetVersionConflictError(budget.lineId);
-      }
-      this.budgets.set(this.budgetKey(budget), budget);
-    },
     save: async (budget) => {
       if (
         this.budgets.get(this.budgetKey(budget))?.version !== budget.version
@@ -831,7 +896,7 @@ export class InMemoryReplays {
       if (set.isDeleted) {
         this.sets.delete(set.id.value);
       } else {
-        this.sets.set(set.id.value, set);
+        this.sets.set(set.id.value, savedAgain(set));
       }
     },
   };
@@ -866,6 +931,8 @@ export class InMemoryReplays {
         const found = this.replays.get(id.value);
         return found ? [found] : [];
       }),
+    locked: async (id) => this.replays.get(id.value) ?? null,
+    lockedMany: async (ids) => this.replayRepository.findMany(ids),
     ranAs: async (run: RunId) =>
       [...this.replays.values()].find((each) => each.ran(run)) ?? null,
     ofSet: async (setId) =>
@@ -971,6 +1038,29 @@ export class InMemoryReplays {
     },
   };
 
+  // The replays while their runs start: another save comes between a read and its save, unless the read locked the replay.
+  whileRunsStart(): ReplayRepository {
+    const locked = new Set<string>();
+    const locking = (ids: readonly ReplayId[]) => {
+      for (const id of ids) {
+        locked.add(id.value);
+      }
+      return this.replayRepository.findMany(ids);
+    };
+
+    return {
+      ...this.replayRepository,
+      locked: async (id) => (await locking([id]))[0] ?? null,
+      lockedMany: locking,
+      save: async (replay) => {
+        if (!locked.has(replay.id.value)) {
+          throw new ReplayVersionConflictError(replay.id.value);
+        }
+        await this.replayRepository.save(replay);
+      },
+    };
+  }
+
   readonly searchRepository: SearchRepository = {
     find: async (id: SearchId) => this.searches.get(id.value) ?? null,
     locked: async (id: SearchId) => this.searches.get(id.value) ?? null,
@@ -993,13 +1083,30 @@ export class InMemoryReplays {
       [...this.searches.values()].find(
         (each) => each.holdsStation && each.station.stationId.equals(stationId),
       ) ?? null,
-    activeOfLine: async (lineId) =>
-      [...this.searches.values()].filter(
-        (each) => each.holdsStation && each.station.lineId.equals(lineId),
-      ),
     activeOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
         (each) => each.holdsStation && each.station.teamId.equals(teamId),
+      ),
+    runningReplays: async (scope) =>
+      [...this.searches.values()].filter((each) => {
+        if (!each.runsReplays) {
+          return false;
+        }
+        if ('teamId' in scope) {
+          return each.teamId.equals(scope.teamId);
+        }
+        if ('lineId' in scope) {
+          return each.station.lineId.equals(scope.lineId);
+        }
+
+        return 'stationId' in scope
+          ? each.station.stationId.equals(scope.stationId)
+          : each.setId.equals(scope.setId);
+      }),
+    awaitingReplaysOfTeam: async (teamId) =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.unendedReplays.length > 0 && each.station.teamId.equals(teamId),
       ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
@@ -1042,12 +1149,24 @@ export class InMemoryReplays {
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .map((each) => each.stationSearchRead),
-    advancing: async () =>
+    advancing: async (endedAfter) =>
       [...this.searches.values()].filter(
         (each) =>
           each.holdsStation ||
-          each.iterations.some((iteration) => iteration.agentSpent === null) ||
-          each.unendedReplays.length > 0,
+          each.awaitingAgentSpend.length > 0 ||
+          each.unendedReplays.length > 0 ||
+          (each.runToCancel !== null &&
+            each.endedAt !== null &&
+            each.endedAt.getTime() > endedAfter.getTime()) ||
+          ([...this.replays.values()].some(
+            (replay) =>
+              replay.searchId?.equals(each.id) === true &&
+              replay.entries.some((entry) => entry.holdsARunner),
+          ) &&
+            Math.max(
+              each.endedAt?.getTime() ?? 0,
+              each.pick?.decidedAt?.getTime() ?? 0,
+            ) > endedAfter.getTime()),
       ),
     add: async (search) => {
       const raised = search.pullEvents();
@@ -1157,6 +1276,21 @@ export class FakeStationConfigCandidates implements StationConfigCandidatesPort 
     liveDependsOn: { harnessProfile: null, skills: [], tools: [] },
   });
 }
+
+// As the database reads it back: each save raises the version.
+const savedAgain = (set: ReplaySet): ReplaySet =>
+  ReplaySet.rehydrate({
+    id: set.id,
+    station: set.station,
+    entries: set.entries,
+    createdAt: set.createdAt,
+    refreshedAt: set.refreshedAt,
+    lastRefresh: set.lastRefresh,
+    failedRefreshes: set.failedRefreshes,
+    stationGoneAt: set.stationGoneAt,
+    dropped: set.dropped,
+    version: set.version + 1,
+  });
 
 class FakeTrialableRuns implements TrialableRunsPort {
   readonly replayables = new Map<string, RunReplayability>();
@@ -1841,13 +1975,15 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   async dueForCheck(
     checkedBefore: Date,
     limit: number,
-  ): Promise<ConfigPullRequest[]> {
+    except: readonly ConfigPullRequestId[],
+  ): Promise<readonly ConfigPullRequestPlace[]> {
     return [...this.stored.values()]
       .filter(
         (each) =>
           each.current === 'opened' &&
           each.checkedAt !== null &&
-          each.checkedAt < checkedBefore,
+          each.checkedAt < checkedBefore &&
+          !except.some((one) => one.equals(each.id)),
       )
       .slice(0, limit);
   }
@@ -1855,6 +1991,19 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   async openedOnLine(lineId: LineId): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) => each.station.lineId.equals(lineId) && each.current === 'opened',
+    );
+  }
+
+  async madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]> {
+    return [...this.stored.values()].flatMap((each) =>
+      each.station.stationId.equals(stationId) &&
+      each.current === 'merged' &&
+      each.repository?.value.toLowerCase() === repository.value.toLowerCase()
+        ? each.madeFiles
+        : [],
     );
   }
 
@@ -1875,6 +2024,16 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
       (each) =>
         each.station.lineId.equals(lineId) &&
         each.current === 'merged' &&
+        each.revert === null &&
+        (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
+    );
+  }
+
+  async mergedNotTaken(since: Date): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.current === 'merged' &&
+        each.appliedAt === null &&
         each.revert === null &&
         (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
     );
@@ -1950,6 +2109,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         stage: saved.stage,
         retries: saved.retries,
         lastCommit: saved.lastCommit,
+        madeFiles: saved.madeFiles,
         canaryRoute: saved.canaryRoute,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
@@ -2011,6 +2171,15 @@ export class InMemoryChecks implements ReplayCheckRepository {
 
   ofSet = async (): Promise<ReplayCheck[]> => [...this.stored.values()];
 
+  ofReplay = async (
+    setId: ReplaySetId,
+    replayId: ReplayId,
+  ): Promise<ReplayCheck | null> =>
+    [...this.stored.values()].find(
+      (each) =>
+        each.setId.equals(setId) && (each.replayId?.equals(replayId) ?? false),
+    ) ?? null;
+
   pageOfSet = async (
     _setId: unknown,
     page: { before: { value: string } | null; limit: number },
@@ -2063,6 +2232,7 @@ export class InMemoryChecks implements ReplayCheckRepository {
           baseline: check.baseline,
           aim: check.aim,
           stoppedAt: check.stoppedAt,
+          supersededAt: check.supersededAt,
           createdAt: check.createdAt,
           version: check.version + 1,
         }),

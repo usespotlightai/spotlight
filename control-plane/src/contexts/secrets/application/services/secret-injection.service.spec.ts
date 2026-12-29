@@ -8,6 +8,7 @@ import { RunGrantsEndedError } from '@secrets/domain/exceptions/run-grants-ended
 import { RunLeaseOverError } from '@secrets/domain/exceptions/run-lease-over.error';
 import { SecretNotBoundError } from '@secrets/domain/exceptions/secret-not-bound.error';
 import { SecretNotGrantedError } from '@secrets/domain/exceptions/secret-not-granted.error';
+import { SecretPortNotServedError } from '@secrets/domain/exceptions/secret-port-not-served.error';
 import { SecretTargetConflictError } from '@secrets/domain/exceptions/secret-target-conflict.error';
 import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
 import { SecretUses } from '@secrets/domain/value-objects/secret-uses.vo';
@@ -21,7 +22,7 @@ import {
   NOW,
   WORKSPACE,
 } from '@secrets/testing/secrets.fakes.fake-spec';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const URL = 'https://api.linear.app/graphql';
 
@@ -56,10 +57,9 @@ const setUp = async () => {
 
   return {
     injection: new SecretInjection(
-      secrets,
       grants,
       new RunGrantsChanges(grants),
-      store,
+      secrets,
     ),
     secrets,
     grants,
@@ -163,9 +163,8 @@ describe('SecretInjection', () => {
   });
 
   describe('for a request that a host of the workspace sends', () => {
-    it('places a stand-in where the binding injects the secret, and reads no value', async () => {
-      const { injection, store } = await setUp();
-      const read = vi.spyOn(store, 'read');
+    it('places a stand-in where the binding injects the secret, and opens no value', async () => {
+      const { injection, secrets } = await setUp();
 
       expect(
         await headersOf(
@@ -185,7 +184,7 @@ describe('SecretInjection', () => {
           }),
         ),
       ).toEqual({ 'x-sentry-token': 'spotlight-egress:SENTRY_TOKEN' });
-      expect(read).not.toHaveBeenCalled();
+      expect(secrets.opened).toEqual([]);
     });
 
     it('places a stand-in in the query where the binding says', async () => {
@@ -547,5 +546,56 @@ describe('SecretInjection', () => {
         }),
       ).rejects.toThrow(SecretNotBoundError);
     });
+  });
+
+  describe('on a port of the host', () => {
+    const asked = (url: string) => ({
+      workspaceId: WORKSPACE.value,
+      runId: 'run_1',
+      attempt: 1,
+      secrets: ['LINEAR_API_KEY'],
+      url,
+    });
+
+    const ways = [
+      'forSpotlight',
+      'standInsFor',
+      'forRun',
+      'standInsForRun',
+    ] as const;
+
+    const granted = async () => {
+      const { injection, secrets } = await setUp();
+      await injection.grant({
+        workspaceId: WORKSPACE.value,
+        runId: 'run_1',
+        attempt: 1,
+        secrets: ['LINEAR_API_KEY'],
+      });
+
+      return { injection, secrets };
+    };
+
+    it.each(ways)('%s injects on port 443, also written out', async (way) => {
+      const { injection } = await granted();
+
+      expect(
+        await headersOf(
+          injection[way](asked('https://api.linear.app:443/graphql')),
+        ),
+      ).toEqual(await headersOf(injection[way](asked(URL))));
+    });
+
+    it.each(ways)(
+      '%s refuses any other port, and opens no value',
+      async (way) => {
+        const { injection, secrets } = await granted();
+
+        await expect(
+          injection[way](asked('https://api.linear.app:8443/graphql')),
+        ).rejects.toThrow(SecretPortNotServedError);
+        expect(secrets.opened).toEqual([]);
+      },
+    );
   });
 });

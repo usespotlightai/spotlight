@@ -17,6 +17,7 @@ import {
 } from '@/lib/api';
 import { serveMockApi } from '@/mocks/testing';
 import { PLATFORM_ID } from '@/mocks/world';
+import { countsAsFailed } from '@/mocks/world/insights-history';
 import { FINGERPRINTS } from '@/mocks/world/station-history';
 
 const team = { teamId: PLATFORM_ID };
@@ -106,7 +107,7 @@ describe('the mock insights', () => {
     expect(
       runs.every(
         (run) =>
-          run.station?.stationId === IMPLEMENTATION && run.ending === 'failed',
+          run.station?.stationId === IMPLEMENTATION && countsAsFailed(run),
       ),
     ).toBe(true);
     expect(data.traces.some((trace) => trace.total > trace.runs.length)).toBe(
@@ -131,6 +132,7 @@ describe('the mock insights', () => {
     );
     expect(flow.data.flow.delivery.merged).toBeGreaterThan(0);
     expect(people.data.load.unanswered).toBe(3);
+    expect(people.data.agentAnswers?.answered).toBeGreaterThan(0);
     expect(
       people.data.adoption.people
         .map((each) => each.name)
@@ -310,6 +312,11 @@ describe('the mock insights of a fresh workspace', () => {
     expect(cost.data.cost.spend).toBeNull();
     expect(flow.data.flow.stations).toEqual([]);
     expect(people.data.adoption.people).toEqual([]);
+    expect(people.data.agentAnswers).toEqual({
+      answered: 0,
+      passedOn: 0,
+      corrected: 0,
+    });
     expect(tools.data.skills).toEqual([]);
     expect(memory.data.standingCount).toBe(0);
     expect(agentConfigs.data.agentConfigs).toEqual([]);

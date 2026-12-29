@@ -14,7 +14,6 @@ import (
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/flagset"
 	"usespotlight.ai/data-plane/host/internal/config"
-	"usespotlight.ai/data-plane/host/internal/install"
 	"usespotlight.ai/data-plane/host/internal/pool"
 	"usespotlight.ai/data-plane/host/internal/sandbox/docker"
 )
@@ -22,6 +21,7 @@ import (
 const (
 	checkSettings  = "settings"
 	checkService   = "service"
+	checkStop      = "stop"
 	checkSpotlight = "spotlight"
 	checkRuntime   = "runtime"
 	checkImage     = "image"
@@ -103,7 +103,7 @@ func inspected(ctx context.Context, version string, reach bool) report {
 
 	cfg, invalid := config.Load(version)
 	r.Name, r.Sandboxes.Capacity = cfg.Name, cfg.Capacity
-	if unit, installed := install.Installed(); installed {
+	if unit, installed := here().Installed(); installed {
 		r.Service.Unit, r.Service.Installed = unit, true
 	}
 	if r.Service.Process, err = config.Serving(cfg.State); err != nil {
@@ -127,6 +127,11 @@ func inspected(ctx context.Context, version string, reach bool) report {
 		add(checkService, failed, "The service is installed but the host does not run.", "spotlight host start, then spotlight host logs")
 	default:
 		add(checkService, failed, "The host does not run, and it is not installed as a service.", "spotlight host init")
+	}
+
+	if faults := harmfulStop(ctx, cfg); faults != "" {
+		fix, safe := harmfulStopAdvice()
+		add(checkStop, warned, "The service "+faults+harmfulStopWhy+".", fix+". "+safe+".")
 	}
 
 	if strings.HasPrefix(cfg.Images.Default, config.Image+":") {

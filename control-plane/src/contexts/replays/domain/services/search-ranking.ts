@@ -1,3 +1,4 @@
+import type { CostComparison } from '@replays/domain/services/cost-comparison';
 import type { GainSignificance } from '@replays/domain/services/gain-estimate';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -9,11 +10,11 @@ export interface RankedPoint {
   readonly heldOutScore: number | null;
   readonly searchedSignificance: GainSignificance | null;
   readonly heldOutSignificance: GainSignificance | null;
-  readonly costPerRun: number | null;
+  readonly comparableCost: number | null;
 }
 
 const costOf = (point: RankedPoint): number =>
-  point.costPerRun ?? Number.POSITIVE_INFINITY;
+  point.comparableCost ?? Number.POSITIVE_INFINITY;
 
 const cheaper = (one: RankedPoint, other: RankedPoint): number =>
   costOf(one) - costOf(other) || 0;
@@ -30,16 +31,13 @@ export const isSuccess = (
   seed: boolean,
 ): boolean => seed || (significance !== null && significance !== 'worse');
 
+export const isCheaper = (costs: CostComparison | null): boolean =>
+  costs !== null && costs.candidate < costs.baseline;
+
 export const isCheaperAtParity = (
   significance: GainSignificance | null,
-  cost: number | null,
-  comparedCost: number | null,
-): boolean =>
-  significance !== null &&
-  significance !== 'worse' &&
-  cost !== null &&
-  comparedCost !== null &&
-  cost < comparedCost;
+  costs: CostComparison | null,
+): boolean => isSuccess(significance, false) && isCheaper(costs);
 
 export const rankedOf = <Point extends RankedPoint>(
   points: readonly Point[],

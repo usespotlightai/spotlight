@@ -8,6 +8,7 @@ import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,8 @@ const finished = new TaskFinished(
   new Date('2026-11-18T10:00:00.000Z'),
 );
 
+const reopened = new TaskReopened(TASK, WORKSPACE);
+
 const retiring = (
   input: { task?: { keepsNoLiveWorkingCopy: boolean } | null } = {},
 ) => {
@@ -36,9 +39,12 @@ const retiring = (
       : partial<Task>({
           keepsNoLiveWorkingCopy: input.task?.keepsNoLiveWorkingCopy ?? false,
         });
-  const tasks = partial<TaskRepository>({ find: vi.fn(async () => task) });
+  const tasks = partial<TaskRepository>({
+    findUnchanging: vi.fn(async () => task),
+  });
   const sandboxes: SandboxRetirementPort = {
     retire: vi.fn(async () => {}),
+    keepOpen: vi.fn(async () => {}),
     replace: vi.fn(async () => {}),
   };
 
@@ -46,31 +52,40 @@ const retiring = (
 };
 
 describe('RetireTaskSandbox', () => {
-  it('retires the sandbox of a finished task, also one that waits at the end of its line for a merge', async () => {
-    const { handler, sandboxes } = retiring({
-      task: { keepsNoLiveWorkingCopy: true },
-    });
+  it.each([finished, reopened])(
+    'retires the sandbox of a task that is finished now, also one that waits at the end of its line for a merge, after $kind',
+    async (event) => {
+      const { handler, sandboxes } = retiring({
+        task: { keepsNoLiveWorkingCopy: true },
+      });
 
-    await handler.onFinished(finished);
+      await handler.onFinishedOrReopened(event);
 
-    expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
-  });
+      expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+      expect(sandboxes.keepOpen).not.toHaveBeenCalled();
+    },
+  );
 
-  it('keeps the sandbox of a task that reopened before the event came', async () => {
-    const { handler, sandboxes } = retiring({
-      task: { keepsNoLiveWorkingCopy: false },
-    });
+  it.each([finished, reopened])(
+    'keeps the sandbox of a task that is not finished now open, after $kind',
+    async (event) => {
+      const { handler, sandboxes } = retiring({
+        task: { keepsNoLiveWorkingCopy: false },
+      });
 
-    await handler.onFinished(finished);
+      await handler.onFinishedOrReopened(event);
 
-    expect(sandboxes.retire).not.toHaveBeenCalled();
-  });
+      expect(sandboxes.keepOpen).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+      expect(sandboxes.retire).not.toHaveBeenCalled();
+    },
+  );
 
   it('retires the sandbox of a finished task that is gone, and of a deleted task', async () => {
     const gone = retiring({ task: null });
 
-    await gone.handler.onFinished(finished);
+    await gone.handler.onFinishedOrReopened(finished);
     await gone.handler.onDeleted(new TaskDeleted(TASK, WORKSPACE));
+    await gone.handler.onFinishedOrReopened(reopened);
 
     expect(gone.sandboxes.retire).toHaveBeenNthCalledWith(
       1,
@@ -82,6 +97,8 @@ describe('RetireTaskSandbox', () => {
       WORKSPACE.value,
       KEY,
     );
+    expect(gone.sandboxes.retire).toHaveBeenCalledTimes(3);
+    expect(gone.sandboxes.keepOpen).not.toHaveBeenCalled();
   });
 
   it('replaces the sandbox of a task started over at once, so its fresh run opens one in the line’s current image', async () => {

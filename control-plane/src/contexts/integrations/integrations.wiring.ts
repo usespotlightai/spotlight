@@ -1,4 +1,16 @@
+import {
+  AGENT_RECORDS,
+  type AgentRecordsPort,
+} from '@agents/application/ports/agent-records.port';
+import {
+  HAPPENINGS,
+  type HappeningsPort,
+} from '@agents/application/ports/happenings.port';
 import { INTEGRATION_CONFIGS } from '@configuration/application/ports/integration-configs.port';
+import {
+  GITHUB_MENTIONS,
+  type GitHubMentionsPort,
+} from '@github/application/ports/github-mentions.port';
 import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
@@ -7,6 +19,11 @@ import {
   MISSED_HOOK_DELIVERIES,
   type MissedHookDeliveriesPort,
 } from '@github/application/ports/missed-hook-deliveries.port';
+import {
+  PULL_REQUESTS,
+  type PullRequestPort,
+} from '@github/application/ports/pull-request.port';
+import { CONFIGURATION_AUDIT } from '@identity/application/ports/configuration-audit.port';
 import {
   PERSON_READER,
   type PersonReaderPort,
@@ -176,6 +193,7 @@ import { ListExpressionPositionsHandler } from '@integrations/application/querie
 import { ListHappeningsHandler } from '@integrations/application/queries/handlers/list-happenings.handler';
 import { ListIntegrationConnectionsHandler } from '@integrations/application/queries/handlers/list-integration-connections.handler';
 import { ListIntegrationResourcesHandler } from '@integrations/application/queries/handlers/list-integration-resources.handler';
+import { ReadConnectionOfferHandler } from '@integrations/application/queries/handlers/read-connection-offer.handler';
 import { ReadIntegrationHandler } from '@integrations/application/queries/handlers/read-integration.handler';
 import { TeamIntegrationsHandler } from '@integrations/application/queries/handlers/team-integrations.handler';
 import { ImportIntegrationQuery } from '@integrations/application/queries/import-integration.query';
@@ -183,9 +201,13 @@ import { ListExpressionPositionsQuery } from '@integrations/application/queries/
 import { ListHappeningsQuery } from '@integrations/application/queries/list-happenings.query';
 import { ListIntegrationConnectionsQuery } from '@integrations/application/queries/list-integration-connections.query';
 import { ListIntegrationResourcesQuery } from '@integrations/application/queries/list-integration-resources.query';
+import { ReadConnectionOfferQuery } from '@integrations/application/queries/read-connection-offer.query';
 import { ReadIntegrationQuery } from '@integrations/application/queries/read-integration.query';
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
+import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
+import { Connecting } from '@integrations/application/services/connecting.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
 import { EnabledTools } from '@integrations/application/services/enabled-tools.service';
@@ -216,7 +238,9 @@ import { RefusedRerunReactions } from '@integrations/application/services/refuse
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
+import { WakingDeliveryReactions } from '@integrations/application/services/waking-delivery-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -320,6 +344,7 @@ import { ThreadedSpecReader } from '@integrations/infrastructure/specs/threaded-
 import { TimerWait } from '@integrations/infrastructure/timing/timer-wait';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
 import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
@@ -342,6 +367,10 @@ import {
   ENABLED_AT_STATIONS,
   type EnabledAtStationsPort,
 } from '@lines/application/ports/enabled-at-stations.port';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -409,11 +438,19 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { CHANNEL_NOTICES } from '@work/application/ports/channel-notices.port';
 import {
   CONNECTION_ASKS,
   type ConnectionAsksPort,
 } from '@work/application/ports/connection-asks.port';
+import {
+  HAPPENING_ORIGINS,
+  type HappeningOriginsPort,
+} from '@work/application/ports/happening-origins.port';
 import {
   HAPPENING_REACTIONS,
   HappeningReactionsPort,
@@ -729,9 +766,18 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EnabledTools,
-    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS],
-    useFactory: (enabledAt: EnabledAtStationsPort, hooks: HookToolsPort) =>
-      new EnabledTools(enabledAt, hooks),
+    inject: [
+      ENABLED_AT_STATIONS,
+      HOOK_TOOLS,
+      AGENT_RECORDS,
+      STATION_REFERENCE_LOCKS,
+    ],
+    useFactory: (
+      enabledAt: EnabledAtStationsPort,
+      hooks: HookToolsPort,
+      agents: AgentRecordsPort,
+      locks: StationReferenceLocksPort,
+    ) => new EnabledTools(enabledAt, hooks, agents, locks),
   },
 
   { provide: TOOL_DECLARATIONS, useExisting: IntegrationReader },
@@ -803,15 +849,30 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ProcessDueDeliveries,
-    inject: [INBOUND_DELIVERIES, ReadDeliveryHandler, CLOCK, LOGGER, TELEMETRY],
+    inject: [
+      INBOUND_DELIVERIES,
+      ReadDeliveryHandler,
+      CLOCK,
+      LOGGER,
+      TELEMETRY,
+      ENTRIES_APART,
+    ],
     useFactory: (
       deliveries: InboundDeliveryRepository,
       reacting: ReadDeliveryHandler,
       clock: ClockPort,
       logger: LoggerPort,
       telemetry: TelemetryPort,
+      apart: EntriesApartOf,
     ) =>
-      new ProcessDueDeliveries(deliveries, reacting, clock, logger, telemetry),
+      new ProcessDueDeliveries(
+        deliveries,
+        reacting,
+        clock,
+        logger,
+        telemetry,
+        apart,
+      ),
   },
 
   {
@@ -905,6 +966,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       LOOKUP_CALLS,
       CLOCK,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -916,6 +978,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       lookups: LookupCallsPort,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ProcessDuePolls(
         defined,
@@ -927,6 +990,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         lookups,
         clock,
         logger,
+        apart,
       ),
   },
 
@@ -946,6 +1010,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       SCHEDULE_CURSORS,
       CLOCK,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -954,6 +1019,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       cursors: ScheduleCursorRepository,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new RunSchedules(
         defined,
@@ -963,6 +1029,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         cronCalendar,
         clock,
         logger,
+        apart,
       ),
   },
 
@@ -975,9 +1042,17 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: GitHubWebhookProvider,
-    inject: [GITHUB_WEBHOOKS],
-    useFactory: (github: GitHubWebhooksPort) =>
-      new GitHubWebhookProvider(github),
+    inject: [GITHUB_WEBHOOKS, GITHUB_MENTIONS, LOGGER],
+    useFactory: (
+      github: GitHubWebhooksPort,
+      mentions: GitHubMentionsPort,
+      logger: LoggerPort,
+    ) =>
+      new GitHubWebhookProvider(
+        github,
+        new ThreadedGitHubMarkdown(logger),
+        mentions,
+      ),
   },
 
   { provide: GITHUB_HAPPENINGS, useExisting: GitHubWebhookProvider },
@@ -1031,8 +1106,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CONFIGURED_OAUTH2_CLIENTS,
-    inject: [ENV],
-    useFactory: (env: Env) => OAuth2Clients.from(env.OAUTH_CLIENTS),
+    inject: [ENV, LOGGER],
+    useFactory: (env: Env, logger: LoggerPort) => {
+      const clients = OAuth2Clients.from(env.OAUTH_CLIENTS);
+
+      if (clients.unboundIntegrations.length > 0) {
+        logger.warn(
+          { integrations: clients.unboundIntegrations },
+          'OAUTH_CLIENTS entries without both authorize and token are not used',
+        );
+      }
+
+      return clients;
+    },
   },
 
   {
@@ -1122,6 +1208,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       INTEGRATION_RUNTIME,
       CLOCK,
       WAIT,
+      AgreedDestinations,
     ],
     useFactory: (
       connections: IntegrationConnectionRepository,
@@ -1129,7 +1216,51 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       runtime: IntegrationRuntimePort,
       clock: ClockPort,
       wait: WaitPort,
-    ) => new ConnectionRefresh(connections, defined, runtime, clock, wait),
+      destinations: AgreedDestinations,
+    ) =>
+      new ConnectionRefresh(
+        connections,
+        defined,
+        runtime,
+        clock,
+        wait,
+        destinations,
+      ),
+  },
+
+  {
+    provide: Connecting,
+    inject: [WORKSPACE_ACCESS, DEFINED_INTEGRATIONS, INTEGRATION_RUNTIME],
+    useFactory: (
+      access: WorkspaceAccessPort,
+      defined: DefinedIntegrationsPort,
+      runtime: IntegrationRuntimePort,
+    ) => new Connecting(access, defined, runtime),
+  },
+
+  {
+    provide: AgreedDestinations,
+    inject: [
+      INTEGRATION_CONNECTIONS,
+      OAUTH2_CLIENT_REGISTRATIONS,
+      DEFINED_INTEGRATIONS,
+      INTEGRATION_RUNTIME,
+      LOGGER,
+    ],
+    useFactory: (
+      connections: IntegrationConnectionRepository,
+      registrations: OAuth2ClientRegistrationRepository,
+      defined: DefinedIntegrationsPort,
+      runtime: IntegrationRuntimePort,
+      logger: LoggerPort,
+    ) =>
+      new AgreedDestinations(
+        connections,
+        registrations,
+        defined,
+        runtime,
+        logger,
+      ),
   },
 
   { provide: WAIT, useClass: TimerWait },
@@ -1143,6 +1274,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       SECRET_INJECTION,
       CALL_CREDENTIALS,
       ConnectionRefresh,
+      AgreedDestinations,
+      CLOCK,
     ],
     useFactory: (
       connections: IntegrationConnectionRepository,
@@ -1151,6 +1284,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       injection: SecretInjectionPort,
       credentials: CallCredentialsPort,
       connectionRefresh: ConnectionRefresh,
+      destinations: AgreedDestinations,
+      clock: ClockPort,
     ) =>
       new CallAuthResolver(
         connections,
@@ -1159,6 +1294,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         injection,
         credentials,
         connectionRefresh,
+        destinations,
+        clock,
       ),
   },
 
@@ -1217,13 +1354,27 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RefreshConnections,
-    inject: [INTEGRATION_CONNECTIONS, ConnectionRefresh, CLOCK, LOGGER],
+    inject: [
+      INTEGRATION_CONNECTIONS,
+      ConnectionRefresh,
+      CLOCK,
+      LOGGER,
+      ENTRIES_APART,
+    ],
     useFactory: (
       connections: IntegrationConnectionRepository,
       connectionRefresh: ConnectionRefresh,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new RefreshConnections(connections, connectionRefresh, clock, logger),
+      apart: EntriesApartOf,
+    ) =>
+      new RefreshConnections(
+        connections,
+        connectionRefresh,
+        clock,
+        logger,
+        apart,
+      ),
   },
 
   {
@@ -1410,6 +1561,16 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: SaysOnce,
+    inject: [EFFECTS, EFFECT_SCOPE, LOGGER],
+    useFactory: (
+      effects: EffectsPort,
+      scope: EffectScopePort,
+      logger: LoggerPort,
+    ) => new SaysOnce(effects, scope, logger),
+  },
+
+  {
     provide: NotifyChannel,
     inject: [
       DEFINED_INTEGRATIONS,
@@ -1418,6 +1579,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
+      PULL_REQUESTS,
+      SaysOnce,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1426,6 +1589,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
+      comments: PullRequestPort,
+      once: SaysOnce,
     ) =>
       new NotifyChannel(
         defined,
@@ -1434,6 +1599,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         callAuthResolver,
         links,
         logger,
+        new CommentAsAgent(comments, links, once),
       ),
   },
 
@@ -1491,14 +1657,21 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     BeginOAuth2ConnectionCommand,
     BeginOAuth2ConnectionHandler,
     [
-      WORKSPACE_ACCESS,
-      DEFINED_INTEGRATIONS,
-      INTEGRATION_RUNTIME,
+      Connecting,
       OAUTH2_LINKING,
       OAuth2ClientResolution,
       WORKSPACE_OUTBOUND_SCOPE,
     ],
   ),
+
+  ...bindQueryHandler(ReadConnectionOfferQuery, ReadConnectionOfferHandler, [
+    Connecting,
+    OAUTH2_LINKING,
+    INTEGRATION_CONNECTIONS,
+    AgreedDestinations,
+    CONFIGURATION_AUDIT,
+    PERSON_READER,
+  ]),
 
   ...bindCommandHandler(
     DisconnectIntegrationCommand,
@@ -1563,6 +1736,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     INTEGRATION_DEFINITIONS,
     EnabledTools,
     TRANSACTION,
+    AgreedDestinations,
   ]),
 
   ...bindCommandHandler(DeleteIntegrationCommand, DeleteIntegrationHandler, [
@@ -1570,6 +1744,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     INTEGRATION_DEFINITIONS,
     EnabledTools,
     TRANSACTION,
+    AgreedDestinations,
   ]),
 
   ...bindQueryHandler(ReadIntegrationQuery, ReadIntegrationHandler, [
@@ -1602,9 +1777,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: DELIVERY_REACTIONS,
-    inject: [HAPPENING_REACTIONS],
-    useFactory: (reactions: HappeningReactionsPort) =>
-      new WorkDeliveryReactions(reactions),
+    inject: [HAPPENING_REACTIONS, HAPPENINGS, HAPPENING_ORIGINS, LOGGER],
+    useFactory: (
+      reactions: HappeningReactionsPort,
+      agents: HappeningsPort,
+      origins: HappeningOriginsPort,
+      logger: LoggerPort,
+    ) =>
+      new WakingDeliveryReactions(
+        new WorkDeliveryReactions(reactions),
+        agents,
+        origins,
+        logger,
+      ),
   },
 
   ...bindCommandHandler(ReadDeliveryCommand, ReadDeliveryHandler, [

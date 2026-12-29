@@ -8,6 +8,7 @@ import { ExpandChevron } from '@/components/shared/ExpandChevron';
 import { usePrefetchTaskNotes } from '@/hooks/api/useTaskNotes';
 import { useOpenIntent } from '@/hooks/useOpenIntent';
 import { previewOf } from '@/lib/folded-visit';
+import { t } from '@/lib/i18n';
 import type {
   ConversationItem,
   FoldedVisit,
@@ -18,8 +19,6 @@ import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 import { stationShare } from '@/lib/station';
-
-const AVATAR_ROOM = '-mr-2 pr-2';
 
 const runsDuring = (
   runs: readonly JournalledRun[],
@@ -77,7 +76,9 @@ export function FoldedVisitRow({ visit, item, worked }: FoldedVisitRowProps) {
           {first.station}
         </span>
         {visit.passedBack && (
-          <span className="shrink-0 text-foreground">Passed it back.</span>
+          <span className="shrink-0 text-foreground">
+            {t('inbox.foldedVisitRow.passedBack')}
+          </span>
         )}
         <span className="hidden min-w-0 flex-1 truncate text-muted-foreground @md/pane:block">
           {previewOf(visit)}
@@ -88,14 +89,14 @@ export function FoldedVisitRow({ visit, item, worked }: FoldedVisitRowProps) {
         <ExpandChevron open={open} className="shrink-0 text-muted-foreground" />
       </button>
 
-      <Collapsible open={open} appear={false} lazy className={AVATAR_ROOM}>
+      <Collapsible open={open} appear={false} lazy>
         <div id={shown}>
           <FoldedVisitNotes visit={visit} item={item} worked={worked} />
         </div>
       </Collapsible>
 
       {answers.length > 0 && (
-        <Collapsible open={!open} appear={false} lazy className={AVATAR_ROOM}>
+        <Collapsible open={!open} appear={false} lazy>
           <ol className="flex flex-col gap-6 pt-2 pb-3 pl-6">
             {answers.map((answer) => (
               <li key={answer.position}>

@@ -6,10 +6,7 @@ import {
   usedTool,
 } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
 import { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
-import {
-  HookMatch,
-  pathPattern,
-} from '@integrations/domain/value-objects/hook-match.vo';
+import { HookMatch } from '@integrations/domain/value-objects/hook-match.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -134,6 +131,42 @@ describe('HookMatch', () => {
     expect(match.matches(TASK, pullRequestOpening([]))).toBe(false);
   });
 
+  it('matches paths when some may have changed that nobody named, and goes by the rest as ever', () => {
+    const cut = pullRequestOpening(['src/app.ts'], 'acme/web', false);
+    const paths = ['db/migrations/'];
+
+    expect(matching('pull-request.opening', { paths }).matches(TASK, cut)).toBe(
+      true,
+    );
+    expect(
+      matching('pull-request.opening', {
+        paths,
+        repositories: ['acme/api'],
+      }).matches(TASK, cut),
+    ).toBe(false);
+    expect(
+      matching('pull-request.merged', { paths }).matches(
+        TASK,
+        pullRequestMerged(),
+      ),
+    ).toBe(false);
+  });
+
+  it('tells a hook of no more paths than it can read, and that some are left out', () => {
+    const paths = (count: number) =>
+      Array.from({ length: count }, (_, at) => `src/${at}.ts`);
+
+    expect(pullRequestOpening(paths(512)).toldPaths).toEqual({
+      paths: paths(512),
+      complete: true,
+    });
+    expect(pullRequestOpening(paths(513)).toldPaths).toEqual({
+      paths: paths(512),
+      complete: false,
+    });
+    expect(pullRequestMerged().toldPaths).toBeNull();
+  });
+
   it('refuses tools on an event about no tool, and paths on an event about no change', () => {
     expect(
       refused('task.moved', { tools: [ToolName.of('grafana.search')] }),
@@ -204,18 +237,5 @@ describe('HookMatch', () => {
         matching('task.moved', { lines: ['triage'] }),
       ),
     ).toBe(false);
-  });
-});
-
-describe('pathPattern', () => {
-  it.each([
-    ['db/migrations/**', 'db/migrations/a/b.sql', true],
-    ['db/migrations/*', 'db/migrations/a/b.sql', false],
-    ['db/migrations/', 'db/migrations/a.sql', true],
-    ['**/*.sql', 'db/x.sql', true],
-    ['src/?.ts', 'src/a.ts', true],
-    ['a.b', 'axb', false],
-  ])('%s against %s is %s', (glob, path, matched) => {
-    expect(pathPattern(glob).test(path)).toBe(matched);
   });
 });

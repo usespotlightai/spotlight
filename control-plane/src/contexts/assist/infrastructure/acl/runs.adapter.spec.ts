@@ -8,9 +8,13 @@ import type {
   Chosen,
   HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
+import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
-import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
+import type {
+  QueuedRunCancellation,
+  RunsPort as RunQueuePort,
+} from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
@@ -34,6 +38,7 @@ const BASED_ON = partial<RunFacts>({
   placement: RunnerPlacement.of(['vpc-internal']),
   image: null,
   startedFrom: {
+    attempt: 1,
     archiveId: 'archive_started',
     archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
     at: new Date(0),
@@ -70,22 +75,33 @@ const JUDGE_ON_CODEX = {
 
 const adapting = ({
   facts = [BASED_ON],
+  waits = [],
   restorable = 'archive_ended',
   choice = { harness: 'claude-code', model: 'opus', effort: 'high' },
   harnesses = ['claude-code'],
+  cancelling = 'cancelled',
 }: {
   facts?: readonly RunFacts[];
+  waits?: readonly QueuedWaitFact[];
   restorable?: string | null;
   choice?: RunHarnessChoice | null;
   harnesses?: readonly string[];
+  cancelling?: QueuedRunCancellation['outcome'];
 } = {}) => {
   const enqueued: RunOrderContract[] = [];
   const chosen: unknown[] = [];
   const restoredFrom: RunId[] = [];
+  const cancelled: string[] = [];
   const runs = partial<RunQueuePort>({
     enqueue: async (order: RunOrderContract) => {
       enqueued.push(order);
       return { outcome: 'enqueued' as const };
+    },
+    cancelIfQueued: async (run: RunId) => {
+      cancelled.push(run.value);
+      return cancelling === 'cancelled'
+        ? { outcome: cancelling, started: false }
+        : { outcome: cancelling };
     },
   });
   const commands: HarnessCommandsPort = {
@@ -100,6 +116,7 @@ const adapting = ({
   const adapter = new Runs(
     runs,
     { of: async () => facts },
+    { waitsOf: async () => waits },
     {
       restorableFor: async (run: RunId) => {
         restoredFrom.push(run);
@@ -133,10 +150,27 @@ const adapting = ({
     }),
   );
 
-  return { adapter, enqueued, chosen, restoredFrom };
+  return { adapter, enqueued, chosen, restoredFrom, cancelled };
 };
 
 describe('queuing the run of an assist session', () => {
+  it('asks runs why the queued runs wait', async () => {
+    const waiting = {
+      itsTurn: false,
+      reason: 'no-pool-matches',
+      since: new Date(0),
+      quiet: null,
+      image: null,
+      until: null,
+      harness: null,
+    } as const;
+    const { adapter } = adapting({ waits: [waiting] });
+
+    expect(
+      await adapter.waitsOf([RunId.of('run_1'), RunId.of('run_2')]),
+    ).toEqual([waiting]);
+  });
+
   it('takes the harness, model, effort, placement and restorable archive of the run it is based on', async () => {
     const { adapter, enqueued, chosen, restoredFrom } = adapting();
 
@@ -257,6 +291,20 @@ describe('queuing the run of an assist session', () => {
     expect(enqueued[0]?.spec.command.env).toHaveProperty('TRACEPARENT');
   });
 
+  it('orders the real values that the profile of the judge puts in the sandbox', async () => {
+    const { adapter, enqueued } = adapting({
+      harnesses: ['claude-code', 'codex'],
+    });
+    const sandboxEnv = [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }];
+
+    await adapter.enqueue({
+      ...ORDER,
+      runsOn: { ...JUDGE_ON_CODEX, profile: { ...CAREFUL, sandboxEnv } },
+    });
+
+    expect(enqueued[0]?.spec.sandboxEnv).toEqual(sandboxEnv);
+  });
+
   it('places a codex run judged by claude-code on any claude-code runner, not where the codex run ran', async () => {
     const { adapter, enqueued } = adapting({
       harnesses: ['claude-code', 'codex'],
@@ -319,5 +367,53 @@ describe('queuing the run of an assist session', () => {
       outcome: 'base-run-elsewhere',
     });
     expect([...elsewhere.enqueued, ...missing.enqueued]).toEqual([]);
+  });
+});
+
+describe('cancelling a run no runner ever took', () => {
+  const RUN = RunId.of('run_2');
+  const queued = partial<RunFacts>({
+    ...BASED_ON,
+    started: false,
+    ended: false,
+  });
+
+  it('cancels it while it is queued, and lets it go on once a runner has it', async () => {
+    const waiting = adapting({ facts: [queued] });
+    const claimed = adapting({ facts: [queued], cancelling: 'claimed' });
+
+    await expect(
+      waiting.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(true);
+    await expect(
+      claimed.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(false);
+    expect(waiting.cancelled).toEqual(['run_2']);
+  });
+
+  it('leaves one a runner took before, though it is queued again or ended', async () => {
+    for (const ended of [false, true]) {
+      const { adapter, cancelled } = adapting({
+        facts: [{ ...queued, started: true, ended }],
+      });
+
+      await expect(adapter.cancelUnstarted(RUN, 'Not needed.')).resolves.toBe(
+        false,
+      );
+      expect(cancelled).toEqual([]);
+    }
+  });
+
+  it('has nothing to cancel for one that ended before it started, and says to come back for one not queued yet', async () => {
+    const ended = adapting({ facts: [{ ...queued, ended: true }] });
+    const unknown = adapting({ facts: [] });
+
+    await expect(
+      ended.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(true);
+    await expect(
+      unknown.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(false);
+    expect([...ended.cancelled, ...unknown.cancelled]).toEqual([]);
   });
 });

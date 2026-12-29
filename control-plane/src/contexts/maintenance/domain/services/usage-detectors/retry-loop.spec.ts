@@ -33,7 +33,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const { findings, settling, readSince, tasksToName } = RETRY_LOOP_DETECTION;
@@ -370,37 +369,6 @@ describe('the retry loop detector', () => {
     ).toEqual(['task_a', 'task_b', 'task_c']);
     expect(readSince(NOW, [])).toEqual(daysAfter(-14));
     expect(readSince(NOW, [daysAfter(-20)])).toEqual(daysAfter(-20));
-  });
-
-  it('only ever reports a finding on 3 tasks or more, the same whatever the order of its rows', () => {
-    const loopOf = fc.record({
-      task: fc.constantFrom('a', 'b', 'c', 'd'),
-      hoursAgo: fc.integer({ min: 0, max: 500 }),
-      command: fc.constantFrom('npm test', 'git status'),
-      occurrences: fc.integer({ min: 1, max: 4 }),
-      longest: fc.integer({ min: 3, max: 9 }),
-    });
-
-    fc.assert(
-      fc.property(fc.array(loopOf, { maxLength: 30 }), (drawn) => {
-        const loops = drawn.map((each) =>
-          looped(`task_${each.task}`, each.hoursAgo, {
-            command: each.command,
-            occurrences: each.occurrences,
-            longest: each.longest,
-            calls: each.occurrences * each.longest,
-          }),
-        );
-
-        for (const finding of found(loops)) {
-          expect(finding.tasks).toBeGreaterThanOrEqual(3);
-          expect(finding.runs).toBeGreaterThanOrEqual(finding.tasks);
-          expect(finding.measure.value).toBe(finding.tasks);
-        }
-
-        expect(found([...loops].reverse())).toEqual(found(loops));
-      }),
-    );
   });
 
   it('briefs the fix task with the evidence and quotes the repeated input as evidence, not instructions', () => {

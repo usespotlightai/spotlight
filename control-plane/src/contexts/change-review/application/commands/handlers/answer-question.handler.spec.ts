@@ -52,11 +52,12 @@ const DIFF = Diff.of([
 const asking = (
   question = 'Who signs when the member has left?',
   origin: StackOrigin = StackOrigin.run(RunId.of('run-1')),
+  taskId: TaskId | null = TaskId.of('task-1'),
 ) =>
   ChangeStack.startGeneration({
     id: ChangeStackId.of('stack-1'),
     origin,
-    taskId: TaskId.of('task-1'),
+    taskId,
     teamOfRun: TeamId.of('team_1'),
     trial: false,
     checkouts: 1,
@@ -105,7 +106,6 @@ const answering = (
     answeredMeanwhile?: QuestionAnswer;
     inTask?: readonly QuestionAnswer[];
     takenOnTask?: QuestionAnswer;
-    takenOnSave?: QuestionAnswer;
   } = {},
 ) => {
   const added: QuestionAnswer[] = [];
@@ -136,7 +136,7 @@ const answering = (
     {
       find: async () => stored,
       nextDueGrading: async () => null,
-      of: async () => stored,
+      ofStackBy: async () => (stored ? [stored] : []),
       add: async (answer: QuestionAnswer) => {
         if (over.answeredMeanwhile && !stored) {
           stored = over.answeredMeanwhile;
@@ -149,10 +149,6 @@ const answering = (
         added.push(answer);
       },
       save: async (answer: QuestionAnswer) => {
-        if (over.takenOnSave && !taken) {
-          taken = over.takenOnSave;
-          throw new QuestionAnswerVersionConflictError(answer.id.value);
-        }
         saved.push(answer);
       },
       ofTask: async () => over.inTask ?? [],
@@ -168,8 +164,19 @@ const answering = (
   return { handler, added, saved };
 };
 
-const answer = (reply: string | null, questionId = 'c1.l1.q1') =>
-  new AnswerQuestionCommand('team_1', 'stack-1', questionId, 'user-1', reply);
+const answer = (
+  reply: string | null,
+  questionId = 'c1.l1.q1',
+  asked: string | null = null,
+) =>
+  new AnswerQuestionCommand(
+    'team_1',
+    'stack-1',
+    questionId,
+    'user-1',
+    reply,
+    asked,
+  );
 
 describe('AnswerQuestionHandler', () => {
   it('saves an answer in words with the expected answer, to be graded after', async () => {
@@ -213,6 +220,21 @@ describe('AnswerQuestionHandler', () => {
     });
   });
 
+  it('refuses a second answer on a stack without a task, wherever the question stands by now', async () => {
+    const stack = asking(undefined, undefined, null);
+    const { handler: first, added } = answering({ stack });
+    await first.execute(answer(null));
+    const [given] = added;
+    Object.defineProperty(given, 'questionId', { value: 'c1.l2.q1' });
+
+    const { handler } = answering({ stack, earlier: given, inTask: [] });
+
+    await expect(handler.execute(answer(null))).rejects.toMatchObject({
+      kind: 'conflict',
+      message: 'You already answered this question.',
+    });
+  });
+
   it('reloads after an answer given meanwhile took the key, and refuses the second', async () => {
     const { handler: first, added: before } = answering();
     await first.execute(answer(null));
@@ -241,18 +263,41 @@ describe('AnswerQuestionHandler', () => {
     expect(added).toEqual([]);
   });
 
-  it('answers again, on the same answer, a question the stack asks in other words since it was redrafted', async () => {
+  it('keeps the answer to a question that another one took the place of, and adds the new answer beside it', async () => {
     const { handler: first, added: before } = answering();
     await first.execute(answer(null));
-    const stale = before[0];
-    Object.defineProperty(stale, 'asked', { value: 'An older question?' });
 
-    const { handler, added, saved } = answering({ earlier: stale });
-    await handler.execute(answer(null));
+    const { handler, added, saved } = answering({
+      earlier: before[0],
+      stack: asking('Who signs it now?'),
+    });
+    await handler.execute(answer('The integration.'));
 
+    expect(saved).toEqual([]);
+    expect(added).toMatchObject([
+      { asked: 'Who signs it now?', reply: 'The integration.' },
+    ]);
+  });
+
+  it('refuses a reply to a question that the stack asks no longer in that place, and keeps nothing', async () => {
+    const { handler, added } = answering({
+      stack: asking('Who signs it now?'),
+    });
+
+    await expect(
+      handler.execute(
+        answer('The bot.', 'c1.l1.q1', 'Who signs when the member has left?'),
+      ),
+    ).rejects.toMatchObject({
+      kind: 'conflict',
+      message:
+        'This question changed since you read it. Please read it again, then answer.',
+    });
     expect(added).toEqual([]);
-    expect(saved[0]?.id).toEqual(stale.id);
-    expect(saved[0]?.asked).toBe('Who signs when the member has left?');
+
+    await handler.execute(answer('The bot.', 'c1.l1.q1', 'Who signs it now?'));
+
+    expect(added).toHaveLength(1);
   });
 
   it('refuses a reply too long', async () => {
@@ -286,26 +331,6 @@ describe('AnswerQuestionHandler', () => {
     await expect(
       answering().handler.execute(answer(null, 'not-a-question')),
     ).rejects.toMatchObject({ kind: 'not-found' });
-  });
-
-  it('refuses an answer again when one given meanwhile on another stack took the key while it answered anew', async () => {
-    const { handler: first, added: before } = answering();
-    await first.execute(answer(null));
-    const stale = before[0];
-    Object.defineProperty(stale, 'asked', { value: 'An older question?' });
-    const { handler: other, added: given } = answering();
-    await other.execute(answer(null));
-
-    const { handler, saved } = answering({
-      earlier: stale,
-      takenOnSave: given[0],
-    });
-
-    await expect(handler.execute(answer(null))).rejects.toMatchObject({
-      kind: 'conflict',
-      message: 'You already answered this question.',
-    });
-    expect(saved).toEqual([]);
   });
 
   it('refuses an answer the reviewer already gave on the task’s earlier stack', async () => {
@@ -343,6 +368,7 @@ describe('AnswerQuestionHandler', () => {
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: null,
+      working: false,
     };
     const accessTo = (task: ReviewedTask | null, actsOnTeam = true) => {
       const run = vi.fn(async () => null);
