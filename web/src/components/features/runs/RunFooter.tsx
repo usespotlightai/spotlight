@@ -36,8 +36,9 @@ export function RunFooter({
     teamId,
     conversation?.taskId,
   );
+  const station = run.station?.name ?? t('runs.runFooter.unnamedStation');
   const closed = (
-    station: string,
+    at: string,
     because: string,
     stopRunId: string | null = null,
   ) => (
@@ -45,8 +46,8 @@ export function RunFooter({
       slug={slug}
       teamId={teamId}
       taskId={conversation?.taskId}
-      station={station}
-      label={t('runs.runFooter.label', { station })}
+      station={at}
+      label={t('runs.runFooter.label', { station: at })}
       placeholder={WRITE_A_MESSAGE}
       because={because}
       stopRunId={stopRunId}
@@ -92,15 +93,13 @@ export function RunFooter({
         shownRunId={run.id}
         taskId={conversation?.taskId}
         current={current}
-        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
+        station={station}
         onSent={onSent}
       />
     );
   }
 
   if (latest.yourMessage === 'awaits-another') {
-    const station = run.station?.name ?? t('runs.runFooter.unnamedStation');
-
     return (
       <WaitingComposer
         slug={slug}
@@ -119,11 +118,7 @@ export function RunFooter({
   const refused = messageRefusal(latest.yourMessage);
 
   if (nonEmpty(refused)) {
-    return closed(
-      run.station?.name ?? t('runs.runFooter.unnamedStation'),
-      refused,
-      stoppable(latest) ? latest.id : null,
-    );
+    return closed(station, refused, stoppable(latest) ? latest.id : null);
   }
 
   return (
@@ -141,7 +136,7 @@ export function RunFooter({
         runId={latest.id}
         shownRunId={run.id}
         taskId={conversation?.taskId}
-        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
+        station={station}
         stoppable={stoppable(latest)}
         yourMessage={latest.yourMessage}
         onSent={onSent}

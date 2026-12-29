@@ -96,18 +96,19 @@ export function ChatInput({
   );
   useFileDropTarget(message.attach, { disabled: disabled || inline });
   useReplyKey(message.editor, focusOnReply && !disabled);
-  const held = locked ?? heldBecause?.(message.written.text) ?? null;
   const lifted = message.images.length > 0;
   const { inner, writing, height, expanded, snaps } = useOneLineFit(
     message.written,
     lifted,
   );
 
-  const { send, unsendable, stopping } = useChatSending({
+  const { send, unsendable, stopping, held } = useChatSending({
     message,
     shared,
     disabled,
-    pending: pending || held !== null,
+    pending,
+    locked,
+    heldBecause,
     running,
     onStop,
     onSend,

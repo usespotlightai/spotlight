@@ -88,6 +88,9 @@ describe('ChatTitle', () => {
     expect(titled('- See [the log](https://ci.example.test/1) of `main`')).toBe(
       'See the log of main',
     );
+    expect(titled('Fix `__init__` in ![the shot](a.png)')).toBe(
+      'Fix __init__ in the shot',
+    );
     expect(titled('Is 3 * 4 in snake_case_name?')).toBe(
       'Is 3 * 4 in snake_case_name?',
     );
