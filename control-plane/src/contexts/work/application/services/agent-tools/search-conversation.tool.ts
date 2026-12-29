@@ -27,7 +27,7 @@ export class SearchConversationTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'search-conversation',
     description:
-      'Find older messages of this conversation, from people and from you. In a thread, also those of your main conversation. In your main conversation, also those of the threads where you weighed a question of a task. Newest first.',
+      'Find older messages of this conversation, from people and from you. In a thread of your team, also those of your main conversation. There, and in a thread for a question of a task, also those of all such threads. Newest first.',
     readOnly: true,
     inputs: [
       textInput('words', 'Each message found has all of these words', {
@@ -107,7 +107,7 @@ export class SearchConversationTool extends AgentTool {
     const { teamId, scope } = chat;
     const main = await continuedMainChat(chat, this.mains);
     const questions =
-      scope.agent && (scope.isMain || scope.standsInForMain)
+      scope.agent && scope.actsAsMain
         ? await this.mains.questionThreadsOf(teamId, scope.agent)
         : [];
 

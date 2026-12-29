@@ -4,6 +4,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -12,12 +13,15 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { defaultBranchIs } from '@work/application/services/run-works.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
@@ -202,4 +206,43 @@ describe('the work of a chat run', () => {
   it('dismisses a permission the harness asks for', async () => {
     expect(await work.clearPermission()).toBe('dismissed');
   });
+
+  it.each([
+    ['may plan', false, true],
+    ['follows text from outside', true, false],
+  ])(
+    'tells a run that %s how to come back to a branch that another run has',
+    async (_name, limited, plans) => {
+      const waiting = new ChatRunWork(
+        partial<LeasedRunFacts>({ runId: RunId.of('run_1') }),
+        partial<Chat>({
+          id: chat.id,
+          followsTextFromOutside: limited,
+          onlyLooksBack: false,
+          limit: limited ? 'woken-from-outside' : null,
+        }),
+        partial<ChatRepository>({}),
+        partial<TaskRepository>({
+          onBranch: async () =>
+            partial<Task>({
+              heldFor: () => true,
+              pullRequestIn: () =>
+                PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+            }),
+        }),
+        defaultBranchIs('main'),
+        CLOCK,
+        partial<MainChatStandIns>({
+          holderOf: async () => chat.id,
+          takenBranch: async () => Branch.of('fix/retries'),
+        }),
+      );
+      const refusal = await waiting.pushRefusal(Repository.of('acme/api'), [
+        pushed('refs/heads/fix/retries'),
+      ]);
+
+      expect(refusal).toContain('Another run of yours has branch fix/retries');
+      expect(refusal?.includes('plan-wake-up')).toBe(plans);
+    },
+  );
 });

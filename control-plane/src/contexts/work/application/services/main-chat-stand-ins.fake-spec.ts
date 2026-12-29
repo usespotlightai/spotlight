@@ -18,7 +18,12 @@ export const mainsAmong = (
   const mainOf: MainChatsPort['mainOf'] = async (_team, agent) =>
     of(agent).find((each) => each.scope.isMain)?.id ?? null;
   const keyOf = (runId: RunId, { main, repository, branch }: BranchOfMain) =>
-    [runId, main, repository, branch].map((each) => each.value).join(' ');
+    [
+      runId.value,
+      main.value,
+      repository.value.toLowerCase(),
+      branch.value,
+    ].join(' ');
 
   return {
     mainOf,
@@ -27,9 +32,7 @@ export const mainsAmong = (
       of(agent).flatMap((each) => (each.scope.question ? [each.id] : [])),
     runsFor: async (_team, agent) =>
       of(agent).flatMap((each) =>
-        each.currentRunId && (each.scope.isMain || each.scope.question)
-          ? [each.currentRunId]
-          : [],
+        each.currentRunId && each.scope.actsAsMain ? [each.currentRunId] : [],
       ),
     hasPushed: async (runId, to) => pushes.has(keyOf(runId, to)),
     recordPush: async (runId, to) => {

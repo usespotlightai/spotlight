@@ -28,8 +28,16 @@ describe('ChatScope', () => {
   });
 
   it.each([
-    ['a private chat', ChatScope.private(JUNO), false, false, true, false],
-    ['the main chat', ChatScope.main(JUNO), false, false, true, false],
+    [
+      'a private chat',
+      ChatScope.private(JUNO),
+      false,
+      false,
+      true,
+      false,
+      false,
+    ],
+    ['the main chat', ChatScope.main(JUNO), false, false, true, false, true],
     [
       'a thread that a person started',
       ChatScope.thread(JUNO, MessagePosition.of(0)),
@@ -37,10 +45,12 @@ describe('ChatScope', () => {
       true,
       true,
       false,
+      false,
     ],
     [
       'a thread about something outside',
       ChatScope.thread(JUNO),
+      false,
       false,
       false,
       false,
@@ -53,16 +63,18 @@ describe('ChatScope', () => {
       true,
       true,
       true,
+      true,
     ],
   ])(
     'knows what %s shares with the main chat',
-    (_name, scope, continues, shares, stays, standsIn) => {
+    (_name, scope, continues, shares, stays, standsIn, acts) => {
       expect([
         scope.continuesMain,
         scope.sharesWithMain,
         scope.staysInTeam,
         scope.standsInForMain,
-      ]).toEqual([continues, shares, stays, standsIn]);
+        scope.actsAsMain,
+      ]).toEqual([continues, shares, stays, standsIn, acts]);
     },
   );
 

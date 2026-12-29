@@ -31,6 +31,9 @@ const isMainOf = (teamId: TeamId, agentId: AgentId) =>
     eq(chat.scope, 'main'),
   );
 
+// As ChatScope.actsAsMain.
+const actsAsMain = or(eq(chat.scope, 'main'), isNotNull(chat.question));
+
 @Injectable()
 export class DrizzleMainChats implements MainChatsPort {
   constructor(private readonly context: DrizzleContext) {}
@@ -66,7 +69,7 @@ export class DrizzleMainChats implements MainChatsPort {
         and(
           eq(chat.teamId, teamId.value),
           eq(chat.agentId, agentId.value),
-          or(eq(chat.scope, 'main'), isNotNull(chat.question)),
+          actsAsMain,
           isNotNull(chat.currentRunId),
         ),
       );

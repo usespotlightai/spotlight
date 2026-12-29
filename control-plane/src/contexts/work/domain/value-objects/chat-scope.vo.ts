@@ -85,6 +85,11 @@ export class ChatScope {
     return this.question !== null;
   }
 
+  // The main chat, or a thread that stands in for it. They search each other, and take turns on their branches.
+  get actsAsMain(): boolean {
+    return this.isMain || this.standsInForMain;
+  }
+
   // Its artifacts and the words of the main chat are for the same people. A thread of another service can have people from
   // outside the team in it.
   get sharesWithMain(): boolean {

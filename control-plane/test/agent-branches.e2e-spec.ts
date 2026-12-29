@@ -178,6 +178,26 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
     expect(await pushOf(asked, more, FIX)).toBeNull();
   });
 
+  it('keeps the branch in one repository only, however its name is written', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const asked = await threadOf(agent, aQuestion());
+    const pushTo = async (chat: Chat, repository: string) =>
+      (
+        await standIns.takenBranch(
+          chat,
+          present(chat.currentRunId),
+          Repository.of(repository),
+          [FIX],
+        )
+      )?.value ?? null;
+
+    expect(await pushTo(main, 'Acme/Web')).toBeNull();
+    expect(await pushTo(asked, 'acme/web')).toBe('fix/retries');
+    expect(await pushTo(asked, 'acme/api')).toBeNull();
+    expect(await pushTo(main, 'acme/API')).toBe('fix/retries');
+  });
+
   it('frees the branch of a run that was lost, or that lost its chat', async () => {
     const agent = AgentId.of(randomUUID());
     const main = await mainOf(agent);
@@ -269,7 +289,7 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
 
           expect(own.filter((each) => each === null)).toHaveLength(1);
           expect(
-            own.filter((each) => each?.includes('there first')),
+            own.filter((each) => each?.includes('Another run of yours has')),
           ).toHaveLength(4);
         }
       } finally {

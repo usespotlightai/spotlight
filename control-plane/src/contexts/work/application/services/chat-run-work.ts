@@ -129,7 +129,11 @@ export class ChatRunWork implements RunWork {
 
     return (
       taken &&
-      ChatRefused.text({ kind: 'branch-of-another-run', branch: taken })
+      ChatRefused.text({
+        kind: 'branch-of-another-run',
+        branch: taken,
+        mayPlan: this.chat.limit === null,
+      })
     );
   }
 

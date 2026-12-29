@@ -215,7 +215,7 @@ const WORDS: readonly (readonly [RegExp, Answer])[] = [
   [/belongs to another task/, 'another task'],
   [/was handed to the line/, 'handed to the line'],
   [/from outside/, 'text from outside'],
-  [/in another conversation right now/, 'another run pushed first'],
+  [/Another run of yours has/, 'another run pushed first'],
 ];
 
 const readIn = (refusal: string): string =>

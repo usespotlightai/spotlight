@@ -35,7 +35,7 @@ export class MainChatStandIns {
   ): Promise<Branch | null> {
     const { scope } = chat;
 
-    return scope.agent && (scope.isMain || scope.standsInForMain)
+    return scope.agent && scope.actsAsMain
       ? this.takenFrom(scope.agent, chat, runId, repository, branches)
       : null;
   }
