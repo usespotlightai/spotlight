@@ -25,6 +25,11 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import {
+  NOTICES,
+  type NoticesPort,
+} from '@work/application/ports/notices.port';
+import { OfferNamingAgents } from '@work/application/services/offer-naming-agents.service';
 import { eq, inArray } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -591,6 +596,33 @@ describe('a search for a better station config, when it stalls or loses its stat
     }, WITHIN);
 
     const agentRun = firstOf(await searchRunsOf(id));
+    const notices = () =>
+      db
+        .select({ id: schema.notice.id, form: schema.notice.form })
+        .from(schema.notice)
+        .where(eq(schema.notice.teamId, team.teamId.value));
+
+    await app.get<NoticesPort>(NOTICES).create({
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      addressee: null,
+      form: 'advice',
+      subject: `search ${id}`,
+      link: 'insights',
+      linkLabel: 'Open Insights',
+      externalLink: null,
+      headline: 'The search stalled',
+      points: [],
+      autoResolve: false,
+      cameBackAt: null,
+    });
+    await app.get(OfferNamingAgents).everywhere();
+
+    const before = await notices();
+
+    expect(before.map((each) => each.form)).toEqual(
+      expect.arrayContaining(['advice', 'name-agent']),
+    );
 
     await delivered({
       kind: TEAM_DELETED,
@@ -600,11 +632,13 @@ describe('a search for a better station config, when it stalls or loses its stat
     } as DomainEvent);
 
     expect(await searchRow(id)).toBeUndefined();
+    // Only the news that the team is gone is delivered here. Identity still has the team, so the clock can offer it to name an agent again.
     expect(
-      await db
-        .select()
-        .from(schema.notice)
-        .where(eq(schema.notice.teamId, team.teamId.value)),
+      (await notices()).filter(
+        (each) =>
+          each.form !== 'name-agent' ||
+          before.some((earlier) => earlier.id === each.id),
+      ),
     ).toEqual([]);
     await eventually(
       async () =>
