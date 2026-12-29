@@ -156,6 +156,9 @@ export class AgentWork {
   /** Called before each call of a repository. */
   calling: () => void = () => {};
 
+  /** Called with each event, in the moment in which what it tells of is stored. */
+  telling: (event: DomainEvent) => void = () => {};
+
   readonly clock: ClockPort = { now: () => this.now, sleep: async () => {} };
 
   private readonly transaction: TransactionPort = {
@@ -688,6 +691,7 @@ export class AgentWork {
           .map((subscriber) => ({ subscriber, event })),
       ],
     };
+    this.telling(event);
   }
 
   private async transacted<Result>(

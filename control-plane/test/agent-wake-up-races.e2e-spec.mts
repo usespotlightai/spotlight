@@ -19,6 +19,7 @@ import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import { DrizzleAgentSpends } from '@agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository';
 import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
 import { DrizzleWakeUps } from '@agents/infrastructure/persistence/drizzle/repositories/wake-up.repository';
@@ -36,6 +37,7 @@ import type {
   OutboxRecord,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -71,6 +73,9 @@ const OCCURRENCES = [
 const SUMMARIES = [20, 40, 60, 140] as const;
 
 const CEILING = 2;
+
+/** Less than what the summaries cost, or have reserved. */
+const LOWERED = 1;
 
 /** What the first run of the wake-up in flight costs, and the one that takes its place, in cents. */
 const FIRST_COSTS = 90;
@@ -130,6 +135,8 @@ const action: fc.Arbitrary<Action> = fc.oneof(
 interface History {
   /** Whether a wake-up works as the race begins. */
   readonly works: boolean;
+  /** Whether one waits behind that one with a reservation of its own, as after a person went first, and the ceiling fell since. */
+  readonly heldBack: boolean;
   /** Whether the wait for the prices of the summaries was given up before. */
   readonly givenUp: boolean;
   readonly race: readonly Action[];
@@ -137,6 +144,7 @@ interface History {
 
 const histories: fc.Arbitrary<History> = fc.record({
   works: fc.boolean(),
+  heldBack: fc.boolean(),
   givenUp: fc.boolean(),
   race: fc.array(action, { minLength: 2, maxLength: 7 }),
 });
@@ -256,6 +264,7 @@ interface Outcome {
   /** How often a server asked for a wake-up, or let one go, and another one had changed it meanwhile. */
   readonly conflicts: number;
   readonly isOvertaken: boolean;
+  readonly isLowered: boolean;
   readonly runs: { readonly summaries: readonly string[] };
 }
 
@@ -346,6 +355,7 @@ const raced = async (history: History): Promise<Outcome> => {
     );
 
   let firstId = '';
+  let isLowered = false;
   const overtakers = new Set<string>();
 
   // As after a run that lost its runner and was cancelled in the queue for a person.
@@ -426,6 +436,30 @@ const raced = async (history: History): Promise<Outcome> => {
     }
   }
 
+  if (history.works && history.heldBack) {
+    await wakes(one, OCCURRENCES[0]);
+    await comesToRest();
+
+    const month = SpendingMonth.at(NOW);
+    const waiting = firstOf(await one.wakeUps.waitingOf(agentId));
+    const spend = await one.spends.of(agentId, month);
+    const agent = await one.agents.withId(agentId);
+
+    // A ceiling that is reached already refuses it at once.
+    if (waiting && spend && agent) {
+      await one.spends.save(spend.reserve(waiting.id.value, NOW));
+      await one.agents.save(
+        agent.change(
+          { monthlyCeiling: MonthlyCeiling.of(LOWERED) },
+          ADMIN,
+          made,
+        ),
+      );
+      await comesToRest();
+      isLowered = true;
+    }
+  }
+
   await Promise.all(
     history.race.map(async (each, at) => {
       await performed(servers[at % 2], each);
@@ -448,6 +482,7 @@ const raced = async (history: History): Promise<Outcome> => {
     told,
     conflicts,
     isOvertaken: overtakers.size > 0,
+    isLowered,
     runs: { summaries },
   };
 };
@@ -509,6 +544,16 @@ const mayCost = (outcome: Outcome, at: number): readonly number[] | null => {
       : null;
 };
 
+/** Its reservation came before the ceiling fell. A person who joined it since is answered all the same. */
+const heldBackIn = (outcome: Outcome): WakeUp | null =>
+  outcome.isLowered
+    ? (holding(outcome, OCCURRENCES[0].key).find((each) => !each.isAnswer) ??
+      null)
+    : null;
+
+const ceilingOf = ({ isLowered }: Outcome): number =>
+  isLowered ? LOWERED : CEILING;
+
 const spentOf = ({ charges }: Outcome): number =>
   Math.round(
     charges
@@ -520,6 +565,7 @@ const TWO_WAKE = {
   name: 'two servers wake it for one task, and for a person',
   history: {
     works: false,
+    heldBack: false,
     givenUp: false,
     race: [
       { kind: 'wake', occurrence: 0 },
@@ -533,6 +579,7 @@ const ALL_SETTLE = {
   name: 'all prices come at once',
   history: {
     works: false,
+    heldBack: false,
     givenUp: false,
     race: [0, 1, 2, 3, 0, 1].map((summary) => ({
       kind: 'settle' as const,
@@ -545,6 +592,7 @@ const FULL = {
   name: 'one waits for the prices of open runs, and they leave no room',
   history: {
     works: false,
+    heldBack: false,
     givenUp: false,
     race: [
       { kind: 'wake', occurrence: 0 },
@@ -563,6 +611,7 @@ const FULL_MEANWHILE = {
   name: 'it reaches the ceiling while one waits behind another',
   history: {
     works: true,
+    heldBack: false,
     givenUp: false,
     race: [
       { kind: 'wake', occurrence: 0 },
@@ -576,6 +625,7 @@ const JOINED_AS_IT_GOES = {
   name: 'a person and two tasks wake it at once, in one place',
   history: {
     works: false,
+    heldBack: false,
     givenUp: false,
     race: [3, 0, 1].map((occurrence) => ({
       kind: 'wake' as const,
@@ -588,6 +638,7 @@ const TWO_END = {
   name: 'two servers hear at once that its run ended',
   history: {
     works: true,
+    heldBack: false,
     givenUp: false,
     race: [{ kind: 'end' }, { kind: 'end' }, { kind: 'end' }, { kind: 'end' }],
   },
@@ -597,8 +648,19 @@ const OVERTAKEN_AS_PAID = {
   name: 'the price of a run comes while another takes its place',
   history: {
     works: true,
+    heldBack: false,
     givenUp: false,
     race: [{ kind: 'overtake' }, { kind: 'settle first' }],
+  },
+} as const;
+
+const HELD_BACK = {
+  name: 'the ceiling fell since it had its reservation, and two servers look',
+  history: {
+    works: true,
+    heldBack: true,
+    givenUp: false,
+    race: [{ kind: 'end' }, { kind: 'end' }, { kind: 'settle', summary: 0 }],
   },
 } as const;
 
@@ -607,6 +669,9 @@ const PREMISES = racedPremises<Outcome>({
     history.race.filter((each) => each.kind === 'wake').length > 1,
   'causes join': ({ wakeUps }) =>
     wakeUps.some((each) => each.causes.length > 1),
+  'the ceiling fell since one had its reservation, and nothing else goes': (
+    outcome,
+  ) => heldBackIn(outcome) !== null && inFlight(outcome).length === 0,
   'another run takes the place of the first': ({ isOvertaken }) => isOvertaken,
   'one is refused': ({ wakeUps }) =>
     wakeUps.some((each) => each.state === 'refused'),
@@ -623,7 +688,7 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
+      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
     limits:
@@ -652,6 +717,7 @@ oracleProperty({
       ALL_LATE,
       FULL_MEANWHILE,
       OVERTAKEN_AS_PAID,
+      HELD_BACK,
     ],
   },
   timeout: 180_000,
@@ -742,7 +808,7 @@ oracleProperty({
               outcome.charges.some((charge) => charge.state === 'reserved') &&
               outcome.charges.reduce((sum, { dollars }) => sum + dollars, 0) +
                 0.5 >
-                CEILING),
+                ceilingOf(outcome)),
         ),
       broken: {
         history: { fixed: TWO_WAKE.name },
@@ -778,6 +844,35 @@ oracleProperty({
         shows: (outcome) => ({
           ...outcome,
           charges: outcome.charges.slice(1),
+        }),
+      },
+    },
+    {
+      law: 'one that had its reservation goes only when it still fits, and keeps none without that',
+      holds: (outcome) => {
+        const heldBack = heldBackIn(outcome);
+
+        return (
+          !heldBack ||
+          (heldBack.state === 'waiting' && inFlight(outcome).length > 0) ||
+          (['waiting', 'refused'].includes(heldBack.state) &&
+            outcome.charges.every((each) => each.key !== heldBack.id.value))
+        );
+      },
+      broken: {
+        history: { fixed: HELD_BACK.name },
+        shows: (outcome) => ({
+          ...outcome,
+          wakeUps: outcome.wakeUps.filter(
+            (each) => !inFlight(outcome).includes(each),
+          ),
+          charges: outcome.wakeUps.map((each) => ({
+            key: each.id.value,
+            dollars: 0.5,
+            state: 'reserved' as const,
+            estimated: true,
+            at: NOW,
+          })),
         }),
       },
     },
@@ -822,7 +917,13 @@ oracleProperty({
       holds: (outcome) =>
         outcome.told.filter(
           (each) => each.kind === 'agent-spend.ceiling-reached',
-        ).length === (spentOf(outcome) + 50 > CEILING * 100 ? 1 : 0),
+        ).length ===
+        (outcome.history.givenUp || !outcome.isLowered
+          ? Number(spentOf(outcome) + 50 > CEILING * 100)
+          : 0) +
+          (outcome.isLowered
+            ? Number(spentOf(outcome) + 50 > LOWERED * 100)
+            : 0),
       broken: {
         history: { fixed: ALL_SETTLE.name },
         shows: (outcome) => ({

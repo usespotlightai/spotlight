@@ -82,16 +82,21 @@ export class AgentSpend extends EventRecorder {
 
   /**
    * Whether one more wake-up fits under the ceiling. Not yet: only once a run in flight turns out cheaper than what is
-   * reserved for it.
+   * reserved for it. What is reserved for the one asked about already is not counted beside it.
    */
-  roomUnder(ceiling: MonthlyCeiling): 'yes' | 'not-yet' | 'no' {
+  roomUnder(
+    ceiling: MonthlyCeiling,
+    wakeUp: string | null = null,
+  ): 'yes' | 'not-yet' | 'no' {
     if (this.spent + RESERVED > ceiling.dollars) {
       return 'no';
     }
 
-    return sumOf(this.props.charges) + RESERVED > ceiling.dollars
-      ? 'not-yet'
-      : 'yes';
+    const others = this.props.charges.filter(
+      (each) => each.key !== wakeUp || each.state === 'settled',
+    );
+
+    return sumOf(others) + RESERVED > ceiling.dollars ? 'not-yet' : 'yes';
   }
 
   /** Reserves what a run may cost. The same one is reserved once. */
@@ -174,7 +179,7 @@ export class AgentSpend extends EventRecorder {
       : this;
   }
 
-  /** Gives the reservation back, because no run ever began. */
+  /** Gives the reservation back: no run ever began, or there is no room for one any more. */
   release(key: string, at: Date): AgentSpend {
     return this.isReserved(key)
       ? this.settledAs(
