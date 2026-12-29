@@ -61,6 +61,7 @@ export const agent = pgTable(
     monthlyCeiling: integer('monthly_ceiling').notNull(),
     routines: jsonb('routines').$type<StoredRoutine[]>().notNull(),
     paused: boolean('paused').notNull(),
+    pausedAt: timestamptz('paused_at'),
     managedBy: text('managed_by', { enum: AGENT_MANAGERS }).notNull(),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(1),

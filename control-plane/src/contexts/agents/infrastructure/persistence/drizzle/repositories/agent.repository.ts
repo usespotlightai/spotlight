@@ -65,6 +65,7 @@ const rehydrated = (row: typeof agent.$inferSelect): Agent =>
       }),
     ),
     paused: row.paused,
+    pausedAt: row.pausedAt,
     managedBy: row.managedBy,
     createdAt: row.createdAt,
     version: row.version,
@@ -91,6 +92,7 @@ const settingsOf = (from: Agent) => ({
     instruction: each.instruction,
   })),
   paused: from.paused,
+  pausedAt: from.pausedAt,
   managedBy: from.managedBy,
 });
 

@@ -121,6 +121,7 @@ const storedSpend = (saved: AgentSpend, version: number): AgentSpend =>
     month: saved.month,
     charges: saved.charges.map((each) => ({ ...each })),
     stopped: saved.stopped,
+    stoppedAt: saved.stoppedAt,
     announced: [...saved.announced],
     version,
   });

@@ -63,6 +63,8 @@ interface Props extends AgentSettings {
   readonly teamId: TeamId;
   readonly key: AgentKey;
   readonly paused: boolean;
+  // Null when it is not paused, or was before Spotlight kept the time.
+  readonly pausedAt: Date | null;
   readonly managedBy: AgentManager;
   readonly createdAt: Date;
   readonly version: number;
@@ -212,7 +214,7 @@ export class Agent extends EventRecorder {
   private static joining(
     roster: AgentRoster,
     { at, by }: Made,
-    props: Omit<Props, 'paused' | 'version' | 'createdAt'>,
+    props: Omit<Props, 'paused' | 'pausedAt' | 'version' | 'createdAt'>,
   ): Agent {
     roster.assertRoomFor(props.key);
     assertSettings(props);
@@ -220,6 +222,7 @@ export class Agent extends EventRecorder {
     const created = new Agent({
       ...props,
       paused: false,
+      pausedAt: null,
       createdAt: at,
       version: 0,
       deleted: false,
@@ -308,7 +311,9 @@ export class Agent extends EventRecorder {
   pause(standing: TeamStanding, made: Made): Agent {
     this.rightsOf(standing).assertPauses();
 
-    return this.paused ? this : this.changed({ paused: true }, made);
+    return this.paused
+      ? this
+      : this.changed({ paused: true, pausedAt: made.at }, made);
   }
 
   resume(standing: TeamStanding, made: Made): Agent {
@@ -318,10 +323,16 @@ export class Agent extends EventRecorder {
       return this;
     }
 
-    const resumed = this.changed({ paused: false }, made);
+    const resumed = this.changed({ paused: false, pausedAt: null }, made);
 
     resumed.record(
-      new AgentResumed(this.id, this.workspaceId, this.teamId, made.at),
+      new AgentResumed(
+        this.id,
+        this.workspaceId,
+        this.teamId,
+        this.pausedAt,
+        made.at,
+      ),
     );
 
     return resumed;
@@ -429,6 +440,10 @@ export class Agent extends EventRecorder {
     }
 
     return atCeiling ? 'at-ceiling' : 'active';
+  }
+
+  get pausedAt(): Date | null {
+    return this.state.pausedAt;
   }
 
   get paused(): boolean {

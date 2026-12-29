@@ -551,7 +551,7 @@ describe('the chats of an agent', () => {
     await chats.add(read);
     const agentId = present(read.scope.agent);
 
-    expect(await chats.idsWithUnreadBy(agentId)).toEqual([]);
+    expect(await chats.idsWithUnreadBy(agentId, NOW)).toEqual([]);
 
     await chats.save(
       present(await chats.find(read.id)).noted(
@@ -560,7 +560,10 @@ describe('the chats of an agent', () => {
       ),
     );
 
-    expect(await chats.idsWithUnreadBy(agentId)).toEqual([read.id]);
+    expect(await chats.idsWithUnreadBy(agentId, NOW)).toEqual([read.id]);
+    expect(
+      await chats.idsWithUnreadBy(agentId, new Date(NOW.getTime() + 1)),
+    ).toEqual([]);
   });
 
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {

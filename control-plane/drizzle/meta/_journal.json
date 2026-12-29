@@ -1807,6 +1807,13 @@
       "when": 1798561043966,
       "tag": "20261229161723_wake_ups_in_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 258,
+      "version": "7",
+      "when": 1798563523915,
+      "tag": "20261229165843_when_an_agent_stopped",
+      "breakpoints": true
     }
   ]
 }

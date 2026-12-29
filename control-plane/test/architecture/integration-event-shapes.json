@@ -1,6 +1,6 @@
 {
   "agent-active-again.integration-event.ts:AGENT_ACTIVE_AGAIN": "export const AGENT_ACTIVE_AGAIN = 'agents.agent-active-again.v1';",
-  "agent-active-again.integration-event.ts:AgentActiveAgainIntegrationEvent": "export type AgentActiveAgainIntegrationEvent = { readonly kind: typeof AGENT_ACTIVE_AGAIN; readonly agentId: string; readonly workspaceId: string; readonly teamId: string; readonly at: string; };",
+  "agent-active-again.integration-event.ts:AgentActiveAgainIntegrationEvent": "export type AgentActiveAgainIntegrationEvent = { readonly kind: typeof AGENT_ACTIVE_AGAIN; readonly agentId: string; readonly workspaceId: string; readonly teamId: string; readonly stoppedAt: string | null; readonly at: string; };",
   "agent-changed.integration-event.ts:AGENT_CHANGED": "export const AGENT_CHANGED = 'agents.agent-changed.v1';",
   "agent-changed.integration-event.ts:AgentChangedIntegrationEvent": "export type AgentChangedIntegrationEvent = { readonly kind: typeof AGENT_CHANGED; readonly agentId: string; readonly workspaceId: string; readonly teamId: string; readonly name: string; readonly at: string; };",
   "agent-created.integration-event.ts:AGENT_CREATED": "export const AGENT_CREATED = 'agents.agent-created.v1';",

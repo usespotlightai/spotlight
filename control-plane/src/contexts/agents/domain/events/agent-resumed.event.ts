@@ -11,6 +11,7 @@ export class AgentResumed implements DomainEvent {
     readonly agentId: AgentId,
     readonly workspaceId: WorkspaceId,
     readonly teamId: TeamId,
+    readonly stoppedAt: Date | null,
     readonly at: Date,
   ) {}
 }

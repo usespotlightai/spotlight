@@ -34,6 +34,8 @@ interface Props {
   readonly charges: readonly Charge[];
   // It has no room under its ceiling, so the agent starts nothing by itself.
   readonly stopped: boolean;
+  // Null when it is not stopped, or was before Spotlight kept the time.
+  readonly stoppedAt: Date | null;
   // The ceilings that the team heard it reached.
   readonly announced: readonly number[];
   readonly version: number;
@@ -71,6 +73,7 @@ export class AgentSpend extends EventRecorder {
       ...input,
       charges: [],
       stopped: false,
+      stoppedAt: null,
       announced: [],
       version: 0,
     });
@@ -204,6 +207,7 @@ export class AgentSpend extends EventRecorder {
 
     const reached = this.with({
       stopped,
+      stoppedAt: this.stopped ? this.stoppedAt : at,
       announced: [...new Set([...this.props.announced, ceiling])],
     });
 
@@ -231,10 +235,16 @@ export class AgentSpend extends EventRecorder {
       return this;
     }
 
-    const lifted = this.with({ stopped: false });
+    const lifted = this.with({ stopped: false, stoppedAt: null });
 
     lifted.record(
-      new CeilingLifted(this.agentId, this.workspaceId, this.teamId, at),
+      new CeilingLifted(
+        this.agentId,
+        this.workspaceId,
+        this.teamId,
+        this.stoppedAt,
+        at,
+      ),
     );
 
     return lifted;
@@ -271,6 +281,10 @@ export class AgentSpend extends EventRecorder {
 
   get charges(): readonly Charge[] {
     return this.props.charges;
+  }
+
+  get stoppedAt(): Date | null {
+    return this.props.stoppedAt;
   }
 
   get stopped(): boolean {

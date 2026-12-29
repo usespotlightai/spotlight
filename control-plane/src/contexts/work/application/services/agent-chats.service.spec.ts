@@ -32,6 +32,7 @@ const AGAIN = {
   agentId: 'agent_juno',
   workspaceId: 'ws_1',
   teamId: 'team_1',
+  stoppedAt: NOW.toISOString(),
   at: NOW.toISOString(),
 };
 const setup = ChatSetup.of({
@@ -195,6 +196,24 @@ describe('AgentChats', () => {
     expect(request.mock.calls).toMatchObject([
       [{ place, cause: { key: `resumed:${AGAIN.at}:chat_2` } }],
     ]);
+  });
+
+  it.each([
+    ['came in before it stopped', '2026-12-27T09:00:01.000Z'],
+    ['came in at a time that nobody knows', null],
+  ])('leaves news in a thread that %s', async (_, stoppedAt) => {
+    const { chats, answer, request } = chatsOf(false, [
+      chatIn(ChatScope.thread(JUNO.id, MessagePosition.of(3))).noted(
+        ChatMessageBody.of('Ada stopped the run'),
+        NOW,
+      ),
+    ]);
+    await chats.follow(JUNO);
+    await answer();
+
+    await chats.activeAgain({ ...AGAIN, stoppedAt });
+
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('hears that a person cancelled a plan, and not that it did so itself', async () => {

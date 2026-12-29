@@ -720,6 +720,16 @@ export class Chat extends EventRecorder {
     return this.messages.some((message) => message.isNewsToAgent);
   }
 
+  // The same, for what came in from then on. A run that a person waits for reads the news too.
+  holdsNewsSince(since: Date): boolean {
+    return (
+      !this.wantsFollowUp &&
+      this.messages.some(
+        (message) => message.isNewsToAgent && message.at >= since,
+      )
+    );
+  }
+
   // Nobody wrote what the run in progress works on.
   get actsOnItsOwn(): boolean {
     return (

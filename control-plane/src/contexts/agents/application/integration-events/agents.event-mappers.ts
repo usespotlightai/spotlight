@@ -136,6 +136,7 @@ const activeAgain = (
   agentId: event.agentId.value,
   workspaceId: event.workspaceId.value,
   teamId: event.teamId.value,
+  stoppedAt: event.stoppedAt?.toISOString() ?? null,
   at: event.at.toISOString(),
 });
 

@@ -518,11 +518,16 @@ export class DrizzleChatRepository implements ChatRepository {
     return found.map((each) => ChatId.of(each.id));
   }
 
-  async idsWithUnreadBy(agentId: AgentId): Promise<readonly ChatId[]> {
+  async idsWithUnreadBy(
+    agentId: AgentId,
+    since: Date,
+  ): Promise<readonly ChatId[]> {
     const unread = this.context.db
       .select({ chatId: chatMessage.chatId })
       .from(chatMessage)
-      .where(isNull(chatMessage.acknowledgedAt));
+      .where(
+        and(isNull(chatMessage.acknowledgedAt), gte(chatMessage.at, since)),
+      );
     const found = await this.context.db
       .select({ id: chat.id })
       .from(chat)

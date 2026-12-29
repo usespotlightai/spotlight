@@ -183,6 +183,7 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
   ): Promise<readonly { readonly agentId: string }[]> {
     const values = {
       stopped: saved.stopped,
+      stoppedAt: saved.stoppedAt,
       announced: [...saved.announced],
     };
     const inPlace = and(
@@ -310,6 +311,7 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
         at: chargedAt,
       })),
       stopped: row.stopped,
+      stoppedAt: row.stoppedAt,
       announced: row.announced,
       version: row.version,
     });
