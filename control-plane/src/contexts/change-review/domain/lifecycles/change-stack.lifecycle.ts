@@ -14,6 +14,7 @@ export const CHANGE_STACK_LIFECYCLE = lifecycle(
       propose: { from: ['generating'], to: 'ready' },
       fail: { from: ['generating'], to: 'failed' },
       redraft: { from: ['ready'], to: 'ready' },
+      generateAgain: { from: ['failed'], to: 'generating' },
     },
   },
   ({ from }) => InvalidChangeStackError.because(`is already ${from}`),

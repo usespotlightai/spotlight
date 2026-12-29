@@ -40,6 +40,7 @@ import {
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { Reported } from '@runs/infrastructure/otel/reported';
 import { recordedSpendOf } from '@runs/infrastructure/persistence/drizzle/readers/run-usages.reader';
+import { sessionTotalsBefore } from '@runs/infrastructure/persistence/drizzle/readers/session-totals.reader';
 import { RunSpecPersistence } from '@runs/infrastructure/persistence/drizzle/run-spec.persistence';
 import {
   run,
@@ -235,7 +236,11 @@ export class DrizzleRunJournals implements RunJournalsPort {
     }
 
     try {
-      const journal = new JournalBuilder(first.createdAt);
+      const before = await sessionTotalsBefore(this.db, [runId.value]);
+      const journal = new JournalBuilder(
+        first.createdAt,
+        before.get(runId.value),
+      );
 
       for (const row of entries) {
         journal.take({
@@ -463,12 +468,13 @@ export class DrizzleRunJournals implements RunJournalsPort {
         asc(runJournalEntry.seq),
       ],
     );
+    const before = await sessionTotalsBefore(this.db, ids);
     const journals = new Map<string, AttemptJournal>();
 
     for (const row of entries) {
       const at = `${row.runId}:${row.attempt}`;
       const reading = journals.get(at) ?? {
-        journal: new JournalBuilder(row.createdAt),
+        journal: new JournalBuilder(row.createdAt, before.get(row.runId)),
         reported: new Reported(),
         journalled: journalledRow(row),
       };

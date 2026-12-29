@@ -8,12 +8,22 @@ import type { TaskRunState } from '@work/domain/value-objects/task-run-state';
 
 export const STATION_RUN_READER = Symbol('STATION_RUN_READER');
 
+interface StationPlace {
+  readonly teamId: string;
+  readonly lineId: string;
+}
+
 export interface EndedRunRow {
   readonly runId: string;
   readonly workspaceId: string;
-  readonly teamId: string;
-  readonly lineId: string;
   readonly stationId: string;
+  // Where its station is now; null once the station is deleted.
+  readonly station: StationPlace | null;
+  // What the run was ordered with.
+  readonly ordered: {
+    readonly teamId: string | null;
+    readonly lineId: string | null;
+  };
   readonly taskId: string;
   readonly fingerprint: string | null;
   readonly variantArm: VariantArm | null;

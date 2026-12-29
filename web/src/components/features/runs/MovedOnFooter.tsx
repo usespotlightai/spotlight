@@ -1,5 +1,6 @@
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
 import { RunComposer } from '@/components/features/runs/RunComposer';
+import { WaitingComposer } from '@/components/features/runs/WaitingComposer';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import { t } from '@/lib/i18n';
 import {
@@ -36,6 +37,24 @@ export function MovedOnFooter({
 
   const there = newestRunAt(runs, current.id);
   const refused = there && messageRefusal(there.yourMessage);
+
+  if (there?.yourMessage === 'awaits-another') {
+    return (
+      <WaitingComposer
+        slug={slug}
+        teamId={teamId}
+        runId={there.id}
+        shownRunId={shownRunId}
+        taskId={taskId}
+        station={current.name}
+        label={t('runs.movedOnFooter.currentStationLabel', {
+          name: current.name,
+        })}
+        stoppable={stoppable(there)}
+        onSent={onSent}
+      />
+    );
+  }
 
   if (there !== null && refused !== null && refused !== '') {
     return (

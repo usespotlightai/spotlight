@@ -56,6 +56,14 @@ export class InMemoryNotices implements NoticeRepository {
       (each) => each.teamId?.equals(teamId) ?? false,
     );
 
+  openOfTeam = async (
+    teamId: TeamId,
+    form: string,
+  ): Promise<readonly Notice[]> =>
+    (await this.ofTeam(teamId)).filter(
+      (each) => each.form === form && each.resolvedAt === null,
+    );
+
   remove = async (notice: Notice): Promise<void> => {
     this.stored.delete(notice.id.value);
   };

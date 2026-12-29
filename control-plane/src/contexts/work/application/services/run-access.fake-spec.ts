@@ -11,6 +11,7 @@ import { RunAccess } from '@work/application/services/run-access.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
@@ -45,7 +46,11 @@ export const runAccessWhere = (
       seesWorkspace: async () => sees,
       seesWorkspaceOfTeam: async () => false,
       opensChat: async () => false,
-      standingOn: async () => standing,
+      viewerOn: async (_teamId, person) => ({
+        person,
+        team: standing,
+        actors: everybodyActs,
+      }),
     }),
   );
 

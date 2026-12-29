@@ -13,7 +13,7 @@ import { useTaskTrail } from '@/hooks/useTaskTrail';
 import { notFound } from '@/lib/error';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { failed, loading } from '@/lib/query';
+import { catchingUp, failed, loading } from '@/lib/query';
 import { taskPath } from '@/lib/task';
 import { TrailContext, useTrail } from '@/lib/trail';
 import { PublicChangeStack } from '@/routes/PublicChangeStack';
@@ -72,6 +72,7 @@ export function TaskChangeStack() {
         teamId={teamId}
         taskId={taskId}
         stacks={stacks.data?.stacks ?? []}
+        catchingUp={catchingUp(stacks)}
         review={review.data}
         trail={trail}
         back={{ to: toTask, label: t('pages.taskChangeStack.backToTask') }}

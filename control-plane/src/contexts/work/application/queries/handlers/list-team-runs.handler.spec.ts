@@ -26,6 +26,7 @@ import {
 import { RunAccess } from '@work/application/services/run-access.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { OpenAsk } from '@work/domain/services/conversation-audience';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -85,7 +86,11 @@ const access = (standing: TeamStanding) =>
     partial<ChatReaderPort>({ ownershipOf: async () => null }),
     partial<WorkAccess>({
       seesWorkspaceOfTeam: async () => standing.seesTasks,
-      standingOn: async () => standing,
+      viewerOn: async (_teamId, person) => ({
+        person,
+        team: standing,
+        actors: everybodyActs,
+      }),
     }),
   );
 

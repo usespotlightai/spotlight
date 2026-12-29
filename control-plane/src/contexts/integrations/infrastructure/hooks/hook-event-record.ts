@@ -42,20 +42,28 @@ export const HOOK_EVENT_CEL_FIELDS: {
   'run.ended': { outcome: TEXT },
   'handover.submitting': { to: { cel: OUTSIDE }, note: TEXT },
   'pull-request.opening': {
+    pullRequest: TEXT,
     repository: TEXT,
     branch: TEXT,
     title: TEXT,
     changed: PATHS,
+    changedComplete: { cel: 'bool' },
   },
   'pull-request.merged': {
     pullRequest: { cel: 'string', as: 'url' },
     repository: TEXT,
     mergeCommit: TEXT,
     changed: PATHS,
+    changedComplete: { cel: 'bool' },
   },
   'task.opened': {},
   'task.moved': { from: TEXT, to: TEXT },
 };
+
+const changesTold = ({ toldPaths }: HookEventFacts): HookEventRecord =>
+  toldPaths === null
+    ? {}
+    : { changed: [...toldPaths.paths], changedComplete: toldPaths.complete };
 
 export const recordOfEvent = (facts: HookEventFacts): HookEventRecord => {
   const { fields } = facts;
@@ -79,17 +87,18 @@ export const recordOfEvent = (facts: HookEventFacts): HookEventRecord => {
       return { to: fields.to, note: fields.note };
     case 'pull-request.opening':
       return {
+        pullRequest: fields.pullRequest?.value ?? '',
         repository: fields.repository.value,
         branch: fields.branch,
         title: fields.title,
-        changed: [...fields.changed],
+        ...changesTold(facts),
       };
     case 'pull-request.merged':
       return {
         url: fields.pullRequest.value,
         repository: fields.repository.value,
         mergeCommit: fields.mergeCommit,
-        ...(fields.changed === null ? {} : { changed: [...fields.changed] }),
+        ...changesTold(facts),
       };
     case 'task.moved':
       return { from: fields.from, to: fields.to };
@@ -117,6 +126,13 @@ const textsAt = (record: HookEventRecord, on: HookEventName, field: string) => {
     : unreadable(on, field);
 };
 
+// A record from before this was kept does not say: its paths were taken for all of them.
+const completeAt = (record: HookEventRecord, on: HookEventName): boolean => {
+  const value = record.changedComplete ?? true;
+
+  return typeof value === 'boolean' ? value : unreadable(on, 'changedComplete');
+};
+
 const inputsAt = (
   record: HookEventRecord,
   on: HookEventName,
@@ -125,6 +141,15 @@ const inputsAt = (
 
   return isJsonObject(value) ? value : unreadable(on, 'inputs');
 };
+
+// Empty while the pull request is being opened, and missing in a record from before hooks heard of later pushes.
+const pullRequestAt = (
+  record: HookEventRecord,
+  on: HookEventName,
+): PullRequestUrl | null =>
+  (record.pullRequest ?? '') === ''
+    ? null
+    : PullRequestUrl.of(textAt(record, on, 'pullRequest'));
 
 const readable = <T>(read: () => T, on: HookEventName, field: string): T => {
   try {
@@ -170,6 +195,11 @@ export const eventOfRecord = (
     case 'pull-request.opening':
       return HookEventFacts.of({
         on,
+        pullRequest: readable(
+          () => pullRequestAt(record, on),
+          on,
+          'pullRequest',
+        ),
         repository: readable(
           () => Repository.of(textAt(record, on, 'repository')),
           on,
@@ -178,6 +208,7 @@ export const eventOfRecord = (
         branch: textAt(record, on, 'branch'),
         title: textAt(record, on, 'title'),
         changed: textsAt(record, on, 'changed'),
+        changedComplete: completeAt(record, on),
       });
     case 'pull-request.merged':
       return HookEventFacts.of({
@@ -195,6 +226,8 @@ export const eventOfRecord = (
         mergeCommit: textAt(record, on, 'mergeCommit'),
         changed:
           record.changed === undefined ? null : textsAt(record, on, 'changed'),
+        changedComplete:
+          record.changed === undefined ? null : completeAt(record, on),
       });
     case 'task.moved':
       return HookEventFacts.of({

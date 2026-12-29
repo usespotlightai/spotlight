@@ -23,6 +23,7 @@ const LINE_SEARCH = {
   catastropheMargin: 0.25,
   gateTasks: 6,
   gateWaitDays: 21,
+  keep: [],
 };
 
 const bare = {

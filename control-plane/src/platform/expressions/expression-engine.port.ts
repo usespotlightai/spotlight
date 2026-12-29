@@ -27,8 +27,19 @@ export type ExpressionCheck =
       readonly suggestion: string | null;
     };
 
+/** A condition taken apart at its && and ||: all of its parts have to hold, or any of them. */
+export type ConditionParts =
+  | {
+      readonly kind: 'all' | 'any';
+      readonly parts: readonly ConditionParts[];
+    }
+  | { readonly kind: 'one'; readonly expression: Expression }
+  | { readonly kind: 'unknown' };
+
 export interface ExpressionEnginePort {
   check(source: string, scope: Scope): ExpressionCheck;
 
   compile(source: string, options?: CompileOptions): Expression;
+
+  partsOf(source: string): ConditionParts;
 }

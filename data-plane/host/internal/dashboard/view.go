@@ -70,7 +70,7 @@ func (m model) header() []string {
 	}
 	switch {
 	case m.mode == loggingIn:
-		left += s.faint.Render("  /  ") + s.text.Render("log in")
+		left += s.faint.Render("  /  ") + s.text.Render("sign in")
 	case m.mode == settingUp:
 		left += s.faint.Render("  /  ") + s.text.Render("set up a host")
 	case m.screen == settingsScreen:
@@ -173,13 +173,13 @@ func (m model) accountLine() string {
 	case m.logins.note != "":
 		return s.bad.Render(m.logins.note)
 	case len(m.logins.all) == 0:
-		return s.faint.Render("○") + s.dim.Render(" not logged in")
+		return s.faint.Render("○") + s.dim.Render(" not signed in")
 	}
 	var shown []string
 	for _, login := range m.logins.all {
 		who := s.lit.Render(login.User)
 		if login.User == "" {
-			who = s.text.Render("logged in")
+			who = s.text.Render("signed in")
 		}
 		shown = append(shown, who+s.dim.Render(" · "+shownAddress(login.Address)))
 	}

@@ -1,3 +1,4 @@
+import type { AskedRound } from '@replays/application/ports/change-judge-sessions.port';
 import type {
   ChangeJudgeOrder,
   ChangeJudgePort,
@@ -12,6 +13,7 @@ import {
   type SessionRefused,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
+import type { AskedComparison } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
 import { RequestSideBySideJudging } from '@replays/application/services/request-side-by-side-judging.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
@@ -58,6 +60,15 @@ export class FakeChangeJudge implements ChangeJudgePort {
 
   refusing = false;
 
+  /** Whether a runner took the session, so that it is not taken back. */
+  underWay = false;
+  readonly withdrawn: AskedRound[] = [];
+
+  async withdraw(asked: AskedRound): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
+
   async judge(
     order: ChangeJudgeOrder,
   ): Promise<ChangeJudgment | SessionWaiting | SessionRefused> {
@@ -83,6 +94,15 @@ export class FakePairJudge implements PairJudgePort {
     judged: false,
     failure: 'unavailable',
   };
+
+  /** Whether runners took both of its sessions, so that a verdict may still come. */
+  underWay = false;
+  readonly withdrawn: AskedComparison[] = [];
+
+  async withdraw(asked: AskedComparison): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
 
   async judge(order: PairJudgeOrder): Promise<PairJudgment | SessionWaiting> {
     this.orders.push(order);

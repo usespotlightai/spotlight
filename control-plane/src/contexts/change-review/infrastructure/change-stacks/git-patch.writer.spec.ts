@@ -1,7 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { PatchFile } from '@change-review/application/ports/patch-writer.port';
 import type { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { addedUp } from '@change-review/infrastructure/change-stacks/added-up.fake-spec';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import { GitPatchWriter } from '@change-review/infrastructure/change-stacks/git-patch.writer';
 import { describe, expect, it } from 'vitest';
+
+interface SharedChange {
+  readonly diff: string;
+  readonly change: {
+    readonly files: readonly PatchFile[];
+    readonly steps: readonly {
+      readonly startsOver: boolean;
+      readonly hunks: readonly string[];
+    }[];
+  };
+  readonly patches: readonly string[];
+}
+
+const isSharedChange = (value: unknown): value is SharedChange =>
+  typeof value === 'object' &&
+  value !== null &&
+  'diff' in value &&
+  typeof value.diff === 'string' &&
+  'change' in value &&
+  typeof value.change === 'object' &&
+  value.change !== null &&
+  'files' in value.change &&
+  Array.isArray(value.change.files) &&
+  'steps' in value.change &&
+  Array.isArray(value.change.steps) &&
+  'patches' in value &&
+  Array.isArray(value.patches);
+
+const sharedChange = (): SharedChange => {
+  const written: unknown = JSON.parse(
+    readFileSync(
+      join(
+        __dirname,
+        '../../../../../../data-plane/protocol/testdata/stack-change.json',
+      ),
+      'utf8',
+    ),
+  );
+
+  if (!isSharedChange(written)) {
+    throw new Error('expected the shared stack-change sample');
+  }
+  return written;
+};
+
+const SHARED = sharedChange();
 
 const { diff: DIFF } = new GitDiffReader().read(
   [
@@ -40,7 +91,7 @@ const { diff: DIFF } = new GitDiffReader().read(
 );
 
 const patchOf = (diff: Diff, hunks: ReadonlySet<string>) =>
-  new GitPatchWriter().patchOf(diff, hunks);
+  addedUp(new GitPatchWriter().filesOf(diff), hunks);
 
 describe('GitPatchWriter', () => {
   it('writes only the chosen hunks, with each file’s header', () => {
@@ -58,7 +109,7 @@ describe('GitPatchWriter', () => {
         'new file mode 100644',
         '--- /dev/null',
         '+++ b/src/new.ts',
-        '@@ -0,0 +1 @@',
+        '@@ -0,0 +1,1 @@',
         '+export const created = true;',
         '',
       ].join('\n'),
@@ -76,10 +127,30 @@ describe('GitPatchWriter', () => {
         'deleted file mode 100644',
         '--- a/gone.ts',
         '+++ /dev/null',
-        '@@ -1 +0,0 @@',
+        '@@ -1,1 +0,0 @@',
         '-export const gone = true;',
         '',
       ].join('\n'),
     );
+  });
+
+  it('writes the parts that the runner reads, which add up to the same patches there', () => {
+    const { diff } = new GitDiffReader().read(SHARED.diff);
+    const files = new GitPatchWriter().filesOf(diff);
+    const chosen = new Set<string>();
+
+    expect(files).toEqual(SHARED.change.files);
+    expect(
+      SHARED.change.steps.map((step) => {
+        if (step.startsOver) {
+          chosen.clear();
+        }
+        for (const hunk of step.hunks) {
+          chosen.add(hunk);
+        }
+
+        return addedUp(files, chosen);
+      }),
+    ).toEqual(SHARED.patches);
   });
 });

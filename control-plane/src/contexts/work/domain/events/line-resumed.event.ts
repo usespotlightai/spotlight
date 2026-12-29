@@ -19,7 +19,8 @@ export class LineResumed implements DomainEvent {
     readonly teamId: TeamId,
     readonly holdId: HoldId,
     readonly stationId: StationId,
-    readonly by: UserId,
+    // Nobody when the hold of a chat ended by itself: its person was suspended, or the pull request merged.
+    readonly by: UserId | null,
     readonly from: RunId | null,
     readonly verdict: HoldVerdict,
     readonly end: HoldEnd,

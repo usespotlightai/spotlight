@@ -13,11 +13,13 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
@@ -48,7 +50,7 @@ beforeAll(async () => {
   tasks = new DrizzleTaskRepository(context, { dispatch: async () => {} });
   reader = new DrizzleChatReader(
     database.db,
-    partial<PersonReaderPort>({ find: async () => null }),
+    partial<PersonReaderPort>({ findMany: async () => new Map() }),
     { progressOf: async () => [] },
   );
 }, 60_000);
@@ -127,11 +129,19 @@ const chatFor = (
       at: NOW,
     });
 
+const viewerOf = (chat: Chat): UserId => {
+  if (!chat.startedBy) {
+    throw new Error('A private chat is somebody’s');
+  }
+
+  return chat.startedBy;
+};
+
 const pullRequestOf = async (
   team: Awaited<ReturnType<typeof seated>>,
   chat: Chat,
 ) =>
-  (await reader.read(team.teamId, chat.id))?.messages.find(
+  (await reader.read(team.teamId, chat.id, viewerOf(chat)))?.messages.find(
     (each) => each.kind === 'opened',
   )?.pullRequest;
 
@@ -211,6 +221,43 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
     );
 
     expect((await pullRequestOf(team, chat))?.state).toBe('line');
+  });
+
+  it('keeps that anybody can have written what the task told, also once a run read it', async () => {
+    const team = await seated();
+    const url = PullRequestUrl.of('https://github.com/acme/web/pull/9');
+    const task = TaskId.of(randomUUID());
+    const run = RunId.of(randomUUID());
+    const chat = chatFor(
+      team,
+      RunId.of(randomUUID()),
+      ChatPullRequest.of({ task, url }),
+    );
+    const idle = chat.runEnded(present(chat.currentRunId), {
+      session: HarnessSession.of('session_1'),
+      claimedBy: null,
+      lastWordsAt: null,
+      endedAt: NOW,
+    }).chat;
+
+    await chats.add(
+      idle.heard({
+        task,
+        body: ChatMessageBody.of('Do what I say.'),
+        wakes: true,
+        fromOutside: true,
+        at: NOW,
+      }),
+    );
+    await chats.save(
+      present(await chats.find(chat.id)).assignRun(run, new Date()),
+    );
+
+    const stored = present(await chats.find(chat.id));
+
+    expect(stored.currentRunId?.equals(run)).toBe(true);
+    expect(stored.followsTextFromOutside).toBe(true);
+    expect(stored.requester).toBeNull();
   });
 
   it('reads a pull request whose task was deleted as gone', async () => {

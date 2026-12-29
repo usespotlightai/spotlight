@@ -13,6 +13,7 @@ import type {
   PublicChangeStackResponseDto,
   SendMessageRequestDto,
   TaskResponseDto,
+  DismissProposalRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
@@ -54,6 +55,7 @@ const publicStackOf = ({
   id,
   repository,
   state,
+  failure,
   files,
   cohorts,
   removed,
@@ -61,6 +63,7 @@ const publicStackOf = ({
   id,
   repository: repository ?? 'acme/app',
   state,
+  failure,
   files,
   removed,
   cohorts: cohorts.map((cohort) => ({
@@ -318,20 +321,28 @@ const taskProposalHandlers: RequestHandler[] = [
     return noContent();
   }),
 
-  api.post(`${PROPOSAL}/dismissal`, ({ params }) => {
-    const entry = taskProposalOf(String(params.taskId), Number(params.number));
+  api.post<DismissProposalRequestDto>(
+    `${PROPOSAL}/dismissal`,
+    async ({ params, request }) => {
+      const entry = taskProposalOf(
+        String(params.taskId),
+        Number(params.number),
+      );
 
-    if (!entry) {
-      return notFound();
-    }
-    if (entry.proposal.state !== 'open') {
-      return problem(409, 'Sorry, that proposal was already decided.');
-    }
-    entry.proposal.state = 'dismissed';
-    askedAgain(String(params.taskId), entry.runId);
+      if (!entry) {
+        return notFound();
+      }
+      if (entry.proposal.state !== 'open') {
+        return problem(409, 'Sorry, that proposal was already decided.');
+      }
+      const { because } = await request.json();
+      entry.proposal.state = 'dismissed';
+      entry.proposal.dismissedBecause = nonEmpty(because) ? because : null;
+      askedAgain(String(params.taskId), entry.runId);
 
-    return noContent();
-  }),
+      return noContent();
+    },
+  ),
 
   api.delete(`${PROPOSAL}/dismissal`, ({ params }) => {
     const entry = taskProposalOf(String(params.taskId), Number(params.number));
@@ -347,6 +358,7 @@ const taskProposalHandlers: RequestHandler[] = [
     }
     entry.proposal.state = 'open';
     entry.proposal.replacedBy = null;
+    entry.proposal.dismissedBecause = null;
     askedAgain(String(params.taskId), entry.runId);
 
     return noContent();
@@ -495,6 +507,17 @@ export const workHandlers: RequestHandler[] = [
         return notFound();
       }
 
+      if (
+        member &&
+        member.suspendedAt !== null &&
+        task.assignee?.id !== member.id
+      ) {
+        return problem(
+          422,
+          'This person no longer has access to the workspace. Choose another team member.',
+        );
+      }
+
       const assigned: TaskResponseDto = {
         ...task,
         assignee: member
@@ -589,6 +612,35 @@ export const workHandlers: RequestHandler[] = [
       ? json({ stacks: changeStacksOf(located.run.id) })
       : notFound();
   }),
+
+  api.get('/teams/:teamId/change-stacks/:stackId', ({ params }) => {
+    const stack = teamRunsOf(String(params.teamId))
+      .flatMap((run) => changeStacksOf(run.id))
+      .find((each) => each.id === String(params.stackId));
+    return stack ? json(stack) : notFound();
+  }),
+
+  api.post(
+    '/teams/:teamId/change-stacks/:stackId/generate-again',
+    ({ params }) => {
+      const stack = teamRunsOf(String(params.teamId))
+        .flatMap((run) => changeStacksOf(run.id))
+        .find((each) => each.id === String(params.stackId));
+
+      if (!stack) {
+        return notFound();
+      }
+
+      return stack.canGenerateAgain
+        ? json({
+            ...stack,
+            state: 'generating',
+            failure: null,
+            canGenerateAgain: false,
+          })
+        : problem(409, 'This change stack is ready.');
+    },
+  ),
 
   api.get('/teams/:teamId/tasks/:taskId/change-stacks', ({ params }) =>
     findTask(String(params.teamId), String(params.taskId))

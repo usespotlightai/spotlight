@@ -678,6 +678,7 @@ describe('the mock inbox', () => {
     });
     await dismissTaskProposal({
       path: { ...RETRY_AFTER, number: 2 },
+      body: {},
       throwOnError: true,
     });
 

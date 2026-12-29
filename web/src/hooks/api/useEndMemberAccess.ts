@@ -7,10 +7,15 @@ import {
 
 import { refreshMembers } from '@/hooks/api/refreshMembers';
 import { oidcTrustKeys, readOidcTrusts } from '@/hooks/api/useOidcTrusts';
+import {
+  inviteKeys,
+  readWorkspaceInvites,
+} from '@/hooks/api/useWorkspaceInvites';
 import { readWorkspaceTokens, tokenKeys } from '@/hooks/api/useWorkspaceTokens';
 import {
   changeMemberRole,
   deleteWorkspaceToken,
+  revokeInvite,
   suspendMember,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
@@ -19,9 +24,11 @@ import {
   type AccessChange,
   type LeftAccess,
   madeAccessOf,
+  type RevocableAccess,
   wordingOf,
   withoutKnown,
 } from '@/lib/member-access';
+import type { WorkspaceInvite } from '@/lib/members';
 import { sentRequestOf } from '@/lib/request-failure';
 import { required } from '@/lib/required';
 import { ANSWER_WITHIN_MS } from '@/lib/saved-queue';
@@ -31,12 +38,12 @@ type EndingAccess = {
   readonly userId: string;
   readonly name: string;
   readonly change: AccessChange;
-  /** Set once the change itself went through, and only tokens are left. */
+  /** Set once the change itself went through, and only revoking is left. */
   readonly changed: boolean;
-  readonly revoke: readonly WorkspaceToken[];
-  /** Tokens of an earlier round that may still work, and are not tried in this one. */
-  readonly unrevoked: readonly WorkspaceToken[];
-  /** What the person saw and left as it is: tokens they did not tick, and trusts. */
+  readonly revoke: RevocableAccess;
+  /** What may still work from an earlier round, and is not tried in this one. */
+  readonly unrevoked: RevocableAccess;
+  /** What the person saw and left as it is: tokens and invites that stay, and trusts. */
   readonly keep: ReadonlySet<string>;
 };
 
@@ -75,7 +82,7 @@ const change = async (
   );
 };
 
-const revoked = async (token: WorkspaceToken): Promise<boolean> => {
+const revokeToken = async (token: WorkspaceToken): Promise<boolean> => {
   try {
     await deleteWorkspaceToken({
       path: { id: token.id },
@@ -88,6 +95,54 @@ const revoked = async (token: WorkspaceToken): Promise<boolean> => {
   } catch {
     return false;
   }
+};
+
+type InviteAnswer = 'revoked' | 'refused' | 'failed';
+
+const askToRevoke = async (
+  slug: string,
+  { id }: WorkspaceInvite,
+): Promise<InviteAnswer> => {
+  const { error } = await revokeInvite({
+    path: { slug, inviteId: id },
+    signal: inTime(),
+  });
+
+  if (error === undefined) {
+    return 'revoked';
+  }
+
+  return sentRequestOf(error)?.status === 409 ? 'refused' : 'failed';
+};
+
+// Refused once, the invite may only have changed meanwhile. Refused twice, it was accepted.
+const revokeOrAskAgain = async (
+  slug: string,
+  invite: WorkspaceInvite,
+): Promise<InviteAnswer> => {
+  const answer = await askToRevoke(slug, invite);
+
+  return answer === 'refused' ? askToRevoke(slug, invite) : answer;
+};
+
+type Failing = RevocableAccess & {
+  readonly refused: readonly WorkspaceInvite[];
+};
+
+const revokeAll = async (
+  slug: string,
+  { tokens, invites }: RevocableAccess,
+): Promise<Failing> => {
+  const [gone, answers] = await Promise.all([
+    Promise.all(tokens.map(revokeToken)),
+    Promise.all(invites.map((each) => revokeOrAskAgain(slug, each))),
+  ]);
+
+  return {
+    tokens: tokens.filter((_, at) => !gone[at]),
+    invites: invites.filter((_, at) => answers[at] !== 'revoked'),
+    refused: invites.filter((_, at) => answers[at] === 'refused'),
+  };
 };
 
 const readOr = async <T>(
@@ -109,9 +164,9 @@ const leftOf = async (
   slug: string,
   workspaceId: string,
   ending: EndingAccess,
-  failing: readonly WorkspaceToken[],
+  failing: Failing,
 ): Promise<LeftAccess> => {
-  const [tokens, trusts] = await Promise.all([
+  const [tokens, trusts, invites] = await Promise.all([
     readOr(
       () => readWorkspaceTokens(workspaceId, inTime()),
       (found) =>
@@ -122,23 +177,40 @@ const leftOf = async (
       (found) =>
         queryClient.setQueryData(oidcTrustKeys.forWorkspace(slug), found),
     ),
+    readOr(
+      () => readWorkspaceInvites(slug, inTime()),
+      (found) => queryClient.setQueryData(inviteKeys.forWorkspace(slug), found),
+    ),
   ]);
   const found = withoutKnown(
-    madeAccessOf(ending.userId, tokens ?? [], trusts ?? []),
+    madeAccessOf(ending.userId, {
+      tokens: tokens ?? [],
+      trusts: trusts ?? [],
+      invites: invites ?? [],
+    }),
     ending.keep,
   );
 
+  const isOpen = ({ id }: WorkspaceInvite) =>
+    invites?.some((each) => each.id === id) ?? true;
+
   return {
-    tokens: tokens === null ? failing : found.tokens,
+    tokens: tokens === null ? failing.tokens : found.tokens,
     trusts: found.trusts,
-    unread: { tokens: tokens === null, trusts: trusts === null },
+    invites: invites === null ? failing.invites : found.invites,
+    accepted: failing.refused.filter((each) => !isOpen(each)),
+    unread: {
+      tokens: tokens === null,
+      trusts: trusts === null,
+      invites: invites === null,
+    },
   };
 };
 
 /**
- * Ends what a person may do, then revokes the tokens picked. The tokens and
- * trusts are read again last: until its token is revoked, a holder of one can
- * still make another.
+ * Ends what a person may do, then revokes the tokens and invites picked. All of
+ * it is read again last: until its token is revoked, a holder of one can still
+ * make another, and an invite can be sent just before the change.
  */
 export function useEndMemberAccess(
   slug: string,
@@ -152,20 +224,19 @@ export function useEndMemberAccess(
         await change(slug, ending);
       }
 
-      const answers = await Promise.all(
-        ending.revoke.map(async (token) => ({
-          token,
-          gone: await revoked(token),
-        })),
-      );
+      const failing = await revokeAll(slug, ending.revoke);
 
-      return leftOf(queryClient, slug, required(workspaceId), ending, [
-        ...answers.flatMap(({ token, gone }) => (gone ? [] : [token])),
-        ...ending.unrevoked,
-      ]);
+      return leftOf(queryClient, slug, required(workspaceId), ending, {
+        tokens: [...failing.tokens, ...ending.unrevoked.tokens],
+        invites: [...failing.invites, ...ending.unrevoked.invites],
+        refused: failing.refused,
+      });
     },
     // Not returned: a list that is slow to come would keep the dialog from closing.
     onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: inviteKeys.forWorkspace(slug),
+      });
       void refreshMembers(queryClient, slug);
     },
   });

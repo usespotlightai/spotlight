@@ -36,12 +36,13 @@ export const stackOfPublic = (
   stack: PublicChangeStackResponseDto,
 ): ChangeStack => ({
   ...stack,
-  failure: null,
   check: null,
   runId: null,
   push: null,
   waiting: null,
+  waitsFor: null,
   awaitingDraftSince: null,
+  canGenerateAgain: false,
   cohorts: stack.cohorts.map((cohort) => ({
     ...cohort,
     layers: cohort.layers.map((layer) => ({
@@ -270,6 +271,14 @@ export const revisionMarkOf = (
   layer.revision && layer.revision.status !== 'unchanged'
     ? REVISION_MARKS[layer.revision.status]
     : null;
+
+export const replacedIn = (
+  stacks: ChangeStacks,
+  stack: ChangeStack,
+): ChangeStacks => ({
+  ...stacks,
+  stacks: stacks.stacks.map((each) => (each.id === stack.id ? stack : each)),
+});
 
 export const answeredIn = (
   stacks: ChangeStacks,

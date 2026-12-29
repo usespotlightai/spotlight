@@ -13,7 +13,7 @@ describe('NotFound', () => {
       <MemoryRouter>
         <TabTitleContext value={report}>
           <NotFound title="Task not found" to="/w/acme/team/team_1">
-            This team has no task at that address.
+            Task not found for this team.
           </NotFound>
         </TabTitleContext>
       </MemoryRouter>,

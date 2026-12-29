@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type {
   ArchiveHolderSource,
   HeldWorkingCopy,
@@ -22,7 +21,8 @@ const heldOf = (row: {
 export class DrizzleWorkArchiveHolders implements ArchiveHolderSource {
   readonly owner = WorkRequesters.owner;
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
+  // Read under the lock of a removal, so on the connection of its transaction: a second one could be waited for in vain.
+  constructor(private readonly context: DrizzleContext) {}
 
   async heldOf(
     names: readonly string[],
@@ -40,7 +40,7 @@ export class DrizzleWorkArchiveHolders implements ArchiveHolderSource {
     const tasks =
       taskIds.length === 0
         ? []
-        : await this.db
+        : await this.context.db
             .select({
               id: task.id,
               releasedAt: task.workingCopyReleasedAt,
@@ -51,7 +51,7 @@ export class DrizzleWorkArchiveHolders implements ArchiveHolderSource {
     const chats =
       chatIds.length === 0
         ? []
-        : await this.db
+        : await this.context.db
             .select({
               id: chat.id,
               releasedAt: chat.workingCopyReleasedAt,

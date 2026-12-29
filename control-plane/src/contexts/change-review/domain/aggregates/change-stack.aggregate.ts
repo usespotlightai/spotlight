@@ -1,10 +1,13 @@
 import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
+import { ChangeStackTooLarge } from '@change-review/domain/events/change-stack-too-large.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
+import { GenerationRefusedError } from '@change-review/domain/exceptions/generation-refused.error';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
@@ -31,7 +34,7 @@ import { actsOutsideSpotlight } from '@change-review/domain/services/trial-isola
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
-import type { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -49,16 +52,18 @@ import type {
   RemovedLayer,
   StackCohort,
 } from '@change-review/domain/value-objects/stack-cohort.vo';
-import type { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
+import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import type {
   LayerId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import type {
-  ProducedStackFailure,
-  StackFailure,
+import {
+  canBeGeneratedAgain,
+  type ProducedStackFailure,
+  type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
@@ -115,6 +120,21 @@ const assertRevisedOnlyWithPrevious = (stack: {
     throw new InconsistentStateError(
       'change stack',
       'is revised, yet follows no previous stack',
+    );
+  }
+};
+
+const assertUnreadOnlyTooLarge = (
+  stage: ChangeStackStage,
+  diff: Diff,
+): void => {
+  if (
+    diff.isUnread &&
+    !(stage.kind === 'failed' && stage.failure === 'too-large')
+  ) {
+    throw new InconsistentStateError(
+      'change stack',
+      'has no diff, yet did not fail as too large',
     );
   }
 };
@@ -182,6 +202,24 @@ const assertComplete = (stage: ChangeStackStage, diff: Diff): void => {
   }
 };
 
+interface StartedStack {
+  readonly id: ChangeStackId;
+  readonly origin: StackOrigin;
+  readonly taskId: TaskId | null;
+  readonly teamOfRun: TeamId | null;
+  readonly trial: boolean;
+  readonly checkouts: number;
+  readonly workspaceId: WorkspaceId;
+  readonly owner: string;
+  readonly repository: string | null;
+  readonly base: string | null;
+  readonly diff: Diff;
+  readonly facts: StackFacts;
+  readonly request: CheckRequest | null;
+  readonly taskStacks?: readonly ChangeStack[];
+  readonly now: Date;
+}
+
 interface Drafting {
   readonly previous?: ChangeStack | null;
 }
@@ -214,23 +252,15 @@ export class ChangeStack
     super();
   }
 
-  static startGeneration(input: {
-    id: ChangeStackId;
-    origin: StackOrigin;
-    taskId: TaskId | null;
-    teamOfRun: TeamId | null;
-    trial: boolean;
-    checkouts: number;
-    workspaceId: WorkspaceId;
-    owner: string;
-    repository: string | null;
-    base: string | null;
-    diff: Diff;
-    facts: StackFacts;
-    request: CheckRequest | null;
-    taskStacks?: readonly ChangeStack[];
-    now: Date;
-  }): ChangeStack {
+  static startGeneration(input: StartedStack): ChangeStack {
+    if (input.diff.isUnread) {
+      throw InvalidChangeStackError.because('needs a diff to be drafted from');
+    }
+
+    return ChangeStack.started(input);
+  }
+
+  private static started(input: StartedStack): ChangeStack {
     if (input.checkouts === 0) {
       throw new NoStackWithoutCheckoutsError();
     }
@@ -293,6 +323,27 @@ export class ChangeStack
     return started;
   }
 
+  static tooLarge(
+    input: Omit<StartedStack, 'diff' | 'facts' | 'taskStacks'>,
+  ): ChangeStack {
+    const failed = ChangeStack.started({
+      ...input,
+      diff: Diff.unread(),
+      facts: StackFacts.none(),
+    }).fail('too-large', input.now);
+
+    failed.record(
+      new ChangeStackTooLarge(
+        failed.id,
+        failed.runId,
+        failed.taskId,
+        failed.trial,
+      ),
+    );
+
+    return failed;
+  }
+
   static rehydrate(input: {
     id: ChangeStackId;
     origin: StackOrigin;
@@ -316,6 +367,7 @@ export class ChangeStack
     version: number;
   }): ChangeStack {
     assertComplete(input.stage, input.diff);
+    assertUnreadOnlyTooLarge(input.stage, input.diff);
     assertOneOwner('change stack', input);
     if (pushedOutsideTask(input.origin, input)) {
       throw new InconsistentStateError('change stack', PUSHED_OUTSIDE_TASK);
@@ -405,13 +457,34 @@ export class ChangeStack
       : this;
   }
 
+  /** Drafts it once more after it failed, because a person asked for it. That costs one session at most. */
+  generateAgain(): ChangeStack {
+    if (!canBeGeneratedAgain(this)) {
+      throw GenerationRefusedError.of(this);
+    }
+
+    return this.with({
+      stage: {
+        kind: CHANGE_STACK_LIFECYCLE.next('generateAgain', this.state),
+        held: false,
+      },
+      drafting: this.drafting.again(),
+    });
+  }
+
+  /**
+   * Whether Spotlight may go on from its layers by itself with more sessions: mend them, or release held stacks of the
+   * same change, which may be drafted and mended in turn. Not when a person asked for them, here or for the stack they
+   * are copied from: that person agreed to one session.
+   */
+  get mayLeadToSessions(): boolean {
+    return !this.drafting.byPerson;
+  }
+
   /** Whether it shows the same change as `other`, a stack of the same task and repository, so one draft serves both. */
   sameChangeAs(other: ChangeStack): boolean {
     return (
-      !other.id.equals(this.id) &&
-      this.taskId !== null &&
-      other.taskId?.equals(this.taskId) === true &&
-      RepositoryName.same(other.repository, this.repository) &&
+      this.inLine.besides(other.inLine) &&
       PreviousStack.of(other, this).diffUnchanged
     );
   }
@@ -485,7 +558,7 @@ export class ChangeStack
   requestRedraft(): ChangeStack {
     const { stage } = this;
 
-    return stage.kind === 'ready' && !stage.redrafting
+    return stage.kind === 'ready' && !stage.redrafting && this.mayLeadToSessions
       ? this.with({
           stage: { ...stage, redrafting: true },
           drafting: DraftingJob.fresh(),
@@ -538,11 +611,31 @@ export class ChangeStack
       : this;
   }
 
+  /** Where it stands on its way to a session, without its change. */
+  get inLine(): StackInLine {
+    return StackInLine.of({
+      id: this.id,
+      workspaceId: this.workspaceId,
+      runId: this.runId,
+      taskId: this.taskId,
+      repository: this.repository,
+      state: this.state,
+      held: this.held,
+      redrafting: this.redrafting,
+      drafting: this.drafting,
+    });
+  }
+
+  /** Lets another stack be drafted first, and looks again in a while. */
+  stepBack(now: Date): ChangeStack {
+    return this.with({ drafting: this.drafting.stepBack(now) });
+  }
+
   /** The session that drafts it now: a retried job drafts in a new round, one that waits or was cut off keeps its round. */
   draftingRound(): DraftingRound {
     this.assertProposable();
 
-    return DraftingRound.draft(this.id, this.drafting.round);
+    return this.inLine.round;
   }
 
   /** The session that redrafts it now, to fix the layers `check` found failing. */
@@ -575,9 +668,13 @@ export class ChangeStack
    * Settles a draft that its session failed to give. A failure the same session would meet again stops the stack
    * without a draft; any other failure drafts it again later, until the attempts run out. The session of a lost server
    * says little about the next one; after a lasting failure that one is the last. Once the day to wait is over, no
-   * other session is asked for.
+   * other session is asked for, and neither after the one a person asked for.
    */
   settleUndrafted(failure: SessionFailure, now: Date): ChangeStack {
+    if (this.drafting.byPerson) {
+      return this.deadLetter(now);
+    }
+
     if (this.hasPendingJob && this.drafting.takesOver) {
       return this.with({
         drafting: failure.lasting
@@ -589,7 +686,10 @@ export class ChangeStack
     return failure.lasting ? this.stopUndrafted(now) : this.scheduleRetry(now);
   }
 
-  /** Drafts it again later, telling the next draft what the last one broke; stops once the attempts run out. */
+  /**
+   * Drafts it again later, telling the next draft what the last one broke; stops once the attempts run out, or after the
+   * one session a person asked for.
+   */
   retryForBrokenRules(
     problems: readonly StackProblem[],
     now: Date,
@@ -602,7 +702,7 @@ export class ChangeStack
       return this.with({ problems, drafting: this.drafting.askAnew(now) });
     }
 
-    return this.jobExhausted
+    return this.jobExhausted || this.drafting.byPerson
       ? this.stopForBrokenRules(now)
       : this.with({ problems, drafting: this.drafting.scheduleRetry(now) });
   }
@@ -734,7 +834,7 @@ export class ChangeStack
         cohorts: ready,
         removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
       },
-      drafting: DraftingJob.fresh(),
+      drafting: this.drafting.finish(),
       problems: [],
     });
 
@@ -774,7 +874,7 @@ export class ChangeStack
     const basis = this.previousStack(previous);
 
     return basis?.diffUnchanged
-      ? this.proposedFrom(basis, now, previous)
+      ? this.proposedFrom(previous, basis, now, previous)
       : null;
   }
 
@@ -791,6 +891,7 @@ export class ChangeStack
     }
 
     return this.proposedFrom(
+      twin,
       PreviousStack.of(twin, this),
       now,
       options.previous,
@@ -798,12 +899,17 @@ export class ChangeStack
   }
 
   private proposedFrom(
+    source: ChangeStack,
     basis: PreviousStack,
     now: Date,
     previous: ChangeStack | null | undefined,
   ): ChangeStack | null {
+    const copying = source.mayLeadToSessions
+      ? this
+      : this.with({ drafting: this.drafting.takesFromPerson() });
+
     try {
-      return this.propose(PreviousStack.reusedCohorts(basis), now, {
+      return copying.propose(PreviousStack.reusedCohorts(basis), now, {
         previous,
       });
     } catch (error) {
@@ -853,10 +959,15 @@ export class ChangeStack
         completedAt: now,
         failure,
       },
-      drafting: DraftingJob.fresh(),
+      drafting: this.drafting.finish(),
       problems: [],
     });
 
+    if (failure !== 'too-large') {
+      failed.record(
+        new ChangeStackFailed(this.id, this.runId, this.taskId, this.trial),
+      );
+    }
     failed.recordTrialSettled();
 
     return failed;

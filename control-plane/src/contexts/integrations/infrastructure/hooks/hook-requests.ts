@@ -13,8 +13,19 @@ import type { HookSigningSecretsPort } from '@integrations/application/ports/hoo
 import type { HookTokensPort } from '@integrations/application/ports/hook-tokens.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
-import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
+import {
+  HookReply,
+  type Unread,
+} from '@integrations/domain/value-objects/hook-reply.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
+import {
+  answerFetched,
+  answerFromNetwork,
+  type HookAnswer,
+  parsed,
+  replyIn,
+  startOfBytes,
+} from '@integrations/infrastructure/hooks/hook-answer';
 import type { OutboundPolicy } from '@integrations/infrastructure/outbound/outbound-policy';
 import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
 import { CAUSE_HEADER } from '@platform/http/cause-header';
@@ -26,23 +37,49 @@ import type {
   NetworkResponse,
 } from '@runs/application/ports/network-calls.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import { startOf } from '@shared-kernel/domain/cut';
+import {
+  addressWithoutPassword,
+  passwordsIn,
+  withoutPasswords,
+} from '@shared-kernel/domain/address-without-password';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { secretsInHeaders } from '@shared-kernel/domain/secrets-in-headers';
+import { type Redact, redacting } from '@shared-kernel/domain/secrets-in-text';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 type Fetch = typeof globalThis.fetch;
 
+// By these the service knows that Spotlight sent a request, or calls back with them.
+const CREDENTIAL_HEADERS: readonly string[] = [
+  'authorization',
+  'spotlight-callback-token',
+  'webhook-signature',
+];
+
 const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 
-const MAX_STORED_BYTES = 16 * 1024;
+const UNREAD_REASONS: Readonly<Record<Unread, string>> = {
+  'cut-short': 'the answer was longer than Spotlight reads',
+  unreadable: 'Spotlight could not read the answer',
+};
+
+const UNREAD_NOTES: Readonly<Record<Unread, string>> = {
+  'cut-short':
+    'The answer was longer than Spotlight reads. Keep it under 1 MB, or under 256 KB if a host in your network sends the request.',
+  unreadable:
+    'Spotlight could not read the answer. Return valid JSON in UTF-8, or an empty body.',
+};
 
 const noHostAnswered = ({ placement }: RequestOnItsWay): string =>
   `${sendingHosts(placement ?? RunnerPlacement.anywhere())} answered in time`;
 
 interface Answered {
   readonly reply: HookReply;
+  // Why nothing answered.
   readonly error: string | null;
+  // What the host that sent the request says is wrong with the answer.
+  readonly doubt: string | null;
 }
 
 export interface HookRequestSettings {
@@ -92,62 +129,51 @@ const described = (error: unknown): string => {
   return `${error.message}: ${because}`;
 };
 
-const storedBody = (text: string): unknown => {
-  const trimmed = startOf(text, MAX_STORED_BYTES);
+const storedBody = (text: string): unknown => parsed(startOfBytes(text));
 
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return trimmed;
-  }
-};
+const shownAddress = ({ url }: RequestOnItsWay): string | null =>
+  url === null ? null : addressWithoutPassword(url);
 
-const firstOf = async (reply: Response): Promise<string> => {
-  const reader = reply.body?.getReader();
+const redactingOf = (
+  { url }: HookRequest,
+  headers: Readonly<Record<string, string>>,
+): Redact =>
+  redacting([
+    ...secretsInHeaders(headers, CREDENTIAL_HEADERS),
+    ...passwordsIn(url),
+  ]);
 
-  if (!reader) {
-    return '';
-  }
-
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-
-  try {
-    while (size < MAX_STORED_BYTES) {
-      const { done, value } = await reader.read();
-
-      if (done) {
-        break;
-      }
-
-      chunks.push(value);
-      size += value.length;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-
-  return Buffer.concat(chunks).subarray(0, MAX_STORED_BYTES).toString('utf8');
-};
-
-const UNANSWERED = (error: string): Answered => ({
+const unansweredFor = (error: string, redact: Redact): Answered => ({
   reply: HookReply.unanswered(),
-  error,
+  // Whoever reports it may name the whole address.
+  error: withoutPasswords(redact(error)),
+  doubt: null,
 });
 
 const messageId = (hook: string, occurrence: string, step: string): string =>
   `msg_${createHash('sha256').update(`${hook}\u0000${occurrence}\u0000${step}`).digest('hex').slice(0, 32)}`;
 
-const fromResponse = (response: NetworkResponse): Answered =>
+const fromResponse = (response: NetworkResponse, redact: Redact): Answered =>
   response.status === 0
-    ? UNANSWERED(response.error ?? 'nothing answered there')
+    ? unansweredFor(response.error ?? 'nothing answered there', redact)
     : {
-        reply: HookReply.answered(
-          response.status,
-          storedBody(Buffer.from(response.body).toString('utf8')),
-        ),
-        error: response.error,
+        reply: replyIn(answerFromNetwork(response), redact),
+        error: null,
+        doubt:
+          response.error === null
+            ? null
+            : withoutPasswords(redact(response.error)),
       };
+
+const unreadBecause = ({ reply, doubt }: Answered): string => {
+  if (reply.unread === null) {
+    return '';
+  }
+
+  const because = nonEmpty(doubt) ? `: ${doubt}` : '';
+
+  return `, but ${UNREAD_REASONS[reply.unread]}${because}`;
+};
 
 export class HookRequests implements HookRequestsPort {
   private readonly policy: OutboundPolicy;
@@ -227,10 +253,11 @@ export class HookRequests implements HookRequestsPort {
       );
     }
 
-    let answered: Answered;
+    const redact = redactingOf(request, headers);
+    let answer: HookAnswer;
 
     try {
-      const reply = await this.fetch(request.url, {
+      const response = await this.fetch(request.url, {
         method: 'POST',
         headers,
         body: request.body,
@@ -240,18 +267,24 @@ export class HookRequests implements HookRequestsPort {
         ),
       });
 
-      answered = {
-        reply: HookReply.answered(
-          reply.status,
-          storedBody(await firstOf(reply)),
-        ),
-        error: null,
-      };
+      answer = await answerFetched(response);
     } catch (error) {
-      answered = UNANSWERED(described(error));
+      return this.resultOf(
+        request,
+        headers,
+        unansweredFor(described(error), redact),
+        started,
+        this.clock.now(),
+      );
     }
 
-    return this.resultOf(request, headers, answered, started, this.clock.now());
+    return this.resultOf(
+      request,
+      headers,
+      { reply: replyIn(answer, redact), error: null, doubt: null },
+      started,
+      this.clock.now(),
+    );
   }
 
   private async headers(
@@ -334,6 +367,7 @@ export class HookRequests implements HookRequestsPort {
         1_000,
       ),
       secrets: [],
+      confidentialHeaders: CREDENTIAL_HEADERS,
       runners: request.placement.requiredLabels,
     };
     const call = await this.network.queue(
@@ -356,13 +390,14 @@ export class HookRequests implements HookRequestsPort {
     }
 
     const state = await this.network.answered(call, timeout);
+    const redact = redactingOf(request, headers);
 
     return this.resultOf(
       request,
       headers,
       state.kind === 'answered'
-        ? fromResponse(state.response)
-        : UNANSWERED(noHostAnswered(request)),
+        ? fromResponse(state.response, redact)
+        : unansweredFor(noHostAnswered(request), redact),
       started,
       this.clock.now(),
     );
@@ -386,7 +421,8 @@ export class HookRequests implements HookRequestsPort {
     return this.resultOf(
       request,
       {},
-      fromResponse(state.response),
+      // The network call took out what it was sent with, when the answer came.
+      fromResponse(state.response, redacting([])),
       new Date(now.getTime() - state.response.ms),
       now,
     );
@@ -396,7 +432,7 @@ export class HookRequests implements HookRequestsPort {
     return this.resultOf(
       request,
       {},
-      UNANSWERED(noHostAnswered(request)),
+      unansweredFor(noHostAnswered(request), redacting([])),
       now,
       now,
     );
@@ -410,46 +446,44 @@ export class HookRequests implements HookRequestsPort {
     ended: Date,
   ): StepResult {
     const { reply } = answered;
+    const target = shownAddress(request);
     const reason = nonEmpty(answered.error)
-      ? `could not reach ${request.url ?? 'its address'}: ${answered.error}`
-      : `was answered ${reply.status} by ${request.url ?? 'its address'}`;
+      ? `could not reach ${target ?? 'its address'}: ${answered.error}`
+      : `was answered ${reply.status} by ${target ?? 'its address'}${unreadBecause(answered)}`;
     const failure = reply.failure(reason);
     const shown = Object.fromEntries(
       Object.entries(headers).filter(
-        ([name]) =>
-          name !== 'spotlight-callback-token' &&
-          name !== 'authorization' &&
-          name !== 'webhook-signature',
+        ([name]) => !CREDENTIAL_HEADERS.includes(name.toLowerCase()),
       ),
     );
 
     return {
       outcome:
         failure === null
-          ? { name: request.step, status: 'done', output: reply.body }
+          ? { name: request.step, status: 'done', output: reply.kept }
           : {
               name: request.step,
               status: 'failed',
               code: failure.code,
               reason,
-              output: reply.body,
+              output: reply.kept,
             },
       denyReason: reply.denyReason,
       trace: {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: request.url ?? 'unknown address',
+        target: target ?? 'unknown address',
         request: {
           headers: shown,
           body: request.body === null ? null : storedBody(request.body),
         },
-        response: answered.error ?? reply.body,
+        response: answered.error ?? reply.kept,
         status: reply.status,
         failed: failure !== null,
         startedAt: started,
         ms: Math.max(ended.getTime() - started.getTime(), 0),
-        note: null,
+        note: reply.unread && UNREAD_NOTES[reply.unread],
       },
     };
   }
@@ -472,7 +506,7 @@ export class HookRequests implements HookRequestsPort {
         hook: request.hook.key.value,
         step: request.step.value,
         kind: 'request',
-        target: request.url,
+        target: addressWithoutPassword(request.url),
         request: { body: storedBody(request.body) },
         response: failure.reason,
         status: null,

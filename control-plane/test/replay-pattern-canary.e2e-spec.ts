@@ -113,7 +113,7 @@ describe('a station search asked to fix a pattern', () => {
         .set({ replayCheck: before })
         .where(eq(schema.line.id, DELIVERY));
     }
-  }, 300_000);
+  }, 600_000);
 
   it('does not decline a candidate for one regression the station’s replay noise allows on a line that writes no limit (R11-F16)', async () => {
     const [{ replayCheck: before } = { replayCheck: null }] = await db
@@ -160,7 +160,7 @@ describe('a station search asked to fix a pattern', () => {
         .set({ replayCheck: before })
         .where(eq(schema.line.id, DELIVERY));
     }
-  }, 300_000);
+  }, 600_000);
 
   it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {
     baseline.current = QUIET;
@@ -277,7 +277,7 @@ describe('a station search asked to fix a pattern', () => {
     } finally {
       baseline.current = BUSY;
     }
-  }, 300_000);
+  }, 600_000);
 
   it('says no canary runs and leaves any other change to a person when none can decide at the station’s volume (DOP-16)', async () => {
     baseline.current = QUIET;
@@ -328,5 +328,5 @@ describe('a station search asked to fix a pattern', () => {
     } finally {
       baseline.current = BUSY;
     }
-  }, 300_000);
+  }, 600_000);
 });

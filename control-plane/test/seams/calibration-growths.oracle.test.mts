@@ -155,8 +155,10 @@ interface Said {
   readonly standing: 'tracks live' | 'near its bar' | 'off live';
   // How many tasks the growth that an ask started replays, none when it started none.
   readonly starts: number | null;
-  // Whether the search that asked waits or goes. Not said while a growth is paused.
+  // Whether the search that asked waits or goes.
   readonly search: 'waits' | 'goes' | 'refused' | null;
+  // What the station page says of a growth paused at its ceiling.
+  readonly page: 'paused at its ceiling, and searches wait' | null;
 }
 
 const saidOf = (before: Reading, step: Step): Said => {
@@ -169,14 +171,17 @@ const saidOf = (before: Reading, step: Step): Said => {
     succeeded: reading.succeeded,
     standing,
     starts: asks && !before.open && reading.open ? reading.open.tasks : null,
-    search:
-      !asks || before.open?.state === 'paused'
-        ? null
-        : standing === 'off live'
-          ? 'refused'
-          : reading.open
-            ? 'waits'
-            : 'goes',
+    search: !asks
+      ? null
+      : standing === 'off live'
+        ? 'refused'
+        : reading.open
+          ? 'waits'
+          : 'goes',
+    page:
+      reading.open?.state === 'paused'
+        ? 'paused at its ceiling, and searches wait'
+        : null,
   };
 };
 
@@ -238,14 +243,13 @@ class Growing extends CalibratedStation {
     if (step === 'a search asks') {
       const status = await this.calibrations.statusOf(this.set);
       const gate = status && (await this.calibrations.gateOf(this.set, status));
-      const paused = open !== null && (await this.replay(open)).isPaused;
       const started = await this.calibrations.grow(this.set);
 
       this.open = started ?? open;
 
       return {
         starts: started && (await this.replay(started)).originals.length,
-        search: paused || !gate ? null : GATES[gate.kind],
+        search: gate && GATES[gate.kind],
       };
     }
     if (step === 'a task joins the set') {
@@ -256,6 +260,15 @@ class Growing extends CalibratedStation {
     }
 
     return { starts: null, search: null };
+  }
+
+  async page(): Promise<string | null> {
+    const pause = await this.calibrations.pauseOf(this.set);
+
+    return (
+      pause &&
+      `paused at its ${pause.pause.kind}, and searches ${pause.holdsSearches ? 'wait' : 'go'}`
+    );
   }
 
   private async goesOn(open: ReplayId, step: Step): Promise<void> {
@@ -299,16 +312,17 @@ oracleProperty({
   id: 'calibration-growths',
   law: {
     statement:
-      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. What a growth read counts with the reading, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live.',
+      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts, and searches wait. The station page says so of a paused one. What a growth read counts with the reading, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live.',
     authority:
       "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.' calibration-status.ts: 'A borderline reading waits while a replay of more of the set's tasks can grow it, then lets the search go with its caveat.' replay-calibration.ts: 'A growth paused at its ceiling waits for its budget and then goes on, so no other replays the same tasks beside it.' The specs 'replays the set’s tasks it did not read, each twice by the live config, and waits for them' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
     limits:
-      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one config and a ceiling that the line writes. Whether a search waits while a growth is paused at its ceiling is an open product question, so this is not said. Which readings are near their bar is written by hand for these counts; the bar itself is in plain tests.',
+      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one config and a ceiling that the line writes. What the page says while a budget already allows the rest is in the oracle of paused calibrations. Which readings are near their bar is written by hand for these counts; the bar itself is in plain tests.',
   },
   owns: [
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.grow',
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.gateOf',
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.replayEnded',
+    'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.pauseOf',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthRunsOf',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthHeld',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthPaused',
@@ -343,6 +357,7 @@ oracleProperty({
         succeeded: figures?.succeeded,
         standing: status && STANDINGS[status.kind],
         ...told,
+        page: await station.page(),
       });
     }
 

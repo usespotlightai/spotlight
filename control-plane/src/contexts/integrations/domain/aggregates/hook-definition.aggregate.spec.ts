@@ -19,6 +19,7 @@ import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -43,6 +44,7 @@ const hook = ({
   signing = 'hmac' as 'hmac' | 'oidc' | null,
 } = {}) =>
   Hook.of({
+    when: null,
     key: HookKey.of(key),
     event: HookEvent.of('tool.used'),
     match: HookMatch.of(
@@ -79,6 +81,7 @@ const hook = ({
 const compiled = (options: Parameters<typeof hook>[0] = {}) => ({
   hook: hook(options),
   document: DefinitionDocument.of({ key: options.key ?? 'grafana-reads' }),
+  refusedOnSaving: [],
 });
 
 const supplied = (fill: string, version: number): SigningSecretChange => ({
@@ -125,6 +128,34 @@ const CHANGED = {
 };
 
 describe('HookDefinition', () => {
+  it('is neither created nor changed with what no hook is saved with', () => {
+    const refused = {
+      ...compiled(),
+      refusedOnSaving: [
+        { at: FieldPath.of(['match', 'paths', 0]), reason: 'matches no file' },
+      ],
+    };
+    const because = new InvalidHookError(
+      FieldPath.of(['match', 'paths', 0]),
+      'matches no file',
+    );
+
+    expect(() =>
+      HookDefinition.create({
+        ...refused,
+        id: ID,
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        secret: supplied('a', 1),
+        allowances: PROVIDED,
+        by: BY,
+      }),
+    ).toThrow(because);
+    expect(() =>
+      rehydrated().update(refused, supplied('a', 1), PROVIDED, BY),
+    ).toThrow(because);
+  });
+
   it('is created with the tools it uses and its secret to encrypt', () => {
     const hook = created();
 

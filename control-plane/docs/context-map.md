@@ -8,6 +8,7 @@ A context may import another only through its public module: `application/ports/
 
 | Context | Owns | Upstream |
 |---|---|---|
+| agents | The named agents of a team: who they are, what they may use and spend, what wakes them, and what they note down. | identity, lines, runs |
 | assist | Assist sessions: the helper agent sessions other contexts ask for. | work |
 | catalog | The catalog of integrations and tools a team can add. | identity |
 | change-review | Change stacks, push diffs, reviews and their checks. | work, assist |
@@ -24,7 +25,7 @@ A context may import another only through its public module: `application/ports/
 | runners | Runners, hosts and their outages, pools, sandboxes and egress. | identity, secrets |
 | runs | The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended. | identity, secrets, runners, lines |
 | secrets | Secrets and the grants that hand them to runs. | identity |
-| work | Tasks, their dispatch to stations, chats, inbox requests and notices. | catalog, github, runners, lines, runs |
+| work | Tasks, their dispatch to stations, chats, artifacts, inbox requests and notices. | catalog, github, runners, lines, runs, agents |
 
 ## Concepts
 
@@ -32,6 +33,12 @@ Each concept has one owner. Others consume its published answer and never re-der
 
 | Concept | Question | Owner | Rule | Published as | Consumers |
 |---|---|---|---|---|---|
+| named-agent | Who are the agents of a team, what may each use, and is one paused? | agents | `agents/domain/aggregates/agent.aggregate.ts` Agent | port `agents/application/ports/agents.port.ts`<br>port `agents/application/ports/agent-records.port.ts`<br>http `agents/presentation/http/controllers`<br>integration-event `shared-kernel/application/integration-events/agent-created.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-changed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-deleted.integration-event.ts` | work, integrations, configuration |
+| agent-wake-up | What woke an agent, may its run begin, and how did it end? | agents | `agents/domain/aggregates/wake-up.aggregate.ts` WakeUp | port `agents/application/ports/wake-ups.port.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-admitted.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-refused.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-lapsed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/wake-up-cancelled.integration-event.ts` | work |
+| agent-routine | What does an agent do by itself, and when is its next turn? | agents | `agents/domain/aggregates/routine.aggregate.ts` Routine | port `agents/application/ports/routines.port.ts`<br>port `agents/application/ports/happenings.port.ts`<br>integration-event `shared-kernel/application/integration-events/routine-paused.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-idle.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/routine-cancelled.integration-event.ts` | work, integrations |
+| agent-spending | What did an agent spend this month on work that nobody asked for, and is there room for more? | agents | `agents/domain/aggregates/agent-spend.aggregate.ts` AgentSpend | port `agents/application/ports/agent-spending.port.ts`<br>integration-event `shared-kernel/application/integration-events/ceiling-reached.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-active-again.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-rest-began.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/agent-rest-ended.integration-event.ts` | work |
+| agent-notebook | What did an agent note down for itself, and who wrote each revision? | agents | `agents/domain/aggregates/notebook.aggregate.ts` Notebook | port `agents/application/ports/notebooks.port.ts` | work |
+| artifact | What did an agent publish, and who may open it? | work | `work/domain/aggregates/artifact.aggregate.ts` Artifact | http `work/presentation/http/controllers/artifact.controller.ts` | — |
 | terraform-names | What does the exported Terraform call a resource? | configuration | `configuration/application/contracts/terraform-names.contract.ts` terraformNameOf | contract `configuration/application/contracts/terraform-names.contract.ts` | memory |
 | station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>port `insights/application/ports/line-hand-offs.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
 | outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
@@ -78,96 +85,104 @@ flowchart LR
 
 subgraph 0["src"]
 subgraph 1["contexts"]
-2["assist"]
-3["catalog"]
-4["change-review"]
-5["configuration"]
-6["github"]
-7["identity"]
-8["insights"]
-9["integrations"]
-A["lines"]
-B["maintenance"]
-C["memory"]
-D["notifications"]
-E["replays"]
-F["runners"]
-G["runs"]
-H["secrets"]
-I["work"]
+2["agents"]
+3["assist"]
+4["catalog"]
+5["change-review"]
+6["configuration"]
+7["github"]
+8["identity"]
+9["insights"]
+A["integrations"]
+B["lines"]
+C["maintenance"]
+D["memory"]
+E["notifications"]
+F["replays"]
+G["runners"]
+H["runs"]
+I["secrets"]
+J["work"]
 end
 end
+2-->H
+2-->8
+2-->B
 2-->G
-2-->I
-3-->7
-4-->G
-4-->6
-4-->I
-4-->7
-4-->F
-4-->2
-5-->7
-5-->A
-5-->F
+3-->H
+3-->J
+4-->8
 5-->H
+5-->7
+5-->J
+5-->8
 5-->G
-5-->I
-6-->7
-8-->G
-8-->I
-8-->5
-8-->6
-8-->A
-8-->C
-8-->7
-9-->I
-9-->7
+5-->3
+6-->8
+6-->B
+6-->2
+6-->G
+6-->I
+6-->H
+6-->J
+7-->8
 9-->H
-9-->A
+9-->J
 9-->6
-9-->5
-9-->G
-A-->3
+9-->7
+9-->B
+9-->D
+9-->8
+A-->J
+A-->8
+A-->I
+A-->2
+A-->B
 A-->7
-B-->E
-B-->8
-B-->A
-B-->6
-B-->I
+A-->6
+A-->H
 B-->4
-B-->7
-B-->C
-B-->2
-C-->5
-C-->6
+B-->8
+C-->F
+C-->9
+C-->B
 C-->7
-C-->A
-C-->I
+C-->J
+C-->5
+C-->8
+C-->D
+C-->3
+D-->6
 D-->7
-D-->I
-E-->4
-E-->5
-E-->6
-E-->7
+D-->8
+D-->B
+D-->J
 E-->8
-E-->A
-E-->F
-E-->G
-E-->H
-E-->I
-E-->2
+E-->J
+F-->5
+F-->6
 F-->7
+F-->8
+F-->9
+F-->B
+F-->G
 F-->H
-G-->7
-G-->A
-G-->F
-G-->H
-H-->7
-I-->3
-I-->6
-I-->7
-I-->A
-I-->F
-I-->G
-I-->H
+F-->I
+F-->J
+F-->3
+G-->8
+G-->I
+H-->8
+H-->B
+H-->G
+H-->I
+I-->8
+J-->2
+J-->4
+J-->7
+J-->8
+J-->B
+J-->G
+J-->H
+J-->I
 ```

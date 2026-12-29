@@ -215,6 +215,10 @@ export type StationSearchResponseDto = {
    */
   gateWaitDays: number;
   /**
+   * The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.
+   */
+  keep: Array<'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'skills' | 'tools' | 'decisions' | 'memories' | 'description'>;
+  /**
    * The agent that proposes candidates. Null when Spotlight picks one.
    */
   agent: StationSearchAgentResponseDto | null;
@@ -420,6 +424,10 @@ export type LineSearchResponseDto = {
    * The most days a pattern search waits for its gate tasks before it ends inconclusive
    */
   gateWaitDays: number;
+  /**
+   * The station fields a search must leave as its starting config has them. Empty when it may change every searchable field.
+   */
+  keep: Array<'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'skills' | 'tools' | 'decisions' | 'memories' | 'description'>;
 };
 
 export type LineResponseDto = {
@@ -460,9 +468,12 @@ export type FieldErrorResponseDto = {
 
 export type ProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -884,6 +895,10 @@ export type WorkspaceMemberResponseDto = {
    * The roles that the caller can assign to this member. The list is empty when the caller cannot change the role of this member. The workspace uses the same rule when it changes a role.
    */
   assignableRoles: Array<'owner' | 'admin' | 'member'>;
+  /**
+   * When they were suspended or left. It is null for a member with access.
+   */
+  suspendedAt: string | null;
   email: string;
   /**
    * The teams of this workspace they are on.
@@ -893,10 +908,6 @@ export type WorkspaceMemberResponseDto = {
    * When they joined the workspace.
    */
   joinedAt: string;
-  /**
-   * When they were suspended or left. It is null for a member with access.
-   */
-  suspendedAt: string | null;
   /**
    * Whether the caller may suspend this member.
    */
@@ -1021,6 +1032,10 @@ export type MemberResponseDto = {
    * The roles that the caller can assign to this member. The list is empty when the caller cannot change the role of this member. The workspace uses the same rule when it changes a role.
    */
   assignableRoles: Array<'owner' | 'admin' | 'member'>;
+  /**
+   * When they were suspended or left. It is null for a member with access.
+   */
+  suspendedAt: string | null;
 };
 
 export type AddTeamMemberRequestDto = {
@@ -1053,10 +1068,6 @@ export type WorkspaceInviteResponseDto = {
   invitedBy: InviterResponseDto | null;
   invitedAt: string;
   expiresAt: string;
-  /**
-   * Whether its link works. A stopped one no longer does, until it is resent.
-   */
-  status: 'pending' | 'stopped';
 };
 
 export type InviteToWorkspaceRequestDto = {
@@ -1091,9 +1102,9 @@ export type InviteOutcomesResponseDto = {
 
 export type InvitePreviewResponseDto = {
   /**
-   * The address it was sent to, which is who may accept it.
+   * Whether it was sent to the signed-in account, or null when nobody is signed in.
    */
-  email: string;
+  viewerIsInvitee: boolean | null;
   workspaceName: string;
   /**
    * Who invited them, or null once their account is deleted.
@@ -1110,7 +1121,7 @@ export type InvitePreviewResponseDto = {
   /**
    * Whether it is still worth following.
    */
-  status: 'pending' | 'accepted' | 'revoked' | 'expired' | 'stopped';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
 };
 
 export type JoinedWorkspaceResponseDto = {
@@ -1243,15 +1254,47 @@ export type ClaimedRunResponseDto = {
   };
 };
 
+export type ClaimedHunkResponseDto = {
+  id: string;
+  /**
+   * The line of the base file it starts on
+   */
+  oldStart: number;
+  /**
+   * How many lines of the base file it covers
+   */
+  oldLines: number;
+  /**
+   * How many lines it leaves there
+   */
+  newLines: number;
+  /**
+   * Its lines, as git diff writes them, without its @@ header. Empty when the header of its file says it all
+   */
+  lines: string;
+};
+
+export type ClaimedFileResponseDto = {
+  /**
+   * The lines of its patch before its hunks. The whole patch for a binary file, a rename or a mode
+   */
+  header: string;
+  hunks: Array<ClaimedHunkResponseDto>;
+};
+
 export type ClaimedCheckStepResponseDto = {
   /**
    * The whole change, or the layer this step covers
    */
   id: string;
   /**
-   * What to apply on the base before running
+   * Whether it starts from the base again. A step that does not keeps the hunks of the step before it
    */
-  patch: string;
+  startsOver: boolean;
+  /**
+   * The hunks to add before running
+   */
+  hunks: Array<string>;
   /**
    * Whether a failure here leaves the later steps unrun
    */
@@ -1260,6 +1303,14 @@ export type ClaimedCheckStepResponseDto = {
    * Whether the checkout must be made ready again once this step applies, because it installs something the step before it did not
    */
   runsSetup: boolean;
+};
+
+export type ClaimedChangeResponseDto = {
+  /**
+   * Every file of the change, in the order to apply them
+   */
+  files: Array<ClaimedFileResponseDto>;
+  steps: Array<ClaimedCheckStepResponseDto>;
 };
 
 export type ClaimedCheckResponseDto = {
@@ -1287,7 +1338,7 @@ export type ClaimedCheckResponseDto = {
     [key: string]: unknown;
   } | null;
   command: string;
-  steps: Array<ClaimedCheckStepResponseDto>;
+  change: ClaimedChangeResponseDto;
 };
 
 export type ClaimedPushDiffResponseDto = {
@@ -3037,6 +3088,26 @@ export type AttachmentUploadResponseDto = {
   };
 };
 
+export type PublishArtifactRequestDto = {
+  /**
+   * The id of the file, once the run uploaded it
+   */
+  file: string;
+  /**
+   * Left out, the name of the file. The same title in the same chat makes a new version
+   */
+  title?: string;
+};
+
+export type PublishedArtifactResponseDto = {
+  title: string;
+  version: number;
+  /**
+   * False while only the person in the chat can open it
+   */
+  sharedWithTeam: boolean;
+};
+
 export type MeasuredTraceSpendResponseDto = {
   /**
    * Spotlight read what the run used
@@ -3730,17 +3801,22 @@ export type NoteMoveResponseDto = {
   why: string | null;
 };
 
+export type NoteAgentResponseDto = {
+  id: string;
+  name: string;
+};
+
 export type NoteResponseDto = {
   position: number;
   kind: 'asked' | 'passed' | 'answered' | 'message' | 'reopened';
   /**
    * What it shows, which is not what it did
    */
-  form: 'words' | 'setup' | 'resolved' | 'approval' | 'decision' | 'failure' | 'connection' | 'held' | 'resumed' | 'reported';
+  form: 'words' | 'setup' | 'resolved' | 'approval' | 'decision' | 'failure' | 'connection' | 'held' | 'resumed' | 'reported' | 'agent-talk' | 'correction';
   /**
-   * Who wrote it: the station, a person, or the world outside it
+   * Who wrote it: the station, a person, a named agent, or the world outside it
    */
-  voice: 'station' | 'person' | 'world';
+  voice: 'station' | 'person' | 'world' | 'agent';
   station: string;
   stationColor: string;
   /**
@@ -3797,6 +3873,14 @@ export type NoteResponseDto = {
    * Whether the station suggests closing the task, on the question it put to a person
    */
   suggestsClosing: boolean;
+  /**
+   * The named agent that wrote it, when an agent did
+   */
+  agent: NoteAgentResponseDto | null;
+  /**
+   * The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer
+   */
+  tagged: Array<NoteAgentResponseDto>;
 };
 
 export type InboxItemResponseDto = {
@@ -3845,7 +3929,7 @@ export type InboxItemResponseDto = {
    */
   section: 'open' | 'running' | 'following' | 'resolved';
   /**
-   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on
+   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team
    */
   standing: 'assignee' | 'asked' | 'team' | 'following' | null;
   /**
@@ -3928,7 +4012,7 @@ export type InboxNoticeResponseDto = {
   /**
    * ended when work the person started has ended and they may want to act on how; advice when it carries on but suggests something they could fix
    */
-  form: 'ended' | 'advice' | 'pattern';
+  form: 'ended' | 'advice' | 'pattern' | 'asked' | 'name-agent';
   headline: string;
   /**
    * What happened, then what it suggests, one point each
@@ -4157,7 +4241,7 @@ export type InboxItemViewResponseDto = {
    */
   section: 'open' | 'running' | 'following' | 'resolved';
   /**
-   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on
+   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team
    */
   standing: 'assignee' | 'asked' | 'team' | 'following' | null;
   /**
@@ -4363,6 +4447,59 @@ export type GrantAttachmentUploadRequestDto = {
   id?: string;
 };
 
+/**
+ * How it is shown. A `file` can only be downloaded
+ */
+export type ArtifactFormat = 'page' | 'markdown' | 'text' | 'image' | 'file';
+
+export type ArtifactVersionResponseDto = {
+  /**
+   * Counted from 1
+   */
+  number: number;
+  /**
+   * How it is shown. A `file` can only be downloaded
+   */
+  format: ArtifactFormat;
+  fileName: string;
+  /**
+   * In bytes
+   */
+  size: number;
+  /**
+   * The run that published it
+   */
+  runId: string;
+  publishedAt: string;
+};
+
+export type ArtifactResponseDto = {
+  id: string;
+  title: string;
+  /**
+   * The agent that published it. Null once that agent is deleted
+   */
+  agentId: string | null;
+  /**
+   * False while only the caller can open it
+   */
+  sharedWithTeam: boolean;
+  /**
+   * Newest first
+   */
+  versions: Array<ArtifactVersionResponseDto>;
+};
+
+export type ArtifactContentLinksResponseDto = {
+  format: ArtifactFormat;
+  /**
+   * Opens the content without a session, for a few minutes. Show it in a sandboxed frame
+   */
+  url: string;
+  downloadUrl: string;
+  expiresAt: string;
+};
+
 export type TaskReviewResponseDto = {
   /**
    * The inbox conversation waiting on a person
@@ -4385,7 +4522,7 @@ export type TaskNoteResponseDto = {
 /**
  * Who opened the task: a person, an integration, or maintenance, which files a task to fix the cause of a repeated correction
  */
-export type TaskOrigin = 'person' | 'integration' | 'maintenance';
+export type TaskOrigin = 'person' | 'integration' | 'maintenance' | 'agent';
 
 export type TaskHoldResponseDto = {
   by: TaskPersonResponseDto;
@@ -4500,7 +4637,7 @@ export type TaskResponseDto = {
    */
   waitingForYou: boolean;
   /**
-   * What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team.
+   * What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. not-acting: it is refused, because you do not act on the tasks of the team.
    */
   yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
@@ -4675,7 +4812,7 @@ export type TeamRunResponseDto = {
    */
   waitingForYou: boolean;
   /**
-   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
+   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
   yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
@@ -4811,7 +4948,7 @@ export type LatestRunResponseDto = {
    */
   waitingForYou: boolean;
   /**
-   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
+   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
   yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
@@ -5030,7 +5167,7 @@ export type TaskRunResponseDto = {
    */
   waitingForYou: boolean;
   /**
-   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
+   * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
   yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
@@ -5102,6 +5239,10 @@ export type ProposalResponseDto = {
    * The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this
    */
   replacedBy: number | null;
+  /**
+   * Why a person dismissed it. Null unless it is dismissed and they said why
+   */
+  dismissedBecause: string | null;
 };
 
 export type TaskProposalResponseDto = {
@@ -5116,6 +5257,13 @@ export type TaskProposalResponseDto = {
   proposedAt: string;
   attachments: Array<AttachmentResponseDto>;
   proposal: ProposalResponseDto;
+};
+
+export type DismissProposalRequestDto = {
+  /**
+   * Why. Agents read it before they propose something similar again
+   */
+  because?: string;
 };
 
 export type AddTaskRequestDto = {
@@ -5249,6 +5397,10 @@ export type SendTaskMessageRequestDto = {
    * The id of the station where the sender saw the task. The message is refused when the task is at another station.
    */
   stationId?: string;
+  /**
+   * Whether it corrects the last answer that an agent gave on the task. A correction does not put the task on hold.
+   */
+  corrects?: boolean;
 };
 
 export type ChatTargetStationResponseDto = {
@@ -5263,7 +5415,22 @@ export type ChatTargetStationResponseDto = {
 export type ChatSummaryResponseDto = {
   id: string;
   title: string;
-  harness: string;
+  /**
+   * Who shares the chat: private is one person’s, main and thread are the team’s
+   */
+  scope: 'private' | 'main' | 'thread';
+  /**
+   * The named agent in the chat, if any
+   */
+  agentId: string | null;
+  /**
+   * The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat
+   */
+  startedFrom: number | null;
+  /**
+   * Null until its agent has one
+   */
+  harness: string | null;
   model: string | null;
   effort: string | null;
   repositories: Array<string>;
@@ -5285,6 +5452,10 @@ export type ChatSummaryResponseDto = {
    * Whether it is the starter's turn: an unread proposal, or an agent reply not yet resolved, while no run is working on it.
    */
   waitingForYou: boolean;
+  /**
+   * Whether something in it is new to the caller
+   */
+  unread: boolean;
 };
 
 export type ChatSummaryPageResponseDto = {
@@ -5328,6 +5499,14 @@ export type StartChatRequestDto = {
    * The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station
    */
   targetStation?: string;
+  /**
+   * The named agent to talk to. It sets the harness, the model and the effort
+   */
+  agentId?: string;
+  /**
+   * The time zone of the sender. An agent plans what the sender asks for in it
+   */
+  timeZone?: string;
 };
 
 export type ChatTraceResponseDto = {
@@ -5358,12 +5537,123 @@ export type ChatPullRequestResponseDto = {
   stationCount: number | null;
 };
 
+export type ChatTaskEndingResponseDto = {
+  taskId: string;
+  title: string;
+  state: 'completed' | 'failed' | 'deleted';
+  pullRequests: Array<string>;
+  /**
+   * What the task said when it failed
+   */
+  reason: string | null;
+  /**
+   * The station where the task failed
+   */
+  station: string | null;
+  /**
+   * The person who completed or deleted it by hand
+   */
+  by: InboxAuthorResponseDto | null;
+};
+
+export type ChatWakeUpCauseResponseDto = {
+  /**
+   * Why the agent woke up: a question of a task, an ended task, a routine, a follow-up it planned, or because a person resumed it
+   */
+  kind: string;
+  subject: string;
+  /**
+   * Whether it was due while the agent could not start work
+   */
+  late: boolean;
+};
+
+export type ChatWakeUpResponseDto = {
+  causes: Array<ChatWakeUpCauseResponseDto>;
+  /**
+   * What it checked, when it found nothing worth saying
+   */
+  quiet: string | null;
+};
+
+export type ChatRenewalResponseDto = {
+  /**
+   * Why the chat went on in a new session: it was full, it was quiet, or its harness changed
+   */
+  reason: 'size' | 'quiet' | 'harness';
+  /**
+   * What the agent wrote down before it, as Markdown
+   */
+  summary: string;
+};
+
+export type ChatUnseenTaskResponseDto = {
+  id: string;
+  title: string;
+};
+
+export type ChatSkippedLookResponseDto = {
+  /**
+   * Why the agent did not look: it was paused, or near or at its monthly ceiling
+   */
+  because: 'paused' | 'at-ceiling';
+  tasks: Array<ChatUnseenTaskResponseDto>;
+};
+
+export type ChatApprovalResponseDto = {
+  /**
+   * Whether a tool call or a harness asking permission waits on a person
+   */
+  kind: 'tool-call' | 'harness-permission';
+  /**
+   * The tool, or the harness and the kind of action it asked about, as in claude-code execute
+   */
+  name: string;
+  /**
+   * Why it cannot go ahead until a person says so
+   */
+  because: string;
+  /**
+   * What it would go ahead with, exactly as it is now
+   */
+  inputs: Array<InboxApprovalInputResponseDto>;
+  status: 'pending' | 'approved' | 'dismissed';
+  /**
+   * What it was approved to run with instead, where the person changed it
+   */
+  edited: Array<InboxApprovalInputResponseDto> | null;
+  /**
+   * What the agent said it wants to do, completing “Spotlight would like to …”; absent where it said nothing, as a harness asking permission never does
+   */
+  intent: string | null;
+  /**
+   * The one person who can approve it, where it asks first because of their own rule for their connection; anyone can still dismiss it
+   */
+  askedOf: InboxApprovalAskedOfResponseDto | null;
+  /**
+   * Who approved or dismissed it
+   */
+  decidedBy: InboxAuthorResponseDto | null;
+  /**
+   * What they wrote with their decision
+   */
+  reason: string | null;
+};
+
+export type AgentWaitsForResponseDto = {
+  kind: 'you' | 'person' | 'team';
+  /**
+   * Only for a person other than the caller
+   */
+  name: string | null;
+};
+
 export type ChatMessageResponseDto = {
   position: number;
   /**
-   * What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.
+   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body.
    */
-  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed';
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting' | 'noted' | 'wake-up' | 'renewed' | 'look-skipped' | 'approval' | 'decided';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
@@ -5385,12 +5675,51 @@ export type ChatMessageResponseDto = {
    * The pull request the agent opened, on an opened message
    */
   pullRequest: ChatPullRequestResponseDto | null;
+  /**
+   * How a task that this chat proposed ended, on a task-ended message
+   */
+  taskEnding: ChatTaskEndingResponseDto | null;
+  /**
+   * Why its agent started by itself, on a wake-up message
+   */
+  wakeUp: ChatWakeUpResponseDto | null;
+  /**
+   * The summary the chat went on from, on a renewed message
+   */
+  renewal: ChatRenewalResponseDto | null;
+  /**
+   * The completed tasks whose related work the agent did not look for, on a look-skipped message
+   */
+  skippedLook: ChatSkippedLookResponseDto | null;
+  /**
+   * The tool call the agent asked approval for, on an approval message
+   */
+  approval: ChatApprovalResponseDto | null;
+  /**
+   * Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat
+   */
+  waitsFor: AgentWaitsForResponseDto | null;
 };
 
 export type ChatResponseDto = {
   id: string;
   title: string;
-  harness: string;
+  /**
+   * Who shares the chat: private is one person’s, main and thread are the team’s
+   */
+  scope: 'private' | 'main' | 'thread';
+  /**
+   * The named agent in the chat, if any
+   */
+  agentId: string | null;
+  /**
+   * The position of the message in the agent’s main chat that a person started the thread from. Null for any other chat
+   */
+  startedFrom: number | null;
+  /**
+   * Null until its agent has one
+   */
+  harness: string | null;
   model: string | null;
   effort: string | null;
   repositories: Array<string>;
@@ -5413,9 +5742,17 @@ export type ChatResponseDto = {
    */
   waitingForYou: boolean;
   /**
+   * Whether something in it is new to the caller
+   */
+  unread: boolean;
+  /**
    * The run answering now
    */
   runId: string | null;
+  /**
+   * What the run answering now does: it answers people, it works by itself, or it writes a summary
+   */
+  runPurpose: 'answering' | 'waking' | 'summarizing';
   messages: Array<ChatMessageResponseDto>;
 };
 
@@ -5437,6 +5774,29 @@ export type ChatChangesResponseDto = {
    * The value to give as `since` in the next request
    */
   position: string;
+};
+
+export type ReplyInThreadRequestDto = {
+  /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
+  /**
+   * The position of the message in the agent’s main chat
+   */
+  position: number;
+  /**
+   * May be empty where files are attached.
+   */
+  body: string;
+  /**
+   * Uploads to attach, by the id each was granted
+   */
+  attachments?: Array<string>;
+  /**
+   * The time zone of the sender. An agent plans what the sender asks for in it
+   */
+  timeZone?: string;
 };
 
 export type SendChatMessageRequestDto = {
@@ -5464,6 +5824,25 @@ export type SendChatMessageRequestDto = {
    * The effort the agent answers this and later messages with; null for the harness default, left out to keep the chat’s
    */
   effort?: string | null;
+  /**
+   * The time zone of the sender. An agent plans what the sender asks for in it
+   */
+  timeZone?: string;
+};
+
+export type DecideChatApprovalRequestDto = {
+  /**
+   * Whether the call can go ahead
+   */
+  approve: boolean;
+  /**
+   * What to tell the agent with the decision
+   */
+  body?: string;
+  /**
+   * With approve: true, what the call runs with instead. Names exactly the inputs it was called with.
+   */
+  inputs?: Array<AnswerInboxItemInputRequestDto>;
 };
 
 export type EditorConnectionStateResponseDto = {
@@ -5561,6 +5940,31 @@ export type OnboardingResponseDto = {
   steps: Array<SetupStepResponseDto>;
 };
 
+export type AgentPresenceResponseDto = {
+  agentId: string;
+  /**
+   * Its chat with its whole team. Null when the caller is not on the team
+   */
+  mainChatId: string | null;
+  /**
+   * How it is. thinking says that its runs are queued: all of them still wait for a runner
+   */
+  mood: 'idle' | 'thinking' | 'working' | 'waiting' | 'stuck' | 'merged' | 'asleep';
+  /**
+   * What it works on right now, where Spotlight can say it
+   */
+  doing: string | null;
+  /**
+   * Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team
+   */
+  inThread: AgentWaitsForResponseDto | null;
+  waitsFor: AgentWaitsForResponseDto | null;
+  /**
+   * Whether something in its main chat is new to the caller
+   */
+  unread: boolean;
+};
+
 export type RepositoryResponseDto = {
   /**
    * Named the way GitHub names it, owner and all
@@ -5610,6 +6014,466 @@ export type SpotlightStarResponseDto = {
    * Whether your GitHub account stars the Spotlight repository. unknown when you have no linked GitHub account, or GitHub would not say
    */
   star: 'starred' | 'not-starred' | 'unknown';
+};
+
+export type AgentAvatarResponseDto = {
+  shape: 'flower' | 'diamond' | 'square' | 'clover' | 'star';
+  color: 'amber' | 'red' | 'blue' | 'green' | 'purple' | 'pink' | 'teal' | 'orange' | 'brown';
+};
+
+export type AgentTasksResponseDto = {
+  /**
+   * The keys of the lines it may start tasks on by itself
+   */
+  lines: Array<string>;
+  /**
+   * Whether it starts tasks on those lines by itself or proposes them. On other lines it always proposes them
+   */
+  file: 'automatic' | 'propose';
+  /**
+   * How many tasks that it started may be open at once
+   */
+  maxOpen: number;
+};
+
+export type AgentRoutineResponseDto = {
+  key: string;
+  /**
+   * When it starts; null for one that an event starts
+   */
+  cron: string | null;
+  /**
+   * The time zone of its schedule
+   */
+  timezone: string | null;
+  /**
+   * The event that starts it, as in github.checks.failed; null for one with a schedule
+   */
+  on: string | null;
+  /**
+   * What the event must say, by field
+   */
+  match: {
+    [key: string]: string;
+  };
+  instruction: string;
+};
+
+export type AgentResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  teamId: string;
+  /**
+   * What Terraform calls it. It never changes, also when the agent gets another name
+   */
+  key: string;
+  name: string;
+  /**
+   * What it does, in a few words. May be empty
+   */
+  role: string;
+  avatar: AgentAvatarResponseDto;
+  /**
+   * Where the team changes it. The app can only pause and resume one that Terraform manages
+   */
+  managedBy: 'app' | 'terraform';
+  /**
+   * How it must work. Spotlight briefs it first, then adds this. May be empty
+   */
+  prompt: string;
+  /**
+   * What it runs on; null until a host connects that can run one
+   */
+  harness: string | null;
+  /**
+   * Null for the default of the harness
+   */
+  model: string | null;
+  /**
+   * Null for the default of the harness
+   */
+  effort: string | null;
+  /**
+   * The repositories it may use, as owner/name; null for every repository of its team
+   */
+  repositories: Array<string> | null;
+  /**
+   * The integrations it may use, with all their tools, or single tools
+   */
+  tools: Array<string>;
+  tasks: AgentTasksResponseDto;
+  /**
+   * What it may spend in a month on its own work, in whole US dollars
+   */
+  monthlyCeiling: number;
+  /**
+   * The routines that Terraform declares
+   */
+  routines: Array<AgentRoutineResponseDto>;
+};
+
+export type AgentResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<AgentResourceResponseDto>;
+};
+
+export type TeamAgentResponseDto = {
+  id: string;
+  teamId: string;
+  /**
+   * What Terraform calls it. It never changes, also when the agent gets another name
+   */
+  key: string;
+  name: string;
+  /**
+   * What it does, in a few words. May be empty
+   */
+  role: string;
+  avatar: AgentAvatarResponseDto;
+  /**
+   * Where the team changes it. The app can only pause and resume one that Terraform manages
+   */
+  managedBy: 'app' | 'terraform';
+  /**
+   * Paused, it still answers people but starts nothing by itself
+   */
+  paused: boolean;
+  /**
+   * At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest
+   */
+  standing: 'active' | 'paused' | 'at-ceiling';
+  createdAt: string;
+};
+
+export type AgentAvatarRequestDto = {
+  shape: 'flower' | 'diamond' | 'square' | 'clover' | 'star';
+  color: 'amber' | 'red' | 'blue' | 'green' | 'purple' | 'pink' | 'teal' | 'orange' | 'brown';
+};
+
+export type AddAgentRequestDto = {
+  /**
+   * One word that starts with a letter, of at most 24 characters. No other agent in the workspace may have it
+   */
+  name: string;
+  /**
+   * What it does, in at most 80 characters
+   */
+  role?: string;
+  /**
+   * Left out, it gets one that no other agent of the team has
+   */
+  avatar?: AgentAvatarRequestDto | null;
+};
+
+export type AgentRightsResponseDto = {
+  /**
+   * The caller may change its name, role, avatar, prompt, harness, model and effort
+   */
+  describes: boolean;
+  /**
+   * The caller may change its tools, lines and ceiling, and delete it
+   */
+  limits: boolean;
+  /**
+   * The caller may pause and resume it
+   */
+  pauses: boolean;
+};
+
+export type AgentSettingsResponseDto = {
+  id: string;
+  teamId: string;
+  /**
+   * What Terraform calls it. It never changes, also when the agent gets another name
+   */
+  key: string;
+  name: string;
+  /**
+   * What it does, in a few words. May be empty
+   */
+  role: string;
+  avatar: AgentAvatarResponseDto;
+  /**
+   * Where the team changes it. The app can only pause and resume one that Terraform manages
+   */
+  managedBy: 'app' | 'terraform';
+  /**
+   * Paused, it still answers people but starts nothing by itself
+   */
+  paused: boolean;
+  /**
+   * At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest
+   */
+  standing: 'active' | 'paused' | 'at-ceiling';
+  createdAt: string;
+  /**
+   * How it must work. Spotlight briefs it first, then adds this. May be empty
+   */
+  prompt: string;
+  /**
+   * What it runs on; null until a host connects that can run one
+   */
+  harness: string | null;
+  /**
+   * Null for the default of the harness
+   */
+  model: string | null;
+  /**
+   * Null for the default of the harness
+   */
+  effort: string | null;
+  /**
+   * The repositories it may use, as owner/name; null for every repository of its team
+   */
+  repositories: Array<string> | null;
+  /**
+   * The integrations it may use, with all their tools, or single tools
+   */
+  tools: Array<string>;
+  tasks: AgentTasksResponseDto;
+  /**
+   * What it may spend in a month on its own work, in whole US dollars
+   */
+  monthlyCeiling: number;
+  /**
+   * The routines that Terraform declares
+   */
+  routines: Array<AgentRoutineResponseDto>;
+  rights: AgentRightsResponseDto;
+};
+
+export type ChangeAgentRequestDto = {
+  name?: string;
+  role?: string;
+  avatar?: AgentAvatarRequestDto;
+  prompt?: string;
+  /**
+   * Another harness starts with its own default model and effort, unless the same change names them
+   */
+  harness?: string;
+  /**
+   * Null for the default of the harness
+   */
+  model?: string | null;
+  /**
+   * Null for the default of the harness
+   */
+  effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null;
+  /**
+   * The integrations it may use, with all their tools, or single tools. Replaces the list. Only workspace admins
+   */
+  tools?: Array<string>;
+  /**
+   * The keys of the lines it may start tasks on by itself. Replaces the list. Only workspace admins
+   */
+  lines?: Array<string>;
+  /**
+   * What it may spend in a month on its own work, in whole US dollars. Only workspace admins
+   */
+  monthlyCeiling?: number;
+};
+
+export type WakeUpPlaceResponseDto = {
+  /**
+   * The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside
+   */
+  kind: 'main' | 'thread' | 'private' | 'outside';
+  /**
+   * The thread that somebody started, or the private chat
+   */
+  chatId: string | null;
+};
+
+export type WakeUpCauseResponseDto = {
+  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
+  /**
+   * The title of the task or routine
+   */
+  subject: string;
+  /**
+   * It fell due while the agent was paused, or near or at its ceiling
+   */
+  late: boolean;
+};
+
+export type WakeUpResponseDto = {
+  id: string;
+  place: WakeUpPlaceResponseDto;
+  /**
+   * Everything that woke it at once
+   */
+  causes: Array<WakeUpCauseResponseDto>;
+  /**
+   * It waits, was let go, started a run, ended, or came to nothing
+   */
+  state: 'waiting' | 'admitted' | 'started' | 'ended' | 'refused' | 'cancelled' | 'lapsed';
+  /**
+   * Null until it ended. Quiet: it found nothing to say
+   */
+  outcome: 'quiet' | 'spoke' | 'failed' | null;
+  runId: string | null;
+  requestedAt: string;
+  closedAt: string | null;
+};
+
+export type AgentSpendingResponseDto = {
+  /**
+   * A calendar month in UTC
+   */
+  month: string;
+  /**
+   * In US dollars. Counts what it does by itself, not the tasks it starts or its answers to people
+   */
+  spent: number;
+  /**
+   * A run this month had no known price, so spent is about right
+   */
+  estimated: boolean;
+  /**
+   * In US dollars
+   */
+  ceiling: number;
+  /**
+   * It starts nothing by itself until startsAgainAt, or until an admin raises the ceiling
+   */
+  atCeiling: boolean;
+  /**
+   * It is close to its ceiling, so its routines and follow-ups rest until startsAgainAt, or until an admin raises the ceiling by enough. It still answers people and questions from tasks. Never true together with atCeiling
+   */
+  resting: boolean;
+  /**
+   * When the next month begins
+   */
+  startsAgainAt: string;
+};
+
+export type NotebookAuthorResponseDto = {
+  kind: 'run' | 'person';
+  /**
+   * The run of the agent, or the person
+   */
+  id: string;
+};
+
+export type NotebookResponseDto = {
+  /**
+   * 0 before anybody wrote in it
+   */
+  revision: number;
+  /**
+   * Markdown
+   */
+  body: string;
+  by: NotebookAuthorResponseDto | null;
+  at: string | null;
+};
+
+export type ReviseNotebookRequestDto = {
+  /**
+   * The newest revision that the caller read, or 0 for none
+   */
+  base: number;
+  body: string;
+};
+
+export type NotebookRevisionResponseDto = {
+  revision: number;
+  by: NotebookAuthorResponseDto;
+  at: string;
+};
+
+export type RestoreNotebookRequestDto = {
+  /**
+   * The newest revision that the caller read, or 0 for none
+   */
+  base: number;
+};
+
+export type RoutineAuthorResponseDto = {
+  kind: 'agent' | 'person' | 'terraform';
+  /**
+   * The run of the agent, or the person; null for Terraform
+   */
+  id: string | null;
+};
+
+export type PlannedRoutineResponseDto = {
+  id: string;
+  title: string;
+  instruction: string;
+  /**
+   * When a follow-up is due; null for a routine
+   */
+  at: string | null;
+  /**
+   * When it repeats; null for a follow-up, and for one that an event starts
+   */
+  cron: string | null;
+  /**
+   * The event that starts it; null for one with a time
+   */
+  on: string | null;
+  timezone: string;
+  place: WakeUpPlaceResponseDto;
+  /**
+   * Paused: it stopped itself after three turns that failed
+   */
+  state: 'active' | 'paused' | 'finished';
+  /**
+   * Who planned it
+   */
+  by: RoutineAuthorResponseDto;
+  /**
+   * Null for one that is paused or that an event starts
+   */
+  nextDueAt: string | null;
+};
+
+export type PlanRoutineRequestDto = {
+  title: string;
+  instruction: string;
+  /**
+   * For a follow-up: when it is due. Leave out cron then
+   */
+  at?: string;
+  /**
+   * For a routine: five cron fields. Two turns are at least 15 minutes apart. Leave out at then
+   */
+  cron?: string;
+  /**
+   * The time zone of the person. UTC when left out
+   */
+  timezone?: string;
+};
+
+export type ChangeRoutineRequestDto = {
+  title?: string;
+  instruction?: string;
+  /**
+   * For a follow-up: when it is due. Leave out cron then
+   */
+  at?: string;
+  /**
+   * For a routine: five cron fields. Two turns are at least 15 minutes apart. Leave out at then
+   */
+  cron?: string;
+  timezone?: string;
 };
 
 export type PushKeyResponseDto = {
@@ -8052,15 +8916,15 @@ export type StationFlowResponseDto = {
    */
   running: SpreadResponseDto;
   /**
-   * From the station asking a person in the inbox to a person answering
+   * From when people got a question of the station in the inbox to its answer by a person or an agent. Leaves out what a person took while an agent had it
    */
   inbox: SpreadResponseDto;
   /**
-   * Times it asked a person
+   * Questions of the station that people got. One that an agent has first counts once it reaches people
    */
   asks: number;
   /**
-   * Asks nobody has answered yet
+   * Asks nobody has answered yet, no person and no agent
    */
   unanswered: number;
 };
@@ -8291,7 +9155,7 @@ export type InsightsStationsResponseDto = {
 
 export type HumanLoadResponseDto = {
   /**
-   * Times a station put a task to a person in the inbox
+   * Times a station put a task to a person in the inbox. A question that an agent has first counts once it reaches people
    */
   asks: number;
   /**
@@ -8300,9 +9164,12 @@ export type HumanLoadResponseDto = {
   tasks: number;
   asksPerTask: number | null;
   /**
-   * From an ask to the person’s answer
+   * From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person took while an agent had it
    */
   toAnswer: SpreadResponseDto;
+  /**
+   * Asks nobody has answered yet, no person and no agent
+   */
   unanswered: number;
   /**
    * Runs whose resolution is sent back
@@ -8334,6 +9201,21 @@ export type HumanLoadDeltasResponseDto = {
    * Dismissed approvals against the period before
    */
   dismissed: DeltaResponseDto | null;
+};
+
+export type AgentAnswersResponseDto = {
+  /**
+   * Questions an agent answered before people got them
+   */
+  answered: number;
+  /**
+   * Questions an agent had first and that then went to people, because it passed them on or did not answer in time
+   */
+  passedOn: number;
+  /**
+   * Answers of agents that a person corrected, also answers to questions that people already had
+   */
+  corrected: number;
 };
 
 export type PersonUseResponseDto = {
@@ -8400,6 +9282,10 @@ export type InsightsPeopleResponseDto = {
    * How the load moved against the period before, as long
    */
   loadChanges: HumanLoadDeltasResponseDto;
+  /**
+   * What agents did with the questions of tasks this period. An older server does not send it
+   */
+  agentAnswers: AgentAnswersResponseDto | null;
   adoption: AdoptionResponseDto;
 };
 
@@ -10172,9 +11058,12 @@ export type ProblemCeilingRaiseResponseDto = {
 
 export type CeilingTooLowProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -12029,7 +12918,7 @@ export type CalibrationPausedResponseDto = {
    */
   note: string;
   /**
-   * When it resumes, as one sentence
+   * When it resumes, after a sentence on the searches that wait for it, if any do
    */
   todo: string;
   /**
@@ -12718,7 +13607,7 @@ export type StackCheckResponseDto = {
   command: string;
   status: 'waiting' | 'checked' | 'skipped';
   /**
-   * Why it was skipped, where it was
+   * Why it was skipped, or what it ran without. Null where there is nothing to say
    */
   reason: string | null;
   whole: CheckedStepResponseDto | null;
@@ -12734,6 +13623,44 @@ export type PushOriginResponseDto = {
    * The GitHub login of the person who pushed
    */
   pushedBy: string | null;
+};
+
+export type StackQuietHostsResponseDto = {
+  /**
+   * The hosts that could take the session, none of which reports in; empty when none is left
+   */
+  hosts: Array<string>;
+  /**
+   * When Spotlight last heard from one of them; null when none is left to hear from
+   */
+  since: string | null;
+};
+
+export type StackWaitResponseDto = {
+  /**
+   * The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits
+   */
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'platform-pool-disabled' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential' | 'shared-draft' | 'next-try';
+  /**
+   * When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential
+   */
+  until: string | null;
+  /**
+   * When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that
+   */
+  stopsAt: string | null;
+  /**
+   * The offline hosts it waits for; set for hosts-offline
+   */
+  quiet: StackQuietHostsResponseDto | null;
+  /**
+   * The image that no online host can start; set for image-unavailable
+   */
+  image: string | null;
+  /**
+   * The harness that is held, or that no online host has in the image of the session
+   */
+  harness: string | null;
 };
 
 export type ChangeStackResponseDto = {
@@ -12760,13 +13687,21 @@ export type ChangeStackResponseDto = {
    */
   push: PushOriginResponseDto | null;
   /**
-   * What the stack still drafting waits for, in one sentence, or null
+   * The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait
    */
   waiting: string | null;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
   /**
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
   awaitingDraftSince: string | null;
+  /**
+   * Whether the caller can generate this failed change stack again. Doing so uses at most one new session
+   */
+  canGenerateAgain: boolean;
 };
 
 export type ChangeStacksResponseDto = {
@@ -12799,6 +13734,10 @@ export type LatestChangeStackResponseDto = {
    * Lines removed across the stack
    */
   removed: number;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
 };
 
 export type NewestChangeStackResponseDto = {
@@ -12839,6 +13778,7 @@ export type PublicChangeStackResponseDto = {
   id: string;
   repository: string;
   state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
   files: Array<DiffFileResponseDto>;
   cohorts: Array<PublicStackCohortResponseDto>;
   /**
@@ -12954,9 +13894,13 @@ export type MergedDecisionListResponseDto = {
 
 export type GenerateChangeStackRequestDto = {
   /**
-   * The changes, as the output of git diff
+   * The attempt of the run that made the changes
    */
-  diff: string;
+  attempt: number;
+  /**
+   * The changes, as the output of git diff. Null when they are too large to hand over.
+   */
+  diff: string | null;
   /**
    * Which checkout the changes are from
    */
@@ -12969,6 +13913,10 @@ export type GenerateChangeStackRequestDto = {
   base: {
     [key: string]: unknown;
   } | null;
+  /**
+   * The stand-ins that took the place of secret values in the diff. Left out when there are none.
+   */
+  redacted?: Array<string>;
 };
 
 export type SkippedCheckRequestDto = {
@@ -13623,7 +14571,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when some of the files may be missing, for example because GitHub lists only so many
    */
   paths: Array<string>;
 };
@@ -13696,8 +14644,14 @@ export type HookSigningRequestDto = {
 
 export type HookDefinitionRequestDto = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
+   */
   when?: string;
   vars?: {
     [key: string]: string;
@@ -13749,12 +14703,12 @@ export type HookResourceResponseDto = {
    */
   key: string;
   /**
-   * The event the hook fires on
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
    */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   /**
@@ -13831,8 +14785,14 @@ export type HookSigningRequestDtoWritable = {
 
 export type HookDefinitionRequestDtoWritable = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
+   */
   when?: string;
   vars?: {
     [key: string]: string;
@@ -16566,7 +17526,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out, or no longer working
+   * Already accepted, revoked or run out
    */
   409: unknown;
 };
@@ -16777,7 +17737,7 @@ export type ReadCatalogToolData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -16835,7 +17795,7 @@ export type ReadCatalogSkillData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -20463,6 +21423,40 @@ export type GrantRunAttachmentUploadResponses = {
 
 export type GrantRunAttachmentUploadResponse = GrantRunAttachmentUploadResponses[keyof GrantRunAttachmentUploadResponses];
 
+export type PublishRunArtifactData = {
+  body: PublishArtifactRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/artifacts';
+};
+
+export type PublishRunArtifactErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run, or not this runner’s run to publish from
+   */
+  404: unknown;
+  /**
+   * This run can’t publish
+   */
+  409: unknown;
+  /**
+   * No such file, or no usable title
+   */
+  422: unknown;
+};
+
+export type PublishRunArtifactResponses = {
+  201: PublishedArtifactResponseDto;
+};
+
+export type PublishRunArtifactResponse = PublishRunArtifactResponses[keyof PublishRunArtifactResponses];
+
 export type ReadRunTraceData = {
   body?: never;
   path: {
@@ -20845,7 +21839,7 @@ export type MarkInboxItemReadErrors = {
 
 export type MarkInboxItemReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21019,7 +22013,7 @@ export type MarkInboxRequestReadErrors = {
 
 export type MarkInboxRequestReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21185,7 +22179,7 @@ export type MarkInboxChatReadErrors = {
 
 export type MarkInboxChatReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21301,6 +22295,173 @@ export type ReadAttachmentErrors = {
    * No such file for this caller
    */
   404: unknown;
+};
+
+export type ListArtifactsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    chat?: string;
+    agent?: string;
+  };
+  url: '/teams/{teamId}/artifacts';
+};
+
+export type ListArtifactsErrors = {
+  /**
+   * Not one agent or one chat
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type ListArtifactsResponses = {
+  200: Array<ArtifactResponseDto>;
+};
+
+export type ListArtifactsResponse = ListArtifactsResponses[keyof ListArtifactsResponses];
+
+export type DeleteArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}';
+};
+
+export type DeleteArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type DeleteArtifactResponses = {
+  /**
+   * It is gone
+   */
+  204: void;
+};
+
+export type DeleteArtifactResponse = DeleteArtifactResponses[keyof DeleteArtifactResponses];
+
+export type ReadArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}';
+};
+
+export type ReadArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type ReadArtifactResponses = {
+  200: ArtifactResponseDto;
+};
+
+export type ReadArtifactResponse = ReadArtifactResponses[keyof ReadArtifactResponses];
+
+export type LinkArtifactContentData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+    version: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}/versions/{version}/content';
+};
+
+export type LinkArtifactContentErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such version for this caller
+   */
+  404: unknown;
+};
+
+export type LinkArtifactContentResponses = {
+  200: ArtifactContentLinksResponseDto;
+};
+
+export type LinkArtifactContentResponse = LinkArtifactContentResponses[keyof LinkArtifactContentResponses];
+
+export type ShareArtifactData = {
+  body?: never;
+  path: {
+    teamId: string;
+    artifactId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/artifacts/{artifactId}/share';
+};
+
+export type ShareArtifactErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such artifact for this caller
+   */
+  404: unknown;
+};
+
+export type ShareArtifactResponses = {
+  /**
+   * The team can open it
+   */
+  204: void;
+};
+
+export type ShareArtifactResponse = ShareArtifactResponses[keyof ShareArtifactResponses];
+
+export type OpenArtifactContentData = {
+  body?: never;
+  path: {
+    token: string;
+  };
+  query?: never;
+  url: '/artifact-content/{token}';
+};
+
+export type OpenArtifactContentErrors = {
+  /**
+   * The address expired, or its person can no longer open it
+   */
+  404: unknown;
+};
+
+export type OpenArtifactContentResponses = {
+  /**
+   * The file, byte for byte
+   */
+  200: unknown;
 };
 
 export type ListTasksData = {
@@ -21957,7 +23118,7 @@ export type RestoreTaskProposalResponses = {
 export type RestoreTaskProposalResponse = RestoreTaskProposalResponses[keyof RestoreTaskProposalResponses];
 
 export type DismissTaskProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     taskId: string;
@@ -22125,6 +23286,10 @@ export type AssignTaskErrors = {
    * The task has another assignee than the expected one
    */
   409: unknown;
+  /**
+   * The assignee is not on the team, or no longer has access to the workspace
+   */
+  422: unknown;
 };
 
 export type AssignTaskResponses = {
@@ -22331,6 +23496,10 @@ export type ListChatsData = {
      */
     limit?: number;
     /**
+     * Only the chats with this agent. The team’s oldest agent also has the chats that name none
+     */
+    agent?: string;
+    /**
      * Only the chats whose title holds each word, in any case. At most 200 characters
      */
     search?: string;
@@ -22427,6 +23596,108 @@ export type ReadChatChangesResponses = {
 };
 
 export type ReadChatChangesResponse = ReadChatChangesResponses[keyof ReadChatChangesResponses];
+
+export type ReadMainChatData = {
+  body?: never;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/main/{agentId}';
+};
+
+export type ReadMainChatErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent, or the caller is not on its team
+   */
+  404: unknown;
+};
+
+export type ReadMainChatResponses = {
+  200: ChatResponseDto;
+};
+
+export type ReadMainChatResponse = ReadMainChatResponses[keyof ReadMainChatResponses];
+
+export type ListThreadsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: {
+    /**
+     * The `next` cursor of the page before
+     */
+    before?: string;
+    /**
+     * At most this many, 50 by default, up to 200
+     */
+    limit?: number;
+  };
+  url: '/teams/{teamId}/chats/main/{agentId}/threads';
+};
+
+export type ListThreadsErrors = {
+  /**
+   * A page limit that is not a whole number above 0
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent, or the caller is not on its team
+   */
+  404: unknown;
+  /**
+   * A page cursor that this list did not give
+   */
+  422: unknown;
+};
+
+export type ListThreadsResponses = {
+  200: ChatSummaryPageResponseDto;
+};
+
+export type ListThreadsResponse = ListThreadsResponses[keyof ListThreadsResponses];
+
+export type ReplyInThreadData = {
+  body: ReplyInThreadRequestDto;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/main/{agentId}/threads';
+};
+
+export type ReplyInThreadErrors = {
+  /**
+   * A position that is not a number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent or message, or the caller is not on its team
+   */
+  404: unknown;
+};
+
+export type ReplyInThreadResponses = {
+  201: ChatResponseDto;
+};
+
+export type ReplyInThreadResponse = ReplyInThreadResponses[keyof ReplyInThreadResponses];
 
 export type ReadChatData = {
   body?: never;
@@ -22621,6 +23892,49 @@ export type AcceptProposalResponses = {
 
 export type AcceptProposalResponse = AcceptProposalResponses[keyof AcceptProposalResponses];
 
+export type DecideChatApprovalData = {
+  body: DecideChatApprovalRequestDto;
+  path: {
+    teamId: string;
+    chatId: string;
+    position: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/{chatId}/approvals/{position}/decision';
+};
+
+export type DecideChatApprovalErrors = {
+  /**
+   * The call can’t run with these inputs
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such chat or request
+   */
+  404: unknown;
+  /**
+   * The request is already decided
+   */
+  409: unknown;
+};
+
+export type DecideChatApprovalResponses = {
+  /**
+   * The agent hears the decision
+   */
+  204: void;
+};
+
+export type DecideChatApprovalResponse = DecideChatApprovalResponses[keyof DecideChatApprovalResponses];
+
 export type RestoreProposalData = {
   body?: never;
   path: {
@@ -22657,7 +23971,7 @@ export type RestoreProposalResponses = {
 export type RestoreProposalResponse = RestoreProposalResponses[keyof RestoreProposalResponses];
 
 export type DismissProposalData = {
-  body?: never;
+  body?: DismissProposalRequestDto;
   path: {
     teamId: string;
     chatId: string;
@@ -22862,6 +24176,32 @@ export type ReadOnboardingResponses = {
 
 export type ReadOnboardingResponse = ReadOnboardingResponses[keyof ReadOnboardingResponses];
 
+export type ListAgentPresenceData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/agents/presence';
+};
+
+export type ListAgentPresenceErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type ListAgentPresenceResponses = {
+  200: Array<AgentPresenceResponseDto>;
+};
+
+export type ListAgentPresenceResponse = ListAgentPresenceResponses[keyof ListAgentPresenceResponses];
+
 export type ListRepositoriesData = {
   body?: never;
   path: {
@@ -23016,6 +24356,1085 @@ export type StarSpotlightResponses = {
 };
 
 export type StarSpotlightResponse = StarSpotlightResponses[keyof StarSpotlightResponses];
+
+export type CreateAgentData = {
+  body: {
+    /**
+     * Immutable: changing it means replacing the agent
+     */
+    key: string;
+    /**
+     * One word that starts with a letter, of at most 24 characters. No other agent in the workspace may have it
+     */
+    name: string;
+    role?: string;
+    /**
+     * Left out, the agent keeps the one it has, or gets one that no other agent of the team has
+     */
+    avatar?: {
+      shape: 'flower' | 'diamond' | 'square' | 'clover' | 'star';
+      color: 'amber' | 'red' | 'blue' | 'green' | 'purple' | 'pink' | 'teal' | 'orange' | 'brown';
+    } | null;
+    prompt?: string;
+    /**
+     * Left out, the agent keeps the one it has, or gets the first one that the team can use
+     */
+    harness?: string | null;
+    model?: string | null;
+    effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    /**
+     * Left out, it may use every repository of its team
+     */
+    repositories?: Array<string> | null;
+    /**
+     * Integrations, with all their tools, or single tools. It may use no others
+     */
+    tools?: Array<string>;
+    tasks?: {
+      lines?: Array<string>;
+      file?: 'automatic' | 'propose';
+      maxOpen?: number;
+    };
+    monthlyCeiling?: number;
+    /**
+     * An agent can have 50 routines and follow-ups, those planned in the app included. One that has more already keeps them, but can’t get more
+     */
+    routines?: Array<{
+      key: string;
+      cron?: string;
+      timezone?: string;
+      on?: string;
+      match?: {
+        [key: string]: string;
+      };
+      instruction: string;
+    }>;
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * Unique per create; a retry with the same key and body returns the resource that the first attempt created, and creates nothing more
+     */
+    'Idempotency-Key': string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/v1/resources/teams/{teamId}/agents';
+};
+
+export type CreateAgentErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the agent; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such agent that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * A agent already exists at that address
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field; or the Idempotency-Key was used for a different request
+   */
+  422: ProblemResponseDto;
+};
+
+export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
+
+export type CreateAgentResponses = {
+  /**
+   * The agent, as a read returns it
+   */
+  201: AgentResourceResponseDto;
+};
+
+export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+
+export type DeleteAgentData = {
+  body?: never;
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/agents/{id}';
+};
+
+export type DeleteAgentErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the agent; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such agent that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type DeleteAgentError = DeleteAgentErrors[keyof DeleteAgentErrors];
+
+export type DeleteAgentResponses = {
+  /**
+   * Deleted
+   */
+  204: void;
+};
+
+export type DeleteAgentResponse = DeleteAgentResponses[keyof DeleteAgentResponses];
+
+export type ReadAgentData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/agents/{id}';
+};
+
+export type ReadAgentErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such agent that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadAgentError = ReadAgentErrors[keyof ReadAgentErrors];
+
+export type ReadAgentResponses = {
+  /**
+   * The agent, every field of it
+   */
+  200: AgentResourceResponseDto;
+};
+
+export type ReadAgentResponse = ReadAgentResponses[keyof ReadAgentResponses];
+
+export type UpdateAgentData = {
+  body: {
+    /**
+     * Immutable: changing it means replacing the agent
+     */
+    key: string;
+    /**
+     * One word that starts with a letter, of at most 24 characters. No other agent in the workspace may have it
+     */
+    name: string;
+    role?: string;
+    /**
+     * Left out, the agent keeps the one it has, or gets one that no other agent of the team has
+     */
+    avatar?: {
+      shape: 'flower' | 'diamond' | 'square' | 'clover' | 'star';
+      color: 'amber' | 'red' | 'blue' | 'green' | 'purple' | 'pink' | 'teal' | 'orange' | 'brown';
+    } | null;
+    prompt?: string;
+    /**
+     * Left out, the agent keeps the one it has, or gets the first one that the team can use
+     */
+    harness?: string | null;
+    model?: string | null;
+    effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    /**
+     * Left out, it may use every repository of its team
+     */
+    repositories?: Array<string> | null;
+    /**
+     * Integrations, with all their tools, or single tools. It may use no others
+     */
+    tools?: Array<string>;
+    tasks?: {
+      lines?: Array<string>;
+      file?: 'automatic' | 'propose';
+      maxOpen?: number;
+    };
+    monthlyCeiling?: number;
+    /**
+     * An agent can have 50 routines and follow-ups, those planned in the app included. One that has more already keeps them, but can’t get more
+     */
+    routines?: Array<{
+      key: string;
+      cron?: string;
+      timezone?: string;
+      on?: string;
+      match?: {
+        [key: string]: string;
+      };
+      instruction: string;
+    }>;
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/agents/{id}';
+};
+
+export type UpdateAgentErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the agent; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such agent that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field
+   */
+  422: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
+
+export type UpdateAgentResponses = {
+  /**
+   * The agent, as a read returns it
+   */
+  200: AgentResourceResponseDto;
+};
+
+export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
+
+export type ImportAgentData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query: {
+    /**
+     * The agent's address within the workspace
+     */
+    address: unknown;
+  };
+  url: '/v1/resources/workspaces/{workspaceId}/agents/import';
+};
+
+export type ImportAgentErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such agent that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ImportAgentError = ImportAgentErrors[keyof ImportAgentErrors];
+
+export type ImportAgentResponses = {
+  /**
+   * The agent, as a read returns it
+   */
+  200: AgentResourceResponseDto;
+};
+
+export type ImportAgentResponse = ImportAgentResponses[keyof ImportAgentResponses];
+
+export type ListAgentsData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query?: never;
+  url: '/v1/resources/workspaces/{workspaceId}/agents';
+};
+
+export type ListAgentsErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such workspace that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListAgentsError = ListAgentsErrors[keyof ListAgentsErrors];
+
+export type ListAgentsResponses = {
+  /**
+   * Every agent there, each as a read returns it, in address order
+   */
+  200: AgentResourceListResponseDto;
+};
+
+export type ListAgentsResponse = ListAgentsResponses[keyof ListAgentsResponses];
+
+export type ListTeamAgentsData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/agents';
+};
+
+export type ListTeamAgentsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type ListTeamAgentsResponses = {
+  200: Array<TeamAgentResponseDto>;
+};
+
+export type ListTeamAgentsResponse = ListTeamAgentsResponses[keyof ListTeamAgentsResponses];
+
+export type AddAgentData = {
+  body: AddAgentRequestDto;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/agents';
+};
+
+export type AddAgentErrors = {
+  /**
+   * A field of the wrong type
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * Another agent of the workspace has this name, or the team has 10 agents
+   */
+  409: unknown;
+  /**
+   * A name, role or avatar that an agent can’t have
+   */
+  422: unknown;
+};
+
+export type AddAgentResponses = {
+  201: AgentSettingsResponseDto;
+};
+
+export type AddAgentResponse = AddAgentResponses[keyof AddAgentResponses];
+
+export type DeleteTeamAgentData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}';
+};
+
+export type DeleteTeamAgentErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Terraform manages the agent, or the caller is not a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+  /**
+   * Somebody else changed the agent at the same time
+   */
+  409: unknown;
+};
+
+export type DeleteTeamAgentResponses = {
+  /**
+   * The agent is gone
+   */
+  204: void;
+};
+
+export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
+
+export type ReadAgentSettingsData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}';
+};
+
+export type ReadAgentSettingsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+};
+
+export type ReadAgentSettingsResponses = {
+  200: AgentSettingsResponseDto;
+};
+
+export type ReadAgentSettingsResponse = ReadAgentSettingsResponses[keyof ReadAgentSettingsResponses];
+
+export type ChangeAgentSettingsData = {
+  body: ChangeAgentRequestDto;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}';
+};
+
+export type ChangeAgentSettingsErrors = {
+  /**
+   * A field of the wrong type
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Terraform manages the agent, the caller does not act on its team, or only a workspace admin may change one of the fields
+   */
+  403: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+  /**
+   * Another agent of the workspace has this name, or somebody else changed the agent at the same time
+   */
+  409: unknown;
+  /**
+   * A value that an agent can’t have
+   */
+  422: unknown;
+};
+
+export type ChangeAgentSettingsResponses = {
+  200: AgentSettingsResponseDto;
+};
+
+export type ChangeAgentSettingsResponse = ChangeAgentSettingsResponses[keyof ChangeAgentSettingsResponses];
+
+export type ResumeAgentData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/pause';
+};
+
+export type ResumeAgentErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+  /**
+   * Somebody else changed the agent at the same time
+   */
+  409: unknown;
+};
+
+export type ResumeAgentResponses = {
+  /**
+   * The agent is not paused
+   */
+  204: void;
+};
+
+export type ResumeAgentResponse = ResumeAgentResponses[keyof ResumeAgentResponses];
+
+export type PauseAgentData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/pause';
+};
+
+export type PauseAgentErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+  /**
+   * Somebody else changed the agent at the same time
+   */
+  409: unknown;
+};
+
+export type PauseAgentResponses = {
+  /**
+   * The agent is paused
+   */
+  204: void;
+};
+
+export type PauseAgentResponse = PauseAgentResponses[keyof PauseAgentResponses];
+
+export type ListWakeUpsData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/wake-ups';
+};
+
+export type ListWakeUpsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+};
+
+export type ListWakeUpsResponses = {
+  200: Array<WakeUpResponseDto>;
+};
+
+export type ListWakeUpsResponse = ListWakeUpsResponses[keyof ListWakeUpsResponses];
+
+export type ReadAgentSpendingData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/spending';
+};
+
+export type ReadAgentSpendingErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent for this caller
+   */
+  404: unknown;
+};
+
+export type ReadAgentSpendingResponses = {
+  200: AgentSpendingResponseDto;
+};
+
+export type ReadAgentSpendingResponse = ReadAgentSpendingResponses[keyof ReadAgentSpendingResponses];
+
+export type ReadNotebookData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/notebook';
+};
+
+export type ReadNotebookErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team
+   */
+  403: unknown;
+  /**
+   * No such agent or revision for this caller
+   */
+  404: unknown;
+};
+
+export type ReadNotebookResponses = {
+  200: NotebookResponseDto;
+};
+
+export type ReadNotebookResponse = ReadNotebookResponses[keyof ReadNotebookResponses];
+
+export type ReviseNotebookData = {
+  body: ReviseNotebookRequestDto;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/notebook';
+};
+
+export type ReviseNotebookErrors = {
+  /**
+   * A field of the wrong type
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team
+   */
+  403: unknown;
+  /**
+   * No such agent or revision for this caller
+   */
+  404: unknown;
+  /**
+   * There is a newer revision than the one the caller read
+   */
+  409: unknown;
+  /**
+   * More than 8,000 characters
+   */
+  422: unknown;
+};
+
+export type ReviseNotebookResponses = {
+  200: NotebookResponseDto;
+};
+
+export type ReviseNotebookResponse = ReviseNotebookResponses[keyof ReviseNotebookResponses];
+
+export type ListNotebookRevisionsData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/notebook/revisions';
+};
+
+export type ListNotebookRevisionsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team
+   */
+  403: unknown;
+  /**
+   * No such agent or revision for this caller
+   */
+  404: unknown;
+};
+
+export type ListNotebookRevisionsResponses = {
+  200: Array<NotebookRevisionResponseDto>;
+};
+
+export type ListNotebookRevisionsResponse = ListNotebookRevisionsResponses[keyof ListNotebookRevisionsResponses];
+
+export type ReadNotebookRevisionData = {
+  body?: never;
+  path: {
+    agentId: string;
+    revision: number;
+  };
+  query?: never;
+  url: '/agents/{agentId}/notebook/revisions/{revision}';
+};
+
+export type ReadNotebookRevisionErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team
+   */
+  403: unknown;
+  /**
+   * No such agent or revision for this caller
+   */
+  404: unknown;
+};
+
+export type ReadNotebookRevisionResponses = {
+  200: NotebookResponseDto;
+};
+
+export type ReadNotebookRevisionResponse = ReadNotebookRevisionResponses[keyof ReadNotebookRevisionResponses];
+
+export type RestoreNotebookData = {
+  body: RestoreNotebookRequestDto;
+  path: {
+    agentId: string;
+    revision: number;
+  };
+  query?: never;
+  url: '/agents/{agentId}/notebook/revisions/{revision}/restore';
+};
+
+export type RestoreNotebookErrors = {
+  /**
+   * A field of the wrong type
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team
+   */
+  403: unknown;
+  /**
+   * No such agent or revision for this caller
+   */
+  404: unknown;
+  /**
+   * There is a newer revision than the one the caller read
+   */
+  409: unknown;
+};
+
+export type RestoreNotebookResponses = {
+  200: NotebookResponseDto;
+};
+
+export type RestoreNotebookResponse = RestoreNotebookResponses[keyof RestoreNotebookResponses];
+
+export type ListRoutinesData = {
+  body?: never;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/routines';
+};
+
+export type ListRoutinesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent or routine for this caller
+   */
+  404: unknown;
+};
+
+export type ListRoutinesResponses = {
+  200: Array<PlannedRoutineResponseDto>;
+};
+
+export type ListRoutinesResponse = ListRoutinesResponses[keyof ListRoutinesResponses];
+
+export type PlanRoutineData = {
+  body: PlanRoutineRequestDto;
+  path: {
+    agentId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/routines';
+};
+
+export type PlanRoutineErrors = {
+  /**
+   * A field of the wrong type, or not exactly one of at and cron
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller does not act on the team, or Terraform manages the routine
+   */
+  403: unknown;
+  /**
+   * No such agent or routine for this caller
+   */
+  404: unknown;
+  /**
+   * The agent has 50 routines already
+   */
+  409: unknown;
+  /**
+   * A title, instruction, time, schedule or time zone that a routine can’t have
+   */
+  422: unknown;
+};
+
+export type PlanRoutineResponses = {
+  201: PlannedRoutineResponseDto;
+};
+
+export type PlanRoutineResponse = PlanRoutineResponses[keyof PlanRoutineResponses];
+
+export type CancelRoutineData = {
+  body?: never;
+  path: {
+    agentId: string;
+    routineId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/routines/{routineId}';
+};
+
+export type CancelRoutineErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller does not act on the team, or Terraform manages the routine
+   */
+  403: unknown;
+  /**
+   * No such agent or routine for this caller
+   */
+  404: unknown;
+};
+
+export type CancelRoutineResponses = {
+  /**
+   * The routine is gone
+   */
+  204: void;
+};
+
+export type CancelRoutineResponse = CancelRoutineResponses[keyof CancelRoutineResponses];
+
+export type ChangeRoutineData = {
+  body: ChangeRoutineRequestDto;
+  path: {
+    agentId: string;
+    routineId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/routines/{routineId}';
+};
+
+export type ChangeRoutineErrors = {
+  /**
+   * A field of the wrong type, or both at and cron
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller does not act on the team, or Terraform manages the routine
+   */
+  403: unknown;
+  /**
+   * No such agent or routine for this caller
+   */
+  404: unknown;
+  /**
+   * Somebody else changed it at the same time
+   */
+  409: unknown;
+  /**
+   * A title, instruction, time, schedule or time zone that a routine can’t have
+   */
+  422: unknown;
+};
+
+export type ChangeRoutineResponses = {
+  200: PlannedRoutineResponseDto;
+};
+
+export type ChangeRoutineResponse = ChangeRoutineResponses[keyof ChangeRoutineResponses];
+
+export type ResumeRoutineData = {
+  body?: never;
+  path: {
+    agentId: string;
+    routineId: string;
+  };
+  query?: never;
+  url: '/agents/{agentId}/routines/{routineId}/resume';
+};
+
+export type ResumeRoutineErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller does not act on the team
+   */
+  403: unknown;
+  /**
+   * No such agent or routine for this caller
+   */
+  404: unknown;
+};
+
+export type ResumeRoutineResponses = {
+  /**
+   * The routine is active
+   */
+  204: void;
+};
+
+export type ResumeRoutineResponse = ResumeRoutineResponses[keyof ResumeRoutineResponses];
 
 export type GetPushKeyData = {
   body?: never;
@@ -25002,7 +27421,7 @@ export type ListInsightsTracesData = {
   };
   query?: {
     /**
-     * true for only runs of tasks that asked someone in the inbox during the period
+     * true for only runs of tasks with a question that people got in the inbox during the period. One that an agent has first counts once it reaches people
      */
     asked?: boolean;
     /**
@@ -26353,7 +28772,7 @@ export type ReadResourceHclData = {
     'Spotlight-Client'?: string;
   };
   path: {
-    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'memory-sets' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners' | 'team-judges';
+    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'memory-sets' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners' | 'team-judges' | 'agents';
     id: string;
   };
   query?: never;
@@ -26395,7 +28814,11 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
+     * The newer problem types the client knows, separated by commas. Without not-newest-push here, that problem comes as no-runs-to-replay with the same detail
+     */
+    'Spotlight-Known-Problems'?: string;
+    /**
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest push again: it then starts one new check
      */
     'Idempotency-Key': string;
   };
@@ -26424,7 +28847,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), the commit is not the newest push of its pull request and has no check that runs, passed or failed, so none starts (not-newest-push, which GitHub’s delay after a force push can cause: ask once more after about 30 seconds), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
    */
   409: CeilingTooLowProblemResponseDto;
   /**
@@ -26568,7 +28991,7 @@ export type ProposeSearchCandidateErrors = {
    */
   409: ProblemResponseDto;
   /**
-   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path
+   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path
    */
   422: ProblemResponseDto;
 };
@@ -27637,6 +30060,71 @@ export type ListTaskChangeStacksResponses = {
 
 export type ListTaskChangeStacksResponse = ListTaskChangeStacksResponses[keyof ListTaskChangeStacksResponses];
 
+export type ReadChangeStackData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}';
+};
+
+export type ReadChangeStackErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChangeStackResponses = {
+  200: ChangeStackResponseDto;
+};
+
+export type ReadChangeStackResponse = ReadChangeStackResponses[keyof ReadChangeStackResponses];
+
+export type GenerateChangeStackAgainData = {
+  body?: never;
+  path: {
+    teamId: string;
+    stackId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/change-stacks/{stackId}/generate-again';
+};
+
+export type GenerateChangeStackAgainErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Only team members and workspace admins can generate a change stack again
+   */
+  403: unknown;
+  /**
+   * No such change stack for this caller
+   */
+  404: unknown;
+  /**
+   * The stack is already generating or ready, or its change is too large
+   */
+  409: unknown;
+};
+
+export type GenerateChangeStackAgainResponses = {
+  /**
+   * The change stack, which is generating again
+   */
+  200: ChangeStackResponseDto;
+};
+
+export type GenerateChangeStackAgainResponse = GenerateChangeStackAgainResponses[keyof GenerateChangeStackAgainResponses];
+
 export type AnswerStackQuestionData = {
   body: AnswerQuestionRequestDto;
   path: {
@@ -27866,7 +30354,7 @@ export type GenerateChangeStackErrors = {
    */
   401: unknown;
   /**
-   * Not a run this runner claimed
+   * Not a run this runner claimed, or not an attempt of it
    */
   404: unknown;
   /**
@@ -28268,7 +30756,7 @@ export type ConnectIntegrationErrors = {
    */
   409: unknown;
   /**
-   * The integration has no OAuth2 client, or none for its authorization server
+   * The integration has no OAuth2 client, or none for its addresses or authorization server
    */
   422: unknown;
   /**
@@ -28375,6 +30863,9 @@ export type SetMyToolRuleResponses = {
 export type SetMyToolRuleResponse = SetMyToolRuleResponses[keyof SetMyToolRuleResponses];
 
 export type CreateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };
@@ -28544,6 +31035,9 @@ export type ReadIntegrationResponses = {
 export type ReadIntegrationResponse = ReadIntegrationResponses[keyof ReadIntegrationResponses];
 
 export type UpdateIntegrationData = {
+  /**
+   * The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one
+   */
   body: {
     [key: string]: unknown;
   };

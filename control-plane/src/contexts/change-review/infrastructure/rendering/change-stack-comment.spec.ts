@@ -138,6 +138,7 @@ describe('ChangeStackComment', () => {
           status: check.statusAt(NOW),
           skip: null,
           wholeFailed: check.wholeFailed,
+          unchecked: { contents: [], submodules: [] },
           whole: check.outcome?.whole ?? null,
           layers: check.outcome?.layers ?? [],
         },

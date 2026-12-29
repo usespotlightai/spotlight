@@ -60,6 +60,7 @@ import {
   patternSeedJudging,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
+import { inTheFormOf } from '@replays/domain/services/field-comparison';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
@@ -97,6 +98,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -297,7 +299,12 @@ export class StationChangeTests {
       );
     }
 
-    const checked = await this.checked(request, live, station);
+    const checked = await this.checked(
+      request,
+      live,
+      station,
+      live.search.keep,
+    );
 
     if (!checked.ok) {
       return checked.outcome;
@@ -397,7 +404,7 @@ export class StationChangeTests {
       return this.refused('station-gone');
     }
 
-    const checked = await this.checked(request, seed, station);
+    const checked = await this.checked(request, seed, station, active.keep);
 
     if (!checked.ok) {
       return checked.outcome;
@@ -452,11 +459,12 @@ export class StationChangeTests {
       requestedAimOf(pattern, byPerson ? 'person' : 'spotlight', {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
-      });
+      }).keeping(policy.keep);
     const stepped =
       proven?.mayStepDown({
         askedBySpotlight: 'ask' in opening,
         agentless: request.mode === 'test',
+        keep: policy.keep,
       }) === true
         ? await this.ladderOf(proven, live, request)
         : proven;
@@ -496,12 +504,12 @@ export class StationChangeTests {
       });
     }
 
-    // A pick that could not land on the declared source as tested is not worth searching for.
-    const drift = await this.drifts.of(request.lineId, stationId);
+    const drifted = await this.refusedForSource(request);
 
-    if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
-      return this.refused('source-drifted', { drift });
+    if (drifted) {
+      return drifted;
     }
+
     const givingWay = replacing?.search ?? null;
     const checkedFor = async (refresh: SetRefresh) =>
       this.readyFor({
@@ -694,6 +702,18 @@ export class StationChangeTests {
       : this.refused('search-running', { keptChanging: true });
   }
 
+  // A pick that could not land on the declared source as tested is not worth searching for. Whether this very change can be written there is not asked: whoever wants it tested can write it by hand.
+  private async refusedForSource({
+    lineId,
+    stationId,
+  }: StationChangeTestRequest): Promise<StationChangeTestOutcome | null> {
+    const drift = await this.drifts.of(lineId, stationId);
+
+    return drift.kind === 'drifted' || drift.kind === 'unwritable'
+      ? this.refused('source-drifted', { drift })
+      : null;
+  }
+
   private async joined(
     seen: Search,
     request: StationChangeTestRequest,
@@ -702,6 +722,12 @@ export class StationChangeTests {
   ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesRequests) {
       return this.refused('search-running');
+    }
+
+    const drifted = await this.refusedForSource(request);
+
+    if (drifted) {
+      return drifted;
     }
 
     const stationId = request.stationId;
@@ -784,6 +810,12 @@ export class StationChangeTests {
   ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesAsks) {
       return this.refused('search-running');
+    }
+
+    const drifted = await this.refusedForSource(request);
+
+    if (drifted) {
+      return drifted;
     }
 
     const stationId = request.stationId;
@@ -937,13 +969,14 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     seed: SearchSeedConfig,
     station: StationView,
+    keep: readonly SearchableField[],
   ): Promise<Checked> {
     const teamKey = await this.people.teamKey(request.teamId);
     const validated = await this.configs.validate(
       request.lineId,
       request.stationId,
       isBlock(request.fields)
-        ? seed.block.overlaidWith(request.fields)
+        ? inTheFormOf(seed.block, seed.block.overlaidWith(request.fields))
         : request.fields,
     );
     const address = nonEmpty(teamKey)
@@ -962,6 +995,7 @@ export class StationChangeTests {
       proposed: validated,
       askedAbout: [],
       requester: request.requester,
+      keep,
     });
 
     if (!proposal.ok) {

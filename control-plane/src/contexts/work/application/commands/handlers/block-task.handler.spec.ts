@@ -140,7 +140,7 @@ describe('BlockTaskHandler', () => {
       handler.execute(
         new BlockTaskCommand('team_1', 'task_2', ['task_1'], 'user_1'),
       ),
-    ).rejects.toThrow('already waits for this task');
+    ).rejects.toThrow('already depends on this task');
     expect(saved).toEqual([]);
   });
 

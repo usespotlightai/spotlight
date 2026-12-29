@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/acp"
 	v1 "usespotlight.ai/data-plane/runner/internal/acp/v1"
 )
@@ -85,6 +86,7 @@ func played(t *testing.T, recording string) []byte {
 	}
 
 	client, err := v1.Start(context.Background(), acp.Options{
+		As:          account.OwnerOf(nil),
 		Executable:  pretend(t, replaying),
 		Env:         map[string]string{"FRAMES": frames, "PATH": os.Getenv("PATH")},
 		Root:        t.TempDir(),

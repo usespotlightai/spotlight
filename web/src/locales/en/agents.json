@@ -1,0 +1,264 @@
+{
+  "mood": {
+    "idle": "Ready",
+    "queued": "Queued",
+    "thinking": "Thinking",
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "stuck": "Stuck",
+    "merged": "Task merged",
+    "asleep": "Asleep",
+    "paused": "Paused",
+    "atCeiling": "At its ceiling",
+    "waitingForPerson": "Waiting for {{person}}",
+    "waitingForTeam": "Waiting for the team",
+    "unread": "Unread",
+    "inYourThread": "Working in your thread",
+    "inThreadWith": "Working in a thread with {{person}}",
+    "inThread": "Working in a thread"
+  },
+  "agentPage": {
+    "about": "About {{name}}",
+    "placeholder": "Message {{name}}…",
+    "privatePlaceholder": "Message {{name}} privately…",
+    "private": "Private",
+    "hidePanel": "Hide panel",
+    "showPanel": "Show panel",
+    "notOnTeam": "This chat is for the {{team}} team",
+    "notOnTeamDescription": "Join the team to talk to {{name}}.",
+    "chatLoadErrorSubject": "Couldn’t load the chat.",
+    "chatNotFound": "Chat not found",
+    "chatNotFoundDescription": "It may be private to someone else.",
+    "openTeamChat": "Open team chat",
+    "notFound": "Agent not found",
+    "notFoundDescription": "It may have been deleted.",
+    "openAgents": "Open agents",
+    "loadingChat": "Loading chat"
+  },
+  "agentPageSkeleton": {
+    "loading": "Loading agent",
+    "placeholder": "Message…"
+  },
+  "agentHello": {
+    "description": "Say what you need, or tag @{{name}} in an inbox question.",
+    "needsHost": "Connect a host to start {{name}}."
+  },
+  "agentNav": {
+    "title": "Agents",
+    "all": "All agents"
+  },
+  "agentNow": {
+    "doing": "{{doing}}…"
+  },
+  "artifactCard": {
+    "version": "Version {{version}}"
+  },
+  "artifactPane": {
+    "version": "Version",
+    "latest": "Version {{version}}, latest",
+    "title": "Artifact",
+    "copyLink": "Copy link",
+    "share": "Share with team",
+    "more": "More actions",
+    "download": "Download",
+    "delete": "Delete artifact",
+    "notFound": "Artifact not found",
+    "notFoundDescription": "It may have been deleted.",
+    "loadErrorSubject": "Couldn’t load the artifact."
+  },
+  "artifactContent": {
+    "loading": "Loading artifact",
+    "noPreview": "Download this file to open it.",
+    "loadError": "Couldn’t load {{title}}."
+  },
+  "artifactConfirmDialog": {
+    "share": {
+      "title": "Share {{title}} with the team?",
+      "description": "The team also sees later versions.",
+      "confirm": "Share with team",
+      "pending": "Sharing…"
+    },
+    "delete": {
+      "title": "Delete {{title}}?",
+      "description": "This deletes all its versions. You can’t undo this.",
+      "confirm": "Delete artifact",
+      "pending": "Deleting…"
+    }
+  },
+  "threadPane": {
+    "title": "Thread",
+    "placeholder": "Reply…",
+    "label": "Reply in the thread",
+    "replies_one": "{{count}} reply",
+    "replies_other": "{{count}} replies"
+  },
+  "agentAside": {
+    "teamConversation": "Team chat",
+    "privateChats": "Private chats",
+    "threads": "Threads",
+    "artifacts": "Artifacts",
+    "noPrivateChats": "No private chats yet",
+    "noArtifacts": "No artifacts yet",
+    "next": "Planned",
+    "noPlans": "Nothing planned yet",
+    "settings": "Settings",
+    "notebook": "Notebook",
+    "olderChats": "Older chats",
+    "threadsLoadErrorSubject": "Couldn’t load threads.",
+    "chatsLoadErrorSubject": "Couldn’t load chats.",
+    "artifactsLoadErrorSubject": "Couldn’t load artifacts.",
+    "plansLoadErrorSubject": "Couldn’t load plans.",
+    "loading": "Loading",
+    "newChat": "New chat"
+  },
+  "loadErrorSubject": "Couldn’t load the agent.",
+  "threadReplies": {
+    "open": "Open thread: {{title}}, {{when}}",
+    "label": "Open thread",
+    "working": "Working…"
+  },
+  "replyLink": {
+    "to": "Reply to {{name}}, {{time}}",
+    "reply": "Reply in a thread"
+  },
+  "agentPanel": {
+    "resize": "Resize the panel",
+    "close": "Close",
+    "backTo": "Back to {{name}}",
+    "backToThread": "Back to the thread"
+  },
+  "shape": {
+    "flower": "Flower",
+    "diamond": "Diamond",
+    "square": "Square",
+    "clover": "Clover",
+    "star": "Star"
+  },
+  "color": {
+    "amber": "Amber",
+    "red": "Red",
+    "blue": "Blue",
+    "green": "Green",
+    "purple": "Purple",
+    "pink": "Pink",
+    "teal": "Teal",
+    "orange": "Orange",
+    "brown": "Brown"
+  },
+  "agentLookPicker": {
+    "shape": "Shape",
+    "color": "Color"
+  },
+  "agentDraftFields": {
+    "name": "Name",
+    "look": "Avatar",
+    "taken": "Agent {{name}} already exists. Choose another name.",
+    "reserved": "An agent can’t be called {{name}}. Choose another name."
+  },
+  "newAgentDialog": {
+    "title": "Create an agent",
+    "description": "It works with everyone on its team.",
+    "role": "What it does <optional>(optional)</optional>",
+    "rolePlaceholder": "Fixes flaky tests",
+    "team": "Team",
+    "confirm": "Create agent",
+    "full": "A team can have {{most}} agents. Delete one first.",
+    "pending": "Creating…",
+    "nameTitle": "Name your team’s agent",
+    "nameDescription": "It works with everyone on your team."
+  },
+  "agentsPage": {
+    "name": "Name",
+    "role": "What it does",
+    "team": "Team",
+    "empty": "No agents yet",
+    "emptyDescription": "An agent works with everyone on its team.",
+    "create": "Create agent",
+    "status": "Status",
+    "loading": "Loading agents",
+    "loadErrorSubject": "Couldn’t load agents."
+  },
+  "agentSettings": {
+    "fromTerraform": "Terraform manages these settings.",
+    "forAdmins": "Only workspace admins can change its tools, lines and ceiling.",
+    "model": "Model",
+    "prompt": "Prompt",
+    "promptPlaceholder": "Say how it must work, and when it must ask first.",
+    "savePrompt": "Save prompt",
+    "tools": "Tools",
+    "noTools": "No integrations. Define them in Terraform.",
+    "noToolsChosen": "No tools",
+    "lines": "Lines it starts tasks on",
+    "linesDescription": "On all other lines, it asks first.",
+    "noLines": "This team has no lines.",
+    "noLinesChosen": "It asks before it starts a task.",
+    "spending": "Spending",
+    "spendingDescription": "Counts what it does by itself, not the tasks it starts or its answers to people.",
+    "ceiling": "Monthly ceiling",
+    "spent": "{{amount}} spent this month",
+    "ceilingProblem": "Enter a whole number of dollars.",
+    "pause": "Pause",
+    "pauseDescription": "A paused agent answers people but doesn’t start work.",
+    "delete": "Delete agent",
+    "deleteDescription": "This also deletes its team chat, notebook and artifacts.",
+    "deleteNamed": "Delete {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "This also deletes its team chat, notebook and artifacts. You can’t undo this.",
+    "deleteConfirm": "Delete agent",
+    "deleting": "Deleting…",
+    "spentAbout": "About {{amount}} spent this month",
+    "resting": "Its routines and follow-ups rest until {{date}}. What’s left is for questions from tasks.",
+    "spentUnknown": "Couldn’t load what it spent.",
+    "modelLater": "Chosen when a host connects",
+    "deleteError": "Couldn’t delete the agent. Try again.",
+    "loading": "Loading settings",
+    "loadErrorSubject": "Couldn’t load settings."
+  },
+  "plan": {
+    "daily": "Every day at {{time}}",
+    "weekdays": "Weekdays at {{time}}",
+    "days": "{{days}} at {{time}}",
+    "monthly": "Day {{day}} of each month at {{time}}",
+    "hourly": "Every hour",
+    "hours": "Every {{hours}} hours",
+    "minutes": "Every {{minutes}} minutes",
+    "event": "Starts on {{event}}",
+    "otherZone": "{{schedule}}, {{place}} time",
+    "next": "Next on {{when}}",
+    "repeats": "Repeats",
+    "paused": "{{when}}, paused",
+    "options": "Options for {{title}}",
+    "resume": "Resume",
+    "cancel": "Cancel"
+  },
+  "notebook": {
+    "title": "Notebook",
+    "label": "Notebook of {{name}}",
+    "empty": "Nothing in the notebook yet",
+    "emptyDescription": "{{name}} keeps its working notes here.",
+    "loadErrorSubject": "Couldn’t load the notebook.",
+    "loading": "Loading notebook",
+    "edit": "Edit notebook",
+    "save": "Save notebook",
+    "saving": "Saving…",
+    "tooLong": "The notebook can have at most {{most}} characters. It has {{length}} now.",
+    "changed": "The notebook changed while you edited it. Saving replaces the newer text.",
+    "version": "Version",
+    "revision": "Version {{version}}",
+    "latest": "Version {{version}}, latest",
+    "restore": "Restore version",
+    "restoring": "Restoring…",
+    "by": "{{person}}, {{when}}"
+  },
+  "agentTask": {
+    "cancel": "Cancel",
+    "cancelNamed": "Cancel {{title}}"
+  },
+  "agentEntry": {
+    "loading": "Loading what {{name}} said"
+  },
+  "newChat": {
+    "loading": "The agent is loading.",
+    "loadError": "Couldn’t load the agent. Reload the page."
+  }
+}

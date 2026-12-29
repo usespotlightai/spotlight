@@ -20,6 +20,7 @@ import {
   leasedRun,
   recordingRuns,
 } from '@work/application/ports/runs.fake-spec';
+import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -172,7 +173,17 @@ export const runWorksOver = (
   runs: RunsPort = recordingRuns(),
   settings: RepositorySettingsPort = defaultBranchIs('main'),
 ): RunWorks =>
-  new RunWorks(leases, runs, tasks, chats, lines, dispatches, settings, clock);
+  new RunWorks(
+    leases,
+    runs,
+    tasks,
+    chats,
+    lines,
+    dispatches,
+    settings,
+    clock,
+    namedAgentsOf(),
+  );
 
 export const defaultBranchIs = (name: string): RepositorySettingsPort =>
   partial<RepositorySettingsPort>({

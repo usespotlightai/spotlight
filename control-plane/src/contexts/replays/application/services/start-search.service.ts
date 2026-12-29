@@ -105,7 +105,11 @@ export class StartSearch {
     };
     const at = this.clock.now();
     const problems = requested
-      ? unsearchableChanges(live.block, requested.candidate.block)
+      ? unsearchableChanges(
+          live.block,
+          requested.candidate.block,
+          beginning.policy.keep,
+        )
       : [];
 
     if (problems.length > 0) {
@@ -258,6 +262,7 @@ export class StartSearch {
           agent: beginning.agent,
           budget,
           objective: beginning.objective,
+          keep: beginning.policy.keep,
           split,
           calibrates,
           seed: {

@@ -16,6 +16,7 @@ import { SplitDropZones } from '@/components/shell/tabs/SplitDropZones';
 import { TabDrag } from '@/components/shell/tabs/TabDrag';
 import { TabPane } from '@/components/shell/tabs/TabPane';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useTeamsWithAgents } from '@/hooks/api/useAgents';
 import { useSettingUp } from '@/hooks/api/useSettingUp';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useAppTabs } from '@/hooks/useAppTabs';
@@ -49,7 +50,10 @@ export function Workspace({ pages }: WorkspaceProps) {
   const leftAt = useLastPlace(!inSettings);
   const settingUp = useSettingUp(slug, workspace.data);
   const slideFrom = useSlideFrom(inSettings);
-  const tabs = useAppTabs(slug ?? '', workspace.data?.teams ?? []);
+  const tabs = useAppTabs(
+    slug ?? '',
+    useTeamsWithAgents(slug, workspace.data?.teams ?? []),
+  );
   const narrow = useNarrowViewport();
   const overlays = useWorkspaceOverlays(slug, workspace.data?.teams);
   useLiveStream(useInboxNotifier());

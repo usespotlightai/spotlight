@@ -10,11 +10,13 @@ import {
   NOTICED_TASK_EVENT_KINDS,
 } from '@work/application/mappers/bindable-task-event.mapper';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -52,6 +54,7 @@ describe('bindableTaskEventOf', () => {
         'line',
         false,
       ),
+      new TaskAgentSpoke(task, workspace, NotePosition.of(1), new Date()),
       new TaskFinished(task, workspace, station, new Date()),
       new TaskFailed(
         task,
@@ -73,6 +76,8 @@ describe('bindableTaskEventOf', () => {
   it('hears exactly the events it binds', () => {
     expect([...NOTICED_TASK_EVENT_KINDS].sort()).toEqual(
       [
+        'task.agent-spoke',
+        'task.ask-left-to-people',
         'task.asked',
         'task.failed',
         'task.finished',

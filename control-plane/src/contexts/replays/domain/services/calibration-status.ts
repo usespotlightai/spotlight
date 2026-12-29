@@ -261,8 +261,8 @@ export const searchCaveatOf = (
   return status.kind === 'tracks-live' ? null : { kind: 'replay-unread' };
 };
 
-// How far a calibration of the station is from a new reading: one measuring, or a borderline one waiting to grow.
-export type CaveatProgress = 'measuring' | 'growing' | null;
+// How far a calibration of the station is from a new reading: one measuring, one paused, or a borderline one waiting to grow.
+export type CaveatProgress = 'measuring' | 'paused' | 'growing' | null;
 
 export interface SearchabilityCaveat {
   readonly caveat: CalibrationCaveat;
@@ -275,6 +275,7 @@ export const searchabilityCaveatOf = (
   status: CalibrationStatus | null,
   standard: CalibrationStandard,
   live: LiveConfigKey | null,
+  paused = false,
 ): SearchabilityCaveat | null => {
   const caveat =
     gate && gate.kind !== 'refused'
@@ -286,6 +287,9 @@ export const searchabilityCaveatOf = (
   }
   if (status?.measuring) {
     return { caveat, progress: 'measuring' };
+  }
+  if (paused) {
+    return { caveat, progress: 'paused' };
   }
 
   return {

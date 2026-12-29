@@ -103,16 +103,24 @@ export class TakeTurn {
           await this.journals.attemptsOfRun(runId),
           task.lastPersonNoteAt,
         );
+    const unbacked = outcome.handsOver
+      ? await this.claims.unbackedIn(runId, handover, task, line, lastWords)
+      : [];
+    // Hooks can take a while to answer, and a person can stop the run meanwhile.
+    const latest = await this.turns.turnOf(runId, attempt);
+
+    if (!latest) {
+      return;
+    }
+
     const decision = TurnDecision.after({
       task,
       line,
       outcome,
       handover,
       lastWords,
-      stopRequested: turn.stopRequested,
-      unbacked: outcome.handsOver
-        ? await this.claims.unbackedIn(runId, handover, task, line, lastWords)
-        : [],
+      stopRequested: latest.stopRequested,
+      unbacked,
     });
 
     if (decision.kind === 'resume') {

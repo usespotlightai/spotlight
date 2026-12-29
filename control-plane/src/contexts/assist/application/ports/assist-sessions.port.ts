@@ -57,7 +57,30 @@ export interface AssistOrder {
   readonly resultSchema: JsonObject;
 }
 
+/** Names a session that was ordered, as its order did. */
+export type OrderedSession = Pick<
+  AssistOrder,
+  'workspaceId' | 'purpose' | 'key'
+>;
+
+export interface AssistSessionStatesPort {
+  /** What became of a session ordered under this key, or null when none was. It never orders one. */
+  stateOf(ordered: OrderedSession): Promise<AssistState | null>;
+}
+
 export interface AssistSessionsPort {
   /** Orders the session the first time a (workspace, purpose, key) is seen; afterwards reports its state. */
   request(order: AssistOrder): Promise<AssistState>;
+}
+
+/**
+ * What became of a session that was to be taken back: none of it is left to run, so no result comes; a runner took it,
+ * or its result came; or its run is still to be queued, so ask again later.
+ */
+export type Withdrawal = 'withdrawn' | 'under-way' | 'not-queued-yet';
+
+/** For a context that may need a session it ordered no more. */
+export interface AssistWithdrawalsPort {
+  /** Cancels the run of the session while no runner ever took it. */
+  withdraw(ordered: OrderedSession): Promise<Withdrawal>;
 }

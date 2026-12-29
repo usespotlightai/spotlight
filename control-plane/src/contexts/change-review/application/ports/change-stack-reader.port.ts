@@ -22,6 +22,7 @@ export interface ChangeStackSummary {
   readonly id: string;
   readonly repository: string | null;
   readonly state: ChangeStackDto['state'];
+  readonly failure: ChangeStackDto['failure'];
   readonly cohorts: readonly OutlinedCohortDto[];
   readonly check: StackCheckDto | null;
   readonly added: number;
@@ -32,6 +33,12 @@ export interface ChangeStackReaderPort {
   latestForTask(taskId: TaskId, now: Date): Promise<ChangeStackSummary | null>;
 
   latestPerRepository(taskId: TaskId, now: Date): Promise<ChangeStackSummary[]>;
+
+  ofId(
+    stackId: ChangeStackId,
+    viewerId: UserId,
+    now: Date,
+  ): Promise<ChangeStackDto | null>;
 
   ofRun(runId: RunId, viewerId: UserId, now: Date): Promise<ChangeStackDto[]>;
 

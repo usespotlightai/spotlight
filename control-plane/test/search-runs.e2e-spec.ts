@@ -444,6 +444,7 @@ describe('a search run claimed by a runner', () => {
     ).toEqual([]);
     await runner(token)
       .post(`/api/runs/${runId}/change-stacks`, {
+        attempt: 1,
         diff: 'diff --git a/api/src/queue.ts b/api/src/queue.ts\n',
         repository: 'api',
         base: 'a'.repeat(40),

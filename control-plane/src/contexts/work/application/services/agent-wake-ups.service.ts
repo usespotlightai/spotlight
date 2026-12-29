@@ -1,0 +1,205 @@
+import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
+import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { RunsPort } from '@runs/application/ports/runs.port';
+import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import type { WakeUpCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import type { WakeUpLapsedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
+import type { WakeUpRefusedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+
+// What an agent reads later when it could not start for it.
+const NEWS: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
+
+// Gives each wake-up of an agent a run in the chat it belongs to, and tells the agent how it went.
+export class AgentWakeUps {
+  constructor(
+    private readonly chats: ChatRepository,
+    private readonly dispatch: ChatDispatching,
+    private readonly wakeUps: WakeUpsPort,
+    private readonly spending: AgentSpendingPort,
+    private readonly runs: RunsPort,
+    private readonly transaction: TransactionPort,
+    private readonly clock: ClockPort,
+  ) {}
+
+  async onAdmitted(event: WakeUpAdmittedIntegrationEvent): Promise<void> {
+    const woken = await this.transaction.inTransaction(async () => {
+      const known = await this.placeOf(event);
+      const place = known
+        ? { chat: known, isNew: false }
+        : event.place.kind === 'outside'
+          ? { chat: this.threadFor(event), isNew: true }
+          : null;
+
+      if (!place) {
+        return false;
+      }
+
+      const { chat } = place;
+
+      const waking = chat.woken(
+        ChatWakeUp.of({
+          reference: event.wakeUpId,
+          trust: event.trust,
+          causes: event.causes,
+        }),
+        this.clock.now(),
+      );
+
+      if (waking !== chat) {
+        await this.stored(
+          waking.wantsFollowUp ? await this.dispatch.takenUp(waking) : waking,
+          place.isNew,
+        );
+      }
+
+      return true;
+    });
+
+    if (!woken) {
+      await this.wakeUps.cancel(event.wakeUpId);
+    }
+  }
+
+  // Before the run is enqueued, so that the agent knows its cost and its end by the run. False when the wake-up is
+  // over, so its run must not start.
+  async starting(chat: Chat, runId: RunId): Promise<boolean> {
+    const wakeUp = chat.wakeUpOf(runId);
+
+    if (
+      wakeUp &&
+      (await this.wakeUps.start(wakeUp.reference, runId)) === 'over'
+    ) {
+      return false;
+    }
+
+    if (chat.purpose === 'summarizing' && chat.scope.agent) {
+      await this.spending.charge({ agentId: chat.scope.agent, runId });
+    }
+
+    return true;
+  }
+
+  async ended(chatId: ChatId, runId: RunId, answered: boolean): Promise<void> {
+    const wakeUp = (await this.chats.find(chatId))?.wakeUpOf(runId);
+
+    if (wakeUp) {
+      await this.wakeUps.ended(
+        runId,
+        !answered ? 'failed' : wakeUp.isQuiet ? 'quiet' : 'spoke',
+      );
+    }
+  }
+
+  // It waited too long, or its place is gone. Without this it would wait in the chat for a run that never starts.
+  async over(
+    event: WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent,
+  ): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const chat = await this.placeOf(event);
+      const left = chat?.wakeUpOver(event.wakeUpId, this.clock.now());
+
+      if (left && left !== chat) {
+        await this.chats.save(left);
+      }
+    });
+  }
+
+  // The agent stopped before its turn came. A question goes to people, and a look back or a routine is over: only news waits.
+  async refused(event: WakeUpRefusedIntegrationEvent): Promise<void> {
+    if (!event.causes.some(({ kind }) => NEWS.has(kind))) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const chat = await this.placeOf(event);
+      const owed = chat?.missWakeUp(this.clock.now());
+
+      if (owed && owed !== chat) {
+        await this.chats.save(owed);
+      }
+    });
+  }
+
+  // Whose wake-up a run was, and what for. Null where no wake-up started it.
+  async wakeUpOf(
+    chatId: ChatId,
+    runId: RunId,
+  ): Promise<{
+    readonly agent: AgentId;
+    readonly causes: ChatWakeUp['causes'];
+  } | null> {
+    const chat = await this.chats.find(chatId);
+    const wakeUp = chat?.wakeUpOf(runId);
+
+    return chat?.scope.agent && wakeUp
+      ? { agent: chat.scope.agent, causes: wakeUp.causes }
+      : null;
+  }
+
+  // A person does not wait behind a run that nobody asked for. One that a runner works on takes the message instead. One
+  // that waits in the queue is cancelled, also when it had begun before, as after a runner that was lost: its wake-up gets
+  // another run after the person's, and the agent is charged for both. The chat hears of the cancelled run like of any
+  // other that ended, and turns to the person then.
+  async letPersonGoFirst(chatId: ChatId): Promise<void> {
+    const chat = await this.chats.find(chatId);
+
+    if (chat?.currentRunId && chat.delaysAPerson) {
+      await this.runs.cancelIfQueued(
+        chat.currentRunId,
+        'A person wrote, and goes first.',
+      );
+    }
+  }
+
+  private stored(chat: Chat, isNew: boolean): Promise<void> {
+    return isNew ? this.chats.add(chat) : this.chats.save(chat);
+  }
+
+  // A thread for something outside is named by its wake-up, so that hearing of it again finds the same one.
+  private async placeOf({
+    agentId,
+    wakeUpId,
+    place,
+  }: Pick<
+    WakeUpAdmittedIntegrationEvent,
+    'agentId' | 'wakeUpId' | 'place'
+  >): Promise<Chat | null> {
+    switch (place.kind) {
+      case 'main':
+        return this.chats.mainOf(AgentId.of(agentId));
+      case 'outside':
+        return this.chats.find(ChatId.of(wakeUpId));
+      case 'thread':
+      case 'private':
+        return nonEmpty(place.reference)
+          ? this.chats.find(ChatId.of(place.reference))
+          : null;
+    }
+  }
+
+  private threadFor(event: WakeUpAdmittedIntegrationEvent): Chat {
+    return Chat.openThread({
+      id: ChatId.of(event.wakeUpId),
+      workspaceId: WorkspaceId.of(event.workspaceId),
+      teamId: TeamId.of(event.teamId),
+      agent: AgentId.of(event.agentId),
+      title: ChatTitle.openedWith(
+        event.causes[0]?.subject ?? 'Something happened',
+      ),
+      now: this.clock.now(),
+    });
+  }
+}

@@ -9,6 +9,7 @@ const CHECK_SKIPS = [
   'provision-failed',
   'queue-timeout',
   'content-left-out',
+  'secret-redacted',
   'skipped',
   'not-generated',
   'no-check-asked',

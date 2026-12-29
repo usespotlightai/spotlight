@@ -290,9 +290,10 @@ const configChecksOf = (history: History): StationConfigChecks => {
         }),
     }),
     {
-      changedIn: async () => [
-        { repository: 'acme/infra', path: 'line/prompt.md' },
-      ],
+      changedIn: async () => ({
+        files: [{ repository: 'acme/infra', path: 'line/prompt.md' }],
+        complete: true,
+      }),
     },
     partial<StationRunsPort>({
       between: async (_place, { after, until, count }) =>

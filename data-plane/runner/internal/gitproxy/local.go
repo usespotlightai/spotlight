@@ -42,7 +42,10 @@ func (s localService) name() string {
 // localRequest finds the copy a request is for. Only paths and services the runner registered come back, so
 // nothing the request says reaches git's command line.
 func localRequest(local *localRepositories, r *http.Request, prefix string) (bare string, service localService, advertises, ok bool) {
-	relative := strings.TrimPrefix(r.URL.Path, prefix)
+	relative, ok := strings.CutPrefix(r.URL.Path, prefix)
+	if !ok {
+		return "", 0, false, false
+	}
 
 	switch {
 	case strings.HasSuffix(relative, "/info/refs"):

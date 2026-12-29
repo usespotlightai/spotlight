@@ -5,6 +5,7 @@ import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
+import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import { MarkdownCommentBodies } from '@change-review/infrastructure/rendering/markdown-comment-bodies';
 import type { StickyComment } from '@github/application/ports/pull-request-comments.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -80,7 +81,14 @@ const posting = (
   over: {
     pullRequest?: string | null;
     pullRequests?: readonly string[];
-    stacks?: readonly { repository: string | null; run: string }[];
+    stacks?: readonly {
+      repository: string | null;
+      run: string;
+      failure?: StackFailure;
+      generating?: boolean;
+    }[];
+    /** Runs while the comment is being written. */
+    writing?: () => void;
     failing?: 'run' | 'task' | 'connection' | 'upsert';
     trial?: boolean;
   } = {},
@@ -104,14 +112,22 @@ const posting = (
 
           return {
             id: stack.id.value,
+            runId: each.run,
             repository: stack.repository?.value ?? null,
-            state: stack.state,
+            state:
+              each.generating === true
+                ? 'generating'
+                : each.failure
+                  ? 'failed'
+                  : stack.state,
+            failure: each.failure ?? null,
             cohorts: stack.cohorts,
             check: null,
             added: 0,
             removed: 0,
           };
         }),
+      ofId: async () => null,
       ofRun: async () => [],
       ofTask: async () => [],
       visibilityOf: async () => null,
@@ -161,6 +177,7 @@ const posting = (
           reviewedPullRequest: null,
           reviewing: false,
           currentRunId: null,
+          working: false,
         };
       },
       taskWithPullRequest: async () => null,
@@ -174,9 +191,10 @@ const posting = (
         if (over.failing === 'upsert') {
           await unreachable();
         }
+        over.writing?.();
         upserted.push(comment);
       },
-      delete: async () => {},
+      delete: unreachable,
     },
     { now: () => NOW, sleep: async () => {} },
     {
@@ -258,6 +276,43 @@ describe('PostChangeStackComment', () => {
     );
   });
 
+  it.each(['not-generated', 'broke-rules', 'insufficient-credits'] as const)(
+    'says that the newest stack failed, and not that it was %s',
+    async (failure) => {
+      const { poster, upserted } = posting({
+        stacks: [{ repository: 'widgets', run: 'run-2', failure }],
+      });
+
+      await poster.ofTask(TaskId.of('task-1'));
+
+      expect(upserted.map((each) => each.body)).toEqual([
+        '### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can try again: **[open the change stack in Spotlight](https://app.example/tasks/task-1/changes?repository=widgets)**',
+      ]);
+    },
+  );
+
+  it('says that the newest change is too large, and offers no other try', async () => {
+    const { poster, upserted } = posting({
+      stacks: [{ repository: 'widgets', run: 'run-2', failure: 'too-large' }],
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toHaveLength(1);
+    expect(upserted[0]?.body).toContain('too large');
+    expect(upserted[0]?.body).not.toContain('again');
+  });
+
+  it('keeps what is there while the newest stack generates', async () => {
+    const { poster, upserted } = posting({
+      stacks: [{ repository: 'widgets', run: 'run-2', generating: true }],
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toEqual([]);
+  });
+
   it('never comments for a trial, whatever its run says of a task', async () => {
     const { poster, upserted } = posting({ trial: true });
 
@@ -282,5 +337,22 @@ describe('PostChangeStackComment', () => {
         'unreachable',
       );
     }
+  });
+
+  it('writes again when the stack changed while it wrote, so an older text never stays', async () => {
+    const stacks: { repository: string | null; run: string }[] = [
+      { repository: null, run: 'run-1' },
+    ];
+    const { poster, upserted } = posting({
+      stacks,
+      writing: () => {
+        stacks.splice(0, 1, { repository: 'widgets', run: 'run-2' });
+      },
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toHaveLength(2);
+    expect(upserted[1]?.body).toContain('?repository=widgets');
   });
 });

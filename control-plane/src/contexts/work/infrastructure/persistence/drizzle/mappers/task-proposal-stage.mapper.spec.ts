@@ -1,5 +1,6 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import {
   proposalStageOf,
@@ -15,6 +16,7 @@ const open: StoredProposalStage = {
   taskId: null,
   decidedAt: null,
   replacedBy: null,
+  dismissedBecause: null,
 };
 
 const rejected = (problem: string) =>
@@ -47,7 +49,7 @@ describe('proposalStageOf', () => {
     expect(proposalStageOf(open)).toEqual({ kind: 'open' });
     expect(
       proposalStageOf({ ...open, state: 'dismissed', decidedAt: AT }),
-    ).toEqual({ kind: 'dismissed', decidedAt: AT });
+    ).toEqual({ kind: 'dismissed', decidedAt: AT, because: null });
     expect(() => proposalStageOf({ ...open, decidedAt: AT })).toThrow(
       rejected('is open but was decided'),
     );
@@ -91,5 +93,21 @@ describe('proposalStageOf', () => {
     ).toThrow(
       rejected('is replaced by a proposal that does not come after it'),
     );
+  });
+
+  it('keeps why a person dismissed it, and only then', () => {
+    const dismissed = { ...open, state: 'dismissed', decidedAt: AT } as const;
+
+    expect(
+      proposalStageOf({ ...dismissed, dismissedBecause: 'Too risky' }),
+    ).toEqual({
+      kind: 'dismissed',
+      decidedAt: AT,
+      because: DismissalReason.of('Too risky'),
+    });
+    expect(proposalStageOf(dismissed)).toMatchObject({ because: null });
+    expect(() =>
+      proposalStageOf({ ...open, dismissedBecause: 'Too risky' }),
+    ).toThrow(rejected('is open with a reason why it was dismissed'));
   });
 });

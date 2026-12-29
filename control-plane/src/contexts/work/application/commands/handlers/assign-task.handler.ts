@@ -33,9 +33,12 @@ export class AssignTaskHandler implements CommandHandlerPort<
   private async assign(command: AssignTaskCommand): Promise<void> {
     const teamId = TeamId.of(command.teamId);
 
-    (
-      await this.access.standingOn(teamId, UserId.of(command.viewerId))
-    ).assertActsOnTasks(() => new UnknownTaskError(command.taskId));
+    const { team, actors } = await this.access.viewerOn(
+      teamId,
+      UserId.of(command.viewerId),
+    );
+
+    team.assertActsOnTasks(() => new UnknownTaskError(command.taskId));
 
     const members = await this.access.membersOf(teamId);
 
@@ -57,7 +60,7 @@ export class AssignTaskHandler implements CommandHandlerPort<
 
       await this.tasks.save(
         nonEmpty(command.assigneeId)
-          ? task.assign(UserId.of(command.assigneeId), members)
+          ? task.giveTo(UserId.of(command.assigneeId), members, actors)
           : task.unassign(),
       );
     });

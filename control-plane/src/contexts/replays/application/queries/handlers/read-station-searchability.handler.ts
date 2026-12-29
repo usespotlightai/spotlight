@@ -140,6 +140,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         claimFlips: gates?.claimFlips ?? [],
         liveRunsAwaited,
       });
+      const paused = set ? await this.calibrations.pauseOf(set) : null;
       const caveat =
         (gates?.refusals.length ?? 0) === 0 && liveRunsAwaited === null
           ? searchabilityCaveatOf(
@@ -147,6 +148,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               status,
               this.calibrations.standard,
               live,
+              paused !== null,
             )
           : null;
       const lack = set ? await this.calibrations.sentBackLackOf(set) : null;
@@ -172,7 +174,6 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const judging = judgeStatusOf(
         await this.teamJudges.of(TeamId.of(query.teamId)),
       );
-      const paused = set ? await this.calibrations.pauseOf(set) : null;
       const drafted =
         set && reasons.some((each) => each.kind === 'replay-off-live')
           ? await this.judges.stationDraft(set)
@@ -221,7 +222,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
           kind: paused.pause.kind,
           needed: pausedNeedOf(paused.pause),
           note: calibrationPauseText(paused.pause),
-          todo: calibrationPauseTodo(paused.pause),
+          todo: calibrationPauseTodo(
+            paused.pause,
+            paused.holdsSearches && live.search?.enabled === true,
+          ),
           raise: ceilingRaiseView(
             pausedRaise,
             pausedRaise

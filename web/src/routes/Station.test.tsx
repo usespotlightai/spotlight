@@ -25,6 +25,7 @@ const SEARCH = {
   iterations: null,
   repeats: null,
   objective: null,
+  keep: [],
 };
 
 const line = {
@@ -345,7 +346,7 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
             })),
             sentBackLack: lackOf(sentBackNote()),
             judge: {
-              judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+              judgedBy: 'claude-opus-5-5 (high) on profile careful',
               heldBecause: null,
             },
           },
@@ -554,7 +555,7 @@ const TOO_FEW_PAIRED = {
   blocking: true,
   severity: 'warning',
   reason: 'Too few tasks were replayed twice to calibrate.',
-  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Calibrate the station.',
 };
 
 const CALIBRATION_PLAN = {
@@ -571,7 +572,7 @@ const CALIBRATION_PLAN = {
   resumes: null,
   refusal: null,
   judge: {
-    judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+    judgedBy: 'claude-opus-5-5 (high) on profile careful',
     heldBecause: null,
   },
 };
@@ -653,7 +654,7 @@ describe('Station', () => {
     renderAt('station_2');
 
     expect(
-      screen.getByRole('status', { name: 'Loading the station' }),
+      screen.getByRole('status', { name: 'Loading station' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Station not found')).not.toBeInTheDocument();
   });
@@ -664,7 +665,7 @@ describe('Station', () => {
     renderAt('station_2');
 
     const overview = screen.getByRole('status', {
-      name: 'Loading the station',
+      name: 'Loading station',
     });
     expect(overview).toHaveTextContent('What needs attention');
     expect(overview).toHaveTextContent('Runs');
@@ -679,7 +680,7 @@ describe('Station', () => {
     renderAt('station_2');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The station could not be loaded.',
+      'Couldn’t load the station.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -700,7 +701,7 @@ describe('Station', () => {
     it('says nothing runs at the backlog, offering no tabs', () => {
       renderAt('station_0');
 
-      expect(screen.getByText(/Nothing runs at a backlog/)).toBeInTheDocument();
+      expect(screen.getByText(/Tasks wait in the backlog/)).toBeInTheDocument();
       expect(
         screen.queryByRole('navigation', { name: 'Station' }),
       ).not.toBeInTheDocument();
@@ -710,7 +711,7 @@ describe('Station', () => {
       renderAt('station_3');
 
       expect(
-        screen.getByText(/the line is done with them/),
+        screen.getByText(/Completed tasks arrive here/),
       ).toBeInTheDocument();
       expect(
         screen.queryByRole('heading', { name: 'Worth improving' }),
@@ -913,10 +914,10 @@ describe('Station', () => {
           ?.querySelector('[aria-describedby]');
 
       expect(hintOf('Run on task')).toHaveAccessibleDescription(
-        'Which run of the task at this station this is. 1 is the first run of the task here.',
+        'Run number for this task at this station, starting at 1.',
       );
       expect(hintOf('Task’s pull requests')).toHaveAccessibleDescription(
-        /A dash shows that the task has no pull request\.$/,
+        /A dash means the task has no pull requests\.$/,
       );
     });
 
@@ -948,7 +949,7 @@ describe('Station', () => {
       renderAt('station_2');
 
       expect(
-        screen.getByRole('status', { name: 'Loading the station’s runs' }),
+        screen.getByRole('status', { name: 'Loading station runs' }),
       ).toBeInTheDocument();
     });
 
@@ -960,7 +961,7 @@ describe('Station', () => {
       renderAt('station_2');
 
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The station’s runs could not be loaded.',
+        'Couldn’t load the station’s runs.',
       );
 
       await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -1150,7 +1151,7 @@ describe('Station', () => {
           blocking: true,
           severity: 'warning',
           reason: 'The line has no replay_check block.',
-          todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+          todo: 'Add a replay_check block to the line to set the budget for calibration.',
         },
       ]);
 
@@ -1174,7 +1175,12 @@ describe('Station', () => {
       await user.click(screen.getByRole('button', { name: 'Calibrate' }));
       expect(
         screen.getByText(
-          'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
+          '30 tasks, 2 repeats: 60 runs at about $16.80 plus $18.00 for judging, within the $40.00 limit.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Judged by claude-opus-5-5 (high) on profile careful.',
         ),
       ).toBeInTheDocument();
       await user.click(
@@ -1230,7 +1236,7 @@ describe('Station', () => {
       await user.click(screen.getByRole('button', { name: 'Calibrate' }));
       expect(
         screen.getByText(
-          'Plan: 30 tasks, 2 repeats: 60 runs, about $31.82 with judging, over the $8.00 ceiling.',
+          'Estimated cost for 30 tasks, 2 repeats: 60 runs including judging: $31.82. This exceeds the $8.00 limit.',
         ),
       ).toBeInTheDocument();
       expect(screen.queryByText(/replay_check ceiling\.$/)).toBeNull();
@@ -1309,8 +1315,8 @@ describe('Station', () => {
           kind: 'no-runs-to-replay',
           blocking: true,
           severity: 'info',
-          reason: 'The station has no accepted runs to replay.',
-          todo: 'Please accept work done at this station.',
+          reason: 'No accepted runs to replay.',
+          todo: 'Review and accept eligible work at this station.',
         },
       ]);
 
@@ -1318,9 +1324,7 @@ describe('Station', () => {
 
       const attention = sectionTitled('What needs attention');
       expect(attention).toHaveTextContent('All signals are healthy');
-      expect(attention).toHaveTextContent(
-        'The station has no accepted runs to replay.',
-      );
+      expect(attention).toHaveTextContent('No accepted runs to replay.');
     });
 
     it('keeps the shape of the activity while its config search status loads, and says nothing about health', () => {
@@ -1344,7 +1348,7 @@ describe('Station', () => {
 
       const attention = sectionTitled('What needs attention');
       expect(attention).toHaveTextContent(
-        'The station’s config search status could not be loaded.',
+        'Couldn’t load the station’s configuration search status.',
       );
       expect(attention).not.toHaveTextContent('All signals are healthy');
     });
@@ -1425,7 +1429,9 @@ describe('Station', () => {
       expect(open.getByText('Calibrating the station')).toBeInTheDocument();
       expect(open.getByText(/\$4\.53 of \$6\.00 spent$/)).toBeInTheDocument();
       expect(
-        open.getByText(/No pool or host can take this judging run\./),
+        open.getByText(
+          /Connect a compatible pool or host to start this judging run\./,
+        ),
       ).toBeInTheDocument();
     });
 
@@ -1440,12 +1446,12 @@ describe('Station', () => {
 
       expect(
         open.getByText(
-          'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 138 runs, about $6.90, judging not priced yet',
+          '4 pattern tasks and 10 others, 2 repeats, up to 4 candidates. Estimated cost for 138 runs: $6.90. Judging cost unknown.',
         ),
       ).toBeInTheDocument();
       expect(
         open.getByText(
-          'The live config showed the pattern in 6 of 8 replays of its tasks, and 1 of 20 on the others.',
+          'With the live configuration, the pattern appeared in 6 of 8 replays of affected tasks and 1 of 20 other replays.',
         ),
       ).toBeInTheDocument();
       expect(
@@ -1609,7 +1615,7 @@ describe('Station', () => {
       const attention = sectionTitled('What needs attention');
 
       expect(attention).toHaveTextContent(
-        'The station’s patterns and tests could not be loaded.',
+        'Couldn’t load the station’s patterns and tests.',
       );
       expect(attention).not.toHaveTextContent('All signals are healthy');
     });
@@ -1680,7 +1686,7 @@ describe('Station', () => {
         ).getByRole('link', { name: /49\.3× its baseline/ }),
       ).toBeInTheDocument();
       expect(sectionTitled('What needs attention')).toHaveTextContent(
-        'The station’s patterns and tests could not be loaded.',
+        'Couldn’t load the station’s patterns and tests.',
       );
     });
 
@@ -1873,7 +1879,20 @@ describe('Station', () => {
       );
       expect(
         document.querySelector('[data-slot="pass-share"]'),
-      ).toHaveTextContent('The question and every claim are met');
+      ).toHaveTextContent(
+        'The answer meets the question requirements and all claims',
+      );
+    });
+
+    it('names who judges as a row of the judge’s list', () => {
+      renderAt('station_2', 'config');
+
+      const judgedBy = within(sectionTitled('Judge')).getByText('Judged by');
+
+      expect(judgedBy.tagName).toBe('DT');
+      expect(judgedBy.nextElementSibling).toHaveTextContent(
+        /^claude-opus-5-5 \(high\) on profile careful$/,
+      );
     });
 
     it('says under the judge when the station needs runs people sent back to calibrate (R10-17)', () => {

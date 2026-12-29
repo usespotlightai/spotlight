@@ -22,6 +22,7 @@ import type { RunRecordEnded } from '@insights/domain/events/run-record-ended.ev
 import type { StationAlertFired } from '@insights/domain/events/station-alert-fired.event';
 import type { StationAlertReopened } from '@insights/domain/events/station-alert-reopened.event';
 import type { StationAlertResolved } from '@insights/domain/events/station-alert-resolved.event';
+import type { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { observedPullRequestOf } from '@insights/presentation/events/github-pull-request.translation';
 import { runEndedOf } from '@insights/presentation/events/run-ended.translation';
@@ -86,6 +87,18 @@ import {
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
 import {
+  TASK_AGENT_ANSWER_CORRECTED,
+  type TaskAgentAnswerCorrectedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-agent-answer-corrected.integration-event';
+import {
+  TASK_ANSWERED_BY_AGENT,
+  type TaskAnsweredByAgentIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-answered-by-agent.integration-event';
+import {
+  TASK_ASK_LEFT_TO_PEOPLE,
+  type TaskAskLeftToPeopleIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
+import {
   TASK_ASKED,
   type TaskAskedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-asked.integration-event';
@@ -105,6 +118,10 @@ import {
   TASK_PASSED,
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
+import {
+  TASK_QUESTION_TAKEN,
+  type TaskQuestionTakenIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-question-taken.integration-event';
 import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
@@ -398,7 +415,32 @@ export const insightsSubscribers = (
       handlers.recordingTaskActions.asked({
         ...event,
         drivenByAPerson: event.driver === 'person',
+        agentFirst: event.agentFirst === true,
       }),
+  ),
+  subscribing<TaskAskLeftToPeopleIntegrationEvent>(
+    'insights.record-question-left-to-people',
+    [TASK_ASK_LEFT_TO_PEOPLE],
+    async ({ askedAt, ...event }) => {
+      if (nonEmpty(askedAt)) {
+        await handlers.recordingTaskActions.leftToPeople({ ...event, askedAt });
+      }
+    },
+  ),
+  subscribing<TaskQuestionTakenIntegrationEvent>(
+    'insights.record-question-taken-by-a-person',
+    [TASK_QUESTION_TAKEN],
+    (event) => handlers.recordingTaskActions.taken(event),
+  ),
+  subscribing<TaskAnsweredByAgentIntegrationEvent>(
+    'insights.record-question-answered-by-agent',
+    [TASK_ANSWERED_BY_AGENT],
+    (event) => handlers.recordingTaskActions.answeredByAgent(event),
+  ),
+  subscribing<TaskAgentAnswerCorrectedIntegrationEvent>(
+    'insights.record-corrected-agent-answer',
+    [TASK_AGENT_ANSWER_CORRECTED],
+    (event) => handlers.recordingTaskActions.agentCorrected(event),
   ),
   subscribing<TaskAskedIntegrationEvent>(
     'insights.record-asking-run',
@@ -410,6 +452,20 @@ export const insightsSubscribers = (
         taskId: TaskId.of(event.taskId),
         drivenByAPerson: event.driver === 'person',
         runAsked: event.runAsked,
+        agentFirst: event.agentFirst === true,
+      }),
+  ),
+  subscribing<TaskQuestionReachedPeople>(
+    'insights.record-run-whose-question-reached-people',
+    ['task-actions.question-reached-people'],
+    (event) =>
+      handlers.asking.asked({
+        runId: event.runId,
+        workspaceId: event.workspaceId,
+        taskId: event.taskId,
+        drivenByAPerson: false,
+        runAsked: true,
+        agentFirst: false,
       }),
   ),
   subscribing<TaskActedOnIntegrationEvent>(

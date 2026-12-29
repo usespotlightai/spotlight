@@ -30,7 +30,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Your workspaces could not be loaded.'),
+      await canvas.findByText('Couldn’t load your workspaces.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -42,7 +42,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };

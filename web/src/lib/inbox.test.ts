@@ -592,13 +592,13 @@ describe('workingWordsOf', () => {
         activity: 'needs-action',
         background: [],
       }),
-    ).toBe('Build needs a permission…');
+    ).toBe('Build needs permission…');
     expect(
       workingWordsOf('in-progress', 'Build', {
         activity: 'waiting-for-background',
         background: [command],
       }),
-    ).toBe('Build waits for background work…');
+    ).toBe('Build is waiting for background work to finish…');
     expect(
       workingWordsOf('in-progress', 'Build', {
         activity: 'working',
@@ -641,7 +641,7 @@ describe('chatPreviewOf', () => {
 
   it('says how far the run of a chat has come', () => {
     expect(chatPreviewOf(chat({ progress: 'queued' }))).toBe(
-      'Queued. Agent starts when a runner is free.',
+      'Agent is waiting for an available runner.',
     );
   });
 
@@ -661,7 +661,7 @@ describe('chatPreviewOf', () => {
         }),
       ),
     ).toBe(
-      'Queued: dev-host, the only host that can take this chat, has been offline.',
+      'Queued. dev-host is the only compatible host for this chat and is offline.',
     );
   });
 
@@ -761,19 +761,19 @@ describe('answerPlaceholder', () => {
 
   it('says the station reads the answer when it has an agent', () => {
     expect(answerPlaceholder('Triage', stations)).toBe(
-      'Triage reads your answer and decides the next step…',
+      'Triage is reviewing your reply…',
     );
   });
 
   it('says nobody reads it at a station without an agent, and how to continue', () => {
     expect(answerPlaceholder('Backlog', stations)).toBe(
-      'Backlog has no agent to read your answer. To continue, move the task to a station with an agent…',
+      'Backlog has no agent to process your reply. Move the task to a station with an agent to continue.',
     );
   });
 
   it('says the station reads the answer until the line loads', () => {
     expect(answerPlaceholder('Backlog', undefined)).toBe(
-      'Backlog reads your answer and decides the next step…',
+      'Backlog is reviewing your reply…',
     );
   });
 });

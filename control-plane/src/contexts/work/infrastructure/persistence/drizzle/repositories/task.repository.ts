@@ -13,6 +13,7 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -37,8 +38,6 @@ import type {
   TaskShare,
 } from '@work/domain/repositories/task.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
-import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
-import { Approval } from '@work/domain/value-objects/approval.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
@@ -48,6 +47,8 @@ import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
@@ -60,6 +61,7 @@ import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
 import { RunNotStarted } from '@work/domain/value-objects/run-not-started.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -69,7 +71,8 @@ import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
-import { approvalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/approval-stage.mapper';
+import { firstOpenerOf } from '@work/infrastructure/persistence/drizzle/first-opener';
+import { ApprovalMapper } from '@work/infrastructure/persistence/drizzle/mappers/approval.mapper';
 import {
   toDeferredMove,
   toDeferredMoveRow,
@@ -84,11 +87,6 @@ import {
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import {
-  toApprovalSubject,
-  toApprovalSubjectRow,
-} from '@work/infrastructure/persistence/drizzle/repositories/approval-subject.rows';
-import {
-  type ApprovalRow,
   type ConnectionAskRow,
   type NoteMoveRow,
   task,
@@ -117,8 +115,8 @@ import {
   notExists,
   notInArray,
   or,
-  type SQL,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
@@ -167,30 +165,6 @@ const toAttachments = (
     .filter((row) => row.notePosition === at)
     .map((row) => Attachment.rehydrate(row));
 
-const toApproval = (row: ApprovalRow): Approval =>
-  Approval.rehydrate({
-    subject: toApprovalSubject(row.subject),
-    at: StationId.of(row.stationId),
-    because: row.because,
-    stage: approvalStageOf(row),
-    intent: nonEmpty(row.intent) ? ApprovalIntent.rehydrate(row.intent) : null,
-    askedOf: nonEmpty(row.askedOf) ? UserId.of(row.askedOf) : null,
-  });
-
-const toApprovalRow = (approval: Approval): ApprovalRow => ({
-  subject: toApprovalSubjectRow(approval.subject),
-  stationId: approval.at.value,
-  because: approval.because,
-  status: approval.status,
-  decidedBy: approval.decided?.by.value ?? null,
-  decidedAt: approval.decided?.at.toISOString() ?? null,
-  reason: approval.decided?.reason ?? null,
-  spent: approval.spent,
-  edited: approval.edited?.inputs.values ?? null,
-  intent: approval.intent?.value ?? null,
-  askedOf: approval.askedOf?.value ?? null,
-});
-
 const pullRequestsHeldMoveRow = (move: DeferredMove | null) => {
   const row = move ? toDeferredMoveRow(move) : null;
 
@@ -228,6 +202,12 @@ const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
   newHost: ask.newHost,
 });
 
+const toFirstOpener = (row: NoteRow): UserId | null => {
+  const opener = firstOpenerOf(row);
+
+  return nonEmpty(opener) ? UserId.of(opener) : null;
+};
+
 const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
   TaskNote.of({
     position: NotePosition.of(row.position),
@@ -239,6 +219,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     at: row.at,
     voice: Voice.of({
       kind: row.voice,
+      agent: speakingAgentOf(row.agentId, row.agentName),
       author: row.authorId,
       coAuthors: row.coAuthorIds,
       run: row.runId,
@@ -248,9 +229,10 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     answeredAt: row.answeredAt,
     kind: row.kind,
     readAt: row.readAt,
+    readBy: toFirstOpener(row),
     acknowledgedAt: row.acknowledgedAt,
     form: row.form,
-    approval: row.approval ? toApproval(row.approval) : null,
+    approval: row.approval ? ApprovalMapper.toDomain(row.approval) : null,
     failure: row.failure ? TaskFailure.rehydrate(row.failure) : null,
     deferredMove: row.deferredMove ? toDeferredMove(row.deferredMove) : null,
     connectionAsk: row.connectionAsk
@@ -265,7 +247,39 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
       : null,
     suggestsClosing: row.suggestsClosing,
     move: row.move ? NoteMove.rehydrate(row.move) : null,
+    tagged: row.tagged.map((each) => SpeakingAgent.of(each)),
+    stoppedAfter:
+      row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
+    raisedFor: row.raisedFor,
+    askedFirst:
+      row.askedFirst !== null && row.askedFirstUntil
+        ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
+        : null,
   });
+
+const speakingAgentOf = (
+  id: string | null,
+  name: string | null,
+): SpeakingAgent | null =>
+  nonEmpty(id) ? SpeakingAgent.of({ id, name: name ?? '' }) : null;
+
+const followerOf = (row: Row): SpeakingAgent | null =>
+  speakingAgentOf(row.followerAgentId, row.followerAgentName);
+
+const firstResponderOf = (row: Row): FirstResponder | null => {
+  const follower = followerOf(row);
+
+  return follower && row.agentAnswersUntil
+    ? FirstResponder.of(follower, row.agentAnswersUntil)
+    : null;
+};
+
+const followerRow = ({ follower, firstResponder, openedFrom }: Task) => ({
+  agentOnItsOwn: openedFrom.isAgentsOwn,
+  followerAgentId: follower?.id.value ?? null,
+  followerAgentName: follower?.name ?? null,
+  agentAnswersUntil: firstResponder?.until ?? null,
+});
 
 const toTask = (
   row: Row,
@@ -356,6 +370,8 @@ const toTask = (
     ),
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
     agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
+    follower: followerOf(row),
+    firstResponder: firstResponderOf(row),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
@@ -440,6 +456,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         originStationId: added.originStationId?.value ?? null,
         createdById: added.createdBy?.value ?? null,
         openedFrom: added.openedFrom.encoded,
+        ...followerRow(added),
         ...proposalOriginRow(added.proposedIn),
         assigneeId: added.assignee?.value ?? null,
         reviewedPullRequest: added.reviewedPullRequest?.url.value ?? null,
@@ -537,6 +554,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           awaitedTurnSuggestionNote:
             saved.awaitedTurn?.suggestion?.note ?? null,
           answeredTurnAt: saved.answeredTurnAt,
+          ...followerRow(saved),
           blockedBy: saved.blockedBy.map((each) => each.value),
           completedBlockers: saved.completedBlockers.map((each) => each.value),
         })
@@ -1057,6 +1075,23 @@ export class DrizzleTaskRepository implements TaskRepository {
     return this.openSetups();
   }
 
+  async withAgentAnswerDueBefore(
+    before: Date,
+    limit: number,
+  ): Promise<readonly TaskPlace[]> {
+    const rows = await this.context.db
+      .select({ id: task.id, workspaceId: task.workspaceId })
+      .from(task)
+      .where(lte(task.agentAnswersUntil, before))
+      .orderBy(asc(task.agentAnswersUntil), asc(task.id))
+      .limit(limit);
+
+    return rows.map((row) => ({
+      id: TaskId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
+  }
+
   async withTurnAnsweredBetween(
     after: Date,
     before: Date,
@@ -1321,6 +1356,9 @@ export class DrizzleTaskRepository implements TaskRepository {
           anchor: note.anchor?.parts ?? null,
           answeredAt: note.answeredAt,
           voice: note.voice.kind,
+          agentId: note.voice.agent?.id.value ?? null,
+          agentName: note.voice.agent?.name ?? null,
+          tagged: note.tagged.map(({ id, name }) => ({ id: id.value, name })),
           authorId: note.voice.author?.value ?? null,
           source: note.voice.source?.value ?? null,
           coAuthorIds: note.voice.coAuthors.map((each) => each.value),
@@ -1328,9 +1366,11 @@ export class DrizzleTaskRepository implements TaskRepository {
           kind: note.kind,
           closesConversation: saved.closesAConversationAt(note.position),
           readAt: note.readAt,
+          readBy: note.readBy?.value ?? null,
+          readByAt: note.readBy ? note.readAt : null,
           acknowledgedAt: note.acknowledgedAt,
           form: note.form,
-          approval: note.approval ? toApprovalRow(note.approval) : null,
+          approval: note.approval ? ApprovalMapper.toRow(note.approval) : null,
           failure: note.failure
             ? {
                 source: note.failure.source,
@@ -1352,6 +1392,10 @@ export class DrizzleTaskRepository implements TaskRepository {
               }
             : null,
           suggestsClosing: note.suggestsClosing,
+          stoppedAfter: note.stoppedAfter?.value ?? null,
+          raisedFor: note.raisedFor,
+          askedFirst: note.askedFirst?.agent.value ?? null,
+          askedFirstUntil: note.askedFirst?.until ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )
@@ -1359,12 +1403,17 @@ export class DrizzleTaskRepository implements TaskRepository {
         target: [taskNote.taskId, taskNote.position],
         set: {
           readAt: sql`excluded.read_at`,
+          readBy: sql`excluded.read_by`,
+          readByAt: sql`excluded.read_by_at`,
           acknowledgedAt: sql`excluded.acknowledged_at`,
           answeredAt: sql`excluded.answered_at`,
           approval: sql`excluded.approval`,
           failure: sql`excluded.failure`,
           connectionAsk: sql`excluded.connection_ask`,
           closesConversation: sql`excluded.closes_conversation`,
+          stoppedAfter: sql`excluded.stopped_after`,
+          askedFirst: sql`excluded.asked_first`,
+          askedFirstUntil: sql`excluded.asked_first_until`,
         },
       });
   }

@@ -44,6 +44,8 @@ const DEFINITION = ApiBody({
   schema: {
     type: 'object',
     additionalProperties: true,
+    description:
+      'The definition of the integration. With webhook.verify.jwt, each JWT that the service sends needs an exp: a number of seconds since 1970, at most ten years from now. Spotlight refuses a webhook without one',
     example: {
       integration: 'linear',
       actions: {

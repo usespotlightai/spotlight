@@ -612,8 +612,7 @@ describe('NoticeSearchResults', () => {
     expect(advised).toMatchObject([
       {
         about: `needs a person ${search.id.value}`,
-        headline:
-          'A candidate for the Build station needs a person before it becomes a config change',
+        headline: 'Review the proposed configuration for the Build station',
         points: [flag, expect.stringContaining('yourself')],
       },
     ]);
@@ -707,11 +706,11 @@ describe('NoticeSearchResults', () => {
     expect(noticed).toEqual([
       expect.objectContaining({
         headline:
-          'Sorry, the config pull request for the Build station could not be opened',
+          'Couldn’t open the configuration pull request for the Build station',
         pullRequest: null,
         points: [
           'Candidate one changes the station config.',
-          'Reason: Line delivery has no Terraform source. Please add a source block with repository and path to spotlight_line.',
+          'Reason: Line delivery has no Terraform source. Add a source block with repository and path to spotlight_line.',
         ],
       }),
     ]);
@@ -743,8 +742,7 @@ describe('NoticeSearchResults', () => {
     const proposed = ceilingRaise();
     const reason = ConfigPullRequestReason.of({
       code: 'repository-unreachable',
-      message:
-        'Workspace is not connected to GitHub. Please connect it to access repositories.',
+      message: 'Connect this workspace to GitHub to access repositories.',
     });
 
     await pullRequests.add(proposed.failed(reason, NOW));
@@ -760,7 +758,7 @@ describe('NoticeSearchResults', () => {
         headline:
           'Spotlight could not open the pull request to raise the replay check ceiling.',
         points: [
-          'Reason: Workspace is not connected to GitHub. Please connect it to access repositories.',
+          'Reason: Connect this workspace to GitHub to access repositories.',
           'Propose it again on the page of the station, or raise the ceiling in Terraform.',
         ],
       }),
@@ -815,7 +813,7 @@ describe('NoticeSearchResults', () => {
       expect.objectContaining({
         about: 'waits for its file pr_1',
         headline:
-          'The config pull request for the Build station waits for its file in the repository',
+          'Waiting for the configuration file before opening a pull request for the Build station',
       }),
     ]);
     expect(endedAdvice).toEqual([]);
@@ -912,8 +910,8 @@ describe('NoticeSearchResults', () => {
     expect(advised[0]).toMatchObject({
       headline: 'Spotlight cannot search the Build station',
       points: [
-        'No runner can start the harness of the search agent.',
-        'Please set a harness for the station, or an agent in its search policy.',
+        'No runner can start the search agent’s harness.',
+        'Set a harness for the station or specify an agent in its search policy.',
       ],
     });
   });
@@ -940,8 +938,8 @@ describe('NoticeSearchResults', () => {
       expect.objectContaining({
         headline: 'Spotlight cannot search the Build station',
         points: [
-          'The judge of the station does not give the same verdict twice for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files to change.” in 4 runs; “The note says how to test the change.” in 3 runs.',
-          'Please make the claims of the judge more exact.',
+          'The station’s judge gave different verdicts for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files to change.” in 4 runs; “The note says how to test the change.” in 3 runs.',
+          'Make the judge’s claims more specific.',
         ],
       }),
     ]);

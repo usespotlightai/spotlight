@@ -147,7 +147,7 @@ describe('LayerQuestionThread', () => {
 
     expect(
       screen.getByText(
-        'The code changed after you answered. Please answer again.',
+        'The code has changed since you answered. Answer again.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Expected answer/)).toBeNull();
@@ -180,7 +180,7 @@ describe('LayerQuestionThread', () => {
       visiting(false);
 
       expect(screen.getByText(QUESTION.question)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
         'href',
         '/login',
       );

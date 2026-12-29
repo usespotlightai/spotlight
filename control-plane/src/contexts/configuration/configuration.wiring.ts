@@ -1,3 +1,7 @@
+import {
+  AGENT_RECORDS,
+  type AgentRecordsPort,
+} from '@agents/application/ports/agent-records.port';
 import { CreateHarnessProfileCommand } from '@configuration/application/commands/create-harness-profile.command';
 import { CreateSkillCommand } from '@configuration/application/commands/create-skill.command';
 import { DeleteHarnessProfileCommand } from '@configuration/application/commands/delete-harness-profile.command';
@@ -405,6 +409,7 @@ const adapters: Provider[] = [
       RUNNER_CONFIGURATION,
       OIDC_TRUST_CONFIGURATION,
       TERRAFORM_PROVIDER_PIN,
+      AGENT_RECORDS,
       ENV,
     ],
     useFactory: (
@@ -421,6 +426,7 @@ const adapters: Provider[] = [
       runners: RunnerConfigurationPort,
       oidcTrusts: OidcTrustConfigurationPort,
       pin: TerraformProviderPinPort,
+      agents: AgentRecordsPort,
       env: Env,
     ) =>
       new ExportableConfigurations(
@@ -437,6 +443,7 @@ const adapters: Provider[] = [
         runners,
         oidcTrusts,
         pin,
+        agents,
         publicUrlOf(env),
       ),
   },
@@ -632,6 +639,7 @@ const handlers: Provider[] = [
       OIDC_TRUST_CONFIGURATION,
       ExportableConfigurations,
       TEAM_JUDGES,
+      AGENT_RECORDS,
     ],
   ),
   ...bindQueryHandler(ImportSkillQuery, ImportSkillHandler, [

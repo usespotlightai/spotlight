@@ -620,5 +620,6 @@ export const latestChangeStackOf = (
     checkStatus: only?.check?.status ?? null,
     added: stacks.reduce((sum, each) => sum + addedIn(each), 0),
     removed: stacks.reduce((sum, each) => sum + removedIn(each), 0),
+    waitsFor: null,
   };
 };

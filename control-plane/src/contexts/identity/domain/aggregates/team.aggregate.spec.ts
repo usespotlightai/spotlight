@@ -154,9 +154,7 @@ describe('Team', () => {
   it('asks to invite somebody who is not in the workspace before adding them', () => {
     expect(() =>
       createdAtSignUp().addMember(UserId.of('stranger'), acme()),
-    ).toThrow(
-      'This person is not a member of this workspace. Please invite them first.',
-    );
+    ).toThrow('Invite this person to the workspace first.');
     expect(() =>
       createdAtSignUp().addMember(SECOND, acme(WorkspaceId.of('ws_2'))),
     ).toThrow(TeamOutsideWorkspaceError);
@@ -297,7 +295,7 @@ describe('Team', () => {
           ]),
           BY,
         ),
-      ).toThrow(/It still has: line delivery, skill grafana/);
+      ).toThrow(/still has dependencies: line delivery, skill grafana/);
 
       const deleted = stored().delete(Dependents.none(), BY);
 

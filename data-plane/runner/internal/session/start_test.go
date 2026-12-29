@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -47,7 +48,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Attempt: 2, Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "web"}}}}
 
-	if err := recordStart(context.Background(), to, run, dir, "archive_1", slog.New(slog.DiscardHandler)); err != nil {
+	if err := recordStart(context.Background(), account.OwnerOf(nil), to, run, dir, "archive_1", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -73,7 +74,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 func TestRecordsARunThatRestoredNothingAsStartingAfresh(t *testing.T) {
 	to := &recordedStarts{}
 
-	if err := recordStart(context.Background(), to, protocol.Run{ID: "run_1"}, t.TempDir(), "", slog.New(slog.DiscardHandler)); err != nil {
+	if err := recordStart(context.Background(), account.OwnerOf(nil), to, protocol.Run{ID: "run_1"}, t.TempDir(), "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -92,7 +93,7 @@ func TestTellsNothingWhenACheckoutHasNoCommitToName(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "missing"}}}}
 
-	err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler))
+	err := recordStart(context.Background(), account.OwnerOf(nil), to, run, dir, "", slog.New(slog.DiscardHandler))
 
 	if err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Errorf("recording a checkout that is not there said %v", err)
@@ -117,7 +118,7 @@ func TestRecordsTheCommitEachCheckoutsBaseBranchWasAtAsTheRunFetchedIt(t *testin
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api", Base: "develop"}}}}
 
-	if err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler)); err != nil {
+	if err := recordStart(context.Background(), account.OwnerOf(nil), to, run, dir, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 

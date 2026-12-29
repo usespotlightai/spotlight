@@ -24,7 +24,7 @@ export function useDockedTaskProposals({
   taskId,
   runIds,
 }: DockedTaskProposalsOf): DockedTaskProposals {
-  const waits = useProposalWaits();
+  const waits = useProposalWaits(taskId);
   const { data: all = [] } = useTaskProposals(
     runIds.length > 0 ? teamId : undefined,
     taskId,

@@ -55,7 +55,9 @@ export class StartProposedCanaries {
           ? this.merged(pullRequest, true)
           : undefined;
       case 'person':
-        return;
+        return route.because === 'other-commit'
+          ? this.commented(pullRequest, ProposedCanaryComments.otherCommit())
+          : undefined;
     }
   }
 

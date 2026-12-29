@@ -2,6 +2,8 @@ import type {
   AssistOrder,
   AssistSessionsPort,
   AssistState,
+  AssistWithdrawalsPort,
+  Withdrawal,
 } from '@assist/application/ports/assist-sessions.port';
 import type { ResultChecksPort } from '@assist/application/ports/result-checks.port';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
@@ -53,7 +55,9 @@ const ASSIST_FOLDER = '.spotlight/assist';
  * checked by the product's own result checks. It answers as the product's sessions do: the same key reports the same
  * session, and a session that submitted nothing failed with no result.
  */
-export class ClaudeCodeAssistSessions implements AssistSessionsPort {
+export class ClaudeCodeAssistSessions
+  implements AssistSessionsPort, AssistWithdrawalsPort
+{
   private readonly settled = new Map<string, AssistState>();
 
   readonly records: SessionRecord[] = [];
@@ -73,6 +77,11 @@ export class ClaudeCodeAssistSessions implements AssistSessionsPort {
     this.settled.set(id, state);
 
     return state;
+  }
+
+  // A session runs as it is ordered, so none is left to take back.
+  async withdraw(): Promise<Withdrawal> {
+    return 'under-way';
   }
 
   private async ran(order: AssistOrder): Promise<AssistState> {

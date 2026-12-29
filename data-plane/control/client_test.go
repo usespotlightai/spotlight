@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -267,7 +270,7 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_1"})
 			return
 		}
-		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","steps":[{"id":"whole","patch":"diff","stopsOnFailure":true}]}}`))
+		_, _ = w.Write([]byte(`{"kind":"check","run":null,"check":{"stackId":"s1","repository":"widgets","base":"abc","setup":"npm ci","command":"npm test","change":{"files":[{"header":"diff","hunks":[{"id":"h1","oldStart":3,"oldLines":1,"newLines":2,"lines":" a"}]}],"steps":[{"id":"whole","startsOver":true,"hunks":["h1"],"stopsOnFailure":true}]}}}`))
 	})
 
 	if err := client.Register(context.Background(), protocol.Registration{}); err != nil {
@@ -286,8 +289,15 @@ func TestClaimReadsAChangeStackCheck(t *testing.T) {
 	if check.StackID != "s1" || check.Repository != "widgets" || check.Base != "abc" || check.Setup != "npm ci" {
 		t.Errorf("check %+v", check)
 	}
-	if len(check.Steps) != 1 || !check.Steps[0].StopsOnFailure {
-		t.Errorf("steps %+v", check.Steps)
+	want := protocol.StackChange{
+		Files: []protocol.ChangedFile{{
+			Header: "diff",
+			Hunks:  []protocol.ChangedHunk{{ID: "h1", OldStart: 3, OldLines: 1, NewLines: 2, Lines: " a"}},
+		}},
+		Steps: []protocol.CheckStep{{ID: "whole", StartsOver: true, Hunks: []string{"h1"}, StopsOnFailure: true}},
+	}
+	if !reflect.DeepEqual(check.Change, want) {
+		t.Errorf("change %+v, want %+v", check.Change, want)
 	}
 }
 
@@ -385,16 +395,67 @@ func TestGenerateChangeStackHandsOverTheDiffOfOneCheckout(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := client.GenerateChangeStack(context.Background(), "run_1", "widgets", "diff --git a b", "0123456789abcdef0123456789abcdef01234567"); err != nil {
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err != nil {
 		t.Fatalf("generate: %v", err)
 	}
 
 	if seenPath != "/api/runs/run_1/change-stacks" {
 		t.Errorf("path %q", seenPath)
 	}
-	if seen.Repository != "widgets" || seen.Diff != "diff --git a b" ||
-		seen.Base != "0123456789abcdef0123456789abcdef01234567" {
+	if !reflect.DeepEqual(seen, handedOver()) {
 		t.Errorf("seen %+v", seen)
+	}
+}
+
+func handedOver() protocol.ChangeStackGenerationRequest {
+	diff := "diff --git a b"
+	return protocol.ChangeStackGenerationRequest{
+		Attempt: 2, Diff: &diff, Repository: "widgets", Base: "0123456789abcdef0123456789abcdef01234567",
+	}
+}
+
+func TestGenerateChangeStackHandsOverAgainWhenTheAnswerIsLost(t *testing.T) {
+	lost := map[string]func(http.ResponseWriter){
+		"by a proxy": func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+		"with the connection": func(w http.ResponseWriter) {
+			conn, _, _ := http.NewResponseController(w).Hijack()
+			_ = conn.Close()
+		},
+	}
+	for how, lose := range lost {
+		t.Run(how, func(t *testing.T) {
+			control.ResendAtOnce(t)
+			var seen []protocol.ChangeStackGenerationRequest
+			client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				var request protocol.ChangeStackGenerationRequest
+				_ = json.NewDecoder(r.Body).Decode(&request)
+				seen = append(seen, request)
+				if len(seen) == 1 {
+					lose(w)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+
+			err := client.GenerateChangeStack(context.Background(), "run_1", handedOver())
+
+			if err != nil || !reflect.DeepEqual(seen, []protocol.ChangeStackGenerationRequest{handedOver(), handedOver()}) {
+				t.Errorf("got %v after handing over %+v", err, seen)
+			}
+		})
+	}
+}
+
+func TestGenerateChangeStackHandsOverNoRefusedChangeAgain(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	})
+
+	if err := client.GenerateChangeStack(context.Background(), "run_1", handedOver()); err == nil || tries != 1 {
+		t.Errorf("got %v after %d tries", err, tries)
 	}
 }
 
@@ -1201,5 +1262,208 @@ func TestAReadOfAKeyNoMemoryHasSaysItsStatus(t *testing.T) {
 	var answered interface{ StatusCode() int }
 	if !errors.As(err, &answered) || answered.StatusCode() != http.StatusNotFound {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPublishesAnArtifactOfTheRun(t *testing.T) {
+	var asked, sent string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		asked, sent = request.Method+" "+request.URL.Path, string(body)
+		_, _ = io.WriteString(writer, `{"title":"Report","version":1,"sharedWithTeam":true}`)
+	}))
+	defer server.Close()
+
+	client, err := control.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := client.PublishArtifact(
+		context.Background(), "run_1", protocol.ArtifactPublication{Title: "Report", File: "file_1"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "POST /api/runs/run_1/artifacts" || sent != `{"title":"Report","file":"file_1"}` {
+		t.Errorf("asked %s with %s", asked, sent)
+	}
+	if !strings.Contains(string(answer), `"version":1`) {
+		t.Errorf("answered %s", answer)
+	}
+}
+
+var renewals = map[string]func(context.Context, *control.Client) error{
+	"of a run": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewLease(ctx, "run_1")
+		return err
+	},
+	"of a change stack check": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewCheckLease(ctx, "stack_1", false)
+		return err
+	},
+	"of a push diff": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewPushDiffLease(ctx, "pd_1")
+		return err
+	},
+}
+
+func TestAnArchiveLeaseThatHangsIsGivenUp(t *testing.T) {
+	control.RenewWithin(t, 50*time.Millisecond)
+	over := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over }))
+	defer server.Close()
+	defer close(over)
+	sandbox, err := control.ForSandbox(server.URL, "sandbox_1", "sandbox-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := sandbox.HoldArchiveLease(ctx, "run_1", 2); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Errorf("holding the sandbox ended with %v", err)
+	}
+}
+
+func TestARenewalThatHangsLeavesRoomForAnotherWithinTheLease(t *testing.T) {
+	// A host renews every 20 seconds, and the control plane gives a run 60.
+	const every, lease = 20 * time.Second, 60 * time.Second
+
+	limit := control.RenewalLimit()
+	if limit >= every || 2*every+limit >= lease {
+		t.Errorf("a renewal may take %s, so a second one does not fit in the lease", limit)
+	}
+	if limit < 10*time.Second {
+		t.Errorf("a renewal may take only %s, so a slow one is given up", limit)
+	}
+}
+
+func TestARenewalThatHangsIsGivenUp(t *testing.T) {
+	for name, renew := range renewals {
+		t.Run(name, func(t *testing.T) {
+			control.RenewWithin(t, 50*time.Millisecond)
+			var hang atomic.Bool
+			hang.Store(true)
+			over := make(chan struct{})
+			defer close(over)
+			client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+				if hang.Load() {
+					<-over
+				}
+				_, _ = w.Write([]byte(`{"stop":false}`))
+			})
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			err := renew(ctx, client)
+			if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+				t.Fatalf("the renewal ended with %v", err)
+			}
+			var lost interface{ RunNoLongerLeased() bool }
+			if errors.As(err, &lost) || control.CheckLeaseLost(err) {
+				t.Errorf("a renewal that hangs counts as a lost lease: %v", err)
+			}
+
+			hang.Store(false)
+			if err := renew(ctx, client); err != nil {
+				t.Errorf("the next renewal: %v", err)
+			}
+		})
+	}
+}
+
+func TestASlowRenewalIsSentOnce(t *testing.T) {
+	control.RenewWithin(t, 10*time.Second)
+	var sent atomic.Int32
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		sent.Add(1)
+		time.Sleep(100 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"stop":true}`))
+	})
+
+	stop, err := client.RenewLease(context.Background(), "run_1")
+	if err != nil || !stop || sent.Load() != 1 {
+		t.Errorf("a slow renewal answered stop %t and %v after %d requests", stop, err, sent.Load())
+	}
+}
+
+func TestOnlyRenewalsAreCutShort(t *testing.T) {
+	control.RenewWithin(t, 20*time.Millisecond)
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = w.Write([]byte(`[]`))
+	})
+
+	if _, err := client.Messages(context.Background(), "run_1"); err != nil {
+		t.Errorf("reading the messages: %v", err)
+	}
+}
+
+// lossy passes connections on to a server, and drops everything on those made before a loss.
+type lossy struct {
+	address string
+	made    atomic.Int32
+	lost    atomic.Int32
+}
+
+func (l *lossy) dial(ctx context.Context, network, _ string) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, l.address)
+	if err != nil {
+		return nil, err
+	}
+	return &lossyConn{Conn: conn, from: l, number: l.made.Add(1)}, nil
+}
+
+func (l *lossy) lose() { l.lost.Store(l.made.Load()) }
+
+type lossyConn struct {
+	net.Conn
+	from   *lossy
+	number int32
+}
+
+func (l *lossyConn) Write(sent []byte) (int, error) {
+	if l.from.lost.Load() >= l.number {
+		return len(sent), nil
+	}
+	return l.Conn.Write(sent)
+}
+
+func TestTheRenewalAfterALostConnectionTakesANewOne(t *testing.T) {
+	control.RenewWithin(t, 300*time.Millisecond)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Errorf("the call came over %s", r.Proto)
+		}
+		_, _ = w.Write([]byte(`{"stop":false}`))
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	network := &lossy{address: server.Listener.Addr().String()}
+	transport := server.Client().Transport.(*http.Transport).Clone()
+	transport.DialContext = network.dial
+	t.Cleanup(transport.CloseIdleConnections)
+
+	client, err := control.New(server.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Through(transport)
+
+	if _, err := client.RenewLease(context.Background(), "run_1"); err != nil {
+		t.Fatalf("the first renewal: %v", err)
+	}
+	network.lose()
+	if _, err := client.RenewLease(context.Background(), "run_1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a renewal over a lost connection ended with %v", err)
+	}
+	if _, err := client.RenewLease(context.Background(), "run_1"); err != nil {
+		t.Errorf("the renewal after it: %v", err)
+	}
+	if made := network.made.Load(); made != 2 {
+		t.Errorf("three renewals made %d connections", made)
 	}
 }

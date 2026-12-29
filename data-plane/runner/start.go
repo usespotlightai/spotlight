@@ -17,6 +17,7 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/config"
 	"usespotlight.ai/data-plane/runner/internal/dial"
 	"usespotlight.ai/data-plane/runner/internal/keptservers"
+	"usespotlight.ai/data-plane/runner/internal/localproxy"
 )
 
 const listeningCheck = time.Second
@@ -73,7 +74,7 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	}
 
 	cmd := exec.Command("/bin/sh", append([]string{"-c", startScript, "sh", serverLog(port)}, server.Command...)...)
-	cmd.Env = account.Environment(nil, agentUser)
+	cmd.Env = account.Environment(localproxy.WithoutPassword(os.Getenv), agentUser)
 	cmd.Dir = workspace
 	if info, err := os.Stat(server.Cwd); err == nil && info.IsDir() {
 		cmd.Dir = server.Cwd

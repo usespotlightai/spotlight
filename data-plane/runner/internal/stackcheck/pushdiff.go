@@ -2,12 +2,12 @@ package stackcheck
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
-	"strings"
+	"path/filepath"
 
 	"usespotlight.ai/data-plane/protocol"
-	"usespotlight.ai/data-plane/runner/internal/shell"
 	"usespotlight.ai/data-plane/runner/internal/workspace"
 )
 
@@ -55,8 +55,8 @@ func (o Options) diffPush(ctx context.Context, push protocol.PushDiff) (diff, ba
 		return "", "", err.Error()
 	}
 
-	tree, err := os.MkdirTemp(space.Dir, "push-diff-")
-	if err != nil {
+	tree := filepath.Join(space.Dir, "push-diff-"+rand.Text())
+	if err := o.makeRoom(tree); err != nil {
 		o.Log.Warn("could not make room to diff a push", "error", err)
 		return "", "", err.Error()
 	}
@@ -70,12 +70,11 @@ func (o Options) diffPush(ctx context.Context, push protocol.PushDiff) (diff, ba
 		return "", "", failed
 	}
 
-	output, err := o.git(ctx, tree, "", "merge-base", push.BaseTip, push.Head)
+	base, err = o.answer(ctx, tree, "", nil, "merge-base", push.BaseTip, push.Head)
 	if err != nil {
-		o.Log.Warn("could not find where a push branched off", "error", err, "output", output)
-		return "", "", fmt.Sprintf("git merge-base: %s", shell.Tail(output))
+		o.Log.Warn("could not find where a push branched off", "error", err)
+		return "", "", fmt.Sprintf("git merge-base: %s", err)
 	}
-	base = strings.TrimSpace(output)
 
 	diff, err = o.between(ctx, tree, base, push.Head, wholeContext)
 	if err != nil {

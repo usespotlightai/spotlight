@@ -31,6 +31,7 @@ export class DrizzleMemberReader implements MemberReaderPort {
         name: user.name,
         image: user.image,
         role: workspaceMember.role,
+        suspendedAt: workspaceMember.suspendedAt,
       })
       .from(teamMember)
       .innerJoin(user, eq(user.id, teamMember.userId))

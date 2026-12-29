@@ -80,6 +80,24 @@ const judging = async (
   request: ChangeJudgeRequest = REQUEST,
 ) => new AssistChangeJudge(sessions).judge(request);
 
+describe('taking back the session of a judging', () => {
+  it('names the very session the judging ordered', async () => {
+    const sessions = new FakeAssistSessions();
+    const judge = new AssistChangeJudge(sessions);
+
+    await judge.judge(REQUEST);
+
+    await expect(judge.withdraw(REQUEST)).resolves.toBe(true);
+    expect(sessions.withdrawn).toEqual(
+      sessions.orders.map(({ workspaceId, purpose, key }) => ({
+        workspaceId,
+        purpose,
+        key,
+      })),
+    );
+  });
+});
+
 describe('judging a replay’s change in an assist session', () => {
   it('orders a session on the replay that asks the reference question, with the evidence and the accepted change as a file', async () => {
     const sessions = new FakeAssistSessions(submitted(VERDICT));

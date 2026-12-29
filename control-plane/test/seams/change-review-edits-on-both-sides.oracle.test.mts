@@ -294,6 +294,7 @@ oracleProperty({
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: null,
+      working: false,
     };
     let generated = 0;
     const ids = { generate: () => `id_${(generated += 1)}` };

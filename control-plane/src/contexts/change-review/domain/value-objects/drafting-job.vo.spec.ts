@@ -1,6 +1,7 @@
 import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
+  JOB_BACKOFF_MS,
   JOB_LEASE_MS,
   MAX_JOB_ATTEMPTS,
   MAX_WAIT_MS,
@@ -43,6 +44,41 @@ describe('DraftingJob', () => {
     expect(
       waiting.lease(LOST).lease(later(2 * JOB_LEASE_MS)).job.waitingSince,
     ).toEqual(NOON);
+  });
+
+  it('tells since when it asks for its session, unless a server was lost before it said so', () => {
+    expect(DraftingJob.fresh().askedAt).toBeNull();
+    expect(asking.askedAt).toEqual(NOON);
+    expect(waiting.lease(later(WAIT_MS)).askedAt).toEqual(NOON);
+    expect(asking.lease(LOST).askedAt).toBeNull();
+    expect(waiting.scheduleRetry(LOST).askedAt).toBeNull();
+    expect(waiting.scheduleRetry(NOON).lease(LOST).askedAt).toEqual(LOST);
+  });
+
+  it('waits a day for its session, from its first wait on or from when a server asks for it next', () => {
+    const rested = waiting.scheduleRetry(LOST);
+    const next = later(JOB_LEASE_MS + JOB_BACKOFF_MS);
+
+    expect(waiting.waitsUntil(LOST)).toEqual(later(MAX_WAIT_MS));
+    expect(waiting.lease(LOST).waitsUntil(LOST)).toEqual(later(MAX_WAIT_MS));
+    expect(asking.waitsUntil(NOON)).toEqual(later(MAX_WAIT_MS));
+    expect(DraftingJob.fresh().waitsUntil(NOON)).toEqual(later(MAX_WAIT_MS));
+    expect(rested.waitsUntil(LOST)).toEqual(
+      new Date(next.getTime() + MAX_WAIT_MS),
+    );
+  });
+
+  it('gives its try back when it steps back, and nothing of its day', () => {
+    const second = asking.scheduleRetry(NOON).lease(LOST);
+    const back = second.stepBack(LOST);
+
+    expect([asking.unasked, second.unasked]).toEqual([true, true]);
+    expect([waiting.unasked, back.unasked]).toEqual([false, false]);
+    expect(back.session).toBeNull();
+    expect(back.job.attempts).toBe(1);
+    expect(back.job.waitingSince).toBeNull();
+    expect(back.job.isDue(later(JOB_LEASE_MS + WAIT_MS - 1))).toBe(false);
+    expect(back.lease(later(JOB_LEASE_MS + WAIT_MS)).round).toBe(2);
   });
 
   it('takes over while the day to wait is not over', () => {
@@ -147,5 +183,68 @@ describe('DraftingJob', () => {
         InconsistentStateError,
       );
     }
+  });
+});
+
+describe('a DraftingJob for the session a person asks for', () => {
+  const again = DraftingJob.fresh().again();
+  const asked = again.lease(NOON);
+
+  it('has a number that none of the sessions before had, also when they were not kept', () => {
+    expect(again.round).toBe(MAX_JOB_ATTEMPTS + 1);
+    expect(again.finish().again().round).toBe(MAX_JOB_ATTEMPTS + 2);
+    expect(
+      DraftingJob.rehydrate(PendingJob.fresh(), again.session).again().round,
+    ).toBe(MAX_JOB_ATTEMPTS + 2);
+    expect(asking.finish().session).toBeNull();
+  });
+
+  it('is told apart by its stored number, which starts at 5: another limit of attempts needs those rows renumbered', () => {
+    expect(MAX_JOB_ATTEMPTS).toBe(4);
+    expect(DraftingJob.rehydrate(PendingJob.fresh(), 5).byPerson).toBe(true);
+    expect(asking.byPerson).toBe(false);
+  });
+
+  it('goes on with that session whatever happens, and never asks for one of its own', () => {
+    const afterLosses = asked.lease(LOST).lease(later(2 * JOB_LEASE_MS));
+
+    for (const job of [
+      asked,
+      asked.wait(NOON).lease(later(WAIT_MS)),
+      asked.stepBack(NOON).lease(LOST),
+      asked.scheduleRetry(NOON).lease(LOST),
+      afterLosses,
+    ]) {
+      expect(job.round).toBe(again.round);
+      expect(job.takesOver).toBe(false);
+      expect(DraftingJob.rehydrate(job.job, job.session).round).toBe(
+        again.round,
+      );
+    }
+    expect(afterLosses.exhausted).toBe(false);
+  });
+
+  it('awaits that session until a server asks for it, also after it stepped back', () => {
+    expect(again.awaitsSession).toBe(true);
+    expect(again.askedAt).toBeNull();
+    expect(asked.awaitsSession).toBe(false);
+    expect(asked.unasked).toBe(true);
+    expect(asked.askedAt).toEqual(NOON);
+    expect(asked.wait(NOON).awaitsSession).toBe(false);
+    expect(asked.wait(NOON).lease(later(WAIT_MS)).unasked).toBe(false);
+    expect(asked.lease(LOST).unasked).toBe(false);
+    expect(asked.stepBack(NOON).awaitsSession).toBe(true);
+    expect(asked.stepBack(NOON).lease(LOST).unasked).toBe(true);
+  });
+
+  it('has a day from when it waits for the session, however late a server takes it up', () => {
+    const late = later(3 * MAX_WAIT_MS);
+    const waits = again.lease(late).wait(late);
+
+    expect(waits.job.waitingSince).toEqual(late);
+    expect(waits.exhausted).toBe(false);
+    expect(
+      waits.wait(new Date(late.getTime() + MAX_WAIT_MS)).waitedTooLong,
+    ).toBe(true);
   });
 });

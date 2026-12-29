@@ -84,7 +84,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the members' }),
+      await canvas.findByRole('status', { name: 'Loading members' }),
     ).toBeVisible();
   },
 };
@@ -94,7 +94,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Members could not be loaded.'),
+      await canvas.findByText('Couldn’t load members.'),
     ).toBeVisible();
   },
 };
@@ -227,7 +227,7 @@ export const AvatarChanged: Story = {
     );
     await waitFor(() =>
       expect(
-        canvas.getByRole('button', { name: 'Change the avatar of Platform' }),
+        canvas.getByRole('button', { name: 'Change avatar for Platform' }),
       ).toHaveAttribute('aria-haspopup', 'menu'),
     );
   },

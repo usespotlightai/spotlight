@@ -6,6 +6,24 @@ export class ListChatsQuery {
     readonly viewerId: string,
     readonly page: PageRequest,
     readonly search: string | null = null,
+    readonly agentId: string | null = null,
+  ) {}
+}
+
+export class ListThreadsQuery {
+  constructor(
+    readonly teamId: string,
+    readonly agentId: string,
+    readonly viewerId: string,
+    readonly page: PageRequest,
+  ) {}
+}
+
+export class ReadMainChatQuery {
+  constructor(
+    readonly teamId: string,
+    readonly agentId: string,
+    readonly viewerId: string,
   ) {}
 }
 

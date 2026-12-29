@@ -255,8 +255,8 @@ describe('a move whose answer was lost', () => {
     expect(writes.unconfirmed()).toEqual([]);
     expect(told).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        title: '“Fix the queue” was not moved',
-        description: 'Someone else moved it first.',
+        title: 'Couldn’t move “Fix the queue”',
+        description: 'Someone else already moved this task.',
       }),
     );
   });

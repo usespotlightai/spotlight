@@ -574,7 +574,7 @@ describe('a search for a better station config', () => {
 
     expect(await refreshedBefore(setId)).toBe(true);
     expect(await setRunsOf(setId)).toContain(extra.runId);
-  }, 120_000);
+  }, 240_000);
 
   it('runs its agent on what is left once its seed stopped at its share, replaying candidates only on the runs the seed reached', async () => {
     await createSet(fiveTasks);

@@ -1,6 +1,7 @@
 import { ArrivalLedger } from '@notifications/domain/aggregates/arrival-ledger.aggregate';
 import { ArrivalLedgerVersionConflictError } from '@notifications/domain/exceptions/arrival-ledger-version-conflict.error';
 import type { ArrivalLedgerRepository } from '@notifications/domain/repositories/arrival-ledger.repository';
+import { ArrivalStanding } from '@notifications/domain/services/arrival-standing';
 import type { InboxSighting } from '@notifications/domain/value-objects/inbox-sighting.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -28,8 +29,13 @@ const sightingsOf = (inbox: MemberInbox): InboxSighting[] =>
     kind: item.kind,
     title: item.title,
     summary: item.summary,
-    unread: item.unread,
+    asks: ArrivalStanding.asks(item),
+    opened: !item.unread,
+    openedAt: item.openedAt,
     askedAt: item.askedAt,
+    toldAt: item.toldAt,
+    movedAt: item.movedAt,
+    standsIn: item.standsIn,
   }));
 
 export class ArrivalRecounts implements PendingJobsPort {
@@ -111,6 +117,7 @@ export class ArrivalRecounts implements PendingJobsPort {
   }
 
   private async recounted(ledger: ArrivalLedger): Promise<ArrivalLedger> {
+    const readFrom = ledger.version;
     const readAt = this.clock.now();
     const inboxes = await this.inboxes.of(ledger.workspaceId.value);
     const sightings = inboxes.flatMap(sightingsOf);
@@ -122,7 +129,7 @@ export class ArrivalRecounts implements PendingJobsPort {
 
     for (let attempt = 1; ; attempt += 1) {
       const latest = (await this.ledgers.find(ledger.workspaceId)) ?? ledger;
-      const sighted = latest.sighted({ people, sightings, readAt });
+      const sighted = latest.sighted({ people, sightings, readFrom, readAt });
 
       try {
         await this.ledgers.save(sighted);

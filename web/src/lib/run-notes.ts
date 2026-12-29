@@ -124,6 +124,8 @@ const notesOnTheirWay = (
     attachments: message.files,
     at: new Date(message.sentAt).toISOString(),
     author: me,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,

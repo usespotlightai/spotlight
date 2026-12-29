@@ -64,7 +64,7 @@ export class RunnerSearchCandidatesController {
   )
   @ApiProblemResponse(
     HttpStatus.UNPROCESSABLE_ENTITY,
-    'A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path',
+    'A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path',
   )
   async propose(
     @Param('runId') runId: string,

@@ -326,7 +326,7 @@ describe('a task’s memory proposal set', () => {
         at: AT,
       }),
     ).toThrow(
-      'Remove the memory from the pull request by hand, or close the pull request.',
+      'Remove this memory from the pull request manually or close the pull request.',
     );
     expect(
       statesOf(

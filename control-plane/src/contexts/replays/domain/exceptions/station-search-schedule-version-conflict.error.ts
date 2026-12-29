@@ -6,7 +6,7 @@ export class StationSearchScheduleVersionConflictError extends DomainError {
 
   constructor(stationId: StationId) {
     super(
-      `The search schedule of station ${stationId.value} changed since it was loaded. Please try again.`,
+      `The search schedule for station ${stationId.value} has changed. Try again.`,
     );
     this.name = 'StationSearchScheduleVersionConflictError';
   }

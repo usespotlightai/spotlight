@@ -11,6 +11,7 @@ import {
   Package,
   Server,
   Settings2,
+  Shapes,
   Users,
 } from 'lucide-react';
 
@@ -38,6 +39,7 @@ import {
   type Team,
   teamSectionPath,
 } from '@/lib/team';
+import { agentsPath } from '@/lib/team-agent';
 
 const SETTINGS_LABELS: Record<
   (typeof TEAM_SETTINGS_PAGES)[number]['id'],
@@ -96,6 +98,11 @@ export const commandMatch = (
     : 0;
 };
 
+// A search finds each chat by its title.
+const NAVIGATED_SECTIONS = keysOf(TEAM_SECTIONS).filter(
+  (section) => section !== 'agent',
+);
+
 export const navigationTargets = (
   slug: string,
   teams: readonly Team[],
@@ -106,8 +113,14 @@ export const navigationTargets = (
     icon: Inbox,
     to: inboxPath(slug),
   },
+  {
+    id: 'agents',
+    label: t('shell.targets.goToAgents'),
+    icon: Shapes,
+    to: agentsPath(slug),
+  },
   ...teams.flatMap((team) =>
-    keysOf(TEAM_SECTIONS).map((section) => ({
+    NAVIGATED_SECTIONS.map((section) => ({
       id: `team:${team.id}:${section}`,
       label: t('shell.targets.goToTeamPage', {
         label: TEAM_SECTIONS[section].label,

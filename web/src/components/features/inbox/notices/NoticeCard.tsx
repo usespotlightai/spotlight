@@ -1,3 +1,5 @@
+import { NameAgentActions } from '@/components/features/inbox/notices/NameAgentActions';
+import { NoticeWords } from '@/components/features/inbox/notices/NoticeWords';
 import { PatternReview } from '@/components/features/maintenance/PatternReview';
 import { ButtonLink } from '@/components/ui/button-link';
 import {
@@ -13,6 +15,12 @@ type NoticeCardProps = {
   notice: InboxNotice;
 };
 
+// Their points are what somebody wrote, not a list of facts.
+const SAID_IN_WORDS: ReadonlySet<InboxNotice['form']> = new Set([
+  'asked',
+  'name-agent',
+]);
+
 export function NoticeCard({ slug, notice }: NoticeCardProps) {
   const patternId =
     notice.form === 'pattern' ? patternIdOfLink(notice.link) : null;
@@ -22,8 +30,16 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
       : null;
   const noticeDetails = (
     <>
-      <NoticePoints points={notice.points} />
-      <NoticeLinks slug={slug} notice={notice} />
+      {SAID_IN_WORDS.has(notice.form) ? (
+        <NoticeWords words={notice.points} label={notice.headline} />
+      ) : (
+        <NoticePoints points={notice.points} />
+      )}
+      {notice.form === 'name-agent' ? (
+        <NameAgentActions slug={slug} notice={notice} />
+      ) : (
+        <NoticeLinks slug={slug} notice={notice} />
+      )}
     </>
   );
 

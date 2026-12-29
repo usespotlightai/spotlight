@@ -1,4 +1,5 @@
 import agent from './agent.json';
+import agents from './agents.json';
 import board from './board.json';
 import changes from './changes.json';
 import common from './common.json';
@@ -33,6 +34,7 @@ import trace from './trace.json';
 
 export default {
   agent,
+  agents,
   board,
   changes,
   common,

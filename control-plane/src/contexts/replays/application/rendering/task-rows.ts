@@ -91,6 +91,7 @@ export const CHECK_SKIPS: Readonly<Record<CheckSkip, string>> = {
   'provision-failed': 'no runner was available for the check',
   'queue-timeout': 'no runner claimed the check in time',
   'content-left-out': 'the check ran without some binary files',
+  'secret-redacted': 'the change contains a removed secret value',
   skipped: 'the checks were skipped',
   'not-generated': 'the change was not made',
   'no-check-asked': 'the candidate has no check command',

@@ -1,16 +1,18 @@
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import {
-  latestShownPerRepository,
+  latestFollowedPerRepository,
   newestFirst,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import { describe, expect, it } from 'vitest';
 
 interface Row {
   readonly id: string;
   readonly repository: string | null;
   readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
   readonly startedAt: Date;
 }
 
@@ -21,10 +23,12 @@ const row = (
   repository: string | null,
   minutes: number,
   state: ChangeStackState = 'ready',
+  failure: StackFailure | null = null,
 ): Row => ({
   id,
   repository,
   state,
+  failure,
   startedAt: new Date(START.getTime() + minutes * 60_000),
 });
 
@@ -33,10 +37,11 @@ const shownOf = (each: Row): ShownStack => ({
   startedAt: each.startedAt,
   repository: RepositoryName.optional(each.repository),
   state: each.state,
+  failure: each.failure,
 });
 
 const latest = (rows: readonly Row[]) =>
-  latestShownPerRepository(rows, shownOf).map((each) => each.id);
+  latestFollowedPerRepository(rows, shownOf).map((each) => each.id);
 
 describe('newestFirst', () => {
   it('puts the stack started last first, and the greater id first when two started at once', () => {
@@ -49,7 +54,7 @@ describe('newestFirst', () => {
   });
 });
 
-describe('latestShownPerRepository', () => {
+describe('latestFollowedPerRepository', () => {
   it('keeps the newest stack of each repository, newest first', () => {
     expect(
       latest([
@@ -91,9 +96,18 @@ describe('latestShownPerRepository', () => {
   it('passes over a failed stack for the one before it', () => {
     expect(
       latest([
-        row('failed', 'web', 2, 'failed'),
+        row('failed', 'web', 2, 'failed', 'not-generated'),
         row('generating', 'web', 1, 'generating'),
       ]),
     ).toEqual(['generating']);
+  });
+
+  it('keeps a change too large to stack, whose older stack shows another change', () => {
+    expect(
+      latest([
+        row('too_large', 'web', 2, 'failed', 'too-large'),
+        row('ready', 'web', 1),
+      ]),
+    ).toEqual(['too_large']);
   });
 });

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/workspace"
 )
 
@@ -105,7 +106,7 @@ func TestIgnoredNamesWhatACheckoutIgnores(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ignored, err := space.Ignored(context.Background(), []string{"acme/api", "acme/missing"})
+	ignored, err := space.Ignored(context.Background(), account.OwnerOf(nil), []string{"acme/api", "acme/missing"})
 	if err != nil {
 		t.Fatalf("ignored: %v", err)
 	}

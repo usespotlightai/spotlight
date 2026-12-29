@@ -5,9 +5,7 @@ export class StackCheckVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: StackCheckId) {
-    super(
-      `Change stack ${id.toString()} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Change stack ${id.toString()} has changed. Reload and try again.`);
     this.name = 'StackCheckVersionConflictError';
   }
 }
