@@ -1821,6 +1821,13 @@
       "when": 1798572494756,
       "tag": "20261229192814_a_place_for_each_question",
       "breakpoints": true
+    },
+    {
+      "idx": 260,
+      "version": "7",
+      "when": 1798585570173,
+      "tag": "20261229230610_goals",
+      "breakpoints": true
     }
   ]
 }

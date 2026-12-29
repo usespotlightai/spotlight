@@ -18,6 +18,11 @@ import {
   START,
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
+import type { Goal } from '@work/domain/aggregates/goal.aggregate';
+import {
+  approvedGoal,
+  proposedGoal,
+} from '@work/domain/aggregates/goals.fake-spec';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -29,6 +34,7 @@ import {
   ChatWakeUp,
   type WakeUpCause,
 } from '@work/domain/value-objects/chat-wake-up.vo';
+import { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it } from 'vitest';
@@ -115,6 +121,8 @@ const startIn = async (
     readonly policy?: Partial<TaskPolicy>;
     readonly open?: number;
     readonly named?: string;
+    readonly goal?: Goal;
+    readonly spent?: number;
   } = {},
 ) => {
   let stored = initial;
@@ -162,6 +170,15 @@ const startIn = async (
       { inTransaction: (work) => work() },
     ),
     clock,
+    { find: async () => over.goal ?? null },
+    {
+      of: async () => ({
+        tasks: [],
+        spentDollars: over.spent ?? 0,
+        unpricedRuns: 0,
+        starting: 0,
+      }),
+    },
   );
   const started = await service.start(
     {
@@ -183,6 +200,7 @@ const startIn = async (
       }),
     ),
     over.named ?? null,
+    over.goal?.id ?? null,
   );
 
   return {
@@ -192,6 +210,46 @@ const startIn = async (
       .find((event) => event instanceof ProposalAccepted),
   };
 };
+
+describe('StartAgentTasks for a goal', () => {
+  it('starts its tasks when nobody asked, whatever the team allows otherwise', async () => {
+    const { accepted, onlyProposed } = await startIn(woken(), {
+      policy: { file: 'propose', lineIds: [] },
+      goal: approvedGoal(),
+    });
+
+    expect(onlyProposed).toBeNull();
+    expect(accepted?.startedByAgent).toMatchObject({
+      askedBy: PEOPLE.leon,
+      onItsOwn: false,
+      goal: GoalId.of('goal_1'),
+    });
+  });
+
+  it('starts nothing before a person approved it, or beyond its budget', async () => {
+    await expect(startIn(woken(), { goal: proposedGoal() })).rejects.toThrow(
+      'Goal is not active',
+    );
+    await expect(
+      startIn(woken(), { goal: approvedGoal(), spent: 50 }),
+    ).rejects.toThrow('used up its budget');
+  });
+
+  it('does not know the goal of another agent', async () => {
+    await expect(
+      startIn(woken(), { goal: approvedGoal(AgentId.of('agent_other')) }),
+    ).rejects.toThrow('not found');
+  });
+
+  it('only proposes when text from outside woke it, also for a goal', async () => {
+    const { accepted, onlyProposed } = await startIn(woken('external'), {
+      goal: approvedGoal(),
+    });
+
+    expect(accepted).toBeUndefined();
+    expect(onlyProposed).toBe('woken-from-outside');
+  });
+});
 
 describe('StartAgentTasks', () => {
   it('starts what one person asked for, and names them', async () => {

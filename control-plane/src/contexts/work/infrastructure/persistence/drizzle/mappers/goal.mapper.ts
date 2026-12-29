@@ -63,7 +63,19 @@ export const GoalRowMapper = {
   },
 
   // What can change after it was proposed.
-  changing(goal: Goal) {
+  changing(
+    goal: Goal,
+  ): Omit<
+    Row,
+    | 'id'
+    | 'workspaceId'
+    | 'teamId'
+    | 'agentId'
+    | 'chatId'
+    | 'title'
+    | 'proposedAt'
+    | 'version'
+  > {
     return {
       doneWhen: goal.terms.doneWhen.value,
       lineIds: goal.terms.lines.map((each) => each.value),

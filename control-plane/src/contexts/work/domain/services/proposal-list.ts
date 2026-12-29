@@ -110,6 +110,12 @@ export const ProposalList = {
         return [earlier.proposal.taskId];
       }
 
+      if (earlier.proposal.awaitsTask) {
+        throw new InvalidTaskProposalError(
+          `Spotlight is still creating the task for proposal ${earlier.number}. Try again in a few seconds.`,
+        );
+      }
+
       if (earlier.proposal.blocks) {
         throw new InvalidTaskProposalError(
           `Create the task for proposal ${earlier.number} first.`,

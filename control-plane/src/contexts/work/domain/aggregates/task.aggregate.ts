@@ -4281,6 +4281,55 @@ export class Task extends EventRecorder {
       .leftToPeople(null, newNote.at, 'passed-on');
   }
 
+  // The agent answers for the goal that this task is for, so it may put the work right without being asked.
+  steeredByAgent(goal: GoalId, newNote: NewNote): Task {
+    this.assertSteeredFor(goal);
+
+    if (this.awaitingReview) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} waits for an answer. Use answer-task.`,
+      );
+    }
+
+    return this.noted(newNote, 'message').toldBy(this, newNote.at);
+  }
+
+  // What people wrote or could merge is theirs to delete.
+  cancelledByAgent(goal: GoalId, line: LineMap, at: Date): Task {
+    this.assertSteeredFor(goal);
+
+    if (
+      this.openedAPullRequest ||
+      this.notes.some((note) => note.voice.isPerson)
+    ) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has a pull request or words of a person, so only a person can delete it. Ask them.`,
+      );
+    }
+
+    return this.deleted(line, at);
+  }
+
+  private assertSteeredFor(goal: GoalId): void {
+    if (this.goal?.equals(goal) !== true) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is not for this goal.`,
+      );
+    }
+
+    if (this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is completed. Start another task for what is missing.`,
+      );
+    }
+
+    if (this.onHold) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is on hold. A person decides when it goes on.`,
+      );
+    }
+  }
+
   // It goes first on every later question.
   takenOver(newNote: NewNote): Task {
     const agent = this.assertAsked(newNote.voice);

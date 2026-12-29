@@ -14,11 +14,13 @@ import {
   GOAL_LIFECYCLE,
   type GoalState,
 } from '@work/domain/lifecycles/goal.lifecycle';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import type { GoalTerms } from '@work/domain/value-objects/goal-terms.vo';
 import type { GoalText } from '@work/domain/value-objects/goal-text.vo';
 import type { GoalTitle } from '@work/domain/value-objects/goal-title.vo';
+import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 
 interface GoalData {
   readonly id: GoalId;
@@ -47,6 +49,15 @@ export type GoalStartRefusal =
   | 'goal-not-active'
   | 'line-outside-goal'
   | 'budget-used-up';
+
+const WHY_NOT: Readonly<Record<GoalStartRefusal, string>> = {
+  'goal-not-active':
+    'Goal is not active. A person must approve or reopen it before you start tasks for it.',
+  'line-outside-goal':
+    'Goal does not cover this line. Ask for it with change-goal, and a person decides.',
+  'budget-used-up':
+    'Goal has used up its budget. Ask for more with change-goal, and a person decides.',
+};
 
 // An outcome that an agent answers for. A person approves its terms once, and within them the agent starts its tasks
 // without asking.
@@ -186,6 +197,33 @@ export class Goal extends EventRecorder {
     }
 
     return this.terms.budget.isUsedUpBy(spentDollars) ? 'budget-used-up' : null;
+  }
+
+  assertGoesOn(): void {
+    if (!this.isActive) {
+      throw new InvalidGoalTransitionError(WHY_NOT['goal-not-active']);
+    }
+  }
+
+  assertPaysForMore(spentDollars: number): void {
+    this.assertGoesOn();
+
+    if (this.terms.budget.isUsedUpBy(spentDollars)) {
+      throw new InvalidGoalTransitionError(WHY_NOT['budget-used-up']);
+    }
+  }
+
+  // Whoever approved the goal answers for its tasks.
+  start(agent: SpeakingAgent, line: LineId, spentDollars: number): AgentStart {
+    const refusal = this.startRefusal(line, spentDollars);
+
+    if (refusal !== null || this.approvedBy === null) {
+      throw new InvalidGoalTransitionError(
+        WHY_NOT[refusal ?? 'goal-not-active'],
+      );
+    }
+
+    return AgentStart.forGoal(agent, this.id, this.approvedBy);
   }
 
   // The person saw these terms. When the agent has changed them since, nothing is approved.

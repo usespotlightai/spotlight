@@ -7,6 +7,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
 } from 'drizzle-orm/pg-core';
 
@@ -52,5 +53,20 @@ export const goal = pgTable(
       'goal_reports_once_achieved',
       sql`(${table.state}::text = 'achieved') = (${table.report} is not null)`,
     ),
+  ],
+);
+
+// The tasks that were started for a goal. It keeps those that somebody deleted, since what they cost still counts.
+export const goalTask = pgTable(
+  'goal_task',
+  {
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goal.id, { onDelete: 'cascade' }),
+    taskId: text('task_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.goalId, table.taskId] }),
+    index('goal_task_task_idx').on(table.taskId),
   ],
 );

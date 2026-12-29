@@ -3,6 +3,7 @@ import { sameJson } from '@shared-kernel/domain/json-value';
 
 export const WAKE_UP_CAUSES = [
   'task-tagged',
+  'goal-decided',
   'task-asked',
   'task-ended',
   'team-task-ended',
@@ -53,7 +54,7 @@ export class WakeUpCause {
 
   /** A person asked for it, so it is no work that the agent starts by itself. */
   get isByPerson(): boolean {
-    return this.kind === 'task-tagged';
+    return this.kind === 'task-tagged' || this.kind === 'goal-decided';
   }
 
   /** Its run may only read and propose, so it shares no run with work that may do more. */

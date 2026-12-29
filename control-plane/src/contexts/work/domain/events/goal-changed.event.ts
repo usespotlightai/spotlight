@@ -6,7 +6,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 
-export const GOAL_CHANGES = [
+const GOAL_CHANGES = [
   'proposed',
   'approved',
   'dismissed',

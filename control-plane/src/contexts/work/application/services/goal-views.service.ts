@@ -1,0 +1,82 @@
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { GoalDto, GoalTermsDto } from '@work/application/dto/goal.dto';
+import type { GoalProgressPort } from '@work/application/ports/goal-progress.port';
+import type { WorkAccess } from '@work/application/services/work-access.service';
+import type { Goal } from '@work/domain/aggregates/goal.aggregate';
+import type { GoalRepository } from '@work/domain/repositories/goal.repository';
+import { GoalId } from '@work/domain/value-objects/goal-id.vo';
+import type { GoalTerms } from '@work/domain/value-objects/goal-terms.vo';
+
+const termsDto = (terms: GoalTerms): GoalTermsDto => ({
+  doneWhen: terms.doneWhen.value,
+  lineIds: terms.lines.map((each) => each.value),
+  budgetDollars: terms.budget.dollars,
+});
+
+// The goals of a team, for those who can see its tasks.
+export class GoalViews {
+  constructor(
+    private readonly goals: GoalRepository,
+    private readonly progress: Pick<GoalProgressPort, 'of'>,
+    private readonly access: WorkAccess,
+  ) {}
+
+  async ofTeam(team: string, viewer: string): Promise<GoalDto[]> {
+    const teamId = TeamId.of(team);
+    const standing = await this.access.standingOn(teamId, UserId.of(viewer));
+
+    return standing.seesTasks
+      ? Promise.all(
+          (await this.goals.ofTeam(teamId)).map((each) =>
+            this.shown(each, standing.actsOnTasks),
+          ),
+        )
+      : [];
+  }
+
+  async one(team: string, id: string, viewer: string): Promise<GoalDto | null> {
+    const goal = await this.goals.find(GoalId.of(id));
+
+    if (goal?.teamId.value !== team) {
+      return null;
+    }
+
+    const standing = await this.access.standingOn(
+      goal.teamId,
+      UserId.of(viewer),
+    );
+
+    return standing.seesTasks ? this.shown(goal, standing.actsOnTasks) : null;
+  }
+
+  private async shown(goal: Goal, canDecide: boolean): Promise<GoalDto> {
+    const progress = await this.progress.of(goal.id);
+
+    return {
+      id: goal.id.value,
+      agentId: goal.agent.value,
+      chatId: goal.chatId.value,
+      title: goal.title.value,
+      state: goal.state,
+      terms: termsDto(goal.terms),
+      wantedTerms: goal.wantedTerms && termsDto(goal.wantedTerms),
+      plan: goal.plan.value,
+      report: goal.report?.value ?? null,
+      approvedById: goal.approvedBy?.value ?? null,
+      proposedAt: goal.proposedAt,
+      endedAt: goal.endedAt,
+      spentDollars: progress.spentDollars,
+      unpricedRuns: progress.unpricedRuns,
+      tasks: progress.tasks.map((each) => ({
+        id: each.id,
+        title: each.title,
+        lineId: each.lineId,
+        stationId: each.stationId,
+        finished: each.finishedAt !== null,
+        waits: each.blockedBy.length > 0,
+      })),
+      canDecide,
+    };
+  }
+}

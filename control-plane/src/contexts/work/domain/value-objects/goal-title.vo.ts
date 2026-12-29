@@ -1,7 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { InvalidGoalError } from '@work/domain/exceptions/invalid-goal.error';
 
-export const MAX_GOAL_TITLE = 120;
+const MAX_GOAL_TITLE = 120;
 
 const read = (raw: string): string => raw.replace(/\s+/gu, ' ').trim();
 

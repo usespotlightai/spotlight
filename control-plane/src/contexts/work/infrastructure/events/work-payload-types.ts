@@ -139,7 +139,11 @@ import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
+import { GoalBudget } from '@work/domain/value-objects/goal-budget.vo';
 import { GoalId } from '@work/domain/value-objects/goal-id.vo';
+import { GoalTerms } from '@work/domain/value-objects/goal-terms.vo';
+import { GoalText } from '@work/domain/value-objects/goal-text.vo';
+import { GoalTitle } from '@work/domain/value-objects/goal-title.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
@@ -247,7 +251,11 @@ export const WORK_PAYLOAD_TYPES = [
   CommitSha,
   ArtifactAudience,
   ArtifactId,
+  GoalBudget,
   GoalId,
+  GoalTerms,
+  GoalText,
+  GoalTitle,
   ArtifactTitle,
   ArtifactVersionNumber,
   ChatId,

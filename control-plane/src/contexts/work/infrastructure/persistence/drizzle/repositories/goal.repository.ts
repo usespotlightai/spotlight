@@ -6,14 +6,18 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
 import { GoalVersionConflictError } from '@work/domain/exceptions/goal-version-conflict.error';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import { GoalRowMapper } from '@work/infrastructure/persistence/drizzle/mappers/goal.mapper';
-import { goal } from '@work/infrastructure/persistence/drizzle/schemas/goal.schema';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import {
+  goal,
+  goalTask,
+} from '@work/infrastructure/persistence/drizzle/schemas/goal.schema';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleGoalRepository implements GoalRepository {
@@ -83,6 +87,36 @@ export class DrizzleGoalRepository implements GoalRepository {
       .orderBy(asc(goal.proposedAt), asc(goal.id));
 
     return rows.map((row) => GoalRowMapper.toDomain(row));
+  }
+
+  async ofTeam(team: TeamId): Promise<readonly Goal[]> {
+    const rows = await this.context.db
+      .select()
+      .from(goal)
+      .where(eq(goal.teamId, team.value))
+      .orderBy(desc(goal.proposedAt), desc(goal.id));
+
+    return rows.map((row) => GoalRowMapper.toDomain(row));
+  }
+
+  async ofTask(task: TaskId): Promise<Goal | null> {
+    const found = firstOf(
+      await this.context.db
+        .select({ row: goal })
+        .from(goalTask)
+        .innerJoin(goal, eq(goal.id, goalTask.goalId))
+        .where(eq(goalTask.taskId, task.value))
+        .limit(1),
+    );
+
+    return found ? GoalRowMapper.toDomain(found.row) : null;
+  }
+
+  async noteTask(of: GoalId, task: TaskId): Promise<void> {
+    await this.context.db
+      .insert(goalTask)
+      .values({ goalId: of.value, taskId: task.value })
+      .onConflictDoNothing();
   }
 
   async removeOfAgent(agent: AgentId): Promise<void> {

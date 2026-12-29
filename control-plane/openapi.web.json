@@ -2967,6 +2967,354 @@
         ]
       }
     },
+    "/teams/{teamId}/goals": {
+      "get": {
+        "operationId": "listGoals",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GoalResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "The goals of a team, newest first",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}": {
+      "get": {
+        "operationId": "readGoal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          }
+        },
+        "summary": "One goal with its tasks",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/approve": {
+      "post": {
+        "operationId": "approveGoal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenGoalTermsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Approve a goal, so that its agent starts its tasks",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/dismiss": {
+      "post": {
+        "operationId": "dismissGoal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Turn a proposed goal down",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/terms/approve": {
+      "post": {
+        "operationId": "approveGoalTerms",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenGoalTermsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Approve the other terms that its agent asks for",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/terms/dismiss": {
+      "post": {
+        "operationId": "dismissGoalTerms",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Turn other terms down. Its agent goes on within the old ones",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/stop": {
+      "post": {
+        "operationId": "stopGoal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Stop a goal. Its agent starts nothing more, and open tasks go on",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/teams/{teamId}/goals/{goalId}/reopen": {
+      "post": {
+        "operationId": "reopenGoal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "goalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such goal for this caller"
+          },
+          "409": {
+            "description": "The goal changed or was decided"
+          }
+        },
+        "summary": "Take up an achieved or stopped goal again",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -14862,6 +15210,200 @@
           "expiresAt"
         ]
       },
+      "GoalState": {
+        "type": "string",
+        "enum": [
+          "proposed",
+          "active",
+          "achieved",
+          "stopped",
+          "dismissed"
+        ]
+      },
+      "GoalTermsResponseDto": {
+        "type": "object",
+        "properties": {
+          "doneWhen": {
+            "type": "string",
+            "description": "What done means, as Markdown"
+          },
+          "lineIds": {
+            "description": "The lines where its agent may start tasks",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budgetDollars": {
+            "type": "number",
+            "example": 200,
+            "description": "What the runs of its tasks may cost, in whole US dollars"
+          }
+        },
+        "required": [
+          "doneWhen",
+          "lineIds",
+          "budgetDollars"
+        ]
+      },
+      "GoalTaskResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "example": "Limit the gateway"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "waits": {
+            "type": "boolean",
+            "description": "It starts once other tasks are completed"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "lineId",
+          "stationId",
+          "finished",
+          "waits"
+        ]
+      },
+      "GoalResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "The agent that owns it"
+          },
+          "chatId": {
+            "type": "string",
+            "description": "The chat where its agent proposed it"
+          },
+          "title": {
+            "type": "string",
+            "example": "Limit every endpoint"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalState"
+              }
+            ]
+          },
+          "terms": {
+            "$ref": "#/components/schemas/GoalTermsResponseDto"
+          },
+          "wantedTerms": {
+            "nullable": true,
+            "description": "Other terms that its agent asks a person to approve",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalTermsResponseDto"
+              }
+            ]
+          },
+          "plan": {
+            "type": "string",
+            "description": "How its agent means to get there"
+          },
+          "report": {
+            "type": "string",
+            "nullable": true,
+            "description": "How its agent checked that it is done"
+          },
+          "approvedById": {
+            "type": "string",
+            "nullable": true
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "spentDollars": {
+            "type": "number",
+            "example": 41.2,
+            "description": "What the ended runs of its tasks cost, in US dollars"
+          },
+          "unpricedRuns": {
+            "type": "number",
+            "description": "Ended runs without a known cost"
+          },
+          "tasks": {
+            "description": "Oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalTaskResponseDto"
+            }
+          },
+          "canDecide": {
+            "type": "boolean",
+            "description": "Whether the caller may approve or stop it"
+          }
+        },
+        "required": [
+          "id",
+          "agentId",
+          "chatId",
+          "title",
+          "state",
+          "terms",
+          "wantedTerms",
+          "plan",
+          "report",
+          "approvedById",
+          "proposedAt",
+          "endedAt",
+          "spentDollars",
+          "unpricedRuns",
+          "tasks",
+          "canDecide"
+        ]
+      },
+      "SeenGoalTermsRequestDto": {
+        "type": "object",
+        "properties": {
+          "doneWhen": {
+            "type": "string",
+            "description": "What done means, as the caller read it"
+          },
+          "lineIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budgetDollars": {
+            "type": "number",
+            "example": 200,
+            "description": "In whole US dollars"
+          }
+        },
+        "required": [
+          "doneWhen",
+          "lineIds",
+          "budgetDollars"
+        ]
+      },
       "TaskReviewResponseDto": {
         "type": "object",
         "properties": {
@@ -18981,6 +19523,7 @@
             "type": "string",
             "enum": [
               "task-tagged",
+              "goal-decided",
               "task-asked",
               "task-ended",
               "team-task-ended",

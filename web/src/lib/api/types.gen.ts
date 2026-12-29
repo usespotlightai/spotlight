@@ -4500,6 +4500,93 @@ export type ArtifactContentLinksResponseDto = {
   expiresAt: string;
 };
 
+export type GoalState = 'proposed' | 'active' | 'achieved' | 'stopped' | 'dismissed';
+
+export type GoalTermsResponseDto = {
+  /**
+   * What done means, as Markdown
+   */
+  doneWhen: string;
+  /**
+   * The lines where its agent may start tasks
+   */
+  lineIds: Array<string>;
+  /**
+   * What the runs of its tasks may cost, in whole US dollars
+   */
+  budgetDollars: number;
+};
+
+export type GoalTaskResponseDto = {
+  id: string;
+  title: string;
+  lineId: string;
+  stationId: string;
+  finished: boolean;
+  /**
+   * It starts once other tasks are completed
+   */
+  waits: boolean;
+};
+
+export type GoalResponseDto = {
+  id: string;
+  /**
+   * The agent that owns it
+   */
+  agentId: string;
+  /**
+   * The chat where its agent proposed it
+   */
+  chatId: string;
+  title: string;
+  state: GoalState;
+  terms: GoalTermsResponseDto;
+  /**
+   * Other terms that its agent asks a person to approve
+   */
+  wantedTerms: GoalTermsResponseDto | null;
+  /**
+   * How its agent means to get there
+   */
+  plan: string;
+  /**
+   * How its agent checked that it is done
+   */
+  report: string | null;
+  approvedById: string | null;
+  proposedAt: string;
+  endedAt: string | null;
+  /**
+   * What the ended runs of its tasks cost, in US dollars
+   */
+  spentDollars: number;
+  /**
+   * Ended runs without a known cost
+   */
+  unpricedRuns: number;
+  /**
+   * Oldest first
+   */
+  tasks: Array<GoalTaskResponseDto>;
+  /**
+   * Whether the caller may approve or stop it
+   */
+  canDecide: boolean;
+};
+
+export type SeenGoalTermsRequestDto = {
+  /**
+   * What done means, as the caller read it
+   */
+  doneWhen: string;
+  lineIds: Array<string>;
+  /**
+   * In whole US dollars
+   */
+  budgetDollars: number;
+};
+
 export type TaskReviewResponseDto = {
   /**
    * The inbox conversation waiting on a person
@@ -6305,7 +6392,7 @@ export type WakeUpPlaceResponseDto = {
 };
 
 export type WakeUpCauseResponseDto = {
-  kind: 'task-tagged' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
+  kind: 'task-tagged' | 'goal-decided' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
   /**
    * The title of the task or routine
    */
@@ -22525,6 +22612,259 @@ export type OpenArtifactContentResponses = {
    */
   200: unknown;
 };
+
+export type ListGoalsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals';
+};
+
+export type ListGoalsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type ListGoalsResponses = {
+  200: Array<GoalResponseDto>;
+};
+
+export type ListGoalsResponse = ListGoalsResponses[keyof ListGoalsResponses];
+
+export type ReadGoalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}';
+};
+
+export type ReadGoalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+};
+
+export type ReadGoalResponses = {
+  200: GoalResponseDto;
+};
+
+export type ReadGoalResponse = ReadGoalResponses[keyof ReadGoalResponses];
+
+export type ApproveGoalData = {
+  body: SeenGoalTermsRequestDto;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/approve';
+};
+
+export type ApproveGoalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type ApproveGoalResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type ApproveGoalResponse = ApproveGoalResponses[keyof ApproveGoalResponses];
+
+export type DismissGoalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/dismiss';
+};
+
+export type DismissGoalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type DismissGoalResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type DismissGoalResponse = DismissGoalResponses[keyof DismissGoalResponses];
+
+export type ApproveGoalTermsData = {
+  body: SeenGoalTermsRequestDto;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/terms/approve';
+};
+
+export type ApproveGoalTermsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type ApproveGoalTermsResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type ApproveGoalTermsResponse = ApproveGoalTermsResponses[keyof ApproveGoalTermsResponses];
+
+export type DismissGoalTermsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/terms/dismiss';
+};
+
+export type DismissGoalTermsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type DismissGoalTermsResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type DismissGoalTermsResponse = DismissGoalTermsResponses[keyof DismissGoalTermsResponses];
+
+export type StopGoalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/stop';
+};
+
+export type StopGoalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type StopGoalResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type StopGoalResponse = StopGoalResponses[keyof StopGoalResponses];
+
+export type ReopenGoalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/goals/{goalId}/reopen';
+};
+
+export type ReopenGoalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such goal for this caller
+   */
+  404: unknown;
+  /**
+   * The goal changed or was decided
+   */
+  409: unknown;
+};
+
+export type ReopenGoalResponses = {
+  /**
+   * Decided
+   */
+  204: void;
+};
+
+export type ReopenGoalResponse = ReopenGoalResponses[keyof ReopenGoalResponses];
 
 export type ListTasksData = {
   body?: never;

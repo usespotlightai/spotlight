@@ -1,4 +1,5 @@
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
@@ -14,6 +15,15 @@ export interface GoalRepository {
 
   // Those it still works on or waits for, oldest first.
   openOf(agent: AgentId): Promise<readonly Goal[]>;
+
+  // Newest first.
+  ofTeam(team: TeamId): Promise<readonly Goal[]>;
+
+  // The goal that a task was started for. Also of a task that somebody deleted.
+  ofTask(task: TaskId): Promise<Goal | null>;
+
+  // Safe to repeat.
+  noteTask(goal: GoalId, task: TaskId): Promise<void>;
 
   removeOfAgent(agent: AgentId): Promise<void>;
 
