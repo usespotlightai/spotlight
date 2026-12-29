@@ -2946,7 +2946,7 @@ export type ListeningPortRequestDto = {
    */
   process: string;
   /**
-   * The arguments the process started with
+   * The arguments the process started with. A command longer than 16384 characters keeps no arguments, only a digest that tells it from another.
    */
   command: Array<string>;
   /**
@@ -2980,7 +2980,7 @@ export type KeptServerResponseDto = {
    */
   process: string;
   /**
-   * The arguments the process started with
+   * The arguments the process started with, or none when they were longer than 16384 characters together
    */
   command: Array<string>;
   /**
@@ -3018,7 +3018,7 @@ export type KeptServerRequestDto = {
    */
   process: string;
   /**
-   * The arguments the process started with
+   * The arguments the process started with. A command longer than 16384 characters keeps no arguments, only a digest that tells it from another.
    */
   command: Array<string>;
   /**
@@ -5106,7 +5106,7 @@ export type TaskServerResponseDto = {
    */
   process: string;
   /**
-   * The arguments the process started with
+   * The arguments the process started with, or none when they were longer than 16384 characters together
    */
   command: Array<string>;
   /**

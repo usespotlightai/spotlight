@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   KeptServers,
   MAX_KEPT_SERVERS,
@@ -11,6 +13,9 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const sha256 = (text: string) =>
+  createHash('sha256').update(text).digest('hex');
 
 const SANDBOX = SandboxId.of('sandbox_1');
 
@@ -59,6 +64,87 @@ describe('KeptServers', () => {
     expect(kept.serverOn(5173)?.label).toBe('Web app');
   });
 
+  describe('once another sandbox took over a server whose command was too long to keep', () => {
+    const LATER = SandboxId.of('sandbox_2');
+    const reported = (
+      command: string[],
+      sandboxId: string,
+      {
+        label = null,
+        cwd = '/workspace',
+      }: { label?: string | null; cwd?: string } = {},
+    ) =>
+      KeptServer.reported(
+        {
+          port: 6006,
+          address: '127.0.0.1',
+          process: 'node',
+          command,
+          cwd,
+          label,
+          sandboxId,
+        },
+        sha256,
+      );
+    const LONG = ['node', '-e', 'x'.repeat(100_000)];
+    const takenOver = (cwd?: string) => {
+      const kept = first(reported(LONG, 'sandbox_1', { label: 'Docs' }));
+
+      kept.keep(LATER, [reported([], 'sandbox_2', { label: 'Docs', cwd })]);
+
+      return kept;
+    };
+
+    it('knows the server again when it starts with that command', () => {
+      const kept = takenOver();
+
+      expect(kept.labelOf(reported(LONG, 'sandbox_2').server)).toBe('Docs');
+
+      kept.keep(LATER, [reported(LONG, 'sandbox_2')]);
+
+      expect(kept.serverOn(6006)?.label).toBe('Docs');
+      expect(kept.serverOn(6006)?.keptIn(LATER)).toBe(true);
+    });
+
+    it('changes nothing when it is reported with no command again', () => {
+      expect(
+        takenOver().keep(LATER, [reported([], 'sandbox_2', { label: 'Docs' })]),
+      ).toBe(false);
+    });
+
+    it('gives neither its command nor its label to another process without a command', () => {
+      const kept = takenOver();
+
+      kept.keep(LATER, [
+        KeptServer.reported(
+          {
+            port: 6006,
+            address: '127.0.0.1',
+            process: 'other',
+            command: [],
+            cwd: '/workspace',
+            sandboxId: 'sandbox_2',
+          },
+          sha256,
+        ),
+      ]);
+
+      expect(kept.serverOn(6006)?.label).toBeNull();
+      expect(kept.serverOn(6006)?.server.command.digest).toBeNull();
+    });
+
+    it('does not take a server with another command or in another folder for it', () => {
+      expect(
+        takenOver().labelOf(reported(['node', 'vite'], 'sandbox_2').server),
+      ).toBeNull();
+      expect(
+        takenOver('/elsewhere').labelOf(
+          reported(LONG, 'sandbox_2', { cwd: '/elsewhere' }).server,
+        ),
+      ).toBeNull();
+    });
+  });
+
   it('gives no label to another server on the same port', () => {
     const kept = first(server(5173, 'Web app'));
 
@@ -82,6 +168,27 @@ describe('KeptServers', () => {
 
     expect(kept.labelOf(listening(['node', 'vite']))).toBe('Web app');
     expect(kept.labelOf(listening(['node', 'storybook']))).toBeNull();
+  });
+
+  it('labels a listening port with a very long command only while it runs that command', () => {
+    const facts = (script: string) => ({
+      port: 5173,
+      address: '127.0.0.1',
+      process: 'node',
+      command: ['node', '-e', `${'x'.repeat(100_000)}${script}`],
+      cwd: '/workspace',
+    });
+    const kept = first(
+      KeptServer.reported(
+        { ...facts('a'), label: 'Web app', sandboxId: 'sandbox_1' },
+        sha256,
+      ),
+    );
+
+    expect(kept.labelOf(ListeningPort.reported(facts('a'), sha256))).toBe(
+      'Web app',
+    );
+    expect(kept.labelOf(ListeningPort.reported(facts('b'), sha256))).toBeNull();
   });
 
   it('says the servers changed when it keeps, changes or forgets them', () => {

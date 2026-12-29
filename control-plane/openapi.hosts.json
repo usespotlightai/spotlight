@@ -5545,7 +5545,7 @@
               "node",
               "node_modules/.bin/vite"
             ],
-            "description": "The arguments the process started with",
+            "description": "The arguments the process started with. A command longer than 16384 characters keeps no arguments, only a digest that tells it from another.",
             "type": "array",
             "items": {
               "type": "string"
@@ -5609,7 +5609,7 @@
               "node",
               "node_modules/.bin/vite"
             ],
-            "description": "The arguments the process started with",
+            "description": "The arguments the process started with, or none when they were longer than 16384 characters together",
             "type": "array",
             "items": {
               "type": "string"
@@ -5681,7 +5681,7 @@
               "node",
               "node_modules/.bin/vite"
             ],
-            "description": "The arguments the process started with",
+            "description": "The arguments the process started with. A command longer than 16384 characters keeps no arguments, only a digest that tells it from another.",
             "type": "array",
             "items": {
               "type": "string"

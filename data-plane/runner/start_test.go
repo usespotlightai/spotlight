@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -61,6 +62,17 @@ func TestStartsNothingOnAPortItKeptNoServerFor(t *testing.T) {
 	keeping(t, kept(40124, "/", "sleep", "60"))
 
 	if started := startKept(40125, nil, "/"); started.Started || started.Error == "" {
+		t.Errorf("started %+v", started)
+	}
+}
+
+func TestSaysThatItHasNoCommandForAServerItTookOver(t *testing.T) {
+	keeping(t)
+	if _, err := (&keptservers.Store{Path: keptServersPath}).KeepEarlier([]protocol.KeptServer{kept(40127, "/")}); err != nil {
+		t.Fatal(err)
+	}
+
+	if started := startKept(40127, nil, "/"); started.Started || !strings.Contains(started.Error, "no command") {
 		t.Errorf("started %+v", started)
 	}
 }

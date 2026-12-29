@@ -19,8 +19,12 @@ func keptFor(ctx context.Context, run protocol.Run, servers ServerShower) []Kept
 func serversNote(servers []KeptServer) string {
 	var running, stopped []string
 	for _, each := range servers {
-		described := fmt.Sprintf("%s on port %d (`%s` in %s)",
-			cmp.Or(each.Label, "a server"), each.Port, strings.Join(each.Command, " "), each.Cwd)
+		command := "command not kept, for example because it was too long,"
+		if len(each.Command) > 0 {
+			command = "`" + strings.Join(each.Command, " ") + "`"
+		}
+		described := fmt.Sprintf("%s on port %d (%s in %s)",
+			cmp.Or(each.Label, "a server"), each.Port, command, each.Cwd)
 		if each.Listening {
 			running = append(running, described)
 		} else {

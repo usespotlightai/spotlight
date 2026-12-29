@@ -1025,6 +1025,39 @@ describe('sandboxes (e2e)', () => {
       await expect(listening(key)).resolves.toEqual([running(vite)]);
     });
 
+    it('lists every port when one command is long, and stores no part of one that is too long to keep', async () => {
+      const key = 'work/task-task_ports_long';
+      await queue({ key });
+      const claimed = bodyOf<Claimed>(await claim().expect(200));
+      const inline = {
+        ...vite,
+        port: 6006,
+        command: ['node', '-e', 'x'.repeat(600)],
+      };
+      const tooLong = {
+        ...vite,
+        port: 7007,
+        command: ['node', '-e', 'x'.repeat(100_000)],
+      };
+      const ports = [vite, inline, tooLong];
+
+      await report(claimed.sandboxId, claimed.sandboxToken, { ports }).expect(
+        204,
+      );
+      const before = await reportRow(claimed.sandboxId);
+
+      await expect(listening(key)).resolves.toEqual([
+        running(vite),
+        running(inline),
+        running({ ...tooLong, command: [] }),
+      ]);
+
+      await report(claimed.sandboxId, claimed.sandboxToken, { ports }).expect(
+        204,
+      );
+      expect(await reportRow(claimed.sandboxId)).toEqual(before);
+    });
+
     it('leaves the stored report as it was when a report repeats the list', async () => {
       const key = 'work/task-task_ports_2';
       await queue({ key });

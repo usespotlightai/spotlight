@@ -53,8 +53,10 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	switch {
 	case err != nil:
 		return protocol.ServerStart{Error: err.Error()}
-	case !found || len(server.Command) == 0:
+	case !found:
 		return protocol.ServerStart{Error: fmt.Sprintf("this sandbox kept no server on port %d", port)}
+	case len(server.Command) == 0:
+		return protocol.ServerStart{Error: fmt.Sprintf("this sandbox has no command to start the server on port %d with, for example because the command was too long to keep", port)}
 	}
 
 	lock, err := os.OpenFile(startLockPath(port), os.O_RDWR|os.O_CREATE, 0o600)
