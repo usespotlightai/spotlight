@@ -46,6 +46,9 @@ describe('toolManifestOf', () => {
     ]);
     expect(manifest.inputs[1]?.required).toBe(false);
     expect(manifest.description).toContain('--intent');
+    expect(
+      manifest.inputs.find((each) => each.name === 'intent')?.description,
+    ).toContain('at most 500 characters');
   });
 
   it('says why a person approves the call, apart from what the tool does', () => {
