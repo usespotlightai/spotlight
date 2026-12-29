@@ -153,6 +153,7 @@ const inboxesWith = (entries: InboxEntrySummary[] = [notice, chat]) => {
         access,
         partial<WorkspaceReaderPort>({}),
         partial<TeamDirectoryPort>({}),
+        { of: async () => new Map(), ofAll: async () => new Map() },
       ),
     ),
   };

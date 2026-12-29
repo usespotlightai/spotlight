@@ -1,4 +1,5 @@
 import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
+import { AgentWaitsForResponseDto } from '@work/presentation/http/dto/agent-presence.response.dto';
 import {
   ChatMessageResponseDto,
   ChatPullRequestResponseDto,
@@ -136,6 +137,7 @@ export const ChatHttpMapper = {
                   ),
                 message.approval.reason,
               ),
+            message.waitsFor && new AgentWaitsForResponseDto(message.waitsFor),
           ),
       ),
     );

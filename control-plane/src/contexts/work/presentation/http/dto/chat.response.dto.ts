@@ -10,6 +10,7 @@ import {
 } from '@work/application/dto/chat.dto';
 import type { InboxApprovalDto } from '@work/application/dto/inbox.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
+import { AgentWaitsForResponseDto } from '@work/presentation/http/dto/agent-presence.response.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import {
   InboxApprovalResponseDto,
@@ -533,6 +534,14 @@ export class ChatMessageResponseDto {
   })
   readonly approval: ChatApprovalResponseDto | null;
 
+  @ApiProperty({
+    type: AgentWaitsForResponseDto,
+    nullable: true,
+    description:
+      'Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat',
+  })
+  readonly waitsFor: AgentWaitsForResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -550,6 +559,7 @@ export class ChatMessageResponseDto {
     renewal: ChatRenewalResponseDto | null,
     skippedLook: ChatSkippedLookResponseDto | null,
     approval: ChatApprovalResponseDto | null,
+    waitsFor: AgentWaitsForResponseDto | null,
   ) {
     this.position = position;
     this.kind = kind;
@@ -567,6 +577,7 @@ export class ChatMessageResponseDto {
     this.renewal = renewal;
     this.skippedLook = skippedLook;
     this.approval = approval;
+    this.waitsFor = waitsFor;
   }
 }
 

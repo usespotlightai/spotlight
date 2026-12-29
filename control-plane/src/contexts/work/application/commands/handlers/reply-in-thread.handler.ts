@@ -68,7 +68,9 @@ export class ReplyInThreadHandler implements CommandHandlerPort<
         // Keeps the main chat, so that two people who reply at once get one thread.
         const main = await this.chats.mainOf(agent.id);
 
-        if (!main || !firstOf(main.messagesAt([from]))) {
+        const about = main && firstOf(main.messagesAt([from]));
+
+        if (!main || !about) {
           throw new UnknownChatError(agent.id.value);
         }
 
@@ -94,6 +96,7 @@ export class ReplyInThreadHandler implements CommandHandlerPort<
               teamId: agent.teamId,
               agent: agent.id,
               startedFrom: from,
+              about: about.subject,
               startedBy: by,
               harness: this.harnessOf(agent, main),
               model: agent.harness ? agent.model : null,

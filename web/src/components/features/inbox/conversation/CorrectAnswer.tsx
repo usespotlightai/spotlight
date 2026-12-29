@@ -5,7 +5,7 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { Button } from '@/components/ui/button';
 import { useCorrectAnswer } from '@/hooks/api/useCorrectAnswer';
 import { useTask } from '@/hooks/api/useTasks';
-import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { useOnTeam } from '@/hooks/useOnTeam';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -18,11 +18,10 @@ type CorrectAnswerProps = {
 
 export function CorrectAnswer({ teamId, taskId, name }: CorrectAnswerProps) {
   const { slug } = useParams();
-  const { data: workspace } = useWorkspace(slug);
   const { data: task } = useTask(teamId, taskId);
   const correct = useCorrectAnswer();
   const [writing, setWriting] = useState(false);
-  const onTeam = workspace?.teams.some((team) => team.id === teamId) ?? false;
+  const onTeam = useOnTeam(teamId);
 
   if (!nonEmpty(slug) || !onTeam || !task || task.finished) {
     return null;

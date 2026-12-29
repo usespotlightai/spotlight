@@ -36,3 +36,18 @@ export const mentionsFor = (
     ...matching.filter((each) => each.kind === 'person'),
   ].slice(0, SHOWN);
 };
+
+// The server has the last word: a name in code or a quote tags nobody there.
+const TAGGED = /(?<![\p{L}\p{N}_@/.<-])@(\p{L}[\p{L}\p{M}\p{N}-]*)/gu;
+
+/** Whether the text names one of them with an @. */
+export const mentionsAny = (
+  text: string,
+  among: readonly Mention[],
+): boolean => {
+  const names = new Set(among.map(({ name }) => folded(name)));
+
+  return [...text.matchAll(TAGGED)].some(([, name = '']) =>
+    names.has(folded(name)),
+  );
+};

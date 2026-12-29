@@ -400,7 +400,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
       isAdmin: false,
       teamsSeen: new Set([line.teamId.value]),
       teamsActedOn: new Set([line.teamId.value]),
-      teamsJoined: new Set([line.teamId.value]),
+      teamsJoined: new Map([[line.teamId.value, new Date(0)]]),
       teamActors: new Map([[line.teamId.value, TeamActors.of([owner])]]),
     });
 

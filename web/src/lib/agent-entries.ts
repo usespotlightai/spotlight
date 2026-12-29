@@ -11,7 +11,7 @@ import {
 import { sameDay } from '@/lib/day';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
 import type { Person } from '@/lib/person';
-import { busy, type TeamAgent } from '@/lib/team-agent';
+import { busyInTeamChat, type TeamAgent } from '@/lib/team-agent';
 
 type LineKind = 'task-ended' | 'woke' | 'checked' | 'look-skipped' | 'renewed';
 
@@ -257,11 +257,11 @@ type ConversationActivity = {
 export const conversationActivityOf = (
   chat: Chat | undefined,
   entries: readonly AgentEntry[],
-  mood: TeamAgent['mood'],
+  agent: Pick<TeamAgent, 'mood' | 'inThread'>,
 ): ConversationActivity => {
   const progress = chat && answersSomeone(chat) ? chat.progress : null;
   const here = chat?.scope === 'main';
-  const working = progress !== null || (here && busy(mood));
+  const working = progress !== null || (here && busyInTeamChat(agent));
   const newest = entries.at(-1);
   const moment =
     newest?.kind === 'agent' && progress === 'in-progress'

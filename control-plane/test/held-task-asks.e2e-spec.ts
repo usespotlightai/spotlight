@@ -130,7 +130,7 @@ const scopeOf = (viewer: UserId, actsOnTeam = true): InboxScope => ({
   viewer,
   teamsSeen: new Set([teamId]),
   teamsActedOn: new Set(actsOnTeam ? [teamId] : []),
-  teamsJoined: new Set(actsOnTeam ? [teamId] : []),
+  teamsJoined: new Map(actsOnTeam ? [[teamId, new Date(0)]] : []),
   isAdmin: false,
   teamActors: new Map([
     [
@@ -384,7 +384,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
     await tasks.add(task);
     const adminScope = (viewer: UserId): InboxScope => ({
       ...scopeOf(viewer),
-      teamsJoined: new Set(),
+      teamsJoined: new Map(),
       isAdmin: false,
     });
 

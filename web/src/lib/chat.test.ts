@@ -43,6 +43,7 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   renewal: null,
   skippedLook: null,
   approval: null,
+  waitsFor: null,
   ...over,
 });
 

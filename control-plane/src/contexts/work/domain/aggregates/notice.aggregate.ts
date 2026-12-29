@@ -178,7 +178,7 @@ export class Notice extends EventRecorder {
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
-    readonly teamsJoined: ReadonlySet<string>;
+    readonly teamsJoined: Pick<ReadonlySet<string>, 'has'>;
     readonly isAdmin: boolean;
   }): boolean {
     return input.teamId === null
@@ -216,8 +216,24 @@ export class Notice extends EventRecorder {
     );
   }
 
-  static unread(resolvedAt: Date | null): boolean {
-    return resolvedAt === null;
+  // What a team was told before a person joined is not new to them, though it can still be open. What names them always is.
+  static unread(input: {
+    readonly resolvedAt: Date | null;
+    readonly teamId: string | null;
+    readonly addressee: UserId | null;
+    readonly raisedAt: Date;
+    // And since when.
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+  }): boolean {
+    const joinedAt =
+      input.teamId === null ? undefined : input.teamsJoined.get(input.teamId);
+
+    return (
+      input.resolvedAt === null &&
+      (input.addressee !== null ||
+        joinedAt === undefined ||
+        input.raisedAt >= joinedAt)
+    );
   }
 
   static rehydrate(state: NoticeState): Notice {
@@ -329,7 +345,7 @@ export class Notice extends EventRecorder {
     return (
       this.state.teamId !== null &&
       this.state.addressee === null &&
-      Notice.unread(this.state.resolvedAt)
+      this.state.resolvedAt === null
     );
   }
 

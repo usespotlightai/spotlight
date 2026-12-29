@@ -270,7 +270,8 @@ export interface InboxScope {
   readonly viewer: UserId;
   readonly teamsSeen: ReadonlySet<string>;
   readonly teamsActedOn: ReadonlySet<string>;
-  readonly teamsJoined: ReadonlySet<string>;
+  // And since when.
+  readonly teamsJoined: ReadonlyMap<string, Date>;
   // Per team, everybody who can act on it now.
   readonly teamActors: ReadonlyMap<string, TeamActors>;
   // The viewer is an owner or an admin of the workspace, and sees its notices about the whole workspace.

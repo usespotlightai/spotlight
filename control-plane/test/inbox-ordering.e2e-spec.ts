@@ -50,17 +50,21 @@ const scopeOf = (viewer: string): InboxScope => ({
   viewer: UserId.of(viewer),
   teamsSeen: new Set(['team_1']),
   teamsActedOn: new Set(),
-  teamsJoined: new Set(),
+  teamsJoined: new Map(),
   isAdmin: false,
   teamActors: new Map(),
 });
 
-const noticeFor = (viewer: string, raisedAt: Date) =>
+const noticeFor = (
+  viewer: string | null,
+  raisedAt: Date,
+  workspace = WORKSPACE,
+) =>
   Notice.create({
     id: NoticeId.of(randomUUID()),
-    workspaceId: WorkspaceId.of(WORKSPACE),
+    workspaceId: WorkspaceId.of(workspace),
     teamId: TeamId.of('team_1'),
-    addressee: UserId.of(viewer),
+    addressee: viewer === null ? null : UserId.of(viewer),
     form: 'ended',
     subject: NoticeSubject.of(`subject ${randomUUID()}`),
     link: NoticeLink.of({ path: 'lines/line_1', label: 'Open the line' }),
@@ -81,6 +85,32 @@ const idsOf = (entries: readonly { readonly id: string }[]) =>
   entries.map((each) => each.id);
 
 describe('the order of inbox notices', () => {
+  it('lists what the team was told before a person joined, as read', async () => {
+    const viewer = `user_${randomUUID()}`;
+    // A notice for the whole team is in every inbox of the workspace.
+    const workspace = randomUUID();
+    const [before, after] = [at(20), at(30)].map((raisedAt) =>
+      noticeFor(null, raisedAt, workspace),
+    );
+    const byName = noticeFor(viewer, at(21), workspace);
+
+    for (const each of [before, after, byName]) {
+      await notices.add(each);
+    }
+
+    const shown = await reader.open({
+      ...scopeOf(viewer),
+      workspaceId: workspace,
+      teamsActedOn: new Set(['team_1']),
+      teamsJoined: new Map([['team_1', at(25)]]),
+    });
+    const unread = new Map(shown.map((each) => [each.id, each.unread]));
+
+    expect(
+      [before, after, byName].map((each) => unread.get(each.id.value)),
+    ).toEqual([false, true, true]);
+  });
+
   it('lists open notices by arrival, newest first', async () => {
     const viewer = `user_${randomUUID()}`;
     const early = noticeFor(viewer, at(0));

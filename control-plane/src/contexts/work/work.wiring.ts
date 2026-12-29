@@ -77,6 +77,10 @@ import {
   type TeamDirectoryPort,
 } from '@identity/application/ports/team-directory.port';
 import {
+  TEAM_JOIN_DATES,
+  type TeamJoinDatesPort,
+} from '@identity/application/ports/team-join-dates.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -3598,12 +3602,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: WorkAccess,
-    inject: [WORKSPACE_ACCESS, WORKSPACE_READER, TEAM_DIRECTORY],
+    inject: [
+      WORKSPACE_ACCESS,
+      WORKSPACE_READER,
+      TEAM_DIRECTORY,
+      TEAM_JOIN_DATES,
+    ],
     useFactory: (
       access: WorkspaceAccessPort,
       workspaces: WorkspaceReaderPort,
       teams: TeamDirectoryPort,
-    ) => new WorkAccess(access, workspaces, teams),
+      joined: TeamJoinDatesPort,
+    ) => new WorkAccess(access, workspaces, teams, joined),
   },
 
   ...bindQueryHandler(ListInboxQuery, ListInboxHandler, [

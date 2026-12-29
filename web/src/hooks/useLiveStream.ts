@@ -99,8 +99,9 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
         agentKeys.presences,
         ...(runId ? [journalKeys.ofRun(runId)] : []),
       ];
+    // An open chat shows whom its questions wait for, as the inbox knows it.
     case 'inbox':
-      return [inboxKeys.all, agentKeys.presences];
+      return [inboxKeys.all, agentKeys.presences, chatKeys.each];
     case 'sandbox':
       return [taskServerKeys.all];
     case 'artifact':

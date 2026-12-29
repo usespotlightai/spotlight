@@ -5,7 +5,7 @@ import { type Chat, phaseOf } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import type { RunJournal } from '@/lib/inbox';
 import type { Progress } from '@/lib/run';
-import { busy, doingOf, type TeamAgent } from '@/lib/team-agent';
+import { busyInTeamChat, doingOf, type TeamAgent } from '@/lib/team-agent';
 
 type AgentRunNowProps = {
   slug: string;
@@ -24,7 +24,7 @@ export function AgentRunNow({
   journals,
   progress,
 }: AgentRunNowProps) {
-  const here = chat?.scope === 'main' && busy(agent.mood);
+  const here = chat?.scope === 'main' && busyInTeamChat(agent);
 
   if (!chat || progress === null) {
     return here && <AgentNow agent={agent} />;
@@ -33,7 +33,7 @@ export function AgentRunNow({
   // What its team sees it do is what it does in the team chat.
   const now = here
     ? agent
-    : { ...agent, mood: 'thinking' as const, doing: null };
+    : { ...agent, mood: 'thinking' as const, doing: null, inThread: null };
 
   return (
     <AgentWorking

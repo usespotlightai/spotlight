@@ -133,7 +133,7 @@ const SCOPE: InboxScope = {
   viewer: UserId.of('user_1'),
   teamsSeen: new Set(['team_1']),
   teamsActedOn: new Set(),
-  teamsJoined: new Set(),
+  teamsJoined: new Map(),
   isAdmin: false,
   teamActors: new Map(),
 };

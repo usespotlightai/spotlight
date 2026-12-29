@@ -302,7 +302,7 @@ const openAsksOf = async (
 
 const inTeamsJoined = (scope: InboxScope): SQL =>
   scope.teamsJoined.size > 0
-    ? inArray(workStation.teamId, [...scope.teamsJoined])
+    ? inArray(workStation.teamId, [...scope.teamsJoined.keys()])
     : sql`false`;
 
 const teamStandingOf = (scope: InboxScope, teamId: string): TeamStanding =>
@@ -1759,7 +1759,15 @@ export class DrizzleInboxReader implements InboxReaderPort {
         }),
       )
       .map(({ notice: row, cursorAt }) => {
-        const unread = Notice.unread(row.resolvedAt);
+        const unread = Notice.unread({
+          resolvedAt: row.resolvedAt,
+          teamId: row.teamId,
+          addressee: nonEmpty(row.addresseeId)
+            ? UserId.of(row.addresseeId)
+            : null,
+          raisedAt: row.createdAt,
+          teamsJoined: scope.teamsJoined,
+        });
 
         return keyedAt(
           {

@@ -55,6 +55,14 @@ export class AgentPresenceResponseDto {
   })
   readonly doing: string | null;
 
+  @ApiProperty({
+    type: AgentWaitsForResponseDto,
+    nullable: true,
+    description:
+      'Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team',
+  })
+  readonly inThread: AgentWaitsForResponseDto | null;
+
   @ApiProperty({ type: AgentWaitsForResponseDto, nullable: true })
   readonly waitsFor: AgentWaitsForResponseDto | null;
 
@@ -68,6 +76,9 @@ export class AgentPresenceResponseDto {
     this.mainChatId = from.mainChatId;
     this.mood = moodName(from.mood);
     this.doing = from.doing;
+    this.inThread = from.inThread
+      ? new AgentWaitsForResponseDto(from.inThread)
+      : null;
     this.waitsFor = from.waitsFor
       ? new AgentWaitsForResponseDto(from.waitsFor)
       : null;

@@ -282,6 +282,42 @@ describe('what an agent asks', () => {
   });
 });
 
+describe('what is unread', () => {
+  const JOINED = new Date('2026-12-01T09:00:00.000Z');
+  const BEFORE = new Date('2026-11-30T09:00:00.000Z');
+  const unread = (
+    raisedAt: Date,
+    addressee: UserId | null = null,
+    resolvedAt: Date | null = null,
+  ) =>
+    Notice.unread({
+      resolvedAt,
+      teamId: 'team_1',
+      addressee,
+      raisedAt,
+      teamsJoined: new Map([['team_1', JOINED]]),
+    });
+
+  it('is what came since the person joined, and what names them', () => {
+    expect(unread(JOINED)).toBe(true);
+    expect(unread(BEFORE)).toBe(false);
+    expect(unread(BEFORE, UserId.of('user_1'))).toBe(true);
+    expect(unread(JOINED, null, JOINED)).toBe(false);
+  });
+
+  it('is all that is open to an admin who is not on the team', () => {
+    expect(
+      Notice.unread({
+        resolvedAt: null,
+        teamId: 'team_1',
+        addressee: null,
+        raisedAt: BEFORE,
+        teamsJoined: new Map(),
+      }),
+    ).toBe(true);
+  });
+});
+
 describe('a notice about the whole workspace', () => {
   const aboutWorkspace = (addressee: UserId | null, autoResolve = false) =>
     Notice.create({

@@ -557,6 +557,12 @@ describe('useLiveStream', () => {
 });
 
 describe('queriesTouchedBy', () => {
+  it('refreshes an open chat with the inbox, which knows whom its questions wait for', () => {
+    expect(queriesTouchedBy({ topic: 'inbox', ids: {} })).toContainEqual([
+      'chat',
+    ]);
+  });
+
   it('refreshes the board, inbox and that task’s runs, moves and proposals for a task change', () => {
     expect(
       queriesTouchedBy({ topic: 'task', ids: { taskId: 'task_1' } }),

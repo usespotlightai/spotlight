@@ -161,6 +161,7 @@ export const messageBy = (
   renewal: null,
   skippedLook: null,
   approval: null,
+  waitsFor: null,
 });
 
 export const proposalAt = (
@@ -219,6 +220,7 @@ const proposed = (
   renewal: null,
   skippedLook: null,
   approval: null,
+  waitsFor: null,
 });
 
 const chatOf = (
@@ -633,6 +635,7 @@ const pullRequestChat = (): ChatRecord => {
           renewal: null,
           skippedLook: null,
           approval: null,
+          waitsFor: null,
         },
         {
           position: 2,
@@ -651,6 +654,7 @@ const pullRequestChat = (): ChatRecord => {
           renewal: null,
           skippedLook: null,
           approval: null,
+          waitsFor: null,
         },
       ],
     }),
@@ -860,6 +864,7 @@ const failedRunChat = (): ChatRecord => {
           renewal: null,
           skippedLook: null,
           approval: null,
+          waitsFor: null,
         },
       ],
     }),

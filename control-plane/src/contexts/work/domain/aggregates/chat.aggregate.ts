@@ -189,17 +189,21 @@ export class Chat extends EventRecorder {
     input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
       agent: AgentId;
       startedFrom?: MessagePosition | null;
+      // The message it starts from. Without one, its first message names it.
+      about?: string | null;
     },
   ): Chat {
     return Chat.begun(
       ChatScope.thread(input.agent, input.startedFrom ?? null),
       input,
+      input.about ?? null,
     );
   }
 
   private static begun(
     scope: ChatScope,
     input: Omit<Parameters<typeof Chat.start>[0], 'agent'>,
+    about: string | null = null,
   ): Chat {
     Chat.assertNoForeignTraces(input.teamId, input.traces ?? []);
     Chat.assertNoForeignStation(input.teamId, input.targetStation ?? null);
@@ -231,7 +235,7 @@ export class Chat extends EventRecorder {
       input.teamId,
       input.startedBy,
       scope,
-      ChatTitle.openedWith(opening.body.words),
+      ChatTitle.openedWith(about ?? opening.body.words),
       input.harness,
       input.model ?? null,
       input.effort ?? null,

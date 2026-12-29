@@ -12,7 +12,13 @@ import { describe, expect, it } from 'vitest';
 const LEON = UserId.of('user_leon');
 const MAYA = UserId.of('user_maya');
 
-const readBy = async (actors: readonly UserId[], since: string | null) => {
+const REJOINED = new Date('2026-12-01T09:00:00.000Z');
+
+const readBy = async (
+  actors: readonly UserId[],
+  since: string | null,
+  joined = new Date(0),
+) => {
   const teams = new Set(['team_1']);
   const read = await new ReadInboxChangesHandler(
     partial<InboxReaderPort>({ openAbout: async () => [] }),
@@ -35,16 +41,16 @@ const readBy = async (actors: readonly UserId[], since: string | null) => {
         viewer,
         teamsSeen: teams,
         teamsActedOn: teams,
-        teamsJoined: teams,
+        teamsJoined: new Map([...teams].map((each) => [each, joined])),
         teamActors: new Map([['team_1', TeamActors.of(actors)]]),
         isAdmin: false,
       }),
     }),
-    // The colleagues it was given, in letters that a position may have.
+    // What it was given, in letters that a position may have.
     partial<ContentHashPort>({
       sha256: (text) =>
-        [LEON, MAYA]
-          .map(({ value }) => (text.includes(value) ? 'a' : 'b'))
+        [LEON.value, MAYA.value, ` ${+REJOINED}`]
+          .map((each) => (text.includes(each) ? 'a' : 'b'))
           .join(''),
     }),
   ).execute(new ReadInboxChangesQuery('acme', 'user_ada', since));
@@ -65,5 +71,14 @@ describe('ReadInboxChangesHandler', () => {
       removed: ['task:task_1'],
     });
     expect(await readBy([LEON], position)).toMatchObject({ whole: true });
+  });
+
+  it('reads the whole inbox once the person joined a team again', async () => {
+    const { position } = await readBy([LEON], null);
+
+    expect(await readBy([LEON], position)).toMatchObject({ whole: false });
+    expect(await readBy([LEON], position, REJOINED)).toMatchObject({
+      whole: true,
+    });
   });
 });

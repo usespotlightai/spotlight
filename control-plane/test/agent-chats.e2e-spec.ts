@@ -8,8 +8,10 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -32,6 +34,7 @@ import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
+import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -45,6 +48,8 @@ import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/read
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
+import { notice } from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -301,7 +306,7 @@ describe('the chats of an agent', () => {
       viewer: ADA,
       teamsSeen: new Set([TEAM.value]),
       teamsActedOn: new Set([TEAM.value]),
-      teamsJoined: new Set([TEAM.value]),
+      teamsJoined: new Map([[TEAM.value, new Date(0)]]),
       isAdmin: true,
       teamActors: new Map([[TEAM.value, TeamActors.of([ADA])]]),
     });
@@ -635,6 +640,70 @@ describe('the chats of an agent', () => {
       body: 'The deploy is red',
     });
     expect(await reader.mainMessage(agent, MessagePosition.of(40))).toBeNull();
+  });
+
+  it('tells whom an open proposal waits for', async () => {
+    const run = RunId.of(randomUUID());
+    const chat = working(
+      main().addMessage({
+        by: ADA,
+        body: ChatMessageBody.of('Plan it'),
+        at: NOW,
+      }),
+      run,
+    ).propose({
+      runId: run,
+      placement: ProposalPlacement.of({
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+      }),
+      title: TaskTitle.of('Fix the login'),
+      description: null,
+      base: null,
+      at: LATER,
+    });
+    await chats.add(chat);
+    const position = present(
+      chat.messages.find((each) => each.proposal !== null),
+    ).position;
+    const waitsFor = async (viewer: UserId) =>
+      (await reader.read(TEAM, chat.id, viewer))?.messages.find(
+        (each) => each.proposal !== null,
+      )?.waitsFor;
+
+    expect(await waitsFor(ADA)).toBeNull();
+
+    await new DrizzleNoticeRepository(context, {
+      dispatch: async () => {},
+    }).add(
+      Notice.create({
+        id: NoticeId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        addressee: ADA,
+        form: 'asked',
+        subject: NoticeSubject.of(AgentQuestion.toDecide(chat.id, position)),
+        link: NoticeLink.of({ path: 'agents', label: 'Open chat' }),
+        externalLink: null,
+        wording: NoticeWording.of({ headline: 'Juno asks', points: ['Fix'] }),
+        autoResolve: false,
+        causeSince: null,
+        at: NOW,
+      }),
+    );
+
+    expect(await waitsFor(ADA)).toEqual({ kind: 'you', name: null });
+    expect(await waitsFor(BEA)).toEqual({
+      kind: 'person',
+      name: 'Name of user_ada',
+    });
+
+    await database.db
+      .update(notice)
+      .set({ resolvedAt: LATER })
+      .where(eq(notice.subject, AgentQuestion.toDecide(chat.id, position)));
+
+    expect(await waitsFor(ADA)).toBeNull();
   });
 
   it('tells what an agent does, and whom it waits for, from its chats with the team', async () => {

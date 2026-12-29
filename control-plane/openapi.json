@@ -43049,7 +43049,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team."
+            "description": "What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. not-acting: it is refused, because you do not act on the tasks of the team."
           },
           "finished": {
             "type": "boolean",
@@ -43487,7 +43487,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -43864,7 +43864,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -44417,7 +44417,7 @@
               "not-on-team"
             ],
             "example": "message",
-            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
+            "description": "What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person, unless it tags an agent and you are a member of the team. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team."
           },
           "stoppableByYou": {
             "type": "boolean",
@@ -45500,6 +45500,28 @@
           "reason"
         ]
       },
+      "AgentWaitsForResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "you",
+              "person",
+              "team"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Only for a person other than the caller"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
       "ChatMessageResponseDto": {
         "type": "object",
         "properties": {
@@ -45635,6 +45657,16 @@
                 "$ref": "#/components/schemas/ChatApprovalResponseDto"
               }
             ]
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -45653,7 +45685,8 @@
           "wakeUp",
           "renewal",
           "skippedLook",
-          "approval"
+          "approval",
+          "waitsFor"
         ]
       },
       "ChatResponseDto": {
@@ -46140,28 +46173,6 @@
           "steps"
         ]
       },
-      "AgentWaitsForResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "you",
-              "person",
-              "team"
-            ]
-          },
-          "name": {
-            "type": "string",
-            "nullable": true,
-            "description": "Only for a person other than the caller"
-          }
-        },
-        "required": [
-          "kind",
-          "name"
-        ]
-      },
       "AgentPresenceResponseDto": {
         "type": "object",
         "properties": {
@@ -46191,6 +46202,16 @@
             "nullable": true,
             "description": "What it works on right now, where Spotlight can say it"
           },
+          "inThread": {
+            "nullable": true,
+            "description": "Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
+          },
           "waitsFor": {
             "nullable": true,
             "type": "object",
@@ -46210,6 +46231,7 @@
           "mainChatId",
           "mood",
           "doing",
+          "inThread",
           "waitsFor",
           "unread"
         ]

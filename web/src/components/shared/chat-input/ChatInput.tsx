@@ -27,11 +27,19 @@ import type { Mention } from '@/lib/mention';
 import { cn } from '@/lib/utils';
 
 type Sending =
-  | { disabled: true; pending?: never; locked?: never; onSend?: never }
+  | {
+      disabled: true;
+      pending?: never;
+      locked?: never;
+      heldBecause?: never;
+      onSend?: never;
+    }
   | {
       disabled?: false;
       pending: boolean;
       locked?: string | null;
+      /** Why what is written cannot be sent yet. */
+      heldBecause?: (written: string) => string | null;
       onSend: (message: Outgoing, restore: (error?: unknown) => void) => void;
     };
 
@@ -63,6 +71,7 @@ export function ChatInput({
   placeholder,
   pending = false,
   locked = null,
+  heldBecause,
   running = false,
   onStop,
   initialReferences = NO_REFERENCES,
@@ -93,11 +102,13 @@ export function ChatInput({
     lifted,
   );
 
-  const { send, unsendable, stopping } = useChatSending({
+  const { send, unsendable, stopping, held } = useChatSending({
     message,
     shared,
     disabled,
-    pending: pending || locked !== null,
+    pending,
+    locked,
+    heldBecause,
     running,
     onStop,
     onSend,
@@ -188,7 +199,7 @@ export function ChatInput({
             <SendOrStop
               onStop={stopping}
               unsendable={unsendable}
-              heldBecause={locked}
+              heldBecause={held}
             />
           </ChatInputArea>
         </div>

@@ -136,6 +136,14 @@ describe('ReplyInThreadHandler', () => {
     expect(threads[0]?.harness?.equals(HarnessId.of('claude-code'))).toBe(true);
   });
 
+  it('names the thread by the message it is about, not by the reply', async () => {
+    const { reply, threads } = replying();
+
+    await reply('Yes, please look into this one now.');
+
+    expect(threads[0]?.title.value).toBe('The deploy is red');
+  });
+
   it('takes a reply that is sent again once', async () => {
     const { reply, threads, at } = replying();
 

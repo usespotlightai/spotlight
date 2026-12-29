@@ -89,7 +89,11 @@ describe('ListAgentPresenceHandler', () => {
   it('tells an admin outside the team only the mood', async () => {
     expect(
       await presenceFor(
-        { atWork: [{ progress: 'in-progress', about: 'Fix the login' }] },
+        {
+          atWork: [
+            { progress: 'in-progress', about: 'Fix the login', thread: null },
+          ],
+        },
         { joined: false },
       ),
     ).toEqual([
@@ -98,6 +102,7 @@ describe('ListAgentPresenceHandler', () => {
         mainChatId: null,
         mood: 'working',
         doing: null,
+        inThread: null,
         waitsFor: null,
         unread: false,
       },
@@ -105,8 +110,16 @@ describe('ListAgentPresenceHandler', () => {
   });
 
   it('says what it does only of a run that a runner has', async () => {
-    const queued = { progress: 'queued', about: 'Fix the login' } as const;
-    const runs = { progress: 'in-progress', about: 'Read the builds' } as const;
+    const queued = {
+      progress: 'queued',
+      about: 'Fix the login',
+      thread: null,
+    } as const;
+    const runs = {
+      progress: 'in-progress',
+      about: 'Read the builds',
+      thread: null,
+    } as const;
 
     expect(await presenceFor({ atWork: [queued] })).toMatchObject([
       { mood: 'queued', doing: null },
@@ -114,6 +127,34 @@ describe('ListAgentPresenceHandler', () => {
     expect(await presenceFor({ atWork: [queued, runs] })).toMatchObject([
       { mood: 'working', doing: 'Read the builds' },
     ]);
+  });
+
+  it('says whose thread it works in, and what it does in the team chat first', async () => {
+    const thread = (of: string | null, name: string | null) =>
+      ({
+        progress: 'in-progress',
+        about: null,
+        thread: { of: of === null ? null : UserId.of(of), name },
+      }) as const;
+    const inThread = async (...atWork: AgentPresence['atWork']) =>
+      (await presenceFor({ atWork }))?.map((each) => each.inThread);
+
+    expect(await inThread(thread('user_ada', 'Ada'))).toEqual([
+      { kind: 'you', name: null },
+    ]);
+    expect(await inThread(thread('user_bea', 'Bea'))).toEqual([
+      { kind: 'person', name: 'Bea' },
+    ]);
+    expect(await inThread(thread(null, null))).toEqual([
+      { kind: 'team', name: null },
+    ]);
+    expect(
+      await inThread(thread('user_bea', 'Bea'), {
+        progress: 'in-progress',
+        about: 'Read the builds',
+        thread: null,
+      }),
+    ).toEqual([null]);
   });
 
   it('leaves out the teams that the person does not see', async () => {

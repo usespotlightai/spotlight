@@ -78,6 +78,8 @@
     "monthsAgo_other": "{{count}} months ago",
     "notReported": "not reported",
     "unnamedAgent": "the agent",
+    "waitingForPerson": "Waiting for {{person}} to reply.",
+    "waitingForTeam": "Waiting for the team to reply.",
     "messagePlaceholder": "Write a message…"
   },
   "runActions": {
@@ -88,6 +90,14 @@
     "filesChanged_one": "{{count}} file changed",
     "filesChanged_other": "{{count}} files changed",
     "showMore": "Show {{rest}} more"
+  },
+  "taskReply": {
+    "sending": "Sending your reply…"
+  },
+  "waitingComposer": {
+    "askWhilePerson": "Waiting for {{person}} to reply. Tag an agent to ask it.",
+    "askWhileTeam": "Waiting for the team to reply. Tag an agent to ask it.",
+    "tagFirst": "Tag an agent first."
   },
   "runComposer": {
     "label": {

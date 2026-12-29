@@ -26,7 +26,9 @@ type RunComposerProps = Target & {
   station: string;
   stoppable: boolean;
   yourMessage: YourMessage;
-  onSent?: () => void;
+  /** Why what is written cannot be sent yet. */
+  heldBecause?: (written: string) => string | null;
+  onSent?: (body: string) => void;
 };
 
 type Mode = 'answering' | 'driving' | 'holds' | 'restarts' | 'kept' | 'message';
@@ -71,6 +73,7 @@ export function RunComposer({
   station,
   stoppable,
   yourMessage,
+  heldBecause,
   onSent,
   ...target
 }: RunComposerProps) {
@@ -95,6 +98,7 @@ export function RunComposer({
       label={labelFor(mode, station)}
       placeholder={placeholderFor(mode, stoppable)}
       pending={send.isPending || sendToTask.isPending}
+      heldBecause={heldBecause}
       running={stoppable}
       shared={shared}
       mentions={mentions}
@@ -131,7 +135,7 @@ export function RunComposer({
               taskId: target.taskId,
               stationId: target.toTask.stationId,
             },
-            { onError: restore, onSuccess: onSent },
+            { onError: restore, onSuccess: () => onSent?.(body) },
           );
           return;
         }
@@ -144,7 +148,7 @@ export function RunComposer({
           },
           { onError: restore },
         );
-        onSent?.();
+        onSent?.(body);
       }}
     />
   );
