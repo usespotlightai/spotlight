@@ -351,6 +351,10 @@ describe('AgentWakeUps', () => {
     });
     expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
 
+    // The chat still names a question that was closed since. What the wake-up is for now counts.
+    wakeUps.causesFor.mockResolvedValue([]);
+    expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({ causes: [] });
+
     // Its wake-up was over before the run began.
     wakeUps.causesFor.mockResolvedValue(null);
     expect(await waking.wakeUpOf(chat.id, RUN)).toBeNull();
