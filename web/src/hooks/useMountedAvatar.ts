@@ -98,7 +98,9 @@ export function useMountedAvatar<T extends HTMLElement>({
         hoppedForName.current,
       );
       // A creation that fails goes back to a name that is not new.
-      hoppedForName.current ||= stage === 'named' || stage === 'creating';
+      if (stage === 'named' || stage === 'creating') {
+        hoppedForName.current = true;
+      }
 
       if (move) {
         avatar.current.play(move);

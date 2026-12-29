@@ -50,6 +50,16 @@ describe('useMountedAvatar', () => {
     expect(played()).toEqual(['arrive', 'refuse', 'hop']);
   });
 
+  it('hops for the first name that is not refused', () => {
+    const { rerender } = render(avatar('typing'));
+
+    rerender(avatar('refused'));
+    rerender(avatar('typing'));
+    rerender(avatar('named'));
+
+    expect(played()).toEqual(['arrive', 'refuse', 'hop']);
+  });
+
   it('does not hop for the name when a quick creation failed', () => {
     const { rerender } = render(avatar('typing'));
 
