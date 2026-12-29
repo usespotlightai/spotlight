@@ -183,9 +183,7 @@ export class DispatchChat implements ChatDispatching {
       id,
       workspaceId: chat.workspaceId,
       harness,
-      priority: chat.waitedForByAPerson
-        ? RunPriority.chat
-        : RunPriority.unattended,
+      priority: RunPriority.forChat(chat),
       requester: WorkRequesters.chat(chat.id, chat.teamId),
       policy: WorkRequesters.chatPolicy,
       workingCopy: WorkRequesters.chatWorkingCopy(chat.id, chat.scope),

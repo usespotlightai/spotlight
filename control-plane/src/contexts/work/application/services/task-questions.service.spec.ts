@@ -230,6 +230,17 @@ describe('TaskQuestions', () => {
     expect(second.cause.instruction).toContain('Only add what you know');
   });
 
+  it('wakes nobody whom an agent names in its reply', async () => {
+    const { questions, request, changes, stored } = questionsOf();
+
+    await questions.answer(JUNO, stored().id, 'Ask @Milo.', 'pass-on');
+    await changes((task) => task);
+
+    expect(lastOf(stored().notes)?.body.value).toBe('Ask @Milo.');
+    expect(lastOf(stored().notes)?.tagged).toEqual([]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('shows people when a tagged agent said nothing', async () => {
     const { changes, stored } = questionsOf('refused');
 
