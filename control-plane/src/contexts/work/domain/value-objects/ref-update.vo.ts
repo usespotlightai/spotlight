@@ -38,6 +38,11 @@ export class RefUpdate {
     return this.from.isNone;
   }
 
+  // The commit that the branch leaves for one that is not built on it. Null where the update only adds commits.
+  get replaced(): CommitSha | null {
+    return this.rewrites && !this.creates ? this.from : null;
+  }
+
   // Whether this update is proven to have landed when its report was lost: its ref stood at `from` before the push and stands at `to` after it.
   // A head seen only after the push proves nothing, since someone else may have pushed it.
   landedBetween(before: CommitSha | null, after: CommitSha | null): boolean {

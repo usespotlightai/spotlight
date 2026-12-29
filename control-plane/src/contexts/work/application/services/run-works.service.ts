@@ -15,6 +15,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChatBriefing } from '@work/application/rendering/chat-briefing';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { IsolatedRunWork } from '@work/application/services/isolated-run-work';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import type { NamedAgents } from '@work/application/services/named-agents.service';
 import type { RunTraces } from '@work/application/services/run-traces.service';
 import type { RunWork } from '@work/application/services/run-work';
@@ -69,6 +70,7 @@ export class RunWorks {
     private readonly clock: ClockPort,
     private readonly agents: NamedAgents,
     private readonly traces: Pick<RunTraces, 'mark'>,
+    private readonly standIns: MainChatStandIns,
   ) {}
 
   async leasedBy(runId: string, runnerId: string): Promise<LeasedRunWork> {
@@ -253,6 +255,7 @@ export class RunWorks {
               this.settings,
               this.clock,
               this.traces,
+              this.standIns,
             )
           : null;
       }

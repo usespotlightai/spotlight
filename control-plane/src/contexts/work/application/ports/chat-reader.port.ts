@@ -185,6 +185,12 @@ export interface ChatReaderPort {
 
   mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
 
+  // The threads in which the agent weighs a question of a task.
+  questionThreadsOf(
+    teamId: TeamId,
+    agentId: AgentId,
+  ): Promise<readonly ChatId[]>;
+
   // The threads of the agent with its team, latest first.
   threadsOf(
     teamId: TeamId,

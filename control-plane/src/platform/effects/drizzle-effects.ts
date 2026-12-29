@@ -42,6 +42,13 @@ const under = (scopePrefix: string) =>
 const matching = (effect: Effect) =>
   and(eq(effectTable.scope, effect.scope), eq(effectTable.key, keyOf(effect)));
 
+const claimOf = (effect: Effect): typeof effectTable.$inferInsert => ({
+  scope: effect.scope,
+  key: keyOf(effect),
+  fingerprint: fingerprintOf(effect.request),
+  state: 'started',
+});
+
 @Injectable()
 export class DrizzleEffects implements EffectsPort {
   constructor(@Inject(DRIZZLE) private readonly root: DrizzleDatabase) {}
@@ -72,6 +79,24 @@ export class DrizzleEffects implements EffectsPort {
       : { state: 'started', startedAt: row.startedAt };
   }
 
+  // Which of these keys are claimed or settled in which of these scopes.
+  async known(
+    scopes: readonly string[],
+    keys: readonly string[],
+  ): Promise<readonly { readonly scope: string; readonly key: string }[]> {
+    return scopes.length === 0 || keys.length === 0
+      ? []
+      : this.root
+          .select({ scope: effectTable.scope, key: effectTable.key })
+          .from(effectTable)
+          .where(
+            and(
+              inArray(effectTable.scope, [...scopes]),
+              inArray(effectTable.key, [...keys]),
+            ),
+          );
+  }
+
   async claim(effect: Effect): Promise<EffectRecord> {
     for (let tried = 0; tried < CLAIM_TRIES; tried += 1) {
       if (await this.inserted(effect)) {
@@ -87,6 +112,16 @@ export class DrizzleEffects implements EffectsPort {
 
     // The claim changed hands on each try, so another caller holds it now. Spotlight's clock, not the database's, stands in for when it started: it only has to make the claim too young to look up.
     return { state: 'started', startedAt: new Date() };
+  }
+
+  // For claims that nobody else waits for: one that is there already stays, and nobody hears of it.
+  async claimAll(effects: readonly Effect[]): Promise<void> {
+    if (effects.length > 0) {
+      await this.root
+        .insert(effectTable)
+        .values(effects.map(claimOf))
+        .onConflictDoNothing();
+    }
   }
 
   async settle(effect: Effect, result: unknown): Promise<void> {
@@ -152,12 +187,7 @@ export class DrizzleEffects implements EffectsPort {
   private async inserted(effect: Effect): Promise<boolean> {
     const claimed = await this.root
       .insert(effectTable)
-      .values({
-        scope: effect.scope,
-        key: keyOf(effect),
-        fingerprint: fingerprintOf(effect.request),
-        state: 'started',
-      })
+      .values(claimOf(effect))
       .onConflictDoNothing()
       .returning({ key: effectTable.key });
 

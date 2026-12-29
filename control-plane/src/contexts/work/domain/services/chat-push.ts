@@ -3,6 +3,7 @@ import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
+import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 export const ChatPush = {
@@ -15,6 +16,8 @@ export const ChatPush = {
     // Then it only goes on with a pull request that its chat opened.
     followsTextFromOutside: boolean;
     onlyLooksBack: boolean;
+    // Where the commit that it replaces was pushed.
+    replacedFrom: PushedFrom | null;
   }): ChatRefusal | null {
     const { chat, update, defaultBranch, owner } = input;
     const target = update.target;
@@ -42,12 +45,15 @@ export const ChatPush = {
       return { kind: 'push-while-looking-back', branch };
     }
 
-    if (!owner || held) {
-      return null;
+    if (owner && !held) {
+      return owner.wasHeldFor(chat)
+        ? { kind: 'branch-of-released-task', branch, completed: owner.finished }
+        : { kind: 'branch-of-another-task', branch };
     }
 
-    return owner.wasHeldFor(chat)
-      ? { kind: 'branch-of-released-task', branch, completed: owner.finished }
-      : { kind: 'branch-of-another-task', branch };
+    // This chat can still have the branch as it was before that commit.
+    return update.replaced && input.replacedFrom === 'another-chat'
+      ? { kind: 'push-replaces-commits-of-another-chat', branch }
+      : null;
   },
 };
