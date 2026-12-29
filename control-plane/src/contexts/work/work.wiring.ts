@@ -826,6 +826,7 @@ import { DismissedProposalsTool } from '@work/application/services/agent-tools/d
 import {
   ChangeGoalTool,
   FinishGoalTool,
+  GoalsTool,
   ProposeGoalTool,
 } from '@work/application/services/agent-tools/goal.tools';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
@@ -2955,6 +2956,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new StartTaskTool(ownTasks));
       extensions.register(new DismissedProposalsTool(dismissed));
       extensions.register(new ProposeGoalTool(agentGoals));
+      extensions.register(new GoalsTool(agentGoals));
       extensions.register(new ChangeGoalTool(agentGoals));
       extensions.register(new FinishGoalTool(agentGoals));
       extensions.register(new SteerTaskTool(steering));

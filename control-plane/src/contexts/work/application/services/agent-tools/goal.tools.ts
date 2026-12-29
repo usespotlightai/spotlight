@@ -94,6 +94,31 @@ export class ProposeGoalTool extends AgentTool {
   }
 }
 
+export class GoalsTool extends AgentTool {
+  readonly declaration: ChatToolDeclaration = {
+    tool: 'goals',
+    description:
+      'See how each of your open goals stands now, with its plan, its tasks and what it spent.',
+    readOnly: true,
+    inputs: [],
+  };
+
+  constructor(private readonly goals: Pick<AgentGoals, 'openOf'>) {
+    super();
+  }
+
+  protected async use({
+    agentId,
+    teamId,
+  }: AgentToolContext): Promise<JsonValue> {
+    return {
+      goals: GoalBriefing.standing(
+        await this.goals.openOf(AgentId.of(agentId), TeamId.of(teamId)),
+      ),
+    };
+  }
+}
+
 export class ChangeGoalTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'change-goal',

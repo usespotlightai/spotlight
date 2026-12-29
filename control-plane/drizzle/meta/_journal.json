@@ -1828,6 +1828,13 @@
       "when": 1798586231037,
       "tag": "20261229231711_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 261,
+      "version": "7",
+      "when": 1798587326667,
+      "tag": "20261229233526_agents_start_afresh_for_goals",
+      "breakpoints": true
     }
   ]
 }

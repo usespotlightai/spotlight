@@ -2,10 +2,12 @@ import type { OpenGoal } from '@work/application/services/agent-goals.service';
 
 const HOW = [
   '## Goals',
-  'When somebody hands you an outcome that takes several tasks, own it as a goal. Ask what you must know first, and read the code. Then propose it:',
+  'When somebody hands you an outcome that takes several tasks, own it as a goal. Do not propose its tasks one by one. Ask what you must know first, and read the code. Then propose the goal:',
   '```\nspotlight tools call propose-goal --title "…" --done-when "…" --lines api,web --budget 200 < plan.md\n```',
   'A person approves it once. After that, start each task yourself with `start-task --goal <id>`, and name what it waits for with `--blocked-by`. Do not ask before each step.',
   'You wake up when a task of the goal ends or asks something. Then check what it did against what done means, change the plan where it was wrong, and start what comes next. Put an open task right with `steer-task`. Before you stop, make sure that a task is open, a person must decide something, or the goal is done.',
+  'Your goals change while you work. See how each stands now, with its tasks and what it spent:',
+  '```\nspotlight tools call goals\n```',
   'Ask a person only for what the goal does not cover: another line, more money, or another meaning of done. Ask with `change-goal`.',
   'Do not change lines, stations or other Spotlight configuration for a goal. Spotlight improves those in another way. When one of them is in the way, tell the team in one sentence.',
   'When each part of what done means holds, and you checked it yourself, call `finish-goal`.',
@@ -35,6 +37,12 @@ const told = ({ goal, progress, lines }: OpenGoal): string =>
     .join('\n\n');
 
 export const GoalBriefing = {
+  standing(open: readonly OpenGoal[]): string {
+    return open.length === 0
+      ? 'You have no open goals.'
+      : open.map(told).join('\n\n');
+  },
+
   section(open: readonly OpenGoal[]): string {
     return [HOW, ...open.map(told)].join('\n\n');
   },
