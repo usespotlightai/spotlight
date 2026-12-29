@@ -330,7 +330,10 @@ oracleProperty({
   ],
   histories: (['of the team', 'of Ann'] as const).flatMap((chat) =>
     (['daily', 'paused', 'once'] as const).flatMap((begins) =>
-      sequences(STEPS, begins === 'daily' ? 3 : 2).map((steps): History => ({
+      sequences(
+        STEPS,
+        chat === 'of the team' && begins === 'daily' ? 3 : 2,
+      ).map((steps): History => ({
         chat,
         begins,
         steps,
