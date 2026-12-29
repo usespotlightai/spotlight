@@ -9240,7 +9240,7 @@ export type QuestionsLeftResponseDto = {
    */
   agentGone: number;
   /**
-   * A person stopped the run of the task. Does not count against the agent
+   * A person stopped the run of the task or of the agent. Does not count against the agent
    */
   stopped: number;
   /**

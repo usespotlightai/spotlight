@@ -66,6 +66,8 @@ export class ChatOutcomes implements RunEndingReactions {
         ? await this.journals.lastWordsReceivedAt(runId)
         : null,
       endedAt: RunEndedFacts.ending(event).endedAt,
+      // Only a person stops a run that its chat still holds. Spotlight cancels one that the chat has let go of.
+      stopped: event.stopped,
     });
 
     await this.chats.save(

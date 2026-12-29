@@ -20,6 +20,7 @@ import {
   runUnprovisioned,
 } from '@work/application/ports/runs.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -136,6 +137,26 @@ describe('ChatOutcomes', () => {
     expect(takenUp).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]?.[0].currentRunId?.value).toBe('run_2');
   });
+
+  it.each(['session_1', null])(
+    'says that a person stopped it, and of no other end (session: %s)',
+    async (session) => {
+      const saysStopped = async (stopped: boolean) => {
+        const { outcomes, save } = outcomesOf(working());
+
+        await outcomes.onRunEnded(completed({ stopped, session }));
+
+        return firstOf(save.mock.calls)?.[0]
+          .pullEvents()
+          .flatMap((each) =>
+            each instanceof ChatRunEnded ? [each.stopped] : [],
+          );
+      };
+
+      expect(await saysStopped(true)).toEqual([true]);
+      expect(await saysStopped(false)).toEqual([false]);
+    },
+  );
 
   it('waits for the person when the agent was stopped with nothing left to take', async () => {
     const { outcomes, takenUp } = outcomesOf(working());

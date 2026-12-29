@@ -243,6 +243,21 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
 };
 
 // Why the agent of a wake-up that got no run no longer has the question it was for.
+const endedBecause = (
+  event: ChatRunEnded | ChatRunNotStarted,
+  failed: boolean,
+): LeftBecause => {
+  if (event.kind === 'chat.run-not-started') {
+    return 'run-failed';
+  }
+
+  if (event.stopped) {
+    return 'stopped';
+  }
+
+  return event.keptSession && !failed ? 'said-nothing' : 'run-failed';
+};
+
 const lostBecause = (
   event:
     | WakeUpRefusedIntegrationEvent
@@ -471,9 +486,7 @@ export const workSubscribers = (reactions: {
         await reactions.taskQuestions.wakeUpOver(
           wakeUp.agent,
           wakeUp.causes,
-          event.kind === 'chat.run-ended' && event.keptSession && !wakeUp.failed
-            ? 'said-nothing'
-            : 'run-failed',
+          endedBecause(event, wakeUp.failed),
         );
       }
     },

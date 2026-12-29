@@ -113,6 +113,8 @@ export interface ChatRunEnding {
   readonly claimedBy: RunnerId | null;
   readonly lastWordsAt: Date | null;
   readonly endedAt: Date;
+  // By a person.
+  readonly stopped?: boolean;
 }
 
 export interface ChatAfterRun {
@@ -1628,7 +1630,7 @@ export class Chat extends EventRecorder {
     );
   }
 
-  runEndedWithoutSession(runId: RunId): Chat {
+  runEndedWithoutSession(runId: RunId, stopped = false): Chat {
     if (!this.hasCurrentRun(runId)) {
       return this;
     }
@@ -1642,7 +1644,14 @@ export class Chat extends EventRecorder {
       : released;
 
     ended.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, false),
+      new ChatRunEnded(
+        this.id,
+        this.workspaceId,
+        this.reader,
+        runId,
+        false,
+        stopped,
+      ),
     );
 
     return ended;
@@ -1680,7 +1689,10 @@ export class Chat extends EventRecorder {
     }
 
     if (!ending.session) {
-      return { chat: this.runEndedWithoutSession(runId), followsUp: false };
+      return {
+        chat: this.runEndedWithoutSession(runId, ending.stopped),
+        followsUp: false,
+      };
     }
 
     const recorded = this.quietWithoutWords(ending.lastWordsAt)
@@ -1693,7 +1705,14 @@ export class Chat extends EventRecorder {
       .resolutionAfter(runId, ending);
 
     recorded.record(
-      new ChatRunEnded(this.id, this.workspaceId, this.reader, runId, true),
+      new ChatRunEnded(
+        this.id,
+        this.workspaceId,
+        this.reader,
+        runId,
+        true,
+        ending.stopped,
+      ),
     );
 
     return { chat: recorded, followsUp: recorded.wantsFollowUp };

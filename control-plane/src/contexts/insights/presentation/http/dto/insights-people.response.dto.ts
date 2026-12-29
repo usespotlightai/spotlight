@@ -252,7 +252,7 @@ export class QuestionsLeftResponseDto {
   @ApiProperty({
     example: 1,
     description:
-      'A person stopped the run of the task. Does not count against the agent',
+      'A person stopped the run of the task or of the agent. Does not count against the agent',
   })
   readonly stopped: number;
 

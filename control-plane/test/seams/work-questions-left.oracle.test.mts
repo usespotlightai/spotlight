@@ -5,10 +5,12 @@
 //   juno's run ends without a word, at 14:59                   // → said nothing
 //   the same at 15:00, before the timer runs                   // → too late
 //   juno's run gives way to a person; its next run fails       // → its run failed, and nothing before that
+//   maya stops juno's run in its chat                          // → stopped by a person
 //   maya answers; juno's run fails                             // → juno did not leave it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import {
   WAKE_UP_ADMITTED,
   type WakeUpAdmittedIntegrationEvent,
@@ -22,7 +24,17 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import { ChatOutcomes } from '@work/application/events/handlers/chat-outcomes.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import {
+  requestedBy,
+  runCancelled,
+  runEnded,
+  runExhausted,
+  runFailed,
+  runStopped,
+} from '@work/application/ports/runs.fake-spec';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
@@ -43,7 +55,6 @@ import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
-import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -78,6 +89,9 @@ const WAYS = {
   'its run is lost, and its chat does not say so': 'run-failed',
   'its run ends without a word': 'said-nothing',
   'its run ends with words in its chat only': 'said-nothing',
+  'maya stops its run': 'stopped',
+  'maya stops its run before it has a session': 'stopped',
+  'maya stops its run after words in its chat': 'stopped',
   'its run gives way to a person': 'kept',
   'juno passes it on': 'passed-on',
   'the timer runs': 'kept',
@@ -97,6 +111,9 @@ const ENDS_ITS_RUN: readonly Way[] = [
   'its run is lost, and its chat does not say so',
   'its run ends without a word',
   'its run ends with words in its chat only',
+  'maya stops its run',
+  'maya stops its run before it has a session',
+  'maya stops its run after words in its chat',
 ];
 
 const TIMES = [0, OVER - 1, OVER, OVER + MINUTE] as const;
@@ -277,6 +294,17 @@ class Working {
     partial<PersonReaderPort>({ find: async () => null }),
   );
 
+  private lastWordsAt: Date | null = null;
+
+  private readonly outcomes = new ChatOutcomes(
+    this.chats,
+    { takenUp: async (chat) => chat },
+    partial<RunJournalReaderPort>({
+      lastWordsReceivedAt: async () => this.lastWordsAt,
+    }),
+    { finished: async (chat) => chat },
+  );
+
   private readonly subscribers = workSubscribers(
     partial<Parameters<typeof workSubscribers>[0]>({
       taskQuestions: this.questions,
@@ -323,23 +351,25 @@ class Working {
       case 'the wake-up lapses':
         return this.hears(this.news(WAKE_UP_LAPSED));
       case 'no run starts':
-        return this.runEnds((chat, run) => chat.runNotStarted(run));
+        return this.runEnds(null);
       case 'its run fails, and keeps its session':
-        return this.runEnds((chat, run) =>
-          this.ended(this.failed(chat, run), run, null),
-        );
+        return this.runEnds(runFailed({ session: 'session_1' }));
       case 'its run fails, and loses its session':
-        return this.runEnds((chat, run) =>
-          this.failed(chat, run).runEndedWithoutSession(run),
-        );
+        return this.runEnds(runFailed());
       case 'its run is lost, and its chat does not say so':
-        return this.runEnds((chat, run) => chat.runEndedWithoutSession(run));
+        return this.runEnds(runExhausted());
       case 'its run ends without a word':
-        return this.runEnds((chat, run) => this.ended(chat, run, null));
+        return this.runEnds(runEnded({ session: 'session_1' }));
       case 'its run ends with words in its chat only':
-        return this.runEnds((chat, run) => this.ended(chat, run, this.now));
+        return this.runEnds(runEnded({ session: 'session_1' }), this.now);
+      case 'maya stops its run':
+        return this.runEnds(runStopped({ session: 'session_1' }));
+      case 'maya stops its run before it has a session':
+        return this.runEnds(runStopped());
+      case 'maya stops its run after words in its chat':
+        return this.runEnds(runStopped({ session: 'session_1' }), this.now);
       case 'its run gives way to a person':
-        return this.runEnds((chat, run) => chat.yields(run));
+        return this.runEnds(runCancelled());
       case 'juno passes it on':
         await this.questions.answer(JUNO.id, this.task.id, 'Ask.', 'pass-on');
         return;
@@ -423,10 +453,6 @@ class Working {
     );
   }
 
-  private failed(chat: Chat, run: RunId): Chat {
-    return chat.runFailed(run, ChatMessageBody.of('It failed.'), this.now);
-  }
-
   private ended(chat: Chat, run: RunId, lastWordsAt: Date | null): Chat {
     return chat.runEnded(run, {
       session: HarnessSession.of('session_1'),
@@ -436,7 +462,11 @@ class Working {
     }).chat;
   }
 
-  private async runEnds(end: (chat: Chat, run: RunId) => Chat): Promise<void> {
+  // Runs says how it ended. Null: no runner took it.
+  private async runEnds(
+    ending: RunEndedIntegrationEvent | null,
+    lastWordsAt: Date | null = null,
+  ): Promise<void> {
     await this.hears(this.news(WAKE_UP_ADMITTED));
 
     // After one that gave way, the wake-up gets another run.
@@ -448,7 +478,19 @@ class Working {
     }
 
     working.pullEvents();
-    this.chat = end(working, run);
+    this.chat = working;
+
+    if (ending) {
+      this.lastWordsAt = lastWordsAt;
+      await this.outcomes.onRunEnded({
+        ...ending,
+        runId: run.value,
+        requester: requestedBy.chat(working.id.value, TEAM_ID.value),
+        endedAt: this.now.toISOString(),
+      });
+    } else {
+      this.chat = working.runNotStarted(run);
+    }
 
     for (const event of this.chat.pullEvents()) {
       await this.hears(event);
@@ -462,17 +504,18 @@ oracleProperty({
   id: 'work-questions-left',
   law: {
     statement:
-      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing. Where nobody said why, the reason is not known, and none is made up.',
+      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing. Where nobody said why, the reason is not known, and none is made up.',
     authority:
       "The owner's plan for reliable agents, part 9, of 2026-12-29: of the questions that an agent had first, show why the others reached people without it. Each question has exactly one outcome, and what has no reason is not known.",
     limits:
-      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run are told to the chat as chat-outcomes.handler.ts tells them, and the wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
+      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped is taken as given. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftToPeople',
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.wakeUpOver',
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.onAsked',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasFailed',
+    'src/contexts/work/application/events/handlers/chat-outcomes.handler.ts#ChatOutcomes.onRunEnded',
   ],
   histories: HISTORIES,
   label: (steps) =>
