@@ -70,6 +70,30 @@ const VERDICT = {
 const judging = (sessions: FakeAssistSessions) =>
   new AssistSideBySideJudge(sessions).judgePair(REQUEST);
 
+describe('taking back the sessions of a comparison', () => {
+  it('withdraws both of its round, as they were ordered, and says whether neither may still answer', async () => {
+    const sessions = new FakeAssistSessions();
+    const judge = new AssistSideBySideJudge(sessions);
+
+    await judge.judgePair(REQUEST);
+    await judge.judgePair({ ...REQUEST, pass: 'other-first' });
+
+    expect(await judge.withdraw(REQUEST)).toBe(true);
+    expect(sessions.withdrawn).toEqual(
+      sessions.orders.map(({ workspaceId, purpose, key }) => ({
+        workspaceId,
+        purpose,
+        key,
+      })),
+    );
+
+    sessions.underWay.add(firstOf(sessions.orders)?.key ?? '');
+
+    expect(await judge.withdraw(REQUEST)).toBe(false);
+    expect(sessions.withdrawn).toHaveLength(4);
+  });
+});
+
 describe('judging two changes side by side in an assist session', () => {
   it('orders a side-by-side session with the reference question and the claims in its briefing and both changes and the reference as a file', async () => {
     const sessions = new FakeAssistSessions(submitted(VERDICT));

@@ -72,6 +72,7 @@ import {
 } from '@replays/domain/value-objects/replay-stop-cause';
 import type { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import type { RunComparison } from '@replays/domain/value-objects/run-comparison';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import type { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
@@ -1158,6 +1159,15 @@ export class Replay extends EventRecorder {
   get awaitedJudgings(): readonly RunJudging[] {
     return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
       run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],
+    );
+  }
+
+  // Its runs whose comparison with another run is still to come.
+  get awaitedComparisons(): readonly RunComparison[] {
+    return this.state.entries.flatMap(({ run, pairing }) =>
+      run && pairing?.pending
+        ? [{ runId: run, otherRunId: pairing.otherRunId }]
+        : [],
     );
   }
 

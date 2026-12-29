@@ -1,6 +1,7 @@
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { aSet, BY, NOW, replayFor } from '@replays/domain/replays.fake-spec';
 import {
+  comparisonLeftBy,
   leftByItsSearch,
   readByItsReplayAlone,
 } from '@replays/domain/services/judging-needed';
@@ -31,6 +32,14 @@ describe('who reads a judging', () => {
     for (const attempt of READ_BY_OTHERS_TOO) {
       expect(readByItsReplayAlone(attempt)).toBe(false);
     }
+  });
+});
+
+describe('a side-by-side verdict', () => {
+  it('is left once its search is wanted no more, as only the config pull request of that search shows it', () => {
+    expect(comparisonLeftBy({ wantedNoMore: true })).toBe(true);
+    expect(comparisonLeftBy({ wantedNoMore: false })).toBe(false);
+    expect(comparisonLeftBy(null)).toBe(false);
   });
 });
 

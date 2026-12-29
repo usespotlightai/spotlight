@@ -13,6 +13,7 @@ import {
   type SessionRefused,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
+import type { AskedComparison } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
 import { RequestSideBySideJudging } from '@replays/application/services/request-side-by-side-judging.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
@@ -93,6 +94,15 @@ export class FakePairJudge implements PairJudgePort {
     judged: false,
     failure: 'unavailable',
   };
+
+  /** Whether a runner took one of its sessions, so that they are not all taken back. */
+  underWay = false;
+  readonly withdrawn: AskedComparison[] = [];
+
+  async withdraw(asked: AskedComparison): Promise<boolean> {
+    this.withdrawn.push(asked);
+    return !this.underWay;
+  }
 
   async judge(order: PairJudgeOrder): Promise<PairJudgment | SessionWaiting> {
     this.orders.push(order);

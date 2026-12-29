@@ -40,12 +40,21 @@ export interface SideBySideJudgeAnswer {
   readonly model: string;
 }
 
+/** The round two judges were asked, one for each order, as their sessions were ordered. */
+export type AskedComparison = Pick<
+  SideBySideJudgeRequest,
+  'workspaceId' | 'judge' | 'judgeProfile' | 'round'
+>;
+
 export interface SideBySideJudgeSessionsPort {
   judgePair(
     request: SideBySideJudgeRequest,
   ): Promise<
     SideBySideJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
   >;
+
+  /** Takes back each session of the round that no runner took; false when one may still answer. */
+  withdraw(asked: AskedComparison): Promise<boolean>;
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null;
 }

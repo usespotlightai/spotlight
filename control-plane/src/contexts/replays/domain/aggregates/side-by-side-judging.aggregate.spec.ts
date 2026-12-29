@@ -54,6 +54,28 @@ const judged = (
 });
 
 describe('SideBySideJudging', () => {
+  it('names the round whose sessions it waits on, and none when it asked for none', () => {
+    const waiting = queued().leaseJob(NOW).waitJob(NOW);
+
+    expect(queued().awaitedRound(NOW)).toBeNull();
+    expect(waiting.awaitedRound(NOW)?.attempt).toBe(1);
+
+    const again = waiting.leaseJob(new Date(NOW.getTime() + WAIT_MS));
+
+    expect(again.awaitedRound(new Date(NOW.getTime() + WAIT_MS))?.attempt).toBe(
+      1,
+    );
+  });
+
+  it('ends once as stopped before judging, with no other try', () => {
+    const stopped = queued().leaseJob(NOW).stoppedBeforeJudging(NOW);
+
+    expect(stopped.hasPendingJob).toBe(false);
+    expect(stopped.failure?.code).toBe('stopped-before-judging');
+    expect(stopped.pullEvents()).toEqual([expect.any(SideBySideJudgingFailed)]);
+    expect(stopped.stoppedBeforeJudging(NOW).pullEvents()).toEqual([]);
+  });
+
   it('sets two different runs beside a third, accepted before', () => {
     expect(() =>
       SideBySideJudging.requested({

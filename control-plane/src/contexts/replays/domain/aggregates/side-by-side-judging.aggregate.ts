@@ -255,6 +255,32 @@ export class SideBySideJudging
     return this.roundOf(job.attempts);
   }
 
+  // The rounds its judges may have been asked in, the one the leased job runs last.
+  get roundsSoFar(): readonly SideBySideJudgingRound[] {
+    return Array.from({ length: this.round.attempt }, (_, at) =>
+      this.roundOf(at + 1),
+    );
+  }
+
+  /**
+   * The round whose sessions it waits on; null when it asked for none, or holds. A waiting job handed its try back, so
+   * it waits on the round of its next try, while a leased one works on the round it leased.
+   */
+  awaitedRound(now: Date): SideBySideJudgingRound | null {
+    const { job } = this;
+
+    if (!job?.waitingSince) {
+      return null;
+    }
+
+    return this.roundOf(job.isWaiting(now) ? job.attempts + 1 : job.attempts);
+  }
+
+  // Nobody reads its verdict any more, and no judge is left to give one.
+  stoppedBeforeJudging(now: Date): SideBySideJudging {
+    return this.ended(JudgingFailure.of('stopped-before-judging', now));
+  }
+
   /**
    * Makes the job due now when a session it waits on has settled. A waiting job handed its try back, so it waits
    * on the round of its next try; a job already due, or a session of any other round, is left as it is.

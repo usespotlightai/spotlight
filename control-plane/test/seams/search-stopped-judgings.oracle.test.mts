@@ -2,7 +2,8 @@
 //
 //   its judge is queued, a person stops the search      // → no judge starts, the run is not judged
 //   a runner has its judge, a person stops the search   // → the judge ends its work, and its verdict counts
-//   its judge is queued, the searches are turned off    // → judged, as if nothing stopped
+//   its judge is queued, its station leaves the line    // → judged, as if nothing stopped
+//   the two judges of a comparison are queued, a person stops the search  // → neither starts, though the replay had finished
 import type {
   AssistRunOrder,
   RunsPort,
@@ -21,7 +22,11 @@ import {
 } from '@replays/application/ports/judges.fake-spec';
 import { ChangeJudge } from '@replays/application/services/change-judge.service';
 import { JudgingsNeeded } from '@replays/application/services/judgings-needed.service';
-import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
+import {
+  InMemoryChangeJudgings,
+  InMemorySideBySideJudgings,
+} from '@replays/application/services/judgings.fake-spec';
+import { PairJudge } from '@replays/application/services/pair-judge.service';
 import {
   acceptedChangesFor,
   FakeInsights,
@@ -29,14 +34,17 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
+import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { gatingAgain } from '@replays/domain/reopened-gates.fake-spec';
 import {
   aSearch,
   BY,
   NOW,
+  replayedAs,
   replayFor,
   slots,
 } from '@replays/domain/replays.fake-spec';
@@ -48,6 +56,7 @@ import {
 } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
+import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import {
   changeJudgingRow,
   toChangeJudging,
@@ -67,6 +76,7 @@ import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -74,12 +84,16 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import { z } from 'zod';
 
 import { noting, saying, seen } from './histories';
 import { storedAndRead } from './run-lives';
 import { PATTERN, patternSearch, SEED, SET } from './searches-in-memory';
 
 const RUN = RunId.of('replay_run_1');
+
+// The seed's run of the same task, which the comparison sets it beside.
+const OTHER = RunId.of('seed_run_1');
 
 const RUNNER = RunnerId.of('runner_1');
 
@@ -92,6 +106,14 @@ const ATTEMPTS: Readonly<Record<JudgingAttempt, string>> = {
   6: 'the second mark of a judge proposal',
   7: 'the judging of the work people sent back',
 };
+
+const COMPARISON = 'comparison';
+
+// One judging of the run, or its comparison with another one, which asks two judges, one for each order.
+type Asks = JudgingAttempt | typeof COMPARISON;
+
+const nameOf = (asks: Asks): string =>
+  asks === COMPARISON ? 'its comparison with the seed’s run' : ATTEMPTS[asks];
 
 const READ_BY_THE_REPLAY_ALONE: readonly number[] = [1, 3, 4];
 
@@ -130,6 +152,8 @@ const STOPS: Readonly<
     string,
     {
       readonly wantedNoMore: boolean;
+      // The search is wanted no more, but its replay did not end by it, so only its comparisons are read by nobody.
+      readonly leavesComparisons?: true;
       readonly atCeiling?: true;
       // A calibration reads its judgings, and not the marks of the pattern claim.
       readonly calibrates?: true;
@@ -212,13 +236,30 @@ const STOPS: Readonly<
   },
   'a person stops the replay, and then the search': {
     wantedNoMore: false,
+    leavesComparisons: true,
     after: () => ({
       search: searching().stop(NOW, BY),
       replay: replayed().stop(NOW, BY, 'requested'),
     }),
   },
+  'a person stops the search, whose replay finished': {
+    wantedNoMore: false,
+    leavesComparisons: true,
+    after: () => ({
+      search: searching().stop(NOW, BY),
+      replay: replayedAs(
+        replayFor(SET, SEED.value, 'live', null, true),
+        () => 'completed',
+        1,
+        'USD',
+        undefined,
+        () => RUN,
+      ),
+    }),
+  },
   'a person stops the search, whose replay goes on': {
     wantedNoMore: false,
+    leavesComparisons: true,
     after: () => ({ search: searching().stop(NOW, BY), replay: replayed() }),
   },
 };
@@ -245,6 +286,11 @@ const STANDINGS = {
   },
   'its run failed': { starts: 1, underWay: false, waits: false },
   'a runner has its run': { starts: 0, underWay: true, waits: false },
+  'a runner has one of its two runs': {
+    starts: 1,
+    underWay: false,
+    waits: true,
+  },
   'a runner lost its run, which is queued again': {
     starts: 0,
     underWay: true,
@@ -274,7 +320,7 @@ const LOOKS = [
 ] as const;
 
 interface History {
-  readonly attempt: JudgingAttempt;
+  readonly asks: Asks;
   readonly stop: string;
   readonly standing: Standing;
   readonly looks: (typeof LOOKS)[number];
@@ -295,31 +341,43 @@ const FORGOTTEN_AT_CEILING: Partial<Readonly<Record<Standing, number>>> = {
   'its run failed': 0,
 };
 
-const isUnneeded = ({ attempt, stop }: History): boolean =>
-  STOPS[stop].wantedNoMore &&
-  (STOPS[stop].calibrates
-    ? READ_BY_NO_CALIBRATION
-    : READ_BY_THE_REPLAY_ALONE
-  ).includes(attempt);
+const isUnneeded = ({ asks, stop }: History): boolean => {
+  const { wantedNoMore, leavesComparisons, calibrates } = STOPS[stop];
+
+  return asks === COMPARISON
+    ? wantedNoMore || leavesComparisons === true
+    : wantedNoMore &&
+        (calibrates
+          ? READ_BY_NO_CALIBRATION
+          : READ_BY_THE_REPLAY_ALONE
+        ).includes(asks);
+};
+
+const ONE_OF_TWO: Standing = 'a runner has one of its two runs';
 
 const WAKES: History['looks'] =
   'one server looks while the news of the stop wakes the judging';
 
 const DIES: History['looks'] = 'the server that looks dies before it saves';
 
-const histories = Object.keys(ATTEMPTS)
-  .map(Number)
-  .filter(isJudgingAttempt)
-  .flatMap((attempt) =>
-    Object.keys(STOPS).flatMap((stop) =>
-      Object.keys(STANDINGS)
-        .filter(isStanding)
-        .flatMap((standing) =>
-          LOOKS.map((looks): History => ({ attempt, stop, standing, looks })),
-        ),
-    ),
-  )
-  .filter((each) => each.looks !== DIES || isUnneeded(each));
+const ASKED: readonly Asks[] = [
+  ...Object.keys(ATTEMPTS).map(Number).filter(isJudgingAttempt),
+  COMPARISON,
+];
+
+const histories = ASKED.flatMap((asks) =>
+  Object.keys(STOPS).flatMap((stop) =>
+    Object.keys(STANDINGS)
+      .filter(isStanding)
+      .flatMap((standing) =>
+        LOOKS.map((looks): History => ({ asks, stop, standing, looks })),
+      ),
+  ),
+)
+  .filter((each) => each.looks !== DIES || isUnneeded(each))
+  .filter(
+    ({ asks, standing }) => standing !== ONE_OF_TWO || asks === COMPARISON,
+  );
 
 const MINUTE_MS = 60_000;
 
@@ -398,23 +456,44 @@ class InMemorySessions implements AssistSessionRepository {
 }
 
 // The judging, whose server may die: nothing it writes after its lease is kept.
-class DyingJudgings extends InMemoryChangeJudgings {
-  dies = false;
-  #leased = false;
+const dying = <T,>(judgings: { save(judging: T): Promise<void> }) => {
+  const save = judgings.save.bind(judgings);
+  let dies = false;
+  let leased = false;
 
-  override async save(judging: ChangeJudging): Promise<void> {
-    if (this.dies && this.#leased) {
+  judgings.save = async (judging) => {
+    if (dies && leased) {
       return;
     }
-    this.#leased = this.dies;
-    await super.save(judging);
-  }
+    leased = dies;
+    await save(judging);
+  };
 
-  lives(): void {
-    this.dies = false;
-    this.#leased = false;
-  }
-}
+  return (now: boolean): void => {
+    dies = now;
+    leased = false;
+  };
+};
+
+// What a judge of a comparison answers: that both do as well, by a hunk of each that it was shown.
+const TIE_SHOWN = z.object({
+  a: z.object({ hunks: z.array(z.object({ id: z.string() })) }),
+  b: z.object({ hunks: z.array(z.object({ id: z.string() })) }),
+});
+
+const tieOf = (files: AssistRunOrder['files']) => {
+  const { a, b } = TIE_SHOWN.parse(JSON.parse(files['evidence.json'] ?? ''));
+
+  return {
+    preferred: 'tie',
+    reasons: [
+      {
+        text: 'Both drain the queue.',
+        hunks: [...a.hunks, ...b.hunks].map((each) => each.id),
+      },
+    ],
+  };
+};
 
 const inTurn = () => {
   let last: Promise<unknown> = Promise.resolve();
@@ -446,11 +525,12 @@ const judgeRunOf = (order: AssistRunOrder): Run =>
     }),
   });
 
-const oneJudging = async (attempt: JudgingAttempt) => {
+const oneJudging = async (asks: Asks) => {
   let at = NOW.getTime();
   const clock = { now: () => new Date(at), sleep: async () => {} };
   const errors: string[] = [];
   const kept = new Map<string, Run>();
+  const answerOf = new Map<string, JsonValue>();
   let cancelled = 0;
   let started = 0;
   let judgeIsSet = true;
@@ -509,6 +589,10 @@ const oneJudging = async (attempt: JudgingAttempt) => {
     partial<RunsPort>({
       enqueue: async (order) => {
         keepRun(judgeRunOf(order));
+        answerOf.set(
+          order.run.value,
+          asks === COMPARISON ? tieOf(order.files) : VERDICT,
+        );
 
         return {
           outcome: 'enqueued',
@@ -524,13 +608,21 @@ const oneJudging = async (attempt: JudgingAttempt) => {
   );
   // The replay as it waits for this judging.
   const awaiting = (): Replay =>
-    partial<Replay>({ awaitedJudgings: [{ runId: RUN, judging: attempt }] });
-  const judgings = new DyingJudgings();
-  const judge = new ChangeJudge(
-    new FakeJudgedRuns(),
-    acceptedChangesFor(new FakeInsights()),
-    new AssistChangeJudge(assist),
-  );
+    partial<Replay>(
+      asks === COMPARISON
+        ? {
+            awaitedJudgings: [],
+            awaitedComparisons: [{ runId: RUN, otherRunId: OTHER }],
+          }
+        : {
+            awaitedJudgings: [{ runId: RUN, judging: asks }],
+            awaitedComparisons: [],
+          },
+    );
+  const judgings = new InMemoryChangeJudgings();
+  const comparisons = new InMemorySideBySideJudgings();
+  const dies = [dying(judgings), dying(comparisons)];
+  const accepted = acceptedChangesFor(new FakeInsights());
   const transaction = inTurn();
   const needs = new JudgingsNeeded(
     {
@@ -548,65 +640,99 @@ const oneJudging = async (attempt: JudgingAttempt) => {
     },
     { find: async () => stopped.search },
     judgings,
+    comparisons,
     needs,
     clock,
   );
-  const servers = [1, 2].map(
-    () =>
-      new WorkChangeJudgings(
-        judgings,
-        judge,
-        {
-          judgingAtCeiling: async () =>
-            PAID_BY_THE_REPLAY.includes(attempt)
-              ? judgingAtCeilingOf(stopped.replay, stopped.search, null)
-              : 'judges',
-        },
-        needs,
-        judgesReading(() =>
-          judgeIsSet
-            ? { status: 'set', judge: A_JUDGE, profile: A_JUDGE_PROFILE }
-            : { status: 'unset' },
-        ),
-        new InMemoryJudgeRefusals(),
-        clock,
-        transaction,
-        partial<LoggerPort>({
-          warn: () => undefined,
-          error: (about: { readonly err?: unknown }) => {
-            errors.push(String(about.err));
+  const judges = judgesReading(() =>
+    judgeIsSet
+      ? { status: 'set', judge: A_JUDGE, profile: A_JUDGE_PROFILE }
+      : { status: 'unset' },
+  );
+  const logger = partial<LoggerPort>({
+    warn: () => undefined,
+    error: (about: { readonly err?: unknown }) => {
+      errors.push(String(about.err));
+    },
+  });
+  const reports = {
+    report: (error: unknown) => errors.push(`reported: ${String(error)}`),
+  };
+  const working = () =>
+    asks === COMPARISON
+      ? new WorkSideBySideJudgings(
+          comparisons,
+          new PairJudge(
+            new FakeJudgedRuns(),
+            accepted,
+            new AssistSideBySideJudge(assist),
+          ),
+          needs,
+          judges,
+          new InMemoryJudgeRefusals(),
+          clock,
+          transaction,
+          logger,
+          reports,
+          telemetryInMemory(),
+        )
+      : new WorkChangeJudgings(
+          judgings,
+          new ChangeJudge(
+            new FakeJudgedRuns(),
+            accepted,
+            new AssistChangeJudge(assist),
+          ),
+          {
+            judgingAtCeiling: async () =>
+              PAID_BY_THE_REPLAY.includes(asks)
+                ? judgingAtCeilingOf(stopped.replay, stopped.search, null)
+                : 'judges',
           },
-        }),
-        { report: (error) => errors.push(`reported: ${String(error)}`) },
-        telemetryInMemory(),
-      ),
-  );
+          needs,
+          judges,
+          new InMemoryJudgeRefusals(),
+          clock,
+          transaction,
+          logger,
+          reports,
+          telemetryInMemory(),
+        );
+  const servers = [working(), working()];
+  const asked = {
+    runId: RUN,
+    workspaceId: SET.workspaceId,
+    teamId: SET.station.teamId,
+    criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
+    reference: RunId.of('original_1'),
+    referenceStacks: [],
+    judgedBy: A_JUDGE.identity,
+    now: NOW,
+  };
 
-  await judgings.add(
-    toChangeJudging({
-      ...changeJudgingRow(
-        ChangeJudging.requested({
-          runId: RUN,
-          workspaceId: SET.workspaceId,
-          teamId: SET.station.teamId,
-          criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
-          reference: RunId.of('original_1'),
-          referenceStacks: [],
-          judgedBy: A_JUDGE.identity,
-          now: NOW,
-        }),
-      ),
-      attempt,
-    }),
-  );
+  if (asks === COMPARISON) {
+    await comparisons.add(
+      SideBySideJudging.requested({ ...asked, otherRunId: OTHER }),
+    );
+  } else {
+    await judgings.add(
+      toChangeJudging({
+        ...changeJudgingRow(ChangeJudging.requested(asked)),
+        attempt: asks,
+      }),
+    );
+  }
 
-  const row = () => present([...judgings.stored.values()][0]);
+  const row = () =>
+    present([...judgings.stored.values(), ...comparisons.stored.values()][0]);
   const changed = (
     state: Run['state'],
     change: (run: Run) => Run,
+    atMost = kept.size,
   ): readonly RunId[] =>
     [...kept.values()]
       .filter((each) => each.state === state)
+      .slice(0, atMost)
       .map((each) => {
         keepRun(change(each));
 
@@ -636,7 +762,7 @@ const oneJudging = async (attempt: JudgingAttempt) => {
         await assist.submit({
           runId: run.id.value,
           runnerId: RUNNER.value,
-          result: VERDICT,
+          result: present(answerOf.get(run.id.value)),
         });
       }
     }
@@ -651,7 +777,7 @@ const oneJudging = async (attempt: JudgingAttempt) => {
     },
     // Each server of these looks at what is due.
     looks: async (how: History['looks'] = 'one server looks') => {
-      judgings.dies = how === DIES;
+      dies.forEach((each) => each(how === DIES));
       await Promise.all(
         servers
           .slice(0, how === 'two servers look at once' ? 2 : 1)
@@ -660,7 +786,7 @@ const oneJudging = async (attempt: JudgingAttempt) => {
             await each.idle();
           }),
       );
-      judgings.lives();
+      dies.forEach((each) => each(false));
     },
     // The orders queue their judges' runs, and the runs that were cancelled end their sessions.
     newsComes: async () => {
@@ -684,12 +810,16 @@ const oneJudging = async (attempt: JudgingAttempt) => {
         }
       }
     },
-    claims: () => {
-      changed('queued', (run) => {
-        started += run.hasStarted ? 0 : 1;
+    claims: (atMost?: number) => {
+      changed(
+        'queued',
+        (run) => {
+          started += run.hasStarted ? 0 : 1;
 
-        return run.claim(claimer(RUNNER, run.workspaceId.value), clock.now());
-      });
+          return run.claim(claimer(RUNNER, run.workspaceId.value), clock.now());
+        },
+        atMost,
+      );
     },
     answers,
     ends,
@@ -754,6 +884,10 @@ const REACHED: Readonly<Record<Standing, (bench: Bench) => Promise<void>>> = {
     await asked(bench);
     bench.claims();
   },
+  'a runner has one of its two runs': async (bench) => {
+    await asked(bench);
+    bench.claims(1);
+  },
   'a runner lost its run, which is queued again': async (bench) => {
     await asked(bench);
     bench.claims();
@@ -778,11 +912,11 @@ oracleProperty({
   id: 'search-stopped-judgings',
   law: {
     statement:
-      'Once nobody wants a search any more, as a person stopped it or the gate of a finished one, its searches were turned off, or the search of a pattern took its place, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. None waits for ever.',
+      'Once nobody wants a search any more, as a person stopped it or the gate of a finished one, its searches were turned off, or the search of a pattern took its place, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. The comparison of the run with another one is read for its search alone, so it ends whenever that search is wanted no more, however its replay stands: neither of its two judges starts, and where a runner has just one of them, the other is cancelled, that one ends its work, and the comparison ends as stopped before judging. None waits for ever.',
     authority:
-      "judging-needed.ts: 'Nobody reads a replay that the stop of its search cut short, or one at its ceiling once its search is wanted no more, so its judgings that have not started are not needed. One at its ceiling that measured the station still stands as its calibration, which reads its judgings but not its marks of the pattern claim.' And: 'a second judging also reads the judge, a proposal’s marks prove the proposal, and own work is read by the next calibration too.' runs.port.ts of assist, at cancelUnstarted: 'Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on.' work-change-judgings.service.ts, at withdrawn: 'a server that died after it asked for a session left that one behind.'",
+      "judging-needed.ts: 'Nobody reads a replay that the stop of its search cut short, or one at its ceiling once its search is wanted no more, so its judgings that have not started are not needed. One at its ceiling that measured the station still stands as its calibration, which reads its judgings but not its marks of the pattern claim.' And: 'a second judging also reads the judge, a proposal’s marks prove the proposal, and own work is read by the next calibration too.' runs.port.ts of assist, at cancelUnstarted: 'Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on.' work-change-judgings.service.ts, at withdrawn: 'a server that died after it asked for a session left that one behind.' And of comparisons: 'Two changes are compared side by side for the config pull request of their search alone: no page, check or other search reads the verdict.'",
     limits:
-      'One judging of one run, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. That the wake comes sooner than the next look is in its own spec and the database test. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts.',
+      'One judging of one run, or one comparison of it, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. That the wake comes sooner than the next look is in its own spec and the database test. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts.',
   },
   owns: [
     'src/contexts/replays/application/services/wake-unneeded-judgings.service.ts#WakeUnneededJudgings',
@@ -791,15 +925,21 @@ oracleProperty({
     'src/contexts/assist/application/services/assist-sessions.service.ts#AssistSessions.withdraw',
     'src/contexts/assist/infrastructure/acl/runs.adapter.ts#Runs.cancelUnstarted',
     'src/contexts/replays/domain/aggregates/change-judging.aggregate.ts#ChangeJudging.roundsSoFar',
+    'src/contexts/replays/domain/aggregates/side-by-side-judging.aggregate.ts#SideBySideJudging.roundsSoFar',
+    'src/contexts/replays/infrastructure/judging/assist-side-by-side-judge.ts#AssistSideBySideJudge.withdraw',
   ],
   histories,
-  label: ({ attempt, stop, standing, looks }) =>
-    `${ATTEMPTS[attempt]}; ${standing}; ${stop}; ${looks}`,
+  label: ({ asks, stop, standing, looks }) =>
+    `${nameOf(asks)}; ${standing}; ${stop}; ${looks}`,
   model: (history): After => {
     const { starts, underWay, waits } = STANDINGS[history.standing];
+    // The two of a comparison, but for the one a runner has.
+    const judges =
+      history.asks === COMPARISON && history.standing !== ONE_OF_TWO ? 2 : 1;
     const forgotten =
       STOPS[history.stop].atCeiling &&
-      PAID_BY_THE_REPLAY.includes(history.attempt)
+      history.asks !== COMPARISON &&
+      PAID_BY_THE_REPLAY.includes(history.asks)
         ? FORGOTTEN_AT_CEILING[history.standing]
         : undefined;
 
@@ -810,47 +950,45 @@ oracleProperty({
               ? 'judged'
               : 'stopped-before-judging',
           started: 0,
-          cancelled: waits ? 1 : 0,
+          cancelled: waits ? judges : 0,
         }
       : forgotten === undefined
-        ? { judging: 'judged', started: starts, cancelled: 0 }
+        ? { judging: 'judged', started: starts * judges, cancelled: 0 }
         : {
             judging: 'stopped-before-judging',
             started: forgotten,
             cancelled: 0,
           };
   },
-  driver: noting(
-    async ({ attempt, stop, standing, looks }: History, observe) => {
-      const bench = await oneJudging(attempt);
+  driver: noting(async ({ asks, stop, standing, looks }: History, observe) => {
+    const bench = await oneJudging(asks);
 
-      await REACHED[standing](bench);
-      bench.stop(stop);
+    await REACHED[standing](bench);
+    bench.stop(stop);
 
-      await Promise.all([
-        bench.looks(looks),
-        ...(looks === WAKES ? [bench.wakes()] : []),
-      ]);
+    await Promise.all([
+      bench.looks(looks),
+      ...(looks === WAKES ? [bench.wakes()] : []),
+    ]);
+    await bench.newsComes();
+    bench.passes(looks === DIES ? LEASE_MS : MINUTE_MS);
+    await bench.looks();
+
+    for (let round = 0; round < ENOUGH_ROUNDS; round += 1) {
       await bench.newsComes();
-      bench.passes(looks === DIES ? LEASE_MS : MINUTE_MS);
+      bench.claims();
+      await bench.answers();
+      await bench.ends(false);
+      bench.passes(LEASE_MS);
       await bench.looks();
+    }
 
-      for (let round = 0; round < ENOUGH_ROUNDS; round += 1) {
-        await bench.newsComes();
-        bench.claims();
-        await bench.answers();
-        await bench.ends(false);
-        bench.passes(LEASE_MS);
-        await bench.looks();
-      }
+    observe('after', bench.after());
 
-      observe('after', bench.after());
-
-      if (bench.errors.length > 0) {
-        throw new Error(bench.errors.join('; '));
-      }
-    },
-  ),
+    if (bench.errors.length > 0) {
+      throw new Error(bench.errors.join('; '));
+    }
+  }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(

@@ -46,9 +46,12 @@ export class FakeAssistSessions
 
   readonly withdrawn: OrderedSession[] = [];
 
+  /** The keys of sessions a runner took, which are not taken back. */
+  readonly underWay = new Set<string>();
+
   async withdraw(ordered: OrderedSession): Promise<boolean> {
     this.withdrawn.push(ordered);
-    return true;
+    return !this.underWay.has(ordered.key);
   }
 }
 

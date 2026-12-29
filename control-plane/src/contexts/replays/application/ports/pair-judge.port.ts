@@ -3,6 +3,7 @@ import type {
   SettledSession,
   SessionRefused,
 } from '@replays/application/ports/session-outcomes';
+import type { AskedComparison } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
@@ -31,6 +32,9 @@ export interface PairJudgePort {
   judge(
     order: PairJudgeOrder,
   ): Promise<PairJudgment | SessionWaiting | SessionRefused>;
+
+  /** Takes back each session of the round that no runner took; false when one may still answer. */
+  withdraw(asked: AskedComparison): Promise<boolean>;
 
   /** The round a settled session judged a pass of, or null when it judged no pair for replays. */
   roundOf(session: SettledSession): SideBySideJudgingRound | null;

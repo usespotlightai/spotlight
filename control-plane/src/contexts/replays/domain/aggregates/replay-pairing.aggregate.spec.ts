@@ -106,6 +106,13 @@ describe('Replay, set side by side with its baseline', () => {
     expect(paired.entries.every((each) => each.pairing?.pending === true)).toBe(
       true,
     );
+    expect(replay.awaitedComparisons).toEqual([]);
+    expect(paired.awaitedComparisons).toEqual(
+      [0, 1].map((at) => ({
+        runId: runOf('replay_1', at),
+        otherRunId: runOf('baseline_1', at),
+      })),
+    );
     expect(paired.pairAgainst(against.asPairingReference, everyOriginal)).toBe(
       paired,
     );
