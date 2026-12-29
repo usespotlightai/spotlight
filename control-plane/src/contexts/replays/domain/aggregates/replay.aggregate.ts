@@ -677,8 +677,11 @@ export class Replay extends EventRecorder {
     return this.state.pairwiseReferenceId;
   }
 
+  // Only the config pull request of a search reads how changes compare side by side. A check's replay names the baseline it is measured against the same way, and orders no comparison with it.
   get pairs(): boolean {
-    return this.state.pairwiseReferenceId !== null;
+    return (
+      this.state.searchId !== null && this.state.pairwiseReferenceId !== null
+    );
   }
 
   get takesPairings(): boolean {

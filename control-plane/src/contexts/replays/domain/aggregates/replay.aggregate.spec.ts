@@ -40,6 +40,8 @@ import {
   SEARCH_ID,
   STATION,
   slots,
+  pairVerdictOf,
+  runOf,
 } from '@replays/domain/replays.fake-spec';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -124,6 +126,36 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
 });
 
 describe('Replay', () => {
+  it('takes the verdict of a comparison that a server before this one ordered for a check', () => {
+    const baseline = concludedAll(
+      aReplay({
+        id: 'baseline_1',
+        count: 1,
+        baseline: true,
+        candidate: candidateOf('live', 'candidate_live', JUDGE),
+      }),
+    );
+    const ordered = concludedAll(
+      aReplay({
+        id: 'replay_1',
+        count: 1,
+        pairwiseReferenceId: 'baseline_1',
+        searchId: SEARCH_ID,
+        candidate: candidateOf('searched', 'candidate_proposed', JUDGE),
+      }),
+    ).pairAgainst(baseline.asPairingReference, () => true);
+    const checked = Replay.rehydrate({ ...stateOf(ordered), searchId: null });
+    const judged = checked.pair(
+      runOf('replay_1', 0),
+      runOf('baseline_1', 0),
+      pairVerdictOf('win'),
+    );
+
+    expect(checked.pairs).toBe(false);
+    expect(judged.entries[0]?.pairing?.verdict?.outcome).toBe('win');
+    expect(judged.current).toBe('finished');
+  });
+
   it('refuses to load a stored replay that breaks how a replay starts or ends', () => {
     const stored = stateOf(aReplay({ count: 2 }));
 
