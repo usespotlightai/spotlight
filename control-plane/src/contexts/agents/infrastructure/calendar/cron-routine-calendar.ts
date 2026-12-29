@@ -9,8 +9,17 @@ export class CronRoutineCalendar implements RoutineCalendar {
       throw new Error('it must have five fields, as in 0 8 * * 1-5');
     }
 
-    return new CronTime(cron, timezone)
-      .getNextDateFrom(from, timezone)
-      .toJSDate();
+    const due = new CronTime(cron, timezone).getNextDateFrom(from, timezone);
+    const since = from.getTime() - due.toMillis();
+
+    if (since < 0) {
+      return due.toJSDate();
+    }
+
+    // This time comes twice, as the clocks go back, and the library took the first one. It goes by the offset of today, not
+    // of the day that it is asked about.
+    const wentBack = due.offset - due.plus({ milliseconds: since }).offset;
+
+    return due.plus({ minutes: wentBack }).toJSDate();
   }
 }

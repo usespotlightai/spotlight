@@ -9,6 +9,8 @@ const EVERY_DAY = '0 0 * * *';
 
 const MIN_GAP_MS = 15 * 60_000;
 
+const DAY_MS = 24 * 60 * 60_000;
+
 export type StoredSchedule =
   | { readonly kind: 'once'; readonly at: string; readonly timezone: string }
   | {
@@ -33,6 +35,25 @@ const valid = (
   } catch {
     throw new InvalidRoutineError(message);
   }
+};
+
+// Never at or before the moment asked for, even if the calendar says so. Otherwise a turn would be due again at once, and
+// the agent would wake again and again.
+const laterThan = (
+  from: Date,
+  { cron, timezone }: { readonly cron: string; readonly timezone: string },
+  calendar: RoutineCalendar,
+): Date => {
+  const due = calendar.nextAfter(cron, timezone, from);
+
+  if (due.getTime() > from.getTime()) {
+    return due;
+  }
+
+  const tomorrow = new Date(from.getTime() + DAY_MS);
+  const later = calendar.nextAfter(cron, timezone, tomorrow);
+
+  return later.getTime() > tomorrow.getTime() ? later : tomorrow;
 };
 
 /** When a routine wakes its agent: once, again and again, or each time something happens outside. */
@@ -116,7 +137,7 @@ export class RoutineSchedule {
       case 'once':
         return new Date(this.value.at);
       case 'schedule':
-        return calendar.nextAfter(this.value.cron, this.value.timezone, now);
+        return laterThan(now, this.value, calendar);
       case 'event':
         return null;
     }
@@ -128,10 +149,10 @@ export class RoutineSchedule {
       return null;
     }
 
-    return calendar.nextAfter(
-      this.value.cron,
-      this.value.timezone,
+    return laterThan(
       new Date(Math.max(turn.getTime() + MIN_GAP_MS - 1, now.getTime())),
+      this.value,
+      calendar,
     );
   }
 

@@ -3,6 +3,7 @@
 //   0 9 * * 1-5 in Luxembourg, on a Friday at noon  // → on Monday at 9:00 there, on a server anywhere
 //   0 9 31 * *, on 31 January  // → on 31 March
 //   30 2 * * * in Luxembourg, on the night the clocks go back  // → once, not twice
+//   50 * * * * in Luxembourg, asked while it is still summer for the hour after  // → never at a time that has passed
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -18,6 +19,7 @@ const SCHEDULES = [
   '0 * * * *',
   '*/15 * * * *',
   '7,52 * * * *',
+  '50 * * * *',
   '30 1 * * *',
   '0 2 * * *',
   '30 2 * * *',
@@ -70,19 +72,47 @@ const ZONES = {
   // Where the clocks go back in April.
   'Australia/Sydney': [
     '2026-04-04T15:30:00Z',
+    '2026-04-04T16:00:00Z',
+    '2026-04-04T16:30:00Z',
     '2026-04-04T17:00:00Z',
     '2026-10-03T16:00:00Z',
   ],
-  'America/Santiago': ['2026-04-05T02:30:00Z', '2026-09-06T04:00:00Z'],
+  'America/Santiago': [
+    '2026-04-05T02:30:00Z',
+    '2026-04-05T03:00:00Z',
+    '2026-04-05T04:00:00Z',
+    '2026-09-06T04:00:00Z',
+  ],
   // Its clocks move by half an hour.
-  'Australia/Lord_Howe': ['2026-10-03T15:00:00Z', '2026-10-03T15:30:00Z'],
+  'Australia/Lord_Howe': [
+    '2026-04-04T14:30:00Z',
+    '2026-04-04T15:00:00Z',
+    '2026-04-04T15:30:00Z',
+    '2026-10-03T15:00:00Z',
+    '2026-10-03T15:30:00Z',
+  ],
+  // Its clocks go back for Ramadan.
+  'Africa/Casablanca': [
+    '2026-02-15T01:00:00Z',
+    '2026-02-15T02:00:00Z',
+    '2026-02-15T03:00:00Z',
+  ],
 } as const;
 
 type Zone = keyof typeof ZONES;
 
 const SERVERS = ['UTC', 'America/New_York', 'Asia/Kathmandu'] as const;
 
+// The library reads an hour that comes twice by the offset of the moment at which it is asked.
+const SEASONS = {
+  winter: '2027-01-04T12:00:00Z',
+  summer: '2027-07-05T12:00:00Z',
+} as const;
+
+type Season = keyof typeof SEASONS;
+
 interface History {
+  readonly asked: Season;
   readonly cron: string;
   readonly zone: Zone;
   readonly server: (typeof SERVERS)[number];
@@ -96,24 +126,29 @@ const HISTORIES: readonly History[] = Object.entries(ZONES).flatMap(
   ([zone, moments]) =>
     moments.flatMap((moment) =>
       AROUND.flatMap((around, place) =>
-        SCHEDULES.map((cron, at) => ({
-          cron,
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-          zone: zone as Zone,
-          // Another server for each moment, so that each schedule meets them all.
-          server: itemAt(SERVERS, (place + at) % SERVERS.length) ?? 'UTC',
-          from: new Date(Date.parse(moment) + around).toISOString(),
-        })),
+        SCHEDULES.flatMap((cron, at) =>
+          (['winter', 'summer'] as const).map((asked) => ({
+            asked,
+            cron,
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+            zone: zone as Zone,
+            // Another server for each moment, so that each schedule meets them all.
+            server: itemAt(SERVERS, (place + at) % SERVERS.length) ?? 'UTC',
+            from: new Date(Date.parse(moment) + around).toISOString(),
+          })),
+        ),
       ),
     ),
 );
 
-const onServerIn = <T,>(zone: string, work: () => T): T => {
+const onServerIn = <T,>(zone: string, season: Season, work: () => T): T => {
   vi.stubEnv('TZ', zone);
+  vi.useFakeTimers({ now: Date.parse(SEASONS[season]), toFake: ['Date'] });
 
   try {
     return work();
   } finally {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   }
 };
@@ -122,25 +157,25 @@ oracleProperty({
   id: 'agent-routine-times',
   law: {
     statement:
-      'A routine comes due at the next time its five fields name on the clock of its own time zone, and never at a moment that has passed. With a date and a weekday, either will do. A time that the clocks leap over counts as soon as they have leapt. When the clocks go back, a routine that names its hours comes due once, and one for every hour comes due in both.',
+      'A routine comes due at the next time its five fields name on the clock of its own time zone, and never at a moment that has passed, whatever the season in which it is asked. With a date and a weekday, either will do. A time that the clocks leap over counts as soon as they have leapt. When the clocks go back, a routine that names its hours comes due once, and one for every hour comes due in both.',
     authority:
       '#1750: routines that started at the hour of the server’s time zone were a bug. The routine calendar spec: ‘takes the hours of the routine’s own time zone’. RoutineCalendar names it nextAfter. What happens to times that come twice or not at all is written down nowhere: the law says what the calendar does.',
     limits:
-      'Known fault, left out: south of the equator and in a few other zones, such as Australia/Sydney, America/Santiago and Africa/Casablanca, the calendar can answer with a moment that has passed when it is asked in the hour after the clocks went back. Also left out are schedules that name both the hour that comes twice and the one after it, which come twice there, and names such as mon.',
+      'Left out are schedules that name both the hour that comes twice and the one after it, which come twice there, the end of Ramadan in Morocco, when a time that the clocks leap over comes an hour after it was named instead, and names such as mon.',
   },
   owns: [
     'src/contexts/agents/infrastructure/calendar/cron-routine-calendar.ts#CronRoutineCalendar.nextAfter',
   ],
   histories: HISTORIES,
-  label: ({ cron, zone, server, from }) =>
-    `${cron} in ${zone} after ${from}, on a server in ${server}`,
+  label: ({ cron, zone, server, from, asked }) =>
+    `${cron} in ${zone} after ${from}, asked in ${asked} on a server in ${server}`,
   resolve: (history: History) => history,
   model: ({ cron, zone, from }) =>
     nextTurnAfter(cron, zone, new Date(from))?.toISOString() ?? null,
-  driver: noting(({ cron, zone, server, from }, observe) => {
+  driver: noting(({ cron, zone, server, from, asked }, observe) => {
     observe(
       'due',
-      onServerIn(server, () =>
+      onServerIn(server, asked, () =>
         new CronRoutineCalendar()
           .nextAfter(cron, zone, new Date(from))
           .toISOString(),

@@ -129,6 +129,44 @@ describe('Routine', () => {
     expect(late.turns).toBe(1);
   });
 
+  it.each([
+    [
+      'a time that has passed',
+      (_cron: string, _timezone: string, from: Date) =>
+        new Date(from.getTime() - 1),
+    ],
+    [
+      'the moment it was asked for',
+      (_cron: string, _timezone: string, from: Date) => from,
+    ],
+    ['no time at all', () => new Date(NaN)],
+  ])(
+    'is not due again at once when the calendar answers with %s',
+    (_, nextAfter) => {
+      const taken = repeating().takeTurn(true, minutesAfter(1), { nextAfter });
+
+      expect(taken.turns).toBe(1);
+      expect(taken.nextDueAt?.getTime()).toBeGreaterThan(
+        minutesAfter(24 * 60).getTime(),
+      );
+    },
+  );
+
+  it('goes on a day later when the calendar was wrong only once', () => {
+    let asked = 0;
+    const nextAfter = (from: Date): Date => {
+      asked += 1;
+
+      return asked === 1 ? from : new Date(from.getTime() + 60_000);
+    };
+
+    expect(
+      repeating().takeTurn(true, minutesAfter(1), {
+        nextAfter: (_cron, _timezone, from) => nextAfter(from),
+      }).nextDueAt,
+    ).toEqual(new Date(minutesAfter(24 * 60 + 17).getTime() - 1));
+  });
+
   it('gives a follow-up its turn back when the agent was stopped first', () => {
     const lost = followUp()
       .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
