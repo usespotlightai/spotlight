@@ -12,7 +12,9 @@ const adding = vi.hoisted(() => ({
   isSuccess: false,
   error: null as Error | null,
   mutate: vi.fn(),
-  reset: vi.fn(),
+  reset: vi.fn(() =>
+    Object.assign(adding, { isPending: false, isSuccess: false, error: null }),
+  ),
 }));
 
 vi.mock('@/hooks/api/useAddAgent', () => ({ useAddAgent: () => adding }));
@@ -52,10 +54,30 @@ describe('NewAgentDialog', () => {
       Object.assign(adding, state);
       rerender(dialog([...OTHERS, 'Pip']));
 
+      await userEvent.type(name, 'x');
+      rerender(dialog([...OTHERS, 'Pip']));
+
+      expect(name).toHaveValue('Pip');
       expect(screen.queryByText(/already exists/)).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Creat/ })).toBeDisabled();
     }
+  });
+
+  it('checks the name again after a failed creation', async () => {
+    Object.assign(adding, { isPending: true, isSuccess: false });
+
+    const { rerender } = render(dialog([]));
+    const taken = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'Name',
+    }).value;
+
+    Object.assign(adding, { isPending: false, error: new Error('Try again.') });
+    rerender(dialog([taken]));
+
+    expect(screen.getByText('Try again.')).toBeInTheDocument();
+    expect(screen.getByText(/already exists/)).toBeInTheDocument();
+    Object.assign(adding, { error: null });
   });
 
   it('says that a name is taken', async () => {

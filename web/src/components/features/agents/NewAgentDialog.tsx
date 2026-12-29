@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAddAgent } from '@/hooks/api/useAddAgent';
 import {
+  type AgentDraft,
   LONGEST_AGENT_ROLE,
   MOST_AGENTS,
   nameReserved,
@@ -64,6 +65,14 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
     ? t('agents.newAgentDialog.full', { most: MOST_AGENTS })
     : add.error?.message;
 
+  // What was sent stays as it is. A reset would also lose the answer.
+  const change = (next: AgentDraft) => {
+    if (!submitted) {
+      add.reset();
+      setDraft(next);
+    }
+  };
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
 
@@ -78,10 +87,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
         <AgentDraftFields
           draft={draft}
           takenNames={takenNames}
-          onChange={(next) => {
-            add.reset();
-            setDraft(next);
-          }}
+          onChange={change}
         />
 
         <div className="flex flex-col gap-1.5">
@@ -102,9 +108,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
             maxLength={LONGEST_AGENT_ROLE}
             placeholder={t('agents.newAgentDialog.rolePlaceholder')}
             value={draft.role}
-            onChange={(event) =>
-              setDraft({ ...draft, role: event.target.value })
-            }
+            onChange={(event) => change({ ...draft, role: event.target.value })}
           />
         </div>
 
