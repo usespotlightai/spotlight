@@ -41,6 +41,7 @@ export class CronRoutineCalendar implements RoutineCalendar {
   }
 
   // Of a time that comes twice, the library takes one by the offset of today. This takes the first that is still to come.
+  // An answer that is too late is known only for Antarctica/Troll, where the clocks move by two hours.
   private after(times: CronTime, timezone: string, from: Date): Moment {
     const due = times.getNextDateFrom(from, timezone);
 

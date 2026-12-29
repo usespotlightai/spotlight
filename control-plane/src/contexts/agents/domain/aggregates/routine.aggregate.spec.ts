@@ -1,5 +1,6 @@
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
+import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
@@ -25,6 +26,23 @@ const ITSELF = RoutineAuthor.of({ kind: 'agent', id: 'run_1' });
 const TASK = RoutineTask.of({ title: 'Look', instruction: 'Look at main.' });
 
 const ANNS_CHAT = WakeUpPlace.privateChat('chat_1', UserId.of('ann'));
+
+// So that a routine that asks forever fails its test, and does not hang it.
+const askedAtMost = (times: number, calendar: RoutineCalendar) => {
+  let asked = 0;
+
+  return {
+    nextAfter: (cron: string, timezone: string, from: Date): Date => {
+      asked += 1;
+
+      if (asked > times) {
+        throw new Error(`asked the calendar more than ${times} times`);
+      }
+
+      return calendar.nextAfter(cron, timezone, from);
+    },
+  };
+};
 
 const turn = (number: number) =>
   causeOf(`routine:routine_1:${number}`, 'follow-up');
@@ -141,11 +159,12 @@ describe('Routine', () => {
     ],
     ['no time at all', () => new Date(NaN)],
   ])('is not due at once when the calendar answers with %s', (_, nextAfter) => {
-    const taken = repeating().takeTurn(true, minutesAfter(1), { nextAfter });
+    const calendar = askedAtMost(100, { nextAfter });
+    const taken = repeating().takeTurn(true, minutesAfter(1), calendar);
 
     const resumed = after(repeating(), 'failed', 'failed', 'failed').resume(
       NOON,
-      { nextAfter },
+      calendar,
     );
 
     expect(resumed.nextDueAt).toEqual(minutesAfter(24 * 60));

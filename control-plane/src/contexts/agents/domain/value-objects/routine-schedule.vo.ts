@@ -2,13 +2,12 @@ import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.e
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import {
   DEFAULT_TIMEZONE,
+  isTimezone,
   storedTimezone,
 } from '@agents/domain/value-objects/routine-time-zone';
 import type { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { sameJson } from '@shared-kernel/domain/json-value';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-
-const EVERY_DAY = '0 0 * * *';
 
 const MIN_GAP_MS = 15 * 60_000;
 
@@ -26,19 +25,6 @@ export type StoredSchedule =
       readonly event: string;
       readonly match: Readonly<Record<string, string>>;
     };
-
-const valid = (
-  calendar: RoutineCalendar,
-  cron: string,
-  timezone: string,
-  message: string,
-): void => {
-  try {
-    calendar.nextAfter(cron, timezone, new Date(0));
-  } catch {
-    throw new InvalidRoutineError(message);
-  }
-};
 
 // Never at or before the moment asked for, even if the calendar says so. Otherwise a turn would be due again at once, and
 // the agent would wake again and again.
@@ -88,12 +74,13 @@ export class RoutineSchedule {
     const zone = RoutineSchedule.known(timezone, calendar);
     const written = cron.trim();
 
-    valid(
-      calendar,
-      written,
-      zone,
-      `${written} isn’t a valid schedule. Use five cron fields, as in 0 8 * * 1-5.`,
-    );
+    try {
+      calendar.nextAfter(written, zone, new Date(0));
+    } catch {
+      throw new InvalidRoutineError(
+        `${written} isn’t a valid schedule. Use five cron fields, as in 0 8 * * 1-5.`,
+      );
+    }
 
     return new RoutineSchedule({
       kind: 'schedule',
@@ -120,12 +107,11 @@ export class RoutineSchedule {
   ): string {
     const zone = timezone?.trim() ?? DEFAULT_TIMEZONE;
 
-    valid(
-      calendar,
-      EVERY_DAY,
-      zone,
-      `${nonEmpty(zone) ? zone : 'An empty name'} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
-    );
+    if (!isTimezone(zone, calendar)) {
+      throw new InvalidRoutineError(
+        `${nonEmpty(zone) ? zone : 'An empty name'} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
+      );
+    }
 
     return zone;
   }
