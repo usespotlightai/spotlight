@@ -12,7 +12,10 @@ import {
 import type { SideBySideJudgeRequest } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { PairJudge } from '@replays/application/services/pair-judge.service';
-import { FakeInsights } from '@replays/application/services/replays.fake-spec';
+import {
+  CLOCK,
+  FakeInsights,
+} from '@replays/application/services/replays.fake-spec';
 import type { PairVerdict } from '@replays/domain/services/grounded-pair';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
@@ -71,6 +74,7 @@ const judging = async (
       judgedRuns,
       { referenceStacks: async () => [], changeOf: async () => null },
       new FakeInsights(),
+      CLOCK,
     ),
     {
       judgePair: async (request) => {

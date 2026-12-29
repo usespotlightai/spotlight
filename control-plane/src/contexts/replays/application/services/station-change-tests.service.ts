@@ -16,6 +16,7 @@ import {
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
+import type { ReferenceFreshness } from '@replays/application/services/accepted-changes.service';
 import type { CancelSearch } from '@replays/application/services/cancel-search.service';
 import type {
   CheckSearchReadiness,
@@ -119,10 +120,10 @@ interface ReadinessAsk {
   readonly aim: PatternAim | null;
 }
 
-// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason. While a scheduled search still holds it: as it will be once that one stops.
+// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason. Unsaved: as a refresh would leave it, for a first look at the ask, or once the scheduled search that still holds it stops.
 type SetRefresh =
   | { readonly kind: 'before' | 'refreshed' | 'not-refreshed' }
-  | { readonly kind: 'once-stopped'; readonly set: ReplaySet }
+  | { readonly kind: 'unsaved'; readonly set: ReplaySet }
   | { readonly kind: 'held'; readonly holder: SetHolder };
 
 // How often a request tries to join a search that goes on to its next iteration each time.
@@ -544,26 +545,53 @@ export class StationChangeTests {
       return checked;
     };
 
+    const openingAim = aim;
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
-    const refresh = await this.refreshed(
-      set.id,
-      aim && !aim.provesOnCanary ? aim.tasks : [],
-      givingWay?.id ?? null,
-    );
-    let checked = await readyFor(refresh);
+    const patternTasks =
+      openingAim && !openingAim.provesOnCanary ? openingAim.tasks : [];
+    const decided = async (freshness: ReferenceFreshness) => {
+      aim = openingAim;
 
-    // A quiet station's pattern whose tasks the set could not take in or pay for is proposed for a canary, as before its seed could class it.
-    if (
-      'outcome' in checked &&
-      checked.outcome.outcome === 'refused' &&
-      SET_REFUSALS.has(checked.outcome.code) &&
-      aim?.quiet === true &&
-      !aim.provesOnCanary &&
-      !byPerson
-    ) {
-      aim = aim.forCanary();
-      checked = await readyFor(refresh);
+      const refresh = await this.refreshed(
+        set.id,
+        patternTasks,
+        givingWay?.id ?? null,
+        freshness,
+      );
+      let checked = await readyFor(refresh);
+
+      // A quiet station's pattern whose tasks the set could not take in or pay for is proposed for a canary, as before its seed could class it.
+      if (
+        'outcome' in checked &&
+        checked.outcome.outcome === 'refused' &&
+        SET_REFUSALS.has(checked.outcome.code) &&
+        aim?.quiet === true &&
+        !aim.provesOnCanary &&
+        !byPerson
+      ) {
+        aim = aim.forCanary();
+        checked = await readyFor(refresh);
+      }
+
+      return { refresh, checked };
+    };
+    // Most asks are refused, and a sweep asks once for each pattern, so what the last minutes found is enough to refuse one. It is not saved: a set in use later stays as pinned, and a search may start on it.
+    const first = await decided('recent');
+
+    if ('outcome' in first.checked) {
+      if (
+        !givingWay &&
+        first.refresh.kind === 'unsaved' &&
+        !first.refresh.set.holdsSameRunsAs(set)
+      ) {
+        await this.keptForLater(set.id, patternTasks, now);
+      }
+
+      return first.checked.outcome;
     }
+
+    // A search that starts pays for its replays: it goes by what was read since it was asked for.
+    const { refresh, checked } = await decided({ since: now });
 
     if ('outcome' in checked) {
       return checked.outcome;
@@ -598,7 +626,7 @@ export class StationChangeTests {
         asked: 'ask' in opening ? this.searchAskOf(opening.ask, 1) : null,
         replaces: givingWay && {
           id: givingWay.id,
-          refreshed: refresh.kind === 'once-stopped' ? refresh.set : null,
+          refreshed: refresh.kind === 'unsaved' ? refresh.set : null,
         },
       });
 
@@ -622,6 +650,24 @@ export class StationChangeTests {
       }
 
       return this.afterFailedStart(error, request, station, policy, givingWay);
+    }
+  }
+
+  // What a refused ask found for the set stays in it, read since the ask: a calibration, a later ask and people find it there, and the starting points of its runs are held.
+  private async keptForLater(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+    askedAt: Date,
+  ): Promise<void> {
+    try {
+      await this.refreshing.refreshBefore(setId, patternTasks, {
+        since: askedAt,
+      });
+    } catch (error) {
+      this.logger.warn(
+        { setId: setId.value, error },
+        'A replay set could not take in what a refused request found for it. Spotlight looks again at its next refresh.',
+      );
     }
   }
 
@@ -1156,8 +1202,7 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
-      refreshed:
-        input.refresh.kind === 'once-stopped' ? input.refresh.set : null,
+      refreshed: input.refresh.kind === 'unsaved' ? input.refresh.set : null,
     });
   }
 
@@ -1272,19 +1317,25 @@ export class StationChangeTests {
     patternTasks: readonly TaskId[],
     // A scheduled search that still holds the set, and lets go of it only as the new one starts.
     givingWay: SearchId | null,
+    freshness: ReferenceFreshness,
   ): Promise<SetRefresh> {
     const once = async (): Promise<SetRefresh | null> => {
-      if (givingWay) {
-        const set = await this.refreshing.refreshedWithout(
+      if (freshness === 'recent' || givingWay) {
+        const set = await this.refreshing.asRefreshed(
           setId,
           patternTasks,
           givingWay,
+          freshness,
         );
 
-        return set && { kind: 'once-stopped', set };
+        return set && { kind: 'unsaved', set };
       }
 
-      return (await this.refreshing.refreshBefore(setId, patternTasks))
+      return (await this.refreshing.refreshBefore(
+        setId,
+        patternTasks,
+        freshness,
+      ))
         ? { kind: 'refreshed' }
         : null;
     };

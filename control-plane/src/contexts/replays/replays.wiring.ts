@@ -1002,12 +1002,13 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AcceptedChanges,
-    inject: [JUDGED_RUNS, PULLED_CHANGES, INSIGHTS],
+    inject: [JUDGED_RUNS, PULLED_CHANGES, INSIGHTS, CLOCK],
     useFactory: (
       runs: JudgedRunsPort,
       pulled: PulledChangesPort,
       insights: InsightsPort,
-    ) => new AcceptedChanges(runs, pulled, insights),
+      clock: ClockPort,
+    ) => new AcceptedChanges(runs, pulled, insights, clock),
   },
   {
     provide: CHANGE_JUDGE,

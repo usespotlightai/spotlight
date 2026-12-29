@@ -9,6 +9,7 @@ import {
   FakeJudgedRuns,
   FakeSuppliers,
   InMemoryReplays,
+  refreshingAfterRefusedAsk,
   refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
@@ -131,6 +132,9 @@ const endedOf = (replayId: string, searchId: SearchId | null = null) =>
     searchId,
     'finished',
   );
+
+const questionPinned = () =>
+  memory.sets.get(SET.id.value)?.referenceOf(RunId.of('original_11'))?.question;
 
 beforeEach(async () => {
   memory = new InMemoryReplays();
@@ -807,6 +811,20 @@ describe('ReplayCalibrations', () => {
       expect(growth.ceiling).toEqual(Money.ceiling(9, 'USD'));
     });
 
+    it('decides whether to grow on what the judge asks now, though a search was asked for just before (R10)', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
+
+      await calibrationsFor(memory, suppliers, REFUSING, refreshing).grow(SET);
+
+      expect(questionPinned()).toBe('handover');
+    });
+
     it('refreshes the set before it grows a reading on it (R10)', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
@@ -1253,6 +1271,32 @@ describe('ReplayCalibrations', () => {
       expect(
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toEqual({ outcome: 'no-replay-check' });
+    });
+
+    it('calibrates on what the judge asks now, though a search was asked for just before (R10)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(6).keys()) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+      const refreshing = await refreshingAfterRefusedAsk(
+        memory,
+        suppliers,
+        'original_11',
+      );
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING, refreshing).start(
+          SET,
+          BY,
+        ),
+      ).toMatchObject({ outcome: 'started' });
+
+      expect(questionPinned()).toBe('handover');
     });
 
     it('replays the whole set with the live config, each run twice, and answers the running one when asked again', async () => {

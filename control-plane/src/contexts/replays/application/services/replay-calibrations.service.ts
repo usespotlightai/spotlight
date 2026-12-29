@@ -849,14 +849,18 @@ export class ReplayCalibrations {
 
   // A borderline reading first replays the set's tasks it has not read, so
   // its figures near their bar are read on more of them, on the set as a
-  // refresh leaves it. Null when nothing was started: the reading does not
-  // grow, a search or replay is on, or a growth of it is paused at its ceiling.
-  async grow(set: ReplaySet): Promise<ReplayId | null> {
+  // refresh leaves it, with a pattern's tasks for a search of that pattern.
+  // Null when nothing was started: the reading does not grow, a search or
+  // replay is on, or a growth of it is paused at its ceiling.
+  async grow(
+    set: ReplaySet,
+    patternTasks: readonly TaskId[] = [],
+  ): Promise<ReplayId | null> {
     if (!(await this.ceilingOf(set))) {
       return null;
     }
 
-    await this.refreshing.refreshBefore(set.id);
+    await this.refreshing.refreshBefore(set.id, patternTasks);
 
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
