@@ -228,7 +228,26 @@ describe('TurnDecision', () => {
     ).toBe('route');
   });
 
-  it('routes, asking nobody, a turn whose run a person asked to stop', () => {
-    expect(deciding({ stopRequested: true }).kind).toBe('route');
+  it('lets go of the run, rather than keep it for the answer, when a person asked it to stop', () => {
+    expect(deciding({ stopRequested: true })).toMatchObject({
+      kind: 'route',
+      handover: { kind: 'review', body: { value: 'Which queue?' } },
+    });
+  });
+
+  it('puts the task to a person, and does not pass it on, when they asked its run to stop', () => {
+    expect(
+      deciding({
+        handover: { next: 'ship', note: 'Built.' },
+        stopRequested: true,
+      }),
+    ).toMatchObject({
+      kind: 'route',
+      handover: {
+        kind: 'review',
+        asked: false,
+        account: { value: 'Built.' },
+      },
+    });
   });
 });

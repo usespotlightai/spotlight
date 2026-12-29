@@ -780,6 +780,32 @@ describe('the turn a run hands over, raced by people (R3, R4, R5)', () => {
     ).toBe(true);
   });
 
+  it('keeps the task where it is when a person stops the run before the task moved on', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await http()
+      .post(`/api/teams/${team.teamId.value}/runs/${runId}/stop`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'ship', note: 'Built.' },
+      })
+      .expect(204);
+    await runIn(runId, 'completed');
+
+    expect(await taskRow(taskId)).toMatchObject({
+      stationId: BUILD,
+      currentRunId: null,
+    });
+    expect((await taskNotes(taskId)).map((note) => note.body)).toEqual([
+      expect.stringContaining('A person stopped the run'),
+    ]);
+  });
+
   it('asks the person once however often the turn is decided again (R5)', async () => {
     const { taskId, runId } = await aTaskWithLeasedRun();
     const token = await claimed(runId);

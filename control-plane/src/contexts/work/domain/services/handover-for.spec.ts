@@ -301,6 +301,50 @@ describe('HandoverFor.after', () => {
     ).toEqual(HandoverFor.stopped());
   });
 
+  const stoppedAfter = (next: string, note: string, from: string) =>
+    HandoverFor.after({
+      outcome: RunResult.of({
+        exitCode: 0,
+        failure: null,
+        message: null,
+        stopped: false,
+      }),
+      handover: Handover.of({ next, note, attachments: [SHOT] }),
+      line: LINE,
+      currentStation: StationId.of(from),
+      unbacked: [{ claim: 'tests', why: 'not-run' }],
+      stopRequested: true,
+    });
+
+  it('keeps the task at its station when a person stopped the run that passes it on, and says how to go on', () => {
+    const handover = stoppedAfter('spec', 'Reproduced.', 'station_1');
+
+    expect(handover).toMatchObject({
+      kind: 'review',
+      asked: false,
+      suggestsClosing: false,
+      account: { value: 'Reproduced.' },
+      attachments: [SHOT],
+    });
+    expect(handover.body.value).toBe(
+      `The run handed over the task to Spec. A person stopped the run, so the task did not move on. Move the task to Spec, or answer it to have the station continue.\n\nThe run's note:\n\nReproduced.\n\n${handover.notice}`,
+    );
+  });
+
+  it('does not finish a task whose run a person stopped, and suggests closing it', () => {
+    const handover = stoppedAfter('done', '', 'station_2');
+
+    expect(handover).toMatchObject({
+      kind: 'review',
+      asked: false,
+      suggestsClosing: true,
+      account: null,
+    });
+    expect(handover.body.value).toBe(
+      `The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.\n\n${handover.notice}`,
+    );
+  });
+
   it('follows the handover of a run that did not fail', () => {
     expect(
       HandoverFor.after({

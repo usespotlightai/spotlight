@@ -43,6 +43,37 @@ const keptOpen = (
     noted.notice ?? null,
   );
 
+const ownNote = (handover: Handover) => ({
+  account: ownWords(handover),
+  attachments: handover.attachments,
+});
+
+/** A person who stops the run wants the task to stay where it is, so it waits for them to send it on or close it. */
+const stayingWhereStopped = (
+  resolved: ResolvedHandover,
+  handover: Handover,
+  line: LineMap | null,
+): ResolvedHandover => {
+  if (resolved.kind === 'review') {
+    return resolved;
+  }
+
+  if (resolved.kind === 'done') {
+    return keptOpen(
+      ownNote(handover),
+      `The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.`,
+      true,
+    );
+  }
+
+  const next = line?.stationAt(resolved.stationId)?.name.value ?? handover.next;
+
+  return keptOpen(
+    ownNote(handover),
+    `The run handed over the task to ${next}. A person stopped the run, so the task did not move on. Move the task to ${next}, or answer it to have the station continue.`,
+  );
+};
+
 const UNROUTED =
   'The run finished without saying where the task should go next.';
 
@@ -82,14 +113,21 @@ export const HandoverFor = {
     lastWords?: string | null;
     /** What the run's note or last words claim that its own commands or the task's pull requests do not back. */
     unbacked?: readonly UnbackedClaim[];
+    /** A person asked the run to stop, though it had handed over by then. */
+    stopRequested?: boolean;
   }): ResolvedHandover {
     if (input.outcome.stopped) {
       return HandoverFor.stopped();
     }
 
     if (input.handover && !input.outcome.failed) {
+      const { handover, line, currentStation } = input;
+      const resolved = HandoverFor.resolve(handover, line, currentStation);
+
       return ResolvedHandover.withNotice(
-        HandoverFor.resolve(input.handover, input.line, input.currentStation),
+        input.stopRequested
+          ? stayingWhereStopped(resolved, handover, line)
+          : resolved,
         unbackedNotice(input.unbacked ?? []),
       );
     }
@@ -126,10 +164,7 @@ export const HandoverFor = {
       );
     }
 
-    const noted = {
-      account: ownWords(handover),
-      attachments: handover.attachments,
-    };
+    const noted = ownNote(handover);
 
     if (handover.isDone()) {
       return line?.endsAt(currentStation)

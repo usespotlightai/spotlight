@@ -738,6 +738,18 @@ describe('TakeTurn', () => {
     expect(stopping.tasks[0]?.currentRunId).toBeNull();
   });
 
+  it('keeps the task at its station when a person stopped the run that passes it on', async () => {
+    const turn = turning({ task: claimedByTheRun() });
+
+    await turn.take({ ...handingOver('deploy'), stopRequested: true });
+
+    expect(turn.runs.finish).toHaveBeenCalledWith(RUN, 1);
+    expect(turn.tasks[0]?.stationId.value).toBe('station_1');
+    expect(turn.tasks[0]?.awaitingReview).toBe(true);
+    expect(turn.tasks[0]?.currentRunId).toBeNull();
+    expect(turn.tasks[0]?.notes[0]?.body.value).toContain('Ready for review.');
+  });
+
   it('finishes the run, recording nothing on the task, when its task let go of it (R3, R9)', async () => {
     const turn = turning({ task: null });
 
