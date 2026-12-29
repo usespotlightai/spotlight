@@ -112,7 +112,7 @@ const questionOf = (intent: string): string => {
 
   const asked = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
-  // The … of a reason that Spotlight cut stays, so that nobody takes it for the whole.
+  // A … at the end stays: Spotlight may have cut the reason there, and nobody should take it for the whole.
   return asked.endsWith('…') ? asked : `${asked}?`;
 };
 
