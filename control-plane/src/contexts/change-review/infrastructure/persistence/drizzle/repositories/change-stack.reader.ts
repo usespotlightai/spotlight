@@ -527,7 +527,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
       push: nonEmpty(row.pushedHead)
         ? { head: row.pushedHead, pushedBy: row.pushedBy }
         : null,
-      waiting: null,
+      waitsFor: null,
       awaitingDraftSince:
         row.state === 'generating'
           ? (row.waitingSince?.toISOString() ?? null)

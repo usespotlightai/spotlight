@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandsProvider } from '@/components/shell/command/CommandsProvider';
 import { Task } from '@/routes/Task';
+import { stackWait } from '@/test/fixtures/change-stack-cases';
 
 const opens = (
   open: readonly string[],
@@ -46,6 +47,8 @@ const refetch = vi.fn();
 const LEON = { id: 'user_1', name: 'Leon', image: null };
 const members = vi.fn((): unknown[] => [LEON]);
 const stacked = vi.fn((): unknown => ({ latest: null }));
+
+vi.mock('@/hooks/api/useHarnesses', () => ({ useHarnesses: () => ({}) }));
 
 vi.mock('@/hooks/api/useAgentNotes', () => ({
   useAgentNotes: () => ({ data: [] }),
@@ -401,6 +404,7 @@ describe('Task', () => {
         checkStatus: 'checked',
         added: 61,
         removed: 4,
+        waitsFor: null,
       },
     });
     renderAt('task_1');
@@ -413,6 +417,29 @@ describe('Task', () => {
     );
     expect(changes).toHaveTextContent('+61');
     expect(changes).toHaveTextContent('−4');
+  });
+
+  it('says what the newest change stack waits for, also to a page that is newer than its server', () => {
+    const latest = {
+      repository: 'spotlight',
+      state: 'generating' as const,
+      checkStatus: null,
+      added: 61,
+      removed: 4,
+    };
+    const words = /^Waiting for another change stack/;
+
+    stacked.mockReturnValue({
+      latest: { ...latest, waitsFor: stackWait('shared-draft') },
+    });
+    const { unmount } = renderAt('task_1');
+    expect(screen.getByText(words)).toBeInTheDocument();
+    unmount();
+
+    stacked.mockReturnValue({ latest });
+    renderAt('task_1');
+    expect(screen.getByRole('link', { name: /Changes/ })).toBeInTheDocument();
+    expect(screen.queryByText(words)).toBeNull();
   });
 
   it('offers no change stack where none was generated', () => {

@@ -64,6 +64,7 @@ import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
+import { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
 import { TeamStanding } from '@change-review/domain/value-objects/team-standing.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
@@ -133,6 +134,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   DecisionDisputeId,
   DecisionDisputed,
   TeamStanding,
+  StackInLine,
   StackProblem,
   SessionFailure,
   DraftingJob,

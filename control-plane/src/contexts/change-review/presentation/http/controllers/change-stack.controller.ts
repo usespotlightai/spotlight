@@ -20,6 +20,7 @@ import {
   NewestChangeStackResponseDto,
   QuestionAnswerResponseDto,
   ChangeStacksResponseDto,
+  StackWaitResponseDto,
 } from '@change-review/presentation/http/dto/change-stack.response.dto';
 import { ChangeStackHttpMapper } from '@change-review/presentation/http/mappers/change-stack.http.mapper';
 import { generatingOf } from '@change-review/presentation/http/mappers/generating-stacks';
@@ -296,6 +297,7 @@ export class ChangeStackController {
           latest.checkStatus,
           latest.added,
           latest.removed,
+          latest.waitsFor && new StackWaitResponseDto(latest.waitsFor),
         ),
     );
   }

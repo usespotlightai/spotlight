@@ -40,6 +40,7 @@ export const stackOfPublic = (
   runId: null,
   push: null,
   waiting: null,
+  waitsFor: null,
   awaitingDraftSince: null,
   canGenerateAgain: false,
   cohorts: stack.cohorts.map((cohort) => ({

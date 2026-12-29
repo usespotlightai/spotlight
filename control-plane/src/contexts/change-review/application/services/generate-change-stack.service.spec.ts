@@ -198,6 +198,8 @@ const generating = (
     },
     find: async (id) =>
       [...saved].reverse().find((each) => each.id.equals(id)) ?? null,
+    inLineWith: async () => [],
+    ofIds: async () => [],
     nextDueJob: async () => null,
     ofRun: async () => [],
     ofTask: async (taskId) => {

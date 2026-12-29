@@ -1,9 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import { expect, fn } from 'storybook/test';
 
 import { NewerStackNotice } from '@/components/features/changes/NewerStackNotice';
 import { ReviewContext } from '@/lib/review-context';
 import {
+  CHECKOUT_FOR_ANOTHER_DRAFT,
+  CHECKOUT_GENERATING,
   CHECKOUT_NOT_GENERATED,
   CHECKOUT_REPLACED,
   CHECKOUT_WAITING,
@@ -17,6 +21,14 @@ const meta = {
 
 export default meta;
 
+const inWorkspace: Decorator = (Story) => (
+  <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter>
+      <Story />
+    </MemoryRouter>
+  </QueryClientProvider>
+);
+
 type Story = StoryObj<typeof meta>;
 
 export const Ready: Story = {
@@ -27,7 +39,7 @@ export const Ready: Story = {
 };
 
 export const Generating: Story = {
-  args: { newer: { state: 'generating', waiting: null, failure: null } },
+  args: { newer: CHECKOUT_GENERATING },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent(
       'A newer change is here. Its change stack is being generated.',
@@ -50,6 +62,7 @@ export const TooLarge: Story = {
     newer: {
       state: 'failed',
       waiting: null,
+      waitsFor: null,
       failure: 'The change is too large for one change stack.',
     },
   },
@@ -64,11 +77,23 @@ export const TooLarge: Story = {
 };
 
 export const OnHold: Story = {
+  decorators: [inWorkspace],
   args: { newer: CHECKOUT_WAITING },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent(
-      'A newer change is here. Claude Code reached its usage limit. It continues at 14:00.',
+      /^A newer change is here\. Paused until .+ due to a usage limit\.$/,
     );
+  },
+};
+
+export const WaitingForAnotherDraft: Story = {
+  decorators: [inWorkspace],
+  args: { newer: CHECKOUT_FOR_ANOTHER_DRAFT },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'A newer change is here. Waiting for another change stack of the same change, so Spotlight can reuse its layers.',
+    );
+    await expect(canvas.queryByRole('button')).toBeNull();
   },
 };
 
