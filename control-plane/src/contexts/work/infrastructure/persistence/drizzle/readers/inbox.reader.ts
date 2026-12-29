@@ -1482,7 +1482,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
             ),
             conversation,
             closing === null ? null : (closingKeys.get(closing) ?? null),
-            hasSeenLastAskIn(conversation.notes, viewer),
+            hasSeenLastAskIn(conversation.notes, viewer, row.heldBy !== null),
             row,
           );
         });

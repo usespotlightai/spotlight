@@ -618,6 +618,35 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     ).toMatchObject({ failure: { source: 'hook:notify', occurrences: 1 } });
   });
 
+  it('does not tell whoever opens the conversation of a task on hold again of what a hook reports after that', async () => {
+    const [ben, cy] = [await member(), await member()];
+    const title = 'Opened again on hold';
+    const taskId = await askedOnHold(ben.person, title);
+    const entry = () => entryOf(ben.person, (each) => each.taskId === taskId);
+    await recounted();
+    // Who opens the question first has seen it, whatever fails.
+    await changedAtOnce(taskId, (task) =>
+      task.read(NotePosition.of(1), new Date(), cy.person),
+    );
+    const { conversationId } = await entry();
+    await onConversation(ben.person, taskId, 'resolve');
+    // Resolving it counts nothing.
+    await asked('Asked while it is resolved');
+    await recounted();
+
+    await putTo(ben.person, conversationId ?? '', 'reopen');
+    await changedAtOnce(taskId, hookFailed);
+    await asked('Asked after it was opened again');
+    await recounted();
+
+    const question = 'Which region does the alert come from?';
+    expect(textsOf(title, ben.endpoint)).toEqual([question]);
+    expect(textsOf(title, cy.endpoint)).toEqual([]);
+    expect(await entry()).toMatchObject({
+      failure: { source: 'hook:notify', occurrences: 1 },
+    });
+  });
+
   it('tells the others, and not the person who opens the conversation again', async () => {
     const [ben, cy, dan] = [await member(), await member(), await member()];
     const title = 'Opened again';

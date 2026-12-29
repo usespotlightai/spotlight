@@ -94,25 +94,30 @@ describe('hasSeenLastAskIn', () => {
     authorId: person.value,
     failure: null,
   });
-  const failed = {
+  const failedIn = (source: string) => ({
     kind: 'message' as const,
     readBy: null,
     authorId: null,
-    failure: 'exited',
-  };
+    failure: { source, code: 'loop' },
+  });
+  const seen = (
+    notes: Parameters<typeof hasSeenLastAskIn>[0],
+    person: UserId,
+    isOnHold = false,
+  ) => hasSeenLastAskIn(notes, person, isOnHold);
 
   it('is so for who opened the question first', () => {
-    expect(hasSeenLastAskIn([asked(ADA)], ADA)).toBe(true);
-    expect(hasSeenLastAskIn([asked(ADA)], BEA)).toBe(false);
-    expect(hasSeenLastAskIn([asked()], ADA)).toBe(false);
+    expect(seen([asked(ADA)], ADA)).toBe(true);
+    expect(seen([asked(ADA)], BEA)).toBe(false);
+    expect(seen([asked()], ADA)).toBe(false);
   });
 
   it('is so for who opened the conversation again, as for who opened the question', () => {
     const notes = [asked(ADA), by('passed', CY), by('reopened', BEA)];
 
-    expect(hasSeenLastAskIn(notes, BEA)).toBe(true);
-    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
-    expect(hasSeenLastAskIn(notes, CY)).toBe(false);
+    expect(seen(notes, BEA)).toBe(true);
+    expect(seen(notes, ADA)).toBe(true);
+    expect(seen(notes, CY)).toBe(false);
   });
 
   it('is so only for the last one who opened it again', () => {
@@ -124,28 +129,45 @@ describe('hasSeenLastAskIn', () => {
       by('reopened', ADA),
     ];
 
-    expect(hasSeenLastAskIn(notes, ADA)).toBe(true);
-    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
+    expect(seen(notes, ADA)).toBe(true);
+    expect(seen(notes, BEA)).toBe(false);
   });
 
   it('is not so once something else is asked', () => {
     const notes = [asked(ADA), by('passed', CY), by('reopened', BEA), asked()];
 
-    expect(hasSeenLastAskIn(notes, BEA)).toBe(false);
-    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+    expect(seen(notes, BEA)).toBe(false);
+    expect(seen(notes, ADA)).toBe(false);
   });
 
   it('is not so for who opened it again before it failed, and is so for who does after', () => {
-    const notes = [asked(), by('passed', ADA), by('reopened', ADA), failed];
+    const notes = [
+      asked(),
+      by('passed', ADA),
+      by('reopened', ADA),
+      failedIn('run'),
+    ];
 
-    expect(hasSeenLastAskIn(notes, ADA)).toBe(false);
+    expect(seen(notes, ADA)).toBe(false);
+    expect(seen([...notes, by('passed', BEA), by('reopened', BEA)], BEA)).toBe(
+      true,
+    );
+  });
+
+  it('stays so while the task is on hold and a hook reports a failure, and not once the run fails', () => {
+    const notes = [asked(), by('passed', ADA), by('reopened', ADA)];
+    const hookFailed = [...notes, failedIn('hook:notify')];
+
+    expect(seen(hookFailed, ADA, true)).toBe(true);
+    expect(seen(hookFailed, ADA)).toBe(false);
+    expect(seen([...notes, failedIn('run')], ADA, true)).toBe(false);
     expect(
-      hasSeenLastAskIn([...notes, by('passed', BEA), by('reopened', BEA)], BEA),
-    ).toBe(true);
+      seen([...notes, failedIn('run'), failedIn('hook:notify')], ADA, true),
+    ).toBe(false);
   });
 
   it('is so for nobody where nothing was asked', () => {
-    expect(hasSeenLastAskIn([], ADA)).toBe(false);
+    expect(seen([], ADA)).toBe(false);
   });
 });
 
@@ -477,6 +499,13 @@ describe('lastNewsIn', () => {
     const failed = [note('asked'), note('message', 'run')];
 
     expect(newest([...failed, note('message', NOTIFY)], true)).toBe(1);
+  });
+
+  it('is no failure of a hook that happened on hold and comes again', () => {
+    const failed = [note('asked'), note('message', NOTIFY)];
+
+    expect(newest([...failed, note('message', NOTIFY)], true)).toBe(0);
+    expect(newest([...failed, note('message', NOTIFY)])).toBe(1);
   });
 
   it('is nothing where nobody was asked', () => {

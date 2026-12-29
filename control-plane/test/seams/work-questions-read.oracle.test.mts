@@ -518,7 +518,7 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.read',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.askedNotesRead',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.lastAskUnread',
-    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.lastLike',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.toldSinceTurned',
     'src/contexts/work/domain/services/conversations.ts#failuresSinceTurnedIn',
     'src/contexts/work/domain/services/conversations.ts#lastNewsIn',
     'src/contexts/work/domain/entities/task-note.entity.ts#TaskNote.read',

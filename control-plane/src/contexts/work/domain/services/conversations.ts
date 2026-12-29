@@ -100,47 +100,60 @@ export const failuresSinceTurnedIn = <F>(
   return notes.slice(turned).flatMap(({ failure }) => failure ?? []);
 };
 
+interface Failure {
+  readonly source: string;
+  readonly code: string;
+}
+
+// What a hook reports while the task is on hold is kept aside: nobody is told of it.
+const isKeptAside = (failure: Failure, isOnHold: boolean): boolean =>
+  isOnHold && isOfAHook(failure);
+
 // The last note that people are to be told of: what was asked last, or a failure since that had not happened before. So
-// hooks that fail in turn are each told once. What a hook reports while the task is on hold is kept aside.
+// hooks that fail in turn are each told once.
 export const lastNewsIn = <
-  T extends {
-    readonly kind: TaskNoteKind;
-    readonly failure: { readonly source: string; readonly code: string } | null;
-  },
+  T extends { readonly kind: TaskNoteKind; readonly failure: Failure | null },
 >(
   notes: readonly T[],
   isOnHold: boolean,
 ): T | null => {
-  const asked = notes
-    .map((each) => each.kind)
-    .lastIndexOf(OPENS_A_CONVERSATION);
+  let news: T | null = null;
+  let failures: Failure[] = [];
 
-  if (asked === -1) {
-    return null;
+  for (const note of notes) {
+    const { kind, failure } = note;
+
+    if (turnsToPeople(kind)) {
+      failures = [];
+    }
+
+    if (kind === OPENS_A_CONVERSATION) {
+      news = note;
+    }
+
+    if (failure && !failures.some((each) => isSameFailure(each, failure))) {
+      failures.push(failure);
+
+      if (news && !isKeptAside(failure, isOnHold)) {
+        news = note;
+      }
+    }
   }
 
-  const isNews = ({ failure }: T, at: number): boolean =>
-    at === asked ||
-    (at > asked &&
-      failure !== null &&
-      !(isOnHold && isOfAHook(failure)) &&
-      !failuresSinceTurnedIn(notes.slice(0, at)).some((each) =>
-        isSameFailure(each, failure),
-      ));
-
-  return notes.filter(isNews).pop() ?? null;
+  return news;
 };
 
 // Whoever opens a question first has seen it, and so has whoever last opened its conversation again, unless something failed
-// since. Of nobody else it is known.
+// since that is not kept aside. Of nobody else it is known.
 export const hasSeenLastAskIn = (
   notes: readonly {
     readonly kind: TaskNoteKind;
     readonly readBy: string | null;
     readonly authorId: string | null;
-    readonly failure: unknown;
+    readonly failure: Failure | null;
   }[],
   person: UserId,
+  isOnHold: boolean,
 ): boolean => {
   const asked = notes
     .map((each) => each.kind)
@@ -149,7 +162,9 @@ export const hasSeenLastAskIn = (
     .slice(asked + 1)
     .reverse()
     .find(
-      (each) => each.kind === REOPENS_A_CONVERSATION || each.failure !== null,
+      ({ kind, failure }) =>
+        kind === REOPENS_A_CONVERSATION ||
+        (failure !== null && !isKeptAside(failure, isOnHold)),
     );
 
   return (

@@ -27,11 +27,18 @@ export const LastVersionCounts = {
     );
   },
 
-  // It noted when the item last moved, which is never before it asked or failed. So only a later time is news. One that also
-  // noted when the item asked has told of that question, and of no other.
+  // It noted when the item last moved, so only a later time is news. Nothing is as long as the item has not moved since: a
+  // clock behind that of the failure may have written the last note. A server that also noted when the item asked has told of
+  // that question, and of no other.
   hasAskedSince(now: InboxSighting, last: InboxAnnouncement): boolean {
+    const noted = Math.max(
+      now.movedAt.getTime(),
+      last.askedAt === null ? 0 : now.askedAt.getTime(),
+    );
+
     return (
-      now.toldAt.getTime() > last.movedAt.getTime() ||
+      (noted !== last.movedAt.getTime() &&
+        now.toldAt.getTime() > last.movedAt.getTime()) ||
       (last.askedAt !== null &&
         now.askedAt.getTime() !== last.askedAt.getTime())
     );
