@@ -10,10 +10,14 @@ import {
   START,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
@@ -166,6 +170,122 @@ describe('Task with an agent that follows it', () => {
           .find((event) => event instanceof TaskAskLeftToPeople),
       ).ask,
     ).toEqual(NotePosition.of(0));
+  });
+
+  describe('what it tells others about who had the question', () => {
+    const LATER = new Date(+START + 60_000);
+    const told = (task: Task) =>
+      task.pullEvents().flatMap((event): object[] => {
+        if (event instanceof TaskAsked) {
+          return [{ asked: event.at, agentFirst: event.agentFirst }];
+        }
+        if (event instanceof TaskAskLeftToPeople) {
+          return [{ left: event.askedAt, at: event.at }];
+        }
+        if (event instanceof TaskAnsweredByAgent) {
+          return [{ answered: event.askedAt, at: event.at }];
+        }
+        if (event instanceof TaskActedOn) {
+          return [{ took: event.tookQuestionOf, at: event.at }];
+        }
+
+        return event instanceof TaskAgentAnswerCorrected
+          ? [{ corrected: event.askedAt, at: event.at }]
+          : [];
+      });
+    const later = (words: string, voice: Voice) => ({
+      ...said(words, voice),
+      at: LATER,
+    });
+
+    it('says that the agent has it first, only when it does', () => {
+      const run = RunId.of('run_1');
+
+      expect(told(asking(taskOf(JUNO)))).toEqual([
+        { asked: START, agentFirst: true },
+      ]);
+      expect(told(asking(taskOf(null)))).toEqual([
+        { asked: START, agentFirst: false },
+      ]);
+      expect(
+        told(
+          taskOf(JUNO)
+            .assignRun(run, LINE)
+            .askToConnect(
+              run,
+              said('Connect Linear.', Voice.station(run)),
+              ConnectionAsk.of({
+                teamId: LINE.teamId,
+                integration: IntegrationName.of('linear'),
+                providedBy: 'Linear',
+                personId: PEOPLE.maya,
+              }),
+            ).task,
+        ),
+      ).toEqual([{ asked: START, agentFirst: false }]);
+    });
+
+    it('says when the question it asked was left to people', () => {
+      expect(
+        told(
+          asking(taskOf(JUNO)).passedToPeople(
+            later('Ask a person.', Voice.agent(JUNO)),
+          ),
+        ),
+      ).toEqual([
+        { asked: START, agentFirst: true },
+        { left: START, at: LATER },
+      ]);
+    });
+
+    it('says that an agent answered, and that a person corrected it', () => {
+      const corrected = asking(taskOf(JUNO))
+        .answeredByAgent(later('The users table.', Voice.agent(JUNO)))
+        .corrected(
+          {
+            ...said('No, accounts.', Voice.person(PEOPLE.maya)),
+            at: new Date(+LATER + 1),
+          },
+          actingAs(PEOPLE.maya),
+          TeamMembers.of([PEOPLE.maya]),
+        );
+
+      expect(told(corrected)).toEqual([
+        { asked: START, agentFirst: true },
+        { answered: START, at: LATER },
+        { corrected: START, at: new Date(+LATER + 1) },
+      ]);
+    });
+
+    it('names the question that the agent answered, also when the task asks another one by then', () => {
+      const askedAgain = asking(taskOf(JUNO))
+        .answeredByAgent(later('The users table.', Voice.agent(JUNO)))
+        .askedAbout(later('Which column?', Voice.station()), null)
+        .corrected(
+          later('No, accounts.', Voice.person(PEOPLE.maya)),
+          actingAs(PEOPLE.maya),
+          TeamMembers.of([PEOPLE.maya]),
+        );
+
+      expect(told(askedAgain)).toContainEqual({ corrected: START, at: LATER });
+    });
+
+    it('says that a person took the question that its agent had, and not one that people had', () => {
+      const task = asking(taskOf(JUNO));
+      const left = task.leftToPeople(null, START);
+
+      const byMaya = (asked: Task) =>
+        told(
+          asked.answerAs(
+            actingAs(PEOPLE.maya),
+            asked.openConversation?.from ?? NotePosition.of(0),
+            later('Accounts.', Voice.person(PEOPLE.maya)),
+          ),
+        );
+
+      expect(byMaya(task)).toContainEqual({ took: START, at: LATER });
+      expect(byMaya(left)).toContainEqual({ took: null, at: LATER });
+    });
   });
 
   it('says that its agent spoke, whatever it said', () => {
@@ -330,6 +450,36 @@ describe('Task whose run a person stopped', () => {
         tagged(held, agent).answeredByAgent(answer(agent)).waitsOnAQuestion,
       ).toBe(false);
     }
+  });
+
+  it('says that people have the question of a stopped run from the moment it is asked', () => {
+    expect(
+      stopped(taskOf(JUNO))
+        .pullEvents()
+        .flatMap((event) =>
+          event instanceof TaskAsked ? [event.agentFirst] : [],
+        ),
+    ).toEqual([false]);
+  });
+
+  it('says that people have the question of its agent from the stop of the run that waits for it', () => {
+    const stoppedAt = new Date(+START + 60_000);
+
+    expect(
+      asking(taskOf(JUNO))
+        .runStoppedByAPerson(stoppedAt)
+        .pullEvents()
+        .flatMap((event): object[] =>
+          event instanceof TaskAsked
+            ? [{ asked: event.at, agentFirst: event.agentFirst }]
+            : event instanceof TaskAskLeftToPeople
+              ? [{ left: event.askedAt, at: event.at }]
+              : [],
+        ),
+    ).toEqual([
+      { asked: START, agentFirst: true },
+      { left: START, at: stoppedAt },
+    ]);
   });
 
   it('counts only a tag after the last stop', () => {

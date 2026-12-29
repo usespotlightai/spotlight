@@ -849,6 +849,7 @@
   "peopleSkeleton": {
     "conversationsPerTask": "Conversations per task",
     "timeToAnswer": "Time to answer",
+    "answeredByAgents": "Answered by agents",
     "sentBackRate": "Sent-back rate",
     "dismissed": "Dismissed",
     "loading": "Loading people",
@@ -874,6 +875,9 @@
     "humanLoad": "Workload",
     "conversationsPerTask": "Conversations per task",
     "timeToAnswer": "Time to answer",
+    "answeredByAgents": "Answered by agents",
+    "agentAnswersDetail": "{{passedOn}} passed on, {{corrected}} corrected",
+    "agentAnswersTooltip": "Questions from stations that an agent answered before they reached your team. Questions that agents passed on count as conversations. Corrected includes every agent answer that someone on your team corrected.",
     "sentBackRate": "Sent-back rate",
     "dismissed": "Dismissed",
     "dismissedTooltip": "Tool approvals and permission requests dismissed by users",

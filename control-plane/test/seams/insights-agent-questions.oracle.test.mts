@@ -1,0 +1,233 @@
+import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
+import { FactRecorder } from '@insights/application/services/fact-recorder.service';
+import { RecordAskingRun } from '@insights/application/services/record-asking-run.service';
+import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
+import type { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
+import { TaskActionsInMemory } from '@insights/insights.fake-spec';
+// Whose question it was. The line asks a question, an agent of the team can have it before people, and Insights hears of
+// each step from its own event, in any order and more than once.
+//
+//   its agent has it first, and answers       // → never a question to people
+//   its agent has it first, leaves it at 15   // → a question to people, from 15 on
+import {
+  type InsightsHandlers,
+  insightsSubscribers,
+} from '@insights/presentation/events/insights.subscribers';
+import {
+  inTransaction,
+  RunRecordsInMemory,
+  WORKSPACE,
+} from '@insights/runs.fake-spec';
+import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import {
+  heardOf,
+  MINUTE,
+  outcomeOf,
+  QUESTION_LIVES,
+  type QuestionLife,
+} from '../support/question-lives';
+import { noting, orders, saying, seen } from './histories';
+
+const ON = {
+  taskId: 'task_1',
+  workspaceId: WORKSPACE.value,
+  stationId: 'station_1',
+};
+const TASK = TaskId.of(ON.taskId);
+
+// A task asks its next question long after what became of the one before.
+const askedAt = (place: number): Date =>
+  new Date(Date.UTC(2026, 11, 28, 9 + 2 * place));
+
+const runOf = (place: number): string => `run_${place}`;
+
+const eventsOf = (lives: readonly QuestionLife[]): readonly DomainEvent[] =>
+  lives.flatMap((life, place) =>
+    heardOf({ life, askedAt: askedAt(place), runId: runOf(place) }, ON),
+  );
+
+interface History {
+  readonly lives: readonly QuestionLife[];
+  // Places of its events, as they are delivered.
+  readonly delivered: readonly number[];
+}
+
+const placesOf = (lives: readonly QuestionLife[]): readonly number[] =>
+  eventsOf(lives).map((_event, place) => place);
+
+const ONE: readonly History[] = QUESTION_LIVES.flatMap((life) =>
+  orders(placesOf([life])).flatMap((order) =>
+    order.length === life.length
+      ? [
+          { lives: [life], delivered: order },
+          { lives: [life], delivered: [...order, ...order] },
+          ...order.map((again) => ({
+            lives: [life],
+            delivered: [...order, again],
+          })),
+        ]
+      : [],
+  ),
+);
+
+const TWO: readonly History[] = QUESTION_LIVES.flatMap((first) =>
+  QUESTION_LIVES.flatMap((second) => {
+    const lives = [first, second];
+    const places = placesOf(lives);
+
+    return [
+      places,
+      [...places].reverse(),
+      ...places.map((_place, by) => [
+        ...places.slice(by),
+        ...places.slice(0, by),
+      ]),
+      // Each question on its own, in turns.
+      [
+        ...places.filter((place) => place % 2 === 0),
+        ...places.filter((place) => place % 2 === 1),
+        ...places,
+      ],
+    ].map((delivered) => ({ lives, delivered }));
+  }),
+);
+
+class AnnouncingTaskActions extends TaskActionsInMemory {
+  readonly raised: DomainEvent[] = [];
+
+  override async add(taskActions: TaskActions): Promise<void> {
+    this.raised.push(...taskActions.pullEvents());
+    await super.add(taskActions);
+  }
+
+  override async save(taskActions: TaskActions): Promise<void> {
+    this.raised.push(...taskActions.pullEvents());
+    await super.save(taskActions);
+  }
+}
+
+oracleProperty({
+  id: 'insights-agent-questions',
+  law: {
+    statement:
+      'A question counts for people from the moment they got it: when it was asked if no agent had it first, when its agent left it to them, or when a person took it from the agent. A question that an agent answered before that never counts for people, and neither does one that the agent still has. A run counts as one that asked a person once people got its question, and not before. When an agent answered and when a person corrected that answer is kept as well. All of this is the same whatever order the events arrive in, and however often. An event that says nothing of agents means that people had the question at once.',
+    authority:
+      "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', and 'lets a person answer first'.",
+    limits:
+      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
+  },
+  owns: [
+    'src/contexts/insights/domain/value-objects/agent-turn.vo.ts#AgentTurn.with',
+    'src/contexts/insights/domain/value-objects/agent-turn.vo.ts#AgentTurn.peoples',
+    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.agentHad',
+    'src/contexts/insights/application/services/record-task-action.service.ts#RecordTaskAction.asked',
+    'src/contexts/insights/application/services/record-asking-run.service.ts#RecordAskingRun.asked',
+  ],
+  histories: [...ONE, ...TWO],
+  label: ({ lives, delivered }) =>
+    `${lives.map((life) => life.join(', ')).join('; then ')} (delivered ${delivered.join(' ')})`,
+  resolve: ({ lives, delivered }) => {
+    const events = eventsOf(lives);
+
+    return {
+      lives,
+      heard: delivered.flatMap((place) => events.slice(place, place + 1)),
+    };
+  },
+  model: ({ lives }) =>
+    lives.map((life) => {
+      const outcome = outcomeOf(life);
+
+      return {
+        reached: outcome.reached,
+        taken: outcome.taken,
+        answeredByAgent: life.includes('an agent answers') ? 40 : null,
+        corrected: outcome.corrected ? 50 : null,
+        runAskedAPerson: outcome.reached !== null,
+      };
+    }),
+  driver: noting(async ({ lives, heard }, observe) => {
+    const taskActions = new AnnouncingTaskActions();
+    const records = new RunRecordsInMemory();
+    const recorder = new FactRecorder(deletionsInMemory());
+    const subscribers = insightsSubscribers(
+      partial<InsightsHandlers>({
+        recordingTaskActions: new RecordTaskAction(
+          taskActions,
+          recorder,
+          inTransaction,
+        ),
+        asking: new RecordAskingRun(records, recorder, inTransaction),
+        acting: partial<InsightsHandlers['acting']>({
+          acted: async () => undefined,
+        }),
+      }),
+    );
+    const deliver = async (event: DomainEvent): Promise<void> => {
+      for (const each of subscribers) {
+        if (each.kinds.includes(event.kind)) {
+          await each.handle(event, anOutboxRecord());
+        }
+      }
+
+      for (const raised of taskActions.raised.splice(0)) {
+        await deliver(raised);
+      }
+    };
+
+    for (const event of heard) {
+      await deliver(event);
+    }
+
+    const kept = await taskActions.of(TASK);
+    const observed: unknown[] = [];
+
+    for (let place = 0; place < lives.length; place++) {
+      const asked = askedAt(place);
+      const turn = kept?.agentTurns.find((each) => each.isOf(asked));
+      const people = turn ? turn.peoples : { from: asked, taken: false };
+      const after = (at: Date | null | undefined): number | null =>
+        at ? (+at - +asked) / MINUTE : null;
+
+      observed.push({
+        reached: after(people?.from),
+        taken: people?.taken ?? false,
+        answeredByAgent: after(turn?.answeredAt),
+        corrected: after(turn?.correctedAt),
+        runAskedAPerson:
+          (await records.of(RunId.of(runOf(place))))?.asked ?? false,
+      });
+    }
+
+    observe('counts for', observed);
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'counts for',
+      'each question counts for the side that had it',
+      seen(observations, 'counts for'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 1 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'nobody had it',
+      law: 'each question counts for the side that had it',
+      history: { enumerated: 1 },
+      corrupt: saying('counts for', []),
+    },
+  ],
+});

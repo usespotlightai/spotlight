@@ -24,8 +24,10 @@ import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -879,6 +881,7 @@ export class Task extends EventRecorder {
         newNote.at,
         null,
         this.noteAddedBy(moved),
+        this.askedOfAgentAt,
       ),
     );
 
@@ -3867,6 +3870,7 @@ export class Task extends EventRecorder {
         by,
         by ? this.driverOf(by) : 'line',
         runAsked,
+        asked.agentGoesFirst,
       ),
     );
 
@@ -3910,10 +3914,14 @@ export class Task extends EventRecorder {
     return this;
   }
 
+  private get agentGoesFirst(): boolean {
+    return this.follower !== null && this.takesAnswerOf(this.follower.id);
+  }
+
   private askedAgentFirst(at: Date): Task {
     const ask = this.openAsk;
 
-    if (!this.follower || !ask || !this.takesAnswerOf(this.follower.id)) {
+    if (!this.follower || !ask || !this.agentGoesFirst) {
       return this;
     }
 
@@ -3932,6 +3940,11 @@ export class Task extends EventRecorder {
     );
 
     return asked;
+  }
+
+  // When it asked the question that an agent has now.
+  private get askedOfAgentAt(): Date | null {
+    return this.firstResponder ? (this.openAsk?.at ?? null) : null;
   }
 
   // Null leaves whatever it asks now to people. A position leaves only that question.
@@ -3955,6 +3968,7 @@ export class Task extends EventRecorder {
         this.firstResponder.agent.id,
         ask.position,
         at,
+        ask.at,
       ),
     );
 
@@ -3972,14 +3986,28 @@ export class Task extends EventRecorder {
     this.assertAgentAnswers(newNote.voice);
 
     const from = this.openConversation?.from;
+    const ask = this.openAsk;
+    const agent = newNote.voice.agent;
 
-    if (!from) {
+    if (!from || !ask || !agent) {
       throw new InvalidTaskTransitionError(
         `Task ${this.id.value} asks nothing now.`,
       );
     }
 
-    return this.answer(from, newNote).toldBy(this, newNote.at);
+    const answered = this.answer(from, newNote).toldBy(this, newNote.at);
+
+    answered.record(
+      new TaskAnsweredByAgent(
+        this.id,
+        this.workspaceId,
+        agent.id,
+        ask.at,
+        newNote.at,
+      ),
+    );
+
+    return answered;
   }
 
   // What an agent just said, as the note after those of `before`.
@@ -4111,6 +4139,20 @@ export class Task extends EventRecorder {
     );
   }
 
+  private get questionOfAgentAnswer(): TaskNote | null {
+    const answer = this.agentAnswer;
+
+    return answer
+      ? openAskIn(
+          this.notes.filter(
+            (note) =>
+              note.position.isAtOrBefore(answer.position) &&
+              !note.equals(answer),
+          ),
+        )
+      : null;
+  }
+
   // A person puts right what an agent answered. The line works on, with the correction. It also answers a question that
   // the line asks now, if that person may answer it. An approval or a connection still waits for its own decision.
   corrected(
@@ -4156,6 +4198,20 @@ export class Task extends EventRecorder {
         newNote.at,
       ),
     );
+
+    const question = this.questionOfAgentAnswer;
+
+    if (question) {
+      corrected.record(
+        new TaskAgentAnswerCorrected(
+          this.id,
+          this.workspaceId,
+          agent.id,
+          question.at,
+          newNote.at,
+        ),
+      );
+    }
 
     if (asked && this.follower && !this.follower.id.equals(agent.id)) {
       corrected.record(this.toldAnswer(this.follower, newNote.at));
@@ -4594,6 +4650,8 @@ export class Task extends EventRecorder {
           this.lastRun,
           newNote.at,
           decision ? (asking?.approval?.subject.tool ?? null) : null,
+          null,
+          this.askedOfAgentAt,
         ),
       );
     }

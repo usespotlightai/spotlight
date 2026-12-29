@@ -6,4 +6,6 @@ export type TaskAskLeftToPeopleIntegrationEvent = {
   readonly taskId: string;
   readonly workspaceId: string;
   readonly at: string;
+  /** When the task asked it. Absent on events recorded before it was added. */
+  readonly askedAt?: string;
 };

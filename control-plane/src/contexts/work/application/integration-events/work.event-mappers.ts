@@ -39,6 +39,14 @@ import {
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
 import {
+  TASK_AGENT_ANSWER_CORRECTED,
+  type TaskAgentAnswerCorrectedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-agent-answer-corrected.integration-event';
+import {
+  TASK_ANSWERED_BY_AGENT,
+  type TaskAnsweredByAgentIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-answered-by-agent.integration-event';
+import {
   TASK_ASK_LEFT_TO_PEOPLE,
   type TaskAskLeftToPeopleIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
@@ -119,6 +127,8 @@ import type { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import type { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
@@ -317,6 +327,7 @@ export const WORK_EVENT_MAPPERS = [
       tool: event.tool?.tool ?? null,
       server: event.tool?.server ?? null,
       notePosition: event.notePosition?.value ?? null,
+      tookQuestionOf: event.tookQuestionOf?.toISOString() ?? null,
     }),
   ),
   mapping<TaskNoted>('task.noted', (event): TaskNotedIntegrationEvent => ({
@@ -388,6 +399,7 @@ export const WORK_EVENT_MAPPERS = [
     runId: event.by?.value ?? null,
     driver: event.driver,
     runAsked: event.runAsked,
+    agentFirst: event.agentFirst,
   })),
   mapping<TaskAskLeftToPeople>(
     'task.ask-left-to-people',
@@ -395,6 +407,27 @@ export const WORK_EVENT_MAPPERS = [
       kind: TASK_ASK_LEFT_TO_PEOPLE,
       taskId: event.taskId.value,
       workspaceId: event.workspaceId.value,
+      at: event.at.toISOString(),
+      askedAt: event.askedAt.toISOString(),
+    }),
+  ),
+  mapping<TaskAnsweredByAgent>(
+    'task.answered-by-agent',
+    (event): TaskAnsweredByAgentIntegrationEvent => ({
+      kind: TASK_ANSWERED_BY_AGENT,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<TaskAgentAnswerCorrected>(
+    'task.agent-answer-corrected',
+    (event): TaskAgentAnswerCorrectedIntegrationEvent => ({
+      kind: TASK_AGENT_ANSWER_CORRECTED,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
       at: event.at.toISOString(),
     }),
   ),

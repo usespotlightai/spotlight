@@ -1,12 +1,16 @@
 import { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
 import { TaskActionsVersionConflictError } from '@insights/domain/exceptions/task-actions-version-conflict.error';
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
+import { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import { inScope } from '@insights/infrastructure/persistence/drizzle/deletion-scope.sql';
-import { taskAction } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
+import {
+  type StoredAgentTurn,
+  taskAction,
+} from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { inList } from '@platform/persistence/drizzle/in-list';
@@ -18,6 +22,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -26,6 +31,9 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 
 type TaskActionsRow = typeof taskAction.$inferSelect;
+
+const dateOf = (stored: string | null): Date | null =>
+  nonEmpty(stored) ? new Date(stored) : null;
 
 const openingOf = (row: TaskActionsRow): TaskOpening | null => {
   if (!row.openedAt) {
@@ -67,8 +75,31 @@ const toTaskActions = (row: TaskActionsRow): TaskActions =>
         at: new Date(each.at),
       }),
     ),
+    agentTurns: row.agentTurns.map((each) =>
+      AgentTurn.of({
+        askedAt: new Date(each.askedAt),
+        agentFirst: each.agentFirst,
+        leftAt: dateOf(each.leftAt),
+        takenAt: dateOf(each.takenAt),
+        answeredAt: dateOf(each.answeredAt),
+        correctedAt: dateOf(each.correctedAt),
+        runId: nonEmpty(each.runId) ? RunId.of(each.runId) : null,
+      }),
+    ),
     version: row.version,
   });
+
+const storedTurnOf = (turn: AgentTurn): StoredAgentTurn => ({
+  askedAt: turn.askedAt.toISOString(),
+  agentFirst: turn.agentFirst,
+  leftAt: turn.leftAt?.toISOString() ?? null,
+  takenAt: turn.takenAt?.toISOString() ?? null,
+  answeredAt: turn.answeredAt?.toISOString() ?? null,
+  correctedAt: turn.correctedAt?.toISOString() ?? null,
+  runId: turn.runId?.value ?? null,
+  reachedPeopleAt: turn.peoples?.from.toISOString() ?? null,
+  takenByAPerson: turn.peoples?.taken ?? false,
+});
 
 const columnsOf = (taskActions: TaskActions) =>
   ({
@@ -87,6 +118,7 @@ const columnsOf = (taskActions: TaskActions) =>
       stationId: each.stationId.value,
       at: each.at.toISOString(),
     })),
+    agentTurns: taskActions.agentTurns.map(storedTurnOf),
     lastActionAt: taskActions.lastActionAt,
   }) satisfies Partial<typeof taskAction.$inferInsert>;
 

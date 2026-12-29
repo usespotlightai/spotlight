@@ -28,6 +28,7 @@ import {
 } from '@insights/config-change-outcomes.fake-spec';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import { RunRecordEnded } from '@insights/domain/events/run-record-ended.event';
+import { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
 import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import {
@@ -61,6 +62,7 @@ import { PULL_REQUEST_REVIEW_TAKEN } from '@shared-kernel/application/integratio
 import { PULL_REQUEST_UPDATED } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
 import { RUN_USAGE_RECORDED } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import { TASK_ACTED_ON } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
+import { TASK_ASK_LEFT_TO_PEOPLE } from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
 import { TASK_ASKED } from '@shared-kernel/application/integration-events/task-asked.integration-event';
 import { TASK_DELETED } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
 import { TASK_FAILED } from '@shared-kernel/application/integration-events/task-failed.integration-event';
@@ -1029,6 +1031,48 @@ describe('insightsSubscribers', () => {
     const record = await subscriber.record();
     expect(record?.asked).toBe(true);
     expect(record?.factWith(null, null, null, null)?.disposition).toBe('asked');
+  });
+
+  it('records that a run asked a person only once people get its question, when an agent has it first', async () => {
+    const subscriber = subscribed();
+    const ask = {
+      kind: TASK_ASKED,
+      taskId: 'task_1',
+      workspaceId: 'ws_1',
+      stationId: 'station_1',
+      at: '2026-12-28T10:10:00.000Z',
+      runId: 'run_1',
+      driver: 'line',
+      runAsked: true,
+      agentFirst: true,
+    };
+
+    await subscriber.deliver('insights.record-asking-run', ask);
+    await subscriber.deliver('insights.record-inbox-ask', ask);
+    expect(await subscriber.record()).toBeNull();
+
+    await subscriber.deliver(
+      'insights.record-run-whose-question-reached-people',
+      new TaskQuestionReachedPeople(
+        TaskId.of('task_1'),
+        WorkspaceId.of('ws_1'),
+        RunId.of('run_1'),
+      ),
+    );
+    expect((await subscriber.record())?.asked).toBe(true);
+  });
+
+  it('leaves out a question left to people when an older server does not say which one', async () => {
+    const subscriber = subscribed();
+
+    await subscriber.deliver('insights.record-question-left-to-people', {
+      kind: TASK_ASK_LEFT_TO_PEOPLE,
+      taskId: 'task_1',
+      workspaceId: 'ws_1',
+      at: '2026-12-28T10:25:00.000Z',
+    });
+
+    expect(await subscriber.taskActions.of(TaskId.of('task_1'))).toBeNull();
   });
 
   it('records no asking run for an ask a person drove, a failure the run reported, or no run made', async () => {

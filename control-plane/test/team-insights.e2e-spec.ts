@@ -46,6 +46,7 @@ import {
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -56,6 +57,8 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
@@ -109,6 +112,7 @@ let elsewhere: Awaited<ReturnType<typeof createTeam>>;
 const TASK = TaskId.of(randomUUID());
 const RUN = RunId.of(randomUUID());
 const NEXT = randomUUID();
+const JUNO = AgentId.of('agent_juno');
 
 const insights = (tab: string, query = 'period=7d') =>
   `/api/teams/${team.teamId.value}/insights/${tab}?${query}`;
@@ -356,6 +360,31 @@ beforeAll(async () => {
     ],
     async () => (await taskActions())?.asks.length === 1,
   );
+  // An agent answers the next question of the task, and a person corrects that. People never have it.
+  await delivered(
+    [
+      new TaskAsked(
+        TASK,
+        workspaceId,
+        station,
+        team.owner,
+        ago(150),
+        null,
+        'line',
+        true,
+        true,
+      ),
+      new TaskAnsweredByAgent(TASK, workspaceId, JUNO, ago(150), ago(149)),
+      new TaskAgentAnswerCorrected(TASK, workspaceId, JUNO, ago(150), ago(148)),
+    ],
+    async () =>
+      (await taskActions())?.agentTurns.some(
+        (each) =>
+          each.agentFirst &&
+          each.answeredAt !== null &&
+          each.correctedAt !== null,
+      ),
+  );
   await delivered(
     [
       new TaskActedOn(
@@ -527,7 +556,10 @@ describe('what the insights context receives for a team (e2e)', () => {
 
     expect(taskActions?.opening?.by?.equals(team.owner)).toBe(true);
     expect(taskActions?.opening?.teamId.equals(team.teamId)).toBe(true);
-    expect(taskActions?.asks).toHaveLength(1);
+    expect(taskActions?.asks.map((each) => each.at)).toEqual([
+      ago(230),
+      ago(150),
+    ]);
     expect(
       taskActions?.actions.some((each) => each.by.equals(team.owner)),
     ).toBe(true);
@@ -954,6 +986,11 @@ describe('the team’s insights (e2e)', () => {
       asks: 1,
       tasks: 1,
       toAnswer: { p50Ms: 30 * MINUTE, count: 1 },
+    });
+    expect(body.agentAnswers).toEqual({
+      answered: 1,
+      passedOn: 0,
+      corrected: 1,
     });
     expect(body.adoption).toMatchObject({
       activeCount: 1,

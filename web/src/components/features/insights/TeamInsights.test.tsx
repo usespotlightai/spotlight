@@ -830,6 +830,7 @@ describe('TeamInsights', () => {
         sentBackRate: null,
         dismissed: null,
       },
+      agentAnswers: { answered: 12, passedOn: 3, corrected: 1 },
       adoption: {
         activeCount: 1,
         activeChange: null,
@@ -845,6 +846,7 @@ describe('TeamInsights', () => {
 
     expect(screen.getByText('Conversations per task')).toBeInTheDocument();
     expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
+    expect(screen.getByText('3 passed on, 1 corrected')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',

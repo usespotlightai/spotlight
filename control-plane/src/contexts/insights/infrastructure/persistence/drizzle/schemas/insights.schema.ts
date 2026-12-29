@@ -93,6 +93,21 @@ export interface StoredAsk {
   readonly at: string;
 }
 
+// What agents did with the question that the task asked at that time, and what follows from it for people.
+export interface StoredAgentTurn {
+  readonly askedAt: string;
+  readonly agentFirst: boolean;
+  readonly leftAt: string | null;
+  readonly takenAt: string | null;
+  readonly answeredAt: string | null;
+  readonly correctedAt: string | null;
+  readonly runId: string | null;
+  // The two below follow from the others. Null while people do not have it, and when they never got it.
+  readonly reachedPeopleAt: string | null;
+  // A person took it while the agent had it, so nobody waited for that person.
+  readonly takenByAPerson: boolean;
+}
+
 export interface StoredTaskAction {
   readonly kind: ActionKind;
   readonly by: string;
@@ -394,6 +409,10 @@ export const taskAction = pgTable(
     openedAt: timestamptz('opened_at'),
     asks: jsonb('asks').$type<StoredAsk[]>().notNull().default([]),
     actions: jsonb('actions').$type<StoredTaskAction[]>().notNull().default([]),
+    agentTurns: jsonb('agent_turns')
+      .$type<StoredAgentTurn[]>()
+      .notNull()
+      .default([]),
     lastActionAt: timestamptz('last_action_at'),
     version: integer('version').notNull().default(0),
   },

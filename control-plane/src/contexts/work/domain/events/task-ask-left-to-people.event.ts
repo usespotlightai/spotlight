@@ -14,5 +14,6 @@ export class TaskAskLeftToPeople implements DomainEvent {
     readonly agent: AgentId,
     readonly ask: NotePosition,
     readonly at: Date,
+    readonly askedAt: Date,
   ) {}
 }

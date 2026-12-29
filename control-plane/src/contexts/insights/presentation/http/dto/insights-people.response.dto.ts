@@ -1,5 +1,6 @@
 import type {
   AdoptionDto,
+  AgentAnswersDto,
   HumanLoadDeltasDto,
   HumanLoadDto,
   InsightsPeopleDto,
@@ -16,7 +17,8 @@ import { ApiProperty } from '@nestjs/swagger';
 export class HumanLoadResponseDto {
   @ApiProperty({
     example: 9,
-    description: 'Times a station put a task to a person in the inbox',
+    description:
+      'Times a station put a task to a person in the inbox. A question that an agent has first counts once it reaches people',
   })
   readonly asks: number;
 
@@ -28,11 +30,15 @@ export class HumanLoadResponseDto {
 
   @ApiProperty({
     type: SpreadResponseDto,
-    description: 'From an ask to the person’s answer',
+    description:
+      'From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person answered while the agent had it',
   })
   readonly toAnswer: SpreadResponseDto;
 
-  @ApiProperty({ example: 1 })
+  @ApiProperty({
+    example: 1,
+    description: 'Asks nobody has answered yet, no person and no agent',
+  })
   readonly unanswered: number;
 
   @ApiProperty({
@@ -205,6 +211,34 @@ export class AdoptionResponseDto {
   }
 }
 
+export class AgentAnswersResponseDto {
+  @ApiProperty({
+    example: 12,
+    description: 'Questions an agent answered before people got them',
+  })
+  readonly answered: number;
+
+  @ApiProperty({
+    example: 3,
+    description:
+      'Questions an agent had first and that then went to people, because it passed them on or did not answer in time',
+  })
+  readonly passedOn: number;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'Answers of agents that a person corrected, also answers to questions that people already had',
+  })
+  readonly corrected: number;
+
+  constructor(answers: AgentAnswersDto) {
+    this.answered = answers.answered;
+    this.passedOn = answers.passedOn;
+    this.corrected = answers.corrected;
+  }
+}
+
 export class InsightsPeopleResponseDto {
   @ApiProperty({ type: InsightsPeriodResponseDto })
   readonly period: InsightsPeriodResponseDto;
@@ -218,6 +252,12 @@ export class InsightsPeopleResponseDto {
   })
   readonly loadChanges: HumanLoadDeltasResponseDto;
 
+  @ApiProperty({
+    type: AgentAnswersResponseDto,
+    description: 'What agents did with the questions of tasks this period',
+  })
+  readonly agentAnswers: AgentAnswersResponseDto;
+
   @ApiProperty({ type: AdoptionResponseDto })
   readonly adoption: AdoptionResponseDto;
 
@@ -225,6 +265,7 @@ export class InsightsPeopleResponseDto {
     this.period = new InsightsPeriodResponseDto(people.period);
     this.load = new HumanLoadResponseDto(people.load);
     this.loadChanges = new HumanLoadDeltasResponseDto(people.loadChanges);
+    this.agentAnswers = new AgentAnswersResponseDto(people.agentAnswers);
     this.adoption = new AdoptionResponseDto(people.adoption);
   }
 }

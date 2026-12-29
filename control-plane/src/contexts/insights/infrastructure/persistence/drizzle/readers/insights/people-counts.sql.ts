@@ -5,7 +5,10 @@ import type {
 } from '@insights/domain/services/adoption';
 import type { HumanLoadCounts } from '@insights/domain/services/human-load';
 import { NO_SPREAD, type Spread } from '@insights/domain/services/measures';
-import type { PeopleCounts } from '@insights/domain/services/people-counts';
+import type {
+  AgentAnswers,
+  PeopleCounts,
+} from '@insights/domain/services/people-counts';
 import { inboxWaits } from '@insights/infrastructure/persistence/drizzle/readers/insights/inbox.sql';
 import {
   asUtc,
@@ -28,7 +31,8 @@ import {
   taskAction,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { sql } from 'drizzle-orm';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { type SQL, sql } from 'drizzle-orm';
 
 interface AsksRow extends Record<string, unknown> {
   readonly is_current: boolean;
@@ -36,6 +40,12 @@ interface AsksRow extends Record<string, unknown> {
   readonly unanswered: number;
   readonly to_answer: Spread;
   readonly task_ids: string[];
+}
+
+interface AgentAnswersRow extends Record<string, unknown> {
+  readonly answered: number;
+  readonly passed_on: number;
+  readonly corrected: number;
 }
 
 interface RunsRow extends Record<string, unknown> {
@@ -69,10 +79,10 @@ const asksIn = async (
   team: TeamInPeriod,
 ): Promise<readonly AsksRow[]> => {
   const { current, previous } = team.period;
-  const answerMs = msOf(sql`asked.acted_at - asked.asked_at`);
+  const answerMs = msOf(sql`asked.acted_at - asked.reached_at`);
   const result = await db.execute<AsksRow>(sql`
     with asked as (
-      select waits.*, waits.asked_at >= ${asUtc(current.from)} as is_current
+      select waits.*, waits.reached_at >= ${asUtc(current.from)} as is_current
       from ${inboxWaits(team, previous.from, current.to)}
     ), tasks as (
       select distinct is_current, task_id, last_action_at
@@ -81,7 +91,7 @@ const asksIn = async (
     select
       asked.is_current,
       count(*)::int as asks,
-      count(*) filter (where asked.acted_at is null)::int as unanswered,
+      count(*) filter (where asked.ended_at is null)::int as unanswered,
       ${spreadOver(answerMs, sql`asked.acted_at is not null`)} as to_answer,
       (
         select ${inLastActionOrder(sql`tasks.task_id`, sql`tasks.last_action_at`)}
@@ -93,6 +103,41 @@ const asksIn = async (
   `);
 
   return result.rows;
+};
+
+const agentAnswersIn = async (
+  db: DrizzleDatabase,
+  team: TeamInPeriod,
+): Promise<AgentAnswers> => {
+  const { current } = team.period;
+  const at = (fact: string): SQL => sql`(turn.value->>${fact})::timestamptz`;
+  const taken = sql`(turn.value->>'takenByAPerson')::boolean`;
+  const first = sql`(turn.value->>'agentFirst')::boolean`;
+  const result = await db.execute<AgentAnswersRow>(sql`
+    select
+      count(*) filter (
+        where ${at('reachedPeopleAt')} is null and ${atWithin(at('answeredAt'), current)}
+      )::int as answered,
+      count(*) filter (
+        where ${first} and not ${taken} and ${atWithin(at('reachedPeopleAt'), current)}
+      )::int as passed_on,
+      count(*) filter (where ${atWithin(at('correctedAt'), current)})::int as corrected
+    from ${taskAction}
+    cross join lateral jsonb_array_elements(${taskAction.agentTurns}) as turn(value)
+    where ${ofTeamTaskActions(team)}
+      and exists (
+        select 1
+        from jsonb_array_elements(${taskAction.asks}) as ask(value)
+        where ask.value->>'at' = turn.value->>'askedAt'
+      )
+  `);
+  const row = firstOf(result.rows);
+
+  return {
+    answered: row?.answered ?? 0,
+    passedOn: row?.passed_on ?? 0,
+    corrected: row?.corrected ?? 0,
+  };
 };
 
 const runsIn = async (
@@ -224,6 +269,7 @@ export const peopleCountsIn = async (
   team: TeamInPeriod,
 ): Promise<PeopleCounts> => {
   const asks = await asksIn(db, team);
+  const agentAnswers = await agentAnswersIn(db, team);
   const runs = await runsIn(db, team);
   const dismissed = await dismissedIn(db, team);
   const activity = await activityIn(db, team);
@@ -233,6 +279,7 @@ export const peopleCountsIn = async (
       current: loadCountsFrom(true, asks, runs, dismissed),
       previous: loadCountsFrom(false, asks, runs, dismissed),
     },
+    agentAnswers,
     adoption: adoptionCountsFrom(activity),
   };
 };

@@ -1,5 +1,7 @@
 import { TaskActionsErased } from '@insights/domain/events/task-actions-erased.event';
 import { TaskOpeningRecorded } from '@insights/domain/events/task-opening-recorded.event';
+import { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
+import type { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import type { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import type { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import type { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
@@ -10,6 +12,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const byTime = <T extends { readonly at: Date }>(one: T, other: T): number =>
   one.at.getTime() - other.at.getTime();
 
+const byAsk = (one: AgentTurn, other: AgentTurn): number =>
+  one.askedAt.getTime() - other.askedAt.getTime();
+
 export class TaskActions extends EventRecorder {
   private deleted = false;
 
@@ -19,13 +24,14 @@ export class TaskActions extends EventRecorder {
     readonly opening: TaskOpening | null,
     readonly asks: readonly InboxAsk[],
     readonly actions: readonly TaskAction[],
+    readonly agentTurns: readonly AgentTurn[],
     readonly version: number,
   ) {
     super();
   }
 
   static empty(taskId: TaskId, workspaceId: WorkspaceId): TaskActions {
-    return new TaskActions(taskId, workspaceId, null, [], [], 0);
+    return new TaskActions(taskId, workspaceId, null, [], [], [], 0);
   }
 
   static rehydrate(input: {
@@ -34,6 +40,7 @@ export class TaskActions extends EventRecorder {
     opening: TaskOpening | null;
     asks: readonly InboxAsk[];
     actions: readonly TaskAction[];
+    agentTurns: readonly AgentTurn[];
     version: number;
   }): TaskActions {
     return new TaskActions(
@@ -42,6 +49,7 @@ export class TaskActions extends EventRecorder {
       input.opening,
       [...input.asks].sort(byTime),
       [...input.actions].sort(byTime),
+      [...input.agentTurns].sort(byAsk),
       input.version,
     );
   }
@@ -91,6 +99,35 @@ export class TaskActions extends EventRecorder {
       : this.with({ asks: [...this.asks, ask].sort(byTime) });
   }
 
+  // Also what arrives before the question itself. It counts once that arrives.
+  agentHad(turn: AgentTurn): TaskActions {
+    const known = this.agentTurns.find((each) => each.isOf(turn.askedAt));
+    const now = known?.with(turn) ?? turn;
+
+    if (known?.equals(now)) {
+      return this;
+    }
+
+    const next = this.with({
+      agentTurns: [
+        ...this.agentTurns.filter((each) => each !== known),
+        now,
+      ].sort(byAsk),
+    });
+
+    if (now.runThatReachedPeople && !known?.runThatReachedPeople) {
+      next.record(
+        new TaskQuestionReachedPeople(
+          this.taskId,
+          this.workspaceId,
+          now.runThatReachedPeople,
+        ),
+      );
+    }
+
+    return next;
+  }
+
   recordAction(action: TaskAction): TaskActions {
     return this.actions.some((each) => each.equals(action))
       ? this
@@ -101,6 +138,7 @@ export class TaskActions extends EventRecorder {
     opening?: TaskOpening;
     asks?: readonly InboxAsk[];
     actions?: readonly TaskAction[];
+    agentTurns?: readonly AgentTurn[];
   }): TaskActions {
     const next = new TaskActions(
       this.taskId,
@@ -108,6 +146,7 @@ export class TaskActions extends EventRecorder {
       change.opening ?? this.opening,
       change.asks ?? this.asks,
       change.actions ?? this.actions,
+      change.agentTurns ?? this.agentTurns,
       this.version,
     );
 

@@ -17,6 +17,8 @@ import { TaskActionsErased } from '@insights/domain/events/task-actions-erased.e
 import { TaskChangeShapeErased } from '@insights/domain/events/task-change-shape-erased.event';
 import { TaskChangeShaped } from '@insights/domain/events/task-change-shaped.event';
 import { TaskOpeningRecorded } from '@insights/domain/events/task-opening-recorded.event';
+import { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
+import { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import { AlertFiring } from '@insights/domain/value-objects/alert-firing.vo';
 import { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
@@ -52,6 +54,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   Tombstones,
   FailureOccurrence,
   StationPass,
+  AgentTurn,
   InboxAsk,
   InsightsPeriod,
   TaskAction,
@@ -79,6 +82,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   RunRecordErased,
   TaskOpeningRecorded,
   TaskActionsErased,
+  TaskQuestionReachedPeople,
   TaskChangeShaped,
   TaskChangeShapeErased,
   PullRequestSeen,

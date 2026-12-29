@@ -5761,7 +5761,7 @@
           "asks": {
             "type": "number",
             "example": 9,
-            "description": "Times a station put a task to a person in the inbox"
+            "description": "Times a station put a task to a person in the inbox. A question that an agent has first counts once it reaches people"
           },
           "tasks": {
             "type": "number",
@@ -5774,7 +5774,7 @@
             "example": 0.43
           },
           "toAnswer": {
-            "description": "From an ask to the person’s answer",
+            "description": "From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person answered while the agent had it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/SpreadResponseDto"
@@ -5783,7 +5783,8 @@
           },
           "unanswered": {
             "type": "number",
-            "example": 1
+            "example": 1,
+            "description": "Asks nobody has answered yet, no person and no agent"
           },
           "sentBack": {
             "type": "number",
@@ -5875,6 +5876,31 @@
           "toAnswer",
           "sentBackRate",
           "dismissed"
+        ]
+      },
+      "AgentAnswersResponseDto": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "number",
+            "example": 12,
+            "description": "Questions an agent answered before people got them"
+          },
+          "passedOn": {
+            "type": "number",
+            "example": 3,
+            "description": "Questions an agent had first and that then went to people, because it passed them on or did not answer in time"
+          },
+          "corrected": {
+            "type": "number",
+            "example": 1,
+            "description": "Answers of agents that a person corrected, also answers to questions that people already had"
+          }
+        },
+        "required": [
+          "answered",
+          "passedOn",
+          "corrected"
         ]
       },
       "PersonUseResponseDto": {
@@ -6007,6 +6033,14 @@
               }
             ]
           },
+          "agentAnswers": {
+            "description": "What agents did with the questions of tasks this period",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentAnswersResponseDto"
+              }
+            ]
+          },
           "adoption": {
             "$ref": "#/components/schemas/AdoptionResponseDto"
           }
@@ -6015,6 +6049,7 @@
           "period",
           "load",
           "loadChanges",
+          "agentAnswers",
           "adoption"
         ]
       },

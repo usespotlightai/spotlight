@@ -3,10 +3,7 @@ import { InsightsSection } from '@/components/features/insights/InsightsSection'
 import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import { NoRunsInPeriod } from '@/components/features/insights/NoRunsInPeriod';
-import {
-  OVERVIEW_LAYOUT,
-  TILE_ROW,
-} from '@/components/features/insights/overview-layout';
+import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { PeopleSkeleton } from '@/components/features/insights/PeopleSkeleton';
 import { PeopleTable } from '@/components/features/insights/PeopleTable';
 import { useInsightsPeople } from '@/hooks/api/useInsightsPeople';
@@ -66,7 +63,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
     );
   }
 
-  const { load, loadChanges, adoption } = people.data;
+  const { load, loadChanges, agentAnswers, adoption } = people.data;
 
   if (load.tasks === 0 && adoption.activeCount === 0) {
     return (
@@ -79,10 +76,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
   return (
     <div className={OVERVIEW_LAYOUT}>
       <InsightsSection title={t('insights.peopleTab.loadTitle')}>
-        <InsightsTiles
-          label={t('insights.peopleTab.humanLoad')}
-          className={TILE_ROW}
-        >
+        <InsightsTiles label={t('insights.peopleTab.humanLoad')}>
           <InsightsTile
             label={t('insights.peopleTab.conversationsPerTask')}
             value={formatPer(load.asksPerTask)}
@@ -112,6 +106,15 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
             }
             delta={shownDeltaOf(loadChanges.toAnswer)}
             drill={{ tab: 'traces', filter: { asked: 'true' } }}
+          />
+          <InsightsTile
+            label={t('insights.peopleTab.answeredByAgents')}
+            value={formatCount(agentAnswers.answered)}
+            detail={t('insights.peopleTab.agentAnswersDetail', {
+              passedOn: formatCount(agentAnswers.passedOn),
+              corrected: formatCount(agentAnswers.corrected),
+            })}
+            tooltip={t('insights.peopleTab.agentAnswersTooltip')}
           />
           <InsightsTile
             label={t('insights.peopleTab.sentBackRate')}
