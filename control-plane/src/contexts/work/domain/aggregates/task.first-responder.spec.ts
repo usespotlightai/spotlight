@@ -2,6 +2,7 @@ import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   actingAs,
@@ -10,7 +11,6 @@ import {
   START,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
-import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
@@ -18,11 +18,13 @@ import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.
 import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -185,8 +187,8 @@ describe('Task with an agent that follows it', () => {
         if (event instanceof TaskAnsweredByAgent) {
           return [{ answered: event.askedAt, at: event.at }];
         }
-        if (event instanceof TaskActedOn) {
-          return [{ took: event.tookQuestionOf, at: event.at }];
+        if (event instanceof TaskQuestionTaken) {
+          return [{ took: event.askedAt, at: event.at }];
         }
 
         return event instanceof TaskAgentAnswerCorrected
@@ -270,21 +272,186 @@ describe('Task with an agent that follows it', () => {
       expect(told(askedAgain)).toContainEqual({ corrected: START, at: LATER });
     });
 
-    it('says that a person took the question that its agent had, and not one that people had', () => {
-      const task = asking(taskOf(JUNO));
-      const left = task.leftToPeople(null, START);
+    it('says that people have a question from the start when the task is on hold', () => {
+      const works = taskOf(JUNO).assignRun(RunId.of('run_0'), LINE);
 
-      const byMaya = (asked: Task) =>
+      expect(
         told(
-          asked.answerAs(
-            actingAs(PEOPLE.maya),
-            asked.openConversation?.from ?? NotePosition.of(0),
-            later('Accounts.', Voice.person(PEOPLE.maya)),
+          asking(
+            works.heldOnMessage(
+              null,
+              {
+                id: HoldId.of('hold_1'),
+                members: TeamMembers.of([PEOPLE.maya]),
+                line: LINE,
+                currentRunStarted: true,
+                at: START,
+              },
+              said('Wait.', Voice.person(PEOPLE.maya)),
+              works.stationId,
+              actingAs(PEOPLE.maya),
+            ),
           ),
+        ),
+      ).toEqual([{ asked: START, agentFirst: false }]);
+    });
+
+    describe('when the question ends while its agent has it', () => {
+      const RUN = RunId.of('run_1');
+      const from = (task: Task) =>
+        task.openConversation?.from ?? NotePosition.of(0);
+      const waiting = (follower: SpeakingAgent | null) =>
+        taskOf(follower)
+          .assignRun(RUN, LINE)
+          .recordSession(
+            RUN,
+            HarnessSession.of('session_1'),
+            RunnerId.of('r_1'),
+          )
+          .askedAbout(said('Which table?', Voice.station(RUN)), RUN);
+      const answer = (task: Task) =>
+        task.answerAs(
+          actingAs(PEOPLE.maya),
+          from(task),
+          later('Accounts.', Voice.person(PEOPLE.maya)),
+        );
+      const resolve = (task: Task) =>
+        task.resolveAs(
+          actingAs(PEOPLE.maya),
+          from(task),
+          later('Resolved.', Voice.person(PEOPLE.maya)),
+        );
+      const reaction = (task: Task, voice: Voice) =>
+        task.reactTo(
+          {
+            kind: 'answers',
+            line: LINE,
+            to: from(task),
+            body: TaskNoteBody.of('Accounts.'),
+            anchor: null,
+            aside: null,
+          },
+          {
+            at: LATER,
+            voice,
+            fromOutside: true,
+            attachments: [],
+            ranksAtDestination: [],
+            members: TeamMembers.of([PEOPLE.maya]),
+          },
+        ) ?? task;
+      const moved = (task: Task) =>
+        task.moveTo(
+          LINE,
+          LINE.backlog.id,
+          TaskRank.of('i'),
+          later('Moved.', Voice.station()),
+          { mover: PEOPLE.maya, reason: null },
         );
 
-      expect(byMaya(task)).toContainEqual({ took: START, at: LATER });
-      expect(byMaya(left)).toContainEqual({ took: null, at: LATER });
+      const byAPerson: Readonly<Record<string, (task: Task) => Task>> = {
+        'answers it': answer,
+        'resolves it': resolve,
+        'moves the task': moved,
+        'starts the run over': (task) =>
+          task.startOver(LINE, later('Started over.', Voice.station())),
+        'answers it from another tool': (task) =>
+          reaction(task, Voice.world(PEOPLE.maya)),
+      };
+      const byNobody: Readonly<Record<string, (task: Task) => Task>> = {
+        'a rule of the line moves the task': (task) =>
+          task.react(
+            LINE,
+            LINE.completed.id,
+            TaskRank.of('i'),
+            later('Merged.', Voice.world(PEOPLE.maya)),
+          ),
+        'somebody without an account answers from another tool': (task) =>
+          reaction(task, Voice.world()),
+        'its agent answers': (task) =>
+          task.answeredByAgent(later('Accounts.', Voice.agent(JUNO))),
+      };
+
+      it.each(Object.entries(byAPerson))(
+        'says that a person took it: a person %s',
+        (_how, end) => {
+          const taken = told(end(waiting(JUNO)));
+
+          expect(taken.filter((each) => 'took' in each)).toEqual([
+            { took: START, at: LATER },
+          ]);
+        },
+      );
+
+      it.each(Object.entries(byNobody))(
+        'does not say that a person took it: %s',
+        (_how, end) => {
+          const ended = end(waiting(JUNO));
+
+          expect(ended.firstResponder).toBeNull();
+          expect(told(ended).filter((each) => 'took' in each)).toEqual([]);
+        },
+      );
+
+      it.each(Object.entries(byAPerson))(
+        'says nothing of a question that people had already: a person %s',
+        (_how, end) => {
+          for (const task of [
+            waiting(null),
+            waiting(JUNO).leftToPeople(null, START),
+          ]) {
+            expect(told(end(task)).filter((each) => 'took' in each)).toEqual(
+              [],
+            );
+          }
+        },
+      );
+
+      it('says that a person took it when a correction of the answer before ends it', () => {
+        const corrected = asking(taskOf(JUNO))
+          .answeredByAgent(said('The users table.', Voice.agent(JUNO)))
+          .askedAbout(
+            {
+              ...said('Which column?', Voice.station()),
+              at: new Date(+START + 1),
+            },
+            null,
+          )
+          .corrected(
+            later('No, accounts.', Voice.person(PEOPLE.maya)),
+            actingAs(PEOPLE.maya),
+            TeamMembers.of([PEOPLE.maya]),
+          );
+
+        expect(told(corrected)).toContainEqual({
+          took: new Date(+START + 1),
+          at: LATER,
+        });
+      });
+
+      it('says it once, and leaves the question to people once a person reopens it', () => {
+        const resolved = resolve(waiting(JUNO));
+        const reopened = resolved.reopenAs(
+          actingAs(PEOPLE.maya),
+          NotePosition.of(0),
+          later('Reopened.', Voice.person(PEOPLE.maya)),
+        );
+
+        expect(reopened.waitsOnAQuestion).toBe(true);
+        expect(reopened.firstResponder).toBeNull();
+        expect(
+          told(answer(reopened)).filter((each) => 'took' in each),
+        ).toHaveLength(1);
+      });
+
+      it('says that a person took it after its agent had left it and got it again', () => {
+        const again = waiting(JUNO)
+          .leftToPeople(null, START)
+          .handedTo(MILO, START);
+
+        expect(again.firstResponder?.is(MILO.id)).toBe(true);
+        expect(told(answer(again))).toContainEqual({ took: START, at: LATER });
+      });
     });
   });
 

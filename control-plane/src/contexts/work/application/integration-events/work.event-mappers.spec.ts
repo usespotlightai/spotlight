@@ -34,6 +34,7 @@ import { TaskHeld } from '@work/domain/events/task-held.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
@@ -310,7 +311,7 @@ describe('WORK_EVENT_MAPPERS', () => {
     ).toEqual(expect.objectContaining({ runId: null, driver: 'line' }));
   });
 
-  it('publishes which question an agent had first, left to people, answered, and was corrected on', () => {
+  it('publishes which question an agent had first, left to people, or answered, which one a person took from it, and which answer a person corrected', () => {
     const askedAt = new Date('2026-12-29T09:00:00Z');
     const at = new Date('2026-12-29T09:05:00Z');
     const agent = AgentId.of('agent_juno');
@@ -342,12 +343,14 @@ describe('WORK_EVENT_MAPPERS', () => {
           at,
           askedAt,
         ),
+        new TaskQuestionTaken(TASK, WORKSPACE, askedAt, at),
         new TaskAnsweredByAgent(TASK, WORKSPACE, agent, askedAt, at),
         new TaskAgentAnswerCorrected(TASK, WORKSPACE, agent, askedAt, at),
       ].flatMap(published),
     ).toEqual([
       expect.objectContaining({ kind: 'work.task-asked.v1', agentFirst: true }),
       { kind: 'work.task-ask-left-to-people.v1', ...facts },
+      { kind: 'work.task-question-taken.v1', ...facts },
       { kind: 'work.task-answered-by-agent.v1', ...facts },
       { kind: 'work.task-agent-answer-corrected.v1', ...facts },
     ]);
@@ -602,7 +605,6 @@ describe('WORK_EVENT_MAPPERS', () => {
         tool: null,
         server: null,
         notePosition: 6,
-        tookQuestionOf: null,
       },
     ]);
   });

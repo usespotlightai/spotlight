@@ -56,6 +56,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -881,7 +882,6 @@ export class Task extends EventRecorder {
         newNote.at,
         null,
         this.noteAddedBy(moved),
-        this.askedOfAgentAt,
       ),
     );
 
@@ -1292,6 +1292,7 @@ export class Task extends EventRecorder {
       runNotStarted: null,
       ...this.appendNote(newNote, 'passed'),
       revision: this.revision.next(),
+      startedOverByAPerson: true,
     })
       .acknowledgeNotesAt(newNote.at)
       .detachRun(this.currentRunId);
@@ -3942,9 +3943,15 @@ export class Task extends EventRecorder {
     return asked;
   }
 
-  // When it asked the question that an agent has now.
-  private get askedOfAgentAt(): Date | null {
-    return this.firstResponder ? (this.openAsk?.at ?? null) : null;
+  // A person ended the question that `before` still had with its agent.
+  private questionTakenFrom(before: Task, at: Date): Task {
+    const ask = before.openAsk;
+
+    if (ask) {
+      this.record(new TaskQuestionTaken(this.id, this.workspaceId, ask.at, at));
+    }
+
+    return this;
   }
 
   // Null leaves whatever it asks now to people. A position leaves only that question.
@@ -4650,8 +4657,6 @@ export class Task extends EventRecorder {
           this.lastRun,
           newNote.at,
           decision ? (asking?.approval?.subject.tool ?? null) : null,
-          null,
-          this.askedOfAgentAt,
         ),
       );
     }
@@ -4864,6 +4869,8 @@ export class Task extends EventRecorder {
     completedBlockers?: readonly TaskId[];
     follower?: SpeakingAgent | null;
     firstResponder?: FirstResponder | null;
+    // Spotlight writes the note then, so the note itself does not say that a person did it.
+    startedOverByAPerson?: true;
   }): Task {
     const next = new Task(
       this.id,
@@ -4922,7 +4929,12 @@ export class Task extends EventRecorder {
     }
 
     if (next.firstResponder && !next.awaitingReview) {
-      return next.with({ firstResponder: null });
+      const ended = next.with({ firstResponder: null });
+      const ending = NotePosition.lastIn(next.notes)?.noteIn(next.notes);
+
+      return ending && (part.startedOverByAPerson ?? ending.byAPerson)
+        ? ended.questionTakenFrom(this, ending.at)
+        : ended;
     }
 
     const awaited = next.awaitedTurn;

@@ -116,16 +116,16 @@ oracleProperty({
   id: 'insights-agent-questions',
   law: {
     statement:
-      'A question counts for people from the moment they got it: when it was asked if no agent had it first, when its agent left it to them, or when a person took it from the agent. A question that an agent answered before that never counts for people, and neither does one that the agent still has. A run counts as one that asked a person once people got its question, and not before. When an agent answered and when a person corrected that answer is kept as well. All of this is the same whatever order the events arrive in, and however often. An event that says nothing of agents means that people had the question at once.',
+      'A question counts for people from the moment they got it: when it was asked if no agent had it first, when its agent left it to them, or when a person ended it while the agent had it, which includes that they resolved it or moved the task on. Later events never change that. A question that an agent answered before that never counts for people. Neither does one that the agent still has, or that the line ended while the agent had it. A run counts as one that asked a person once people got its question, and not before. When an agent answered and when a person corrected that answer is kept as well. All of this is the same whatever order the events arrive in, and however often. An event that says nothing of agents means that people had the question at once.',
     authority:
-      "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', and 'lets a person answer first'.",
+      "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', 'lets a person answer first', and 'says that a person took it: a person resolves it'.",
     limits:
-      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
+      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not who ended a question, which Work says: a question that a rule of the line, a run or somebody without an account ended while its agent had it counts for nobody, and neither side has it when a newer question follows. A question that an agent answered stays the agent’s, also when a person resolves its conversation and opens it again. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
   },
   owns: [
-    'src/contexts/insights/domain/value-objects/agent-turn.vo.ts#AgentTurn.with',
-    'src/contexts/insights/domain/value-objects/agent-turn.vo.ts#AgentTurn.peoples',
-    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.agentHad',
+    'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.with',
+    'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.peoples',
+    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.handled',
     'src/contexts/insights/application/services/record-task-action.service.ts#RecordTaskAction.asked',
     'src/contexts/insights/application/services/record-asking-run.service.ts#RecordAskingRun.asked',
   ],
@@ -147,6 +147,8 @@ oracleProperty({
       return {
         reached: outcome.reached,
         taken: outcome.taken,
+        passedOn: outcome.passedOn ? outcome.reached : null,
+        answeredBeforePeople: outcome.answeredByAgentAlone ? 40 : null,
         answeredByAgent: life.includes('an agent answers') ? 40 : null,
         corrected: outcome.corrected ? 50 : null,
         runAskedAPerson: outcome.reached !== null,
@@ -190,16 +192,20 @@ oracleProperty({
 
     for (let place = 0; place < lives.length; place++) {
       const asked = askedAt(place);
-      const turn = kept?.agentTurns.find((each) => each.isOf(asked));
-      const people = turn ? turn.peoples : { from: asked, taken: false };
+      const handling = kept?.questionHandlings.find((each) => each.isOf(asked));
+      const people = handling
+        ? handling.peoples
+        : { from: asked, taken: false };
       const after = (at: Date | null | undefined): number | null =>
         at ? (+at - +asked) / MINUTE : null;
 
       observed.push({
         reached: after(people?.from),
         taken: people?.taken ?? false,
-        answeredByAgent: after(turn?.answeredAt),
-        corrected: after(turn?.correctedAt),
+        passedOn: after(handling?.passedOnAt),
+        answeredBeforePeople: after(handling?.answeredBeforePeopleAt),
+        answeredByAgent: after(handling?.answeredAt),
+        corrected: after(handling?.correctedAt),
         runAskedAPerson:
           (await records.of(RunId.of(runOf(place))))?.asked ?? false,
       });

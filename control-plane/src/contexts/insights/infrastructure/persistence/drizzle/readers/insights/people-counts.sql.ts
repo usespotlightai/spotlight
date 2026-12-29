@@ -110,25 +110,24 @@ const agentAnswersIn = async (
   team: TeamInPeriod,
 ): Promise<AgentAnswers> => {
   const { current } = team.period;
-  const at = (fact: string): SQL => sql`(turn.value->>${fact})::timestamptz`;
-  const taken = sql`(turn.value->>'takenByAPerson')::boolean`;
-  const first = sql`(turn.value->>'agentFirst')::boolean`;
+  const at = (fact: string): SQL =>
+    sql`(handling.value->>${fact})::timestamptz`;
   const result = await db.execute<AgentAnswersRow>(sql`
     select
       count(*) filter (
-        where ${at('reachedPeopleAt')} is null and ${atWithin(at('answeredAt'), current)}
+        where ${atWithin(at('answeredBeforePeopleAt'), current)}
       )::int as answered,
       count(*) filter (
-        where ${first} and not ${taken} and ${atWithin(at('reachedPeopleAt'), current)}
+        where ${atWithin(at('passedOnAt'), current)}
       )::int as passed_on,
       count(*) filter (where ${atWithin(at('correctedAt'), current)})::int as corrected
     from ${taskAction}
-    cross join lateral jsonb_array_elements(${taskAction.agentTurns}) as turn(value)
+    cross join lateral jsonb_array_elements(${taskAction.questionHandlings}) as handling(value)
     where ${ofTeamTaskActions(team)}
       and exists (
         select 1
         from jsonb_array_elements(${taskAction.asks}) as ask(value)
-        where ask.value->>'at' = turn.value->>'askedAt'
+        where ask.value->>'at' = handling.value->>'askedAt'
       )
   `);
   const row = firstOf(result.rows);

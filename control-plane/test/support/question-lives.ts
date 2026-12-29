@@ -5,13 +5,17 @@ import { TASK_AGENT_ANSWER_CORRECTED } from '@shared-kernel/application/integrat
 import { TASK_ANSWERED_BY_AGENT } from '@shared-kernel/application/integration-events/task-answered-by-agent.integration-event';
 import { TASK_ASK_LEFT_TO_PEOPLE } from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
 import { TASK_ASKED } from '@shared-kernel/application/integration-events/task-asked.integration-event';
+import { TASK_QUESTION_TAKEN } from '@shared-kernel/application/integration-events/task-question-taken.integration-event';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 
 type Step =
   | 'asks people'
   | 'asks its agent'
   | 'the agent leaves it to people'
-  | 'a person takes it from the agent'
+  | 'a person ends it while the agent has it'
+  | 'that person answered it'
+  | 'a person ends it while an agent has it again'
+  | 'the agent leaves it to people again'
   | 'a person answers'
   | 'an agent answers'
   | 'a person corrects the agent'
@@ -22,11 +26,15 @@ export type QuestionLife = readonly Step[];
 const PEOPLE = 'asks people';
 const AGENT = 'asks its agent';
 const LEAVES = 'the agent leaves it to people';
-const TAKES = 'a person takes it from the agent';
+const LEAVES_AGAIN = 'the agent leaves it to people again';
+// They answer it, resolve it or move the task on.
+const TAKES = 'a person ends it while the agent has it';
+const BY_ANSWERING = 'that person answered it';
+const TAKES_LATER = 'a person ends it while an agent has it again';
 const PERSON = 'a person answers';
 const ANSWERS = 'an agent answers';
 const CORRECTS = 'a person corrects the agent';
-// Long after an agent answered, and no answer to the question.
+// Long after the question ended, and no answer to it.
 const SENDS_BACK = 'a person sends the work back';
 
 const ONCE_WITH_PEOPLE: readonly QuestionLife[] = [
@@ -42,12 +50,23 @@ export const QUESTION_LIVES: readonly QuestionLife[] = [
   // A person hands a question that people already have to an agent.
   ...ONCE_WITH_PEOPLE.map((then) => [PEOPLE, LEAVES, ...then] as const),
   [PEOPLE, TAKES],
+  [PEOPLE, TAKES, BY_ANSWERING],
+  // The agent still has it, or the line ended it.
   [AGENT],
-  [AGENT, TAKES],
+  [AGENT, SENDS_BACK],
+  // A person who resolved it can open it again. Then people have it.
+  ...ONCE_WITH_PEOPLE.map((then) => [AGENT, TAKES, ...then] as const),
+  [AGENT, TAKES, BY_ANSWERING],
+  [AGENT, TAKES, BY_ANSWERING, SENDS_BACK],
   [AGENT, ANSWERS],
   [AGENT, ANSWERS, CORRECTS],
   [AGENT, ANSWERS, SENDS_BACK],
   ...ONCE_WITH_PEOPLE.map((then) => [AGENT, LEAVES, ...then] as const),
+  // A person hands it to an agent again.
+  [AGENT, LEAVES, TAKES_LATER],
+  [AGENT, LEAVES, TAKES_LATER, ANSWERS],
+  [AGENT, LEAVES, LEAVES_AGAIN],
+  [AGENT, LEAVES, LEAVES_AGAIN, PERSON],
 ];
 
 export const MINUTE = 60_000;
@@ -56,7 +75,10 @@ const NEVER_BEFORE: Readonly<Record<Step, number>> = {
   [PEOPLE]: 0,
   [AGENT]: 0,
   [TAKES]: 4,
+  [BY_ANSWERING]: 4,
   [LEAVES]: 15,
+  [TAKES_LATER]: 20,
+  [LEAVES_AGAIN]: 25,
   [PERSON]: 30,
   [ANSWERS]: 40,
   [CORRECTS]: 50,
@@ -114,12 +136,20 @@ export const heardOf = (
           ...(step === AGENT ? { agentFirst: true } : {}),
         } as DomainEvent;
       case TAKES:
-        return { ...acted, tookQuestionOf: asked } as DomainEvent;
+      case TAKES_LATER:
+        return {
+          kind: TASK_QUESTION_TAKEN,
+          ...on,
+          askedAt: asked,
+          at,
+        } as DomainEvent;
+      case BY_ANSWERING:
       case PERSON:
         return acted;
       case SENDS_BACK:
         return { ...acted, action: 'sent-back' } as DomainEvent;
       case LEAVES:
+      case LEAVES_AGAIN:
         return {
           kind: TASK_ASK_LEFT_TO_PEOPLE,
           ...on,
@@ -151,7 +181,7 @@ export interface QuestionOutcome {
   readonly taken: boolean;
   // Null while people have it and nobody answered.
   readonly ended: number | null;
-  // How long people let it wait for a person who answered.
+  // How long people let it wait for the person who ended it.
   readonly personAnsweredAfter: number | null;
   readonly answeredByAgentAlone: boolean;
   readonly passedOn: boolean;
@@ -171,7 +201,7 @@ export const outcomeOf = (life: QuestionLife): QuestionOutcome => {
 
   for (const step of life) {
     const now = minuteOf(step);
-    const { reached } = outcome;
+    const { reached, ended } = outcome;
 
     if (step === PEOPLE) {
       outcome = { ...outcome, reached: now };
@@ -179,7 +209,13 @@ export const outcomeOf = (life: QuestionLife): QuestionOutcome => {
       outcome = { ...outcome, reached: now, passedOn: true };
     } else if (step === TAKES && reached === null) {
       outcome = { ...outcome, reached: now, taken: true, ended: now };
-    } else if (step === PERSON || step === TAKES) {
+    } else if (
+      ended === null &&
+      (step === PERSON ||
+        step === BY_ANSWERING ||
+        step === TAKES ||
+        step === TAKES_LATER)
+    ) {
       outcome = {
         ...outcome,
         ended: now,
@@ -189,7 +225,7 @@ export const outcomeOf = (life: QuestionLife): QuestionOutcome => {
       outcome =
         reached === null
           ? { ...outcome, answeredByAgentAlone: true }
-          : { ...outcome, ended: now };
+          : { ...outcome, ended: ended ?? now };
     } else if (step === CORRECTS) {
       outcome = { ...outcome, corrected: true };
     }

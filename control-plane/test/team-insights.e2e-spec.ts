@@ -378,7 +378,7 @@ beforeAll(async () => {
       new TaskAgentAnswerCorrected(TASK, workspaceId, JUNO, ago(150), ago(148)),
     ],
     async () =>
-      (await taskActions())?.agentTurns.some(
+      (await taskActions())?.questionHandlings.some(
         (each) =>
           each.agentFirst &&
           each.answeredAt !== null &&

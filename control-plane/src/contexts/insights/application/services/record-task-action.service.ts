@@ -6,13 +6,13 @@ import {
   isLineWork,
   type PutToAPerson,
 } from '@insights/domain/services/line-work';
-import {
-  AgentTurn,
-  type AgentTurnFacts,
-} from '@insights/domain/value-objects/agent-turn.vo';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import { actionKindOf } from '@insights/domain/value-objects/person-action.vo';
+import {
+  QuestionHandling,
+  type QuestionFacts,
+} from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -59,8 +59,6 @@ export interface TaskActedOnReceived {
   readonly action: string;
   readonly by: string;
   readonly at: string;
-  // When the task asked the question that an agent still had then.
-  readonly tookQuestionOf?: string | null;
 }
 
 export class RecordTaskAction {
@@ -93,8 +91,8 @@ export class RecordTaskAction {
 
     const ask = InboxAsk.of(StationId.of(event.stationId), new Date(event.at));
 
-    const turn = event.agentFirst
-      ? AgentTurn.of({
+    const handling = event.agentFirst
+      ? QuestionHandling.of({
           askedAt: ask.at,
           agentFirst: true,
           runId:
@@ -107,29 +105,38 @@ export class RecordTaskAction {
     return this.recording(event, (taskActions) => {
       const asked = taskActions.asked(ask);
 
-      return turn ? asked.agentHad(turn) : asked;
+      return handling ? asked.handled(handling) : asked;
     });
   }
 
   leftToPeople(event: QuestionReceived): Promise<void> {
-    return this.agentHad(event, { leftAt: new Date(event.at) });
+    return this.handled(event, { leftAt: new Date(event.at) });
+  }
+
+  taken(event: QuestionReceived): Promise<void> {
+    return this.handled(event, { takenAt: new Date(event.at) });
   }
 
   answeredByAgent(event: QuestionReceived): Promise<void> {
-    return this.agentHad(event, { answeredAt: new Date(event.at) });
+    return this.handled(event, { answeredAt: new Date(event.at) });
   }
 
   agentCorrected(event: QuestionReceived): Promise<void> {
-    return this.agentHad(event, { correctedAt: new Date(event.at) });
+    return this.handled(event, { correctedAt: new Date(event.at) });
   }
 
-  private agentHad(
+  private handled(
     event: QuestionReceived,
-    fact: Omit<AgentTurnFacts, 'askedAt'>,
+    fact: Omit<QuestionFacts, 'askedAt'>,
   ): Promise<void> {
-    const turn = AgentTurn.of({ ...fact, askedAt: new Date(event.askedAt) });
+    const handling = QuestionHandling.of({
+      ...fact,
+      askedAt: new Date(event.askedAt),
+    });
 
-    return this.recording(event, (taskActions) => taskActions.agentHad(turn));
+    return this.recording(event, (taskActions) =>
+      taskActions.handled(handling),
+    );
   }
 
   acted(event: TaskActedOnReceived): Promise<void> {
@@ -146,18 +153,9 @@ export class RecordTaskAction {
       at: new Date(event.at),
     });
 
-    const took = nonEmpty(event.tookQuestionOf)
-      ? AgentTurn.of({
-          askedAt: new Date(event.tookQuestionOf),
-          takenAt: action.at,
-        })
-      : null;
-
-    return this.recording(event, (taskActions) => {
-      const acted = taskActions.recordAction(action);
-
-      return took ? acted.agentHad(took) : acted;
-    });
+    return this.recording(event, (taskActions) =>
+      taskActions.recordAction(action),
+    );
   }
 
   private recording(

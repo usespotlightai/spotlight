@@ -1062,6 +1062,30 @@ describe('insightsSubscribers', () => {
     expect((await subscriber.record())?.asked).toBe(true);
   });
 
+  it('names no run that asked a person when the run did not ask what its agent has first', async () => {
+    for (const runAsked of [true, false]) {
+      const subscriber = subscribed();
+
+      await subscriber.deliver('insights.record-inbox-ask', {
+        kind: TASK_ASKED,
+        taskId: 'task_1',
+        workspaceId: 'ws_1',
+        stationId: 'station_1',
+        at: '2026-12-28T10:10:00.000Z',
+        runId: 'run_1',
+        driver: 'line',
+        runAsked,
+        agentFirst: true,
+      });
+
+      const kept = await subscriber.taskActions.of(TaskId.of('task_1'));
+
+      expect(
+        kept?.questionHandlings.map((each) => each.runId?.value ?? null),
+      ).toEqual([runAsked ? 'run_1' : null]);
+    }
+  });
+
   it('leaves out a question left to people when an older server does not say which one', async () => {
     const subscriber = subscribed();
 

@@ -132,7 +132,7 @@ describe('the mock insights', () => {
     );
     expect(flow.data.flow.delivery.merged).toBeGreaterThan(0);
     expect(people.data.load.unanswered).toBe(3);
-    expect(people.data.agentAnswers.answered).toBeGreaterThan(0);
+    expect(people.data.agentAnswers?.answered).toBeGreaterThan(0);
     expect(
       people.data.adoption.people
         .map((each) => each.name)

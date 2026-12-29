@@ -99,6 +99,10 @@ import {
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
 import {
+  TASK_QUESTION_TAKEN,
+  type TaskQuestionTakenIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-question-taken.integration-event';
+import {
   TASK_RUN_ASSIGNED,
   type TaskRunAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-run-assigned.integration-event';
@@ -142,6 +146,7 @@ import type { TaskMoved } from '@work/domain/events/task-moved.event';
 import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskPassed } from '@work/domain/events/task-passed.event';
+import type { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import type { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
@@ -327,7 +332,6 @@ export const WORK_EVENT_MAPPERS = [
       tool: event.tool?.tool ?? null,
       server: event.tool?.server ?? null,
       notePosition: event.notePosition?.value ?? null,
-      tookQuestionOf: event.tookQuestionOf?.toISOString() ?? null,
     }),
   ),
   mapping<TaskNoted>('task.noted', (event): TaskNotedIntegrationEvent => ({
@@ -409,6 +413,16 @@ export const WORK_EVENT_MAPPERS = [
       workspaceId: event.workspaceId.value,
       at: event.at.toISOString(),
       askedAt: event.askedAt.toISOString(),
+    }),
+  ),
+  mapping<TaskQuestionTaken>(
+    'task.question-taken',
+    (event): TaskQuestionTakenIntegrationEvent => ({
+      kind: TASK_QUESTION_TAKEN,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
+      at: event.at.toISOString(),
     }),
   ),
   mapping<TaskAnsweredByAgent>(

@@ -1,6 +1,6 @@
 import { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
-import { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { day, taskActionsOf } from '@insights/insights.fake-spec';
 import { WORKSPACE } from '@insights/runs.fake-spec';
@@ -44,12 +44,12 @@ describe('TaskActions', () => {
 
   it('tells once that people got the question of a run that an agent had first', () => {
     const asked = day('2026-12-28', 9);
-    const first = AgentTurn.of({
+    const first = QuestionHandling.of({
       askedAt: asked,
       agentFirst: true,
       runId: RunId.of('run_1'),
     });
-    const left = AgentTurn.of({
+    const left = QuestionHandling.of({
       askedAt: asked,
       leftAt: day('2026-12-28', 10),
     });
@@ -57,27 +57,40 @@ describe('TaskActions', () => {
     const told = (taskActions: TaskActions) =>
       taskActions.pullEvents().map((each) => each.kind);
 
-    expect(told(empty.agentHad(first))).toEqual([]);
-    expect(told(empty.agentHad(left))).toEqual([]);
-    expect(told(empty.agentHad(first).agentHad(left).agentHad(left))).toEqual([
+    expect(told(empty.handled(first))).toEqual([]);
+    expect(told(empty.handled(left))).toEqual([]);
+    expect(told(empty.handled(first).handled(left).handled(left))).toEqual([
       'task-actions.question-reached-people',
     ]);
-    expect(told(empty.agentHad(left).agentHad(first))).toEqual([
+    expect(
+      told(
+        empty
+          .handled(first)
+          .handled(left)
+          .handled(
+            QuestionHandling.of({
+              askedAt: asked,
+              answeredAt: day('2026-12-28', 11),
+            }),
+          ),
+      ),
+    ).toHaveLength(1);
+    expect(told(empty.handled(left).handled(first))).toEqual([
       'task-actions.question-reached-people',
     ]);
   });
 
   it('keeps what an agent did once, however often it is received', () => {
-    const answered = AgentTurn.of({
+    const answered = QuestionHandling.of({
       askedAt: day('2026-12-28', 9),
       answeredAt: day('2026-12-28', 10),
     });
     const taskActions = TaskActions.empty(
       TaskId.of('task_1'),
       WORKSPACE,
-    ).agentHad(answered);
+    ).handled(answered);
 
-    expect(taskActions.agentHad(answered)).toBe(taskActions);
+    expect(taskActions.handled(answered)).toBe(taskActions);
   });
 
   it('keeps its first opening', () => {

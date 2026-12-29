@@ -79,6 +79,7 @@ import { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run.even
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -414,6 +415,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskAskedAgent,
   TaskAskLeftToPeople,
   TaskAnsweredByAgent,
+  TaskQuestionTaken,
   TaskAgentAnswerCorrected,
   TaskAssigned,
   TaskConversationReopened,

@@ -119,6 +119,10 @@ import {
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
 import {
+  TASK_QUESTION_TAKEN,
+  type TaskQuestionTakenIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-question-taken.integration-event';
+import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
@@ -422,6 +426,11 @@ export const insightsSubscribers = (
         await handlers.recordingTaskActions.leftToPeople({ ...event, askedAt });
       }
     },
+  ),
+  subscribing<TaskQuestionTakenIntegrationEvent>(
+    'insights.record-question-taken-by-a-person',
+    [TASK_QUESTION_TAKEN],
+    (event) => handlers.recordingTaskActions.taken(event),
   ),
   subscribing<TaskAnsweredByAgentIntegrationEvent>(
     'insights.record-question-answered-by-agent',

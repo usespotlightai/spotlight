@@ -1,14 +1,14 @@
 import { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
 import { TaskActionsVersionConflictError } from '@insights/domain/exceptions/task-actions-version-conflict.error';
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
-import { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import { inScope } from '@insights/infrastructure/persistence/drizzle/deletion-scope.sql';
 import {
-  type StoredAgentTurn,
+  type StoredQuestionHandling,
   taskAction,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Inject, Injectable } from '@nestjs/common';
@@ -75,8 +75,8 @@ const toTaskActions = (row: TaskActionsRow): TaskActions =>
         at: new Date(each.at),
       }),
     ),
-    agentTurns: row.agentTurns.map((each) =>
-      AgentTurn.of({
+    questionHandlings: row.questionHandlings.map((each) =>
+      QuestionHandling.of({
         askedAt: new Date(each.askedAt),
         agentFirst: each.agentFirst,
         leftAt: dateOf(each.leftAt),
@@ -89,16 +89,21 @@ const toTaskActions = (row: TaskActionsRow): TaskActions =>
     version: row.version,
   });
 
-const storedTurnOf = (turn: AgentTurn): StoredAgentTurn => ({
-  askedAt: turn.askedAt.toISOString(),
-  agentFirst: turn.agentFirst,
-  leftAt: turn.leftAt?.toISOString() ?? null,
-  takenAt: turn.takenAt?.toISOString() ?? null,
-  answeredAt: turn.answeredAt?.toISOString() ?? null,
-  correctedAt: turn.correctedAt?.toISOString() ?? null,
-  runId: turn.runId?.value ?? null,
-  reachedPeopleAt: turn.peoples?.from.toISOString() ?? null,
-  takenByAPerson: turn.peoples?.taken ?? false,
+const storedHandlingOf = (
+  handling: QuestionHandling,
+): StoredQuestionHandling => ({
+  askedAt: handling.askedAt.toISOString(),
+  agentFirst: handling.agentFirst,
+  leftAt: handling.leftAt?.toISOString() ?? null,
+  takenAt: handling.takenAt?.toISOString() ?? null,
+  answeredAt: handling.answeredAt?.toISOString() ?? null,
+  correctedAt: handling.correctedAt?.toISOString() ?? null,
+  runId: handling.runId?.value ?? null,
+  reachedPeopleAt: handling.peoples?.from.toISOString() ?? null,
+  takenByAPerson: handling.peoples?.taken ?? false,
+  passedOnAt: handling.passedOnAt?.toISOString() ?? null,
+  answeredBeforePeopleAt:
+    handling.answeredBeforePeopleAt?.toISOString() ?? null,
 });
 
 const columnsOf = (taskActions: TaskActions) =>
@@ -118,7 +123,7 @@ const columnsOf = (taskActions: TaskActions) =>
       stationId: each.stationId.value,
       at: each.at.toISOString(),
     })),
-    agentTurns: taskActions.agentTurns.map(storedTurnOf),
+    questionHandlings: taskActions.questionHandlings.map(storedHandlingOf),
     lastActionAt: taskActions.lastActionAt,
   }) satisfies Partial<typeof taskAction.$inferInsert>;
 

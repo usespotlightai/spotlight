@@ -92,6 +92,7 @@ import type { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import type { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskReordered } from '@work/domain/events/task-reordered.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -162,6 +163,7 @@ type TaskEvent =
   | TaskAgentsTagged
   | TaskToldAgent
   | TaskAnsweredByAgent
+  | TaskQuestionTaken
   | TaskAgentAnswerCorrected
   | TaskAssigned
   | TaskConversationReopened
@@ -246,6 +248,7 @@ const TASK_KINDS = [
   'task.ask-left-to-people',
   'task.agent-spoke',
   'task.answered-by-agent',
+  'task.question-taken',
   'task.agent-answer-corrected',
   'task.agents-tagged',
   'task.told-agent',

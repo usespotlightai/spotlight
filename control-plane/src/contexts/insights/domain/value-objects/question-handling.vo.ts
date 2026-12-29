@@ -7,16 +7,17 @@ const earlier = (one: Date | null, other: Date | null): Date | null =>
   one && other ? (one <= other ? one : other) : (one ?? other);
 
 // When people got a question. A person can also take it while an agent has it. Then nobody waited for that person.
-export interface PeoplesTurn {
+export interface ReachedPeople {
   readonly from: Date;
   readonly taken: boolean;
 }
 
-export interface AgentTurnFacts {
+export interface QuestionFacts {
   readonly askedAt: Date;
   // Whether an agent had the question before people.
   readonly agentFirst?: boolean;
   readonly leftAt?: Date | null;
+  // When a person ended it while an agent had it.
   readonly takenAt?: Date | null;
   readonly answeredAt?: Date | null;
   readonly correctedAt?: Date | null;
@@ -24,8 +25,8 @@ export interface AgentTurnFacts {
   readonly runId?: RunId | null;
 }
 
-// What agents of the team did with one question of a task. Its facts arrive one by one, in any order.
-export class AgentTurn {
+// What became of one question of a task that agents of the team had to do with. Its facts arrive one by one, in any order.
+export class QuestionHandling {
   private constructor(
     readonly askedAt: Date,
     readonly agentFirst: boolean,
@@ -36,8 +37,8 @@ export class AgentTurn {
     readonly runId: RunId | null,
   ) {}
 
-  static of(facts: AgentTurnFacts): AgentTurn {
-    return new AgentTurn(
+  static of(facts: QuestionFacts): QuestionHandling {
+    return new QuestionHandling(
       facts.askedAt,
       facts.agentFirst ?? false,
       facts.leftAt ?? null,
@@ -48,8 +49,8 @@ export class AgentTurn {
     );
   }
 
-  // Null while an agent has the question, and when one answered it before people got it.
-  get peoples(): PeoplesTurn | null {
+  // Null while an agent has the question, when one answered it before people got it, and when the line ended it before that.
+  get peoples(): ReachedPeople | null {
     if (!this.agentFirst) {
       return { from: this.askedAt, taken: false };
     }
@@ -57,6 +58,18 @@ export class AgentTurn {
     const from = earlier(this.leftAt, this.takenAt);
 
     return from && { from, taken: from !== this.leftAt };
+  }
+
+  // When its agent left it to people.
+  get passedOnAt(): Date | null {
+    const { peoples } = this;
+
+    return this.agentFirst && peoples && !peoples.taken ? peoples.from : null;
+  }
+
+  // When an agent answered it, if people never got it.
+  get answeredBeforePeopleAt(): Date | null {
+    return this.peoples ? null : this.answeredAt;
   }
 
   // The run whose question an agent had first and people got after all.
@@ -68,8 +81,8 @@ export class AgentTurn {
     return same(this.askedAt, askedAt);
   }
 
-  with(other: AgentTurn): AgentTurn {
-    return new AgentTurn(
+  with(other: QuestionHandling): QuestionHandling {
+    return new QuestionHandling(
       this.askedAt,
       this.agentFirst || other.agentFirst,
       earlier(this.leftAt, other.leftAt),
@@ -80,7 +93,7 @@ export class AgentTurn {
     );
   }
 
-  equals(other: AgentTurn): boolean {
+  equals(other: QuestionHandling): boolean {
     return (
       this.isOf(other.askedAt) &&
       this.agentFirst === other.agentFirst &&

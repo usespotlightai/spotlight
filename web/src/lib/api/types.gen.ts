@@ -8900,15 +8900,15 @@ export type StationFlowResponseDto = {
    */
   running: SpreadResponseDto;
   /**
-   * From the station asking a person in the inbox to a person answering
+   * From when people got a question of the station in the inbox to its answer by a person or an agent. Leaves out what a person took while an agent had it
    */
   inbox: SpreadResponseDto;
   /**
-   * Times it asked a person
+   * Questions of the station that people got. One that an agent has first counts once it reaches people
    */
   asks: number;
   /**
-   * Asks nobody has answered yet
+   * Asks nobody has answered yet, no person and no agent
    */
   unanswered: number;
 };
@@ -9148,7 +9148,7 @@ export type HumanLoadResponseDto = {
   tasks: number;
   asksPerTask: number | null;
   /**
-   * From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person answered while the agent had it
+   * From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person took while an agent had it
    */
   toAnswer: SpreadResponseDto;
   /**
@@ -9267,9 +9267,9 @@ export type InsightsPeopleResponseDto = {
    */
   loadChanges: HumanLoadDeltasResponseDto;
   /**
-   * What agents did with the questions of tasks this period
+   * What agents did with the questions of tasks this period. An older server does not send it
    */
-  agentAnswers: AgentAnswersResponseDto;
+  agentAnswers: AgentAnswersResponseDto | null;
   adoption: AdoptionResponseDto;
 };
 
@@ -27395,7 +27395,7 @@ export type ListInsightsTracesData = {
   };
   query?: {
     /**
-     * true for only runs of tasks that asked someone in the inbox during the period
+     * true for only runs of tasks with a question that people got in the inbox during the period. One that an agent has first counts once it reaches people
      */
     asked?: boolean;
     /**

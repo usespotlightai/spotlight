@@ -291,6 +291,11 @@ export class TaskNote {
     );
   }
 
+  /** A person of the team said it, here or in another tool, or moved the task with it. Not what the line does about something that a person did. */
+  get byAPerson(): boolean {
+    return this.move ? this.move.by === 'person' : this.voice.author !== null;
+  }
+
   get isForTheLine(): boolean {
     return this.form !== 'agent-talk';
   }

@@ -22,7 +22,5 @@ export class TaskActedOn implements DomainEvent {
     readonly tool: CalledTool | null = null,
     // The note the action wrote: the person's words, or the move with the reason they gave.
     readonly notePosition: NotePosition | null = null,
-    // When the task asked the question that an agent still had when this person acted. Null when no agent had one.
-    readonly tookQuestionOf: Date | null = null,
   ) {}
 }

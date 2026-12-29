@@ -107,15 +107,18 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
             delta={shownDeltaOf(loadChanges.toAnswer)}
             drill={{ tab: 'traces', filter: { asked: 'true' } }}
           />
-          <InsightsTile
-            label={t('insights.peopleTab.answeredByAgents')}
-            value={formatCount(agentAnswers.answered)}
-            detail={t('insights.peopleTab.agentAnswersDetail', {
-              passedOn: formatCount(agentAnswers.passedOn),
-              corrected: formatCount(agentAnswers.corrected),
-            })}
-            tooltip={t('insights.peopleTab.agentAnswersTooltip')}
-          />
+          {/* An old server does not send it. */}
+          {agentAnswers && (
+            <InsightsTile
+              label={t('insights.peopleTab.answeredByAgents')}
+              value={formatCount(agentAnswers.answered)}
+              detail={t('insights.peopleTab.agentAnswersDetail', {
+                passedOn: formatCount(agentAnswers.passedOn),
+                corrected: formatCount(agentAnswers.corrected),
+              })}
+              tooltip={t('insights.peopleTab.agentAnswersTooltip')}
+            />
+          )}
           <InsightsTile
             label={t('insights.peopleTab.sentBackRate')}
             value={formatShare(load.sentBackRate)}

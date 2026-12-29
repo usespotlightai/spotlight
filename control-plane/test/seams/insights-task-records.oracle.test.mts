@@ -99,7 +99,7 @@ oracleProperty({
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.recordOpen',
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.recordAction',
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.asked',
-    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.agentHad',
+    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.handled',
     'src/contexts/insights/domain/aggregates/task-failures.aggregate.ts#TaskFailures.raise',
     'src/contexts/insights/application/services/fact-recorder.service.ts#FactRecorder.record',
     'src/contexts/insights/application/services/fact-recorder.service.ts#FactRecorder.refuses',
@@ -211,7 +211,7 @@ oracleProperty({
       ).length,
       asked: hours(actions?.asks),
       answeredByAgent: hours(
-        actions?.agentTurns.flatMap((each) =>
+        actions?.questionHandlings.flatMap((each) =>
           each.answeredAt ? [{ at: each.answeredAt }] : [],
         ),
       ),

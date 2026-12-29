@@ -1,8 +1,8 @@
 import { TaskActionsErased } from '@insights/domain/events/task-actions-erased.event';
 import { TaskOpeningRecorded } from '@insights/domain/events/task-opening-recorded.event';
 import { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
-import type { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import type { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import type { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import type { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import type { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
@@ -12,7 +12,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const byTime = <T extends { readonly at: Date }>(one: T, other: T): number =>
   one.at.getTime() - other.at.getTime();
 
-const byAsk = (one: AgentTurn, other: AgentTurn): number =>
+const byAsk = (one: QuestionHandling, other: QuestionHandling): number =>
   one.askedAt.getTime() - other.askedAt.getTime();
 
 export class TaskActions extends EventRecorder {
@@ -24,7 +24,7 @@ export class TaskActions extends EventRecorder {
     readonly opening: TaskOpening | null,
     readonly asks: readonly InboxAsk[],
     readonly actions: readonly TaskAction[],
-    readonly agentTurns: readonly AgentTurn[],
+    readonly questionHandlings: readonly QuestionHandling[],
     readonly version: number,
   ) {
     super();
@@ -40,7 +40,7 @@ export class TaskActions extends EventRecorder {
     opening: TaskOpening | null;
     asks: readonly InboxAsk[];
     actions: readonly TaskAction[];
-    agentTurns: readonly AgentTurn[];
+    questionHandlings: readonly QuestionHandling[];
     version: number;
   }): TaskActions {
     return new TaskActions(
@@ -49,7 +49,7 @@ export class TaskActions extends EventRecorder {
       input.opening,
       [...input.asks].sort(byTime),
       [...input.actions].sort(byTime),
-      [...input.agentTurns].sort(byAsk),
+      [...input.questionHandlings].sort(byAsk),
       input.version,
     );
   }
@@ -100,17 +100,19 @@ export class TaskActions extends EventRecorder {
   }
 
   // Also what arrives before the question itself. It counts once that arrives.
-  agentHad(turn: AgentTurn): TaskActions {
-    const known = this.agentTurns.find((each) => each.isOf(turn.askedAt));
-    const now = known?.with(turn) ?? turn;
+  handled(handling: QuestionHandling): TaskActions {
+    const known = this.questionHandlings.find((each) =>
+      each.isOf(handling.askedAt),
+    );
+    const now = known?.with(handling) ?? handling;
 
     if (known?.equals(now)) {
       return this;
     }
 
     const next = this.with({
-      agentTurns: [
-        ...this.agentTurns.filter((each) => each !== known),
+      questionHandlings: [
+        ...this.questionHandlings.filter((each) => each !== known),
         now,
       ].sort(byAsk),
     });
@@ -138,7 +140,7 @@ export class TaskActions extends EventRecorder {
     opening?: TaskOpening;
     asks?: readonly InboxAsk[];
     actions?: readonly TaskAction[];
-    agentTurns?: readonly AgentTurn[];
+    questionHandlings?: readonly QuestionHandling[];
   }): TaskActions {
     const next = new TaskActions(
       this.taskId,
@@ -146,7 +148,7 @@ export class TaskActions extends EventRecorder {
       change.opening ?? this.opening,
       change.asks ?? this.asks,
       change.actions ?? this.actions,
-      change.agentTurns ?? this.agentTurns,
+      change.questionHandlings ?? this.questionHandlings,
       this.version,
     );
 

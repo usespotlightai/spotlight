@@ -1,6 +1,6 @@
 {
-  "id": "57581fc5-c786-44e2-8715-cddc99baa075",
-  "prevId": "6c12a830-fa4d-42a1-a2fa-3d7b7087b101",
+  "id": "c35f02c0-46e0-479a-8f4a-eb11541995fa",
+  "prevId": "7d42c815-1941-4111-9714-4d5519d65e87",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9533,8 +9533,8 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "agent_turns": {
-          "name": "agent_turns",
+        "question_handlings": {
+          "name": "question_handlings",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -25843,6 +25843,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "skipped_look": {
+          "name": "skipped_look",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "approval": {
           "name": "approval",
           "type": "jsonb",
@@ -25946,6 +25952,10 @@
         "chat_message_renewed_has_a_summary": {
           "name": "chat_message_renewed_has_a_summary",
           "value": "(\"chat_message\".\"kind\"::text = 'renewed') = (\"chat_message\".\"renewal\" is not null)"
+        },
+        "chat_message_look_skipped_names_its_tasks": {
+          "name": "chat_message_look_skipped_names_its_tasks",
+          "value": "(\"chat_message\".\"kind\"::text = 'look-skipped') = (\"chat_message\".\"skipped_look\" is not null)"
         },
         "chat_message_approval_has_its_request": {
           "name": "chat_message_approval_has_its_request",
@@ -27353,6 +27363,12 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "dismissed_because": {
+          "name": "dismissed_because",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -27412,6 +27428,10 @@
         "task_proposal_created_names_a_task": {
           "name": "task_proposal_created_names_a_task",
           "value": "(\"task_proposal\".\"state\"::text = 'created') = (\"task_proposal\".\"created_task_id\" is not null)"
+        },
+        "task_proposal_only_dismissed_has_a_reason": {
+          "name": "task_proposal_only_dismissed_has_a_reason",
+          "value": "\"task_proposal\".\"dismissed_because\" is null or \"task_proposal\".\"state\"::text = 'dismissed'"
         }
       },
       "isRLSEnabled": false
@@ -30520,6 +30540,7 @@
         "noted",
         "wake-up",
         "renewed",
+        "look-skipped",
         "approval",
         "decided"
       ]

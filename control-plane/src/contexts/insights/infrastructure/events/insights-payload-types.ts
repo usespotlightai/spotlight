@@ -18,7 +18,6 @@ import { TaskChangeShapeErased } from '@insights/domain/events/task-change-shape
 import { TaskChangeShaped } from '@insights/domain/events/task-change-shaped.event';
 import { TaskOpeningRecorded } from '@insights/domain/events/task-opening-recorded.event';
 import { TaskQuestionReachedPeople } from '@insights/domain/events/task-question-reached-people.event';
-import { AgentTurn } from '@insights/domain/value-objects/agent-turn.vo';
 import { AlertFiring } from '@insights/domain/value-objects/alert-firing.vo';
 import { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
@@ -31,6 +30,7 @@ import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.v
 import { LiveConfig } from '@insights/domain/value-objects/live-config.vo';
 import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
+import { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import { RunActions } from '@insights/domain/value-objects/run-actions.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
 import { RunChecks } from '@insights/domain/value-objects/run-checks.vo';
@@ -54,7 +54,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   Tombstones,
   FailureOccurrence,
   StationPass,
-  AgentTurn,
+  QuestionHandling,
   InboxAsk,
   InsightsPeriod,
   TaskAction,

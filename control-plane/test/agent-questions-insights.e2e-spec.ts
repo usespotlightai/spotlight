@@ -86,6 +86,7 @@ beforeAll(async () => {
     'insights.record-asking-run',
     'insights.record-run-whose-question-reached-people',
     'insights.record-question-left-to-people',
+    'insights.record-question-taken-by-a-person',
     'insights.record-question-answered-by-agent',
     'insights.record-corrected-agent-answer',
     'insights.record-task-action',
@@ -157,6 +158,7 @@ const heard = async (
   taskId: string,
   lives: readonly QuestionLife[],
   firstAskedAt = FIRST_ASKED,
+  stationId = STATION,
 ): Promise<void> => {
   for (const [place, life] of lives.entries()) {
     const events = heardOf(
@@ -165,7 +167,7 @@ const heard = async (
         askedAt: new Date(+firstAskedAt + place * 120 * MINUTE),
         runId: `${taskId}_run_${place}`,
       },
-      { taskId, workspaceId: WORKSPACE.value, stationId: STATION },
+      { taskId, workspaceId: WORKSPACE.value, stationId },
     );
 
     for (const event of events) {
@@ -274,7 +276,10 @@ const NO_FILTER = runFilterOf(
   PERIOD.current,
 );
 
-const askedRuns = async (teamId: string) => {
+const askedRuns = async (
+  teamId: string,
+  asked: { readonly from: Date; readonly to: Date } = PERIOD.current,
+) => {
   const window = { ...PERIOD.current };
   const listed = await reader.runPage({
     window: {
@@ -282,13 +287,21 @@ const askedRuns = async (teamId: string) => {
       teamId: TeamId.of(teamId),
       ...window,
     },
-    filter: { ...NO_FILTER, askedWithin: window },
+    filter: { ...NO_FILTER, askedWithin: { from: asked.from, to: asked.to } },
     offset: 0,
     limit: 10,
   });
 
   return listed.runs.map((each) => each.runId);
 };
+
+// The next question of a task ends what counts for the one before. The oracle insights-agent-questions puts every life after
+// every other one.
+const NEXT_LIVES: readonly QuestionLife[] = [
+  ['asks people', 'a person answers'],
+  ['asks its agent'],
+  ['asks its agent', 'the agent leaves it to people', 'a person answers'],
+];
 
 describe('questions that agents of the team had, on the pages of Insights', () => {
   it.each(
@@ -331,7 +344,7 @@ describe('questions that agents of the team had, on the pages of Insights', () =
     for (const [one, first] of QUESTION_LIVES.entries()) {
       const teamId = `team_two_${one}`;
 
-      for (const [other, second] of QUESTION_LIVES.entries()) {
+      for (const [other, second] of NEXT_LIVES.entries()) {
         const taskId = `task_two_${one}_${other}`;
 
         await opened(taskId, teamId);
@@ -339,10 +352,7 @@ describe('questions that agents of the team had, on the pages of Insights', () =
       }
 
       const { waited: _waited, ...expected } = expectedOf(
-        QUESTION_LIVES.flatMap((second) => [
-          outcomeOf(first),
-          outcomeOf(second),
-        ]),
+        NEXT_LIVES.flatMap((second) => [outcomeOf(first), outcomeOf(second)]),
       );
       const shown = await shownOf(teamId);
 
@@ -377,13 +387,134 @@ describe('questions that agents of the team had, on the pages of Insights', () =
     expect(agentAnswers).toEqual({ answered: 0, passedOn: 1, corrected: 0 });
   });
 
-  it('counts no question of an agent that it hears nothing more of than that agent’s answer', async () => {
+  describe('at the edge of a period', () => {
+    const EDGE = PERIOD.current.from;
+    const LEFT: QuestionLife = [
+      'asks its agent',
+      'the agent leaves it to people',
+    ];
+    const CORRECTED: QuestionLife = [
+      'asks its agent',
+      'an agent answers',
+      'a person corrects the agent',
+    ];
+    const minutesBefore = (edge: Date, minutes: number) =>
+      new Date(+edge - minutes * MINUTE);
+    const askedBefore = async (
+      name: string,
+      life: QuestionLife,
+      minutes: number,
+      edge = EDGE,
+    ) => {
+      const asked = minutesBefore(edge, minutes);
+
+      await opened(`task_${name}`, `team_${name}`, minutesBefore(asked, 1));
+      await heard(`task_${name}`, [life], asked);
+
+      return teamOf(`team_${name}`);
+    };
+
+    // An agent answers after 40 minutes, and a person corrects it after 50.
+    it.each([
+      { minutes: 51, answered: 0, corrected: 0 },
+      { minutes: 50, answered: 0, corrected: 1 },
+      { minutes: 41, answered: 0, corrected: 1 },
+      { minutes: 40, answered: 1, corrected: 1 },
+      { minutes: 0, answered: 1, corrected: 1 },
+    ])(
+      'counts an answer and its correction each when it happened: asked $minutes minutes before',
+      async ({ minutes, answered, corrected }) => {
+        const team = await askedBefore(`edge_${minutes}`, CORRECTED, minutes);
+
+        expect((await reader.peopleCounts(team)).agentAnswers).toEqual({
+          answered,
+          passedOn: 0,
+          corrected,
+        });
+      },
+    );
+
+    // An agent leaves it to people after 15 minutes.
+    it.each([
+      { minutes: 16, before: 1, now: 0 },
+      { minutes: 15, before: 0, now: 1 },
+    ])(
+      'counts a question for people and for its station when they got it: asked $minutes minutes before',
+      async ({ minutes, before, now }) => {
+        const team = await askedBefore(
+          `reached_${minutes}`,
+          [...LEFT, 'a person answers'],
+          minutes,
+        );
+        const { load, agentAnswers } = await reader.peopleCounts(team);
+        const flow = await reader.flowCounts(team);
+        const asksIn = (part: typeof flow.current) =>
+          part.inbox.map((each) => each.asks);
+
+        expect([load.previous.asks, load.current.asks]).toEqual([before, now]);
+        expect(agentAnswers.passedOn).toBe(now);
+        expect(asksIn(flow.previous)).toEqual(before ? [1] : []);
+        expect(asksIn(flow.current)).toEqual(now ? [1] : []);
+      },
+    );
+
+    it('counts a question that people got in the period before, asked before that', async () => {
+      const team = await askedBefore('older', LEFT, 5, PERIOD.previous.from);
+
+      expect((await reader.peopleCounts(team)).load.previous.asks).toBe(1);
+    });
+
+    it('lists the runs whose question people got in the period', async () => {
+      const asked = minutesBefore(EDGE, 5);
+      const reached = new Date(+asked + 15 * MINUTE);
+
+      await endedRun('task_drill', 'team_drill', 'task_drill_run_0');
+      await askedBefore('drill', LEFT, 5);
+
+      const found = ['task_drill_run_0'];
+
+      expect(await askedRuns('team_drill')).toEqual(found);
+      expect(
+        await askedRuns('team_drill', { from: asked, to: reached }),
+      ).toEqual([]);
+      expect(
+        await askedRuns('team_drill', {
+          from: reached,
+          to: new Date(+reached + 1),
+        }),
+      ).toEqual(found);
+    });
+  });
+
+  it('counts a question for the station that asked it, not for the one at which the task was opened', async () => {
+    await opened('task_station', 'team_station');
+    await heard(
+      'task_station',
+      [['asks people', 'a person answers']],
+      FIRST_ASKED,
+      'station_2',
+    );
+
+    const { current } = await reader.flowCounts(teamOf('team_station'));
+
+    expect(
+      current.inbox.map(({ stationId, asks }) => ({ stationId, asks })),
+    ).toEqual([{ stationId: 'station_2', asks: 1 }]);
+  });
+
+  it('counts no question of an agent that it hears nothing more of than that agent’s answer and its correction', async () => {
     await opened('task_unasked', 'team_unasked');
-    await heard('task_unasked', [['an agent answers']]);
+    await heard('task_unasked', [
+      ['an agent answers', 'a person corrects the agent'],
+      // Another question, which it does hear of.
+      ['asks people'],
+    ]);
 
-    const { waited: _waited, ...nothing } = expectedOf([]);
+    const { waited: _waited, ...other } = expectedOf([
+      outcomeOf(['asks people']),
+    ]);
 
-    expect(await shownOf('team_unasked')).toEqual(nothing);
+    expect(await shownOf('team_unasked')).toEqual(other);
   });
 
   // Rows from before agents answered, and those of an older server.

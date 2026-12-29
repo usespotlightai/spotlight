@@ -31,7 +31,7 @@ export class HumanLoadResponseDto {
   @ApiProperty({
     type: SpreadResponseDto,
     description:
-      'From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person answered while the agent had it',
+      'From when people got a question to the person’s answer. Leaves out what an agent answered, and what a person took while an agent had it',
   })
   readonly toAnswer: SpreadResponseDto;
 
@@ -254,9 +254,11 @@ export class InsightsPeopleResponseDto {
 
   @ApiProperty({
     type: AgentAnswersResponseDto,
-    description: 'What agents did with the questions of tasks this period',
+    nullable: true,
+    description:
+      'What agents did with the questions of tasks this period. An older server does not send it',
   })
-  readonly agentAnswers: AgentAnswersResponseDto;
+  readonly agentAnswers: AgentAnswersResponseDto | null;
 
   @ApiProperty({ type: AdoptionResponseDto })
   readonly adoption: AdoptionResponseDto;
