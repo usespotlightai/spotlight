@@ -41,6 +41,9 @@ func (e *HTTPError) Error() string {
 }
 
 func To(address, credential string, roots *x509.CertPool) (*Egress, error) {
+	if credential == "" {
+		return nil, fmt.Errorf("%s is required with %s", protocol.EgressProxyCredentialVar, protocol.EgressURLVar)
+	}
 	return toAs(address, protocol.EgressProxyUser, credential, roots)
 }
 
@@ -48,9 +51,6 @@ func toAs(address, user, credential string, roots *x509.CertPool) (*Egress, erro
 	at, err := url.Parse(address)
 	if err != nil || (at.Scheme != "https" && at.Scheme != "http") || at.Hostname() == "" {
 		return nil, fmt.Errorf("%s %q is not an address such as https://egress.example.com", protocol.EgressURLVar, address)
-	}
-	if credential == "" {
-		return nil, fmt.Errorf("%s is required with %s", protocol.EgressProxyCredentialVar, protocol.EgressURLVar)
 	}
 
 	port := at.Port()

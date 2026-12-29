@@ -14,13 +14,10 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/mappers/inbound-delivery.mapper';
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
+import { isDeeperThan, MOST_RECEIVED_LEVELS } from '@platform/json/json-depth';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { notInList } from '@platform/persistence/drizzle/in-list';
-import {
-  isDeeperThan,
-  MOST_RECEIVED_BYTES,
-  MOST_RECEIVED_LEVELS,
-} from '@platform/persistence/received-json';
+import { MOST_RECEIVED_BYTES } from '@platform/persistence/received-json';
 import { storableJson } from '@platform/persistence/storable';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';

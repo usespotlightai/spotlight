@@ -4,6 +4,7 @@ import type { CommandHandlerPort } from '@shared-kernel/application/ports/comman
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { MarkChatReadCommand } from '@work/application/commands/chat.commands';
+import type { ChatReadingsPort } from '@work/application/ports/chat-readings.port';
 import type { ChatLoader } from '@work/application/services/chat-loader.service';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 
@@ -14,6 +15,7 @@ export class MarkChatReadHandler implements CommandHandlerPort<
   constructor(
     private readonly loader: ChatLoader,
     private readonly chats: ChatRepository,
+    private readonly readings: ChatReadingsPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -25,7 +27,14 @@ export class MarkChatReadHandler implements CommandHandlerPort<
         command.slug,
         command.readBy,
       );
-      const read = chat.markRead(UserId.of(command.readBy), this.clock.now());
+      const reader = UserId.of(command.readBy);
+
+      if (chat.scope.isShared) {
+        await this.readings.record(chat.id, reader, this.clock.now());
+        return;
+      }
+
+      const read = chat.markRead(reader, this.clock.now());
 
       if (read !== chat) {
         await this.chats.save(read);

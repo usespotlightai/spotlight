@@ -30,6 +30,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const ALLOWED = HookDecision.allowed();
+// A hook that continues on failure had no say, so nobody keeps the answer.
+const ALLOWED_AFTER_FAILURE = ALLOWED.withFailure();
 
 const setUp = (
   hooks: ListeningHook[],
@@ -59,6 +61,9 @@ const setUp = (
     ),
   };
 };
+
+const traceOf = (name: string) =>
+  done(name).trace ?? expect.unreachable('it leaves no trace');
 
 describe('RunBeforeHooks', () => {
   it('allows the event when every step succeeds, tracing each call', async () => {
@@ -96,7 +101,7 @@ describe('RunBeforeHooks', () => {
     await expect(before.decide(TASK, USING)).resolves.toEqual(
       HookDecision.denied(
         'Hook dba failed at step check and blocks on failure. Reason: could not reach https://dba.example.com: timed out',
-      ),
+      ).withFailure(),
     );
   });
 
@@ -113,10 +118,10 @@ describe('RunBeforeHooks', () => {
     await expect(blocking.before.decide(TASK, USING)).resolves.toEqual(
       HookDecision.denied(
         'Hook dba failed at step check and blocks on failure. Reason: the callback token could not be issued',
-      ),
+      ).withFailure(),
     );
     await expect(continuing.before.decide(TASK, USING)).resolves.toEqual(
-      ALLOWED,
+      ALLOWED_AFTER_FAILURE,
     );
   });
 
@@ -142,10 +147,10 @@ describe('RunBeforeHooks', () => {
     await expect(blocking.before.decide(TASK, USING)).resolves.toEqual(
       HookDecision.denied(
         'Hook dba is broken and blocks on failure. Reason: when No such key: gone',
-      ),
+      ).withFailure(),
     );
     await expect(continuing.before.decide(TASK, USING)).resolves.toEqual(
-      ALLOWED,
+      ALLOWED_AFTER_FAILURE,
     );
     expect(continuing.take).not.toHaveBeenCalled();
   });
@@ -172,7 +177,9 @@ describe('RunBeforeHooks', () => {
       () => failed('first'),
     );
 
-    await expect(before.decide(TASK, USING)).resolves.toEqual(ALLOWED);
+    await expect(before.decide(TASK, USING)).resolves.toEqual(
+      ALLOWED_AFTER_FAILURE,
+    );
     expect(take).toHaveBeenCalledTimes(1);
   });
 
@@ -186,6 +193,68 @@ describe('RunBeforeHooks', () => {
     await before.decide(TASK, USING);
 
     expect(take).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'failed' as const,
+      'The condition could not be evaluated, so the hook was asked. If an input can be missing, check for it first, as in has(event.inputs.sql).',
+    ],
+    [
+      'neither' as const,
+      'The condition gave neither true nor false, so the hook was asked. Compare the value, as in event.inputs.force == true.',
+    ],
+  ])(
+    'asks a hook that blocks where its condition %s, and says why',
+    async (condition, note) => {
+      const blocking = setUp(
+        [hookNamed('dba', ['check'], { blocks: true })],
+        () => ({ ...done('check'), denyReason: 'no' }),
+        () => condition,
+      );
+      const continuing = setUp(
+        [hookNamed('audit', ['check'])],
+        () => done('check'),
+        () => condition,
+      );
+
+      await expect(blocking.before.decide(TASK, USING)).resolves.toEqual(
+        HookDecision.denied('Hook dba denied the event. Reason: no'),
+      );
+      expect(blocking.calls.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ note }),
+      );
+      await expect(continuing.before.decide(TASK, USING)).resolves.toEqual(
+        ALLOWED,
+      );
+      expect(continuing.take).not.toHaveBeenCalled();
+    },
+  );
+
+  it('adds why it asked to what the trace says already, and to the denial of a step that failed', async () => {
+    const { before, calls } = setUp(
+      [hookNamed('dba', ['check'], { blocks: true })],
+      () => ({
+        ...failed('check'),
+        trace: { ...traceOf('check'), note: 'Its answer was cut.' },
+      }),
+      () => 'neither',
+    );
+
+    const { denyReason } = await before.decide(TASK, USING);
+
+    expect(denyReason).toMatch(
+      /^Hook dba failed at step check .* Reason: was answered 503\. The condition gave neither true nor false/,
+    );
+    expect(calls.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        note: expect.stringMatching(
+          /^The condition gave neither .* Its answer was cut\.$/,
+        ) as unknown,
+      }),
+    );
   });
 
   it('hands later steps the outputs of earlier ones', async () => {
@@ -263,7 +332,7 @@ describe('RunBeforeHooks', () => {
       await expect(before.decide(TASK, runStarting())).resolves.toEqual(
         added(
           'Hook failing-test could not add its text. Step extract failed: server-error',
-        ),
+        ).withFailure(),
       );
       expect(take).toHaveBeenCalledTimes(1);
     });
@@ -420,10 +489,10 @@ describe('RunBeforeHooks', () => {
     await expect(blocking.before.decide(TASK, USING)).resolves.toEqual(
       HookDecision.denied(
         'The condition of hook dba took too long, so the action was not allowed.',
-      ),
+      ).withFailure(),
     );
     await expect(continuing.before.decide(TASK, USING)).resolves.toEqual(
-      ALLOWED,
+      ALLOWED_AFTER_FAILURE,
     );
     expect(blocking.take).not.toHaveBeenCalled();
     expect(continuing.take).not.toHaveBeenCalled();

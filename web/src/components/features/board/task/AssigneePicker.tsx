@@ -21,6 +21,7 @@ import { useCommands } from '@/hooks/useCommands';
 import { useMe } from '@/hooks/useMe';
 import { heldUntilResumed } from '@/lib/hold';
 import { t } from '@/lib/i18n';
+import { nonEmpty } from '@/lib/non-empty';
 import type { Task } from '@/lib/task';
 import { cn } from '@/lib/utils';
 
@@ -174,6 +175,11 @@ export function AssigneePicker({
     ? t('board.assigneePicker.assignedTo', { name: assignee.name })
     : t('board.assigneePicker.assignTask');
 
+  // Somebody who is suspended takes no new task, but keeps those they have.
+  const offered = (members ?? []).filter(
+    (each) => !nonEmpty(each.suspendedAt) || each.id === assignee?.id,
+  );
+
   const assign = (person: Person | null) =>
     mutate({
       teamId,
@@ -215,7 +221,7 @@ export function AssigneePicker({
             )}
           </DropdownMenuItem>
 
-          {(members ?? []).map((member) => (
+          {offered.map((member) => (
             <DropdownMenuItem
               key={member.id}
               closeOnClick

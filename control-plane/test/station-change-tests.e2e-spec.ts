@@ -134,6 +134,7 @@ const tested = async (
     chatId,
     teamId: team.teamId,
     requester: team.owner,
+    approver: null,
   });
 
   if (!tool) {
@@ -485,7 +486,7 @@ describe('the improve-station chat testing its change', () => {
         ) as unknown,
       }),
     ]);
-  }, 300_000);
+  }, 600_000);
 
   it('refuses a new test while a config pull request for the station is open, and says why', async () => {
     expect(

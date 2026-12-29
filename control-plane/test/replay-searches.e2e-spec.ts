@@ -330,6 +330,7 @@ describe('DrizzleSearchRepository', () => {
       set: aSet(30),
       calibrates: true,
       budget: aBudget({ ceiling: 10 }),
+      keep: ['model'],
     })
       .recordReplayEndState(
         SEED,
@@ -356,6 +357,7 @@ describe('DrizzleSearchRepository', () => {
     const found = present(await searches.find(SEARCH_ID));
 
     expect(found.seed.replay.measured).toBe(37);
+    expect(found.keep).toEqual(['model']);
     expect(found.perRunCost.equals(search.perRunCost)).toBe(true);
     expect(found.proposals[0]?.replay.ceiling?.equals(funded)).toBe(true);
 

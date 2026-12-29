@@ -22,9 +22,12 @@ const rightsIn = (scope: InboxScope): string =>
   JSON.stringify([
     scope.workspaceId,
     scope.isAdmin,
-    ...[scope.teamsSeen, scope.teamsActedOn, scope.teamsJoined].map((teams) =>
-      [...teams].sort(),
-    ),
+    ...[scope.teamsSeen, scope.teamsActedOn].map((teams) => [...teams].sort()),
+    // Somebody who joined again starts with other unread notices.
+    [...scope.teamsJoined].map(([teamId, at]) => `${teamId} ${+at}`).sort(),
+    [...scope.teamActors]
+      .map(([teamId, each]) => [teamId, ...each.ids].join())
+      .sort(),
   ]);
 
 const subjectsOf = (touched: TouchedWork): readonly string[] => [

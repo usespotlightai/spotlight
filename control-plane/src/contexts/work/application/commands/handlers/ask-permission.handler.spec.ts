@@ -40,6 +40,7 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
@@ -167,7 +168,7 @@ const asking = (start: Task, inChat = false) => {
       const at = NotePosition.of(current.notes.length - 1);
 
       current = current.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,

@@ -13,6 +13,7 @@ import type { SignalReviewing } from '@change-review/application/services/signal
 import type { StackPushes } from '@change-review/application/services/stack-pushes.service';
 import type { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
 import type { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import type { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import type { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import type { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import type { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
@@ -278,6 +279,12 @@ export const changeReviewSubscribers = (
     'change-review.post-stack-comment-on-too-large',
     ['change-stack.too-large'],
     (event) => reactions.onTooLarge(event),
+    { callsOut: true },
+  ),
+  subscribing<ChangeStackFailed>(
+    'change-review.post-stack-comment-on-failed',
+    ['change-stack.failed'],
+    (event) => reactions.onFailed(event),
     { callsOut: true },
   ),
   subscribing<StackChecked>(

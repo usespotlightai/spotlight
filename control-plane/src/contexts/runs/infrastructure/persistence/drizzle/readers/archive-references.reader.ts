@@ -22,6 +22,7 @@ import {
   gt,
   isNotNull,
   isNull,
+  lt,
   lte,
   max,
   min,
@@ -33,6 +34,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 const newer = alias(workingCopyArchive, 'newer');
+const older = alias(workingCopyArchive, 'older');
 
 const startedFromIt = eq(run.startedFromArchiveId, workingCopyArchive.id);
 
@@ -41,10 +43,16 @@ const holdsTheRun = and(
   eq(startingPointHoldRun.runId, run.id),
 );
 
-const sameKey = and(
+const newerOfTheSame = and(
   eq(newer.workspaceId, workingCopyArchive.workspaceId),
   eq(newer.workingCopyKey, workingCopyArchive.workingCopyKey),
   gt(newer.completedAt, workingCopyArchive.completedAt),
+);
+
+const olderOfTheSame = and(
+  eq(older.workspaceId, workingCopyArchive.workspaceId),
+  eq(older.workingCopyKey, workingCopyArchive.workingCopyKey),
+  lt(older.completedAt, workingCopyArchive.completedAt),
 );
 
 const goneHolderOfIt = and(
@@ -57,6 +65,7 @@ const dueOf = (row: {
   readonly workingCopyKey: string;
   readonly grantedAt: Date;
   readonly supersededAt: Date | null;
+  readonly olderStored: boolean;
   readonly lastStartedFromAt: Date | null;
   readonly pinned: boolean;
 }): ArchiveDue => ({
@@ -64,6 +73,7 @@ const dueOf = (row: {
   workingCopyKey: WorkingCopyKey.parse(row.workingCopyKey),
   grantedAt: row.grantedAt,
   supersededAt: row.supersededAt,
+  olderStored: row.olderStored,
   lastStartedFromAt: row.lastStartedFromAt,
   pinned: row.pinned,
 });
@@ -128,6 +138,7 @@ export class DrizzleArchiveReferences implements ArchiveReferencesPort {
         supersededAt: this.supersededAt().mapWith(
           workingCopyArchive.completedAt,
         ),
+        olderStored: exists(this.olderStored()).mapWith(Boolean),
         lastStartedFromAt: this.lastStartedFromAt().mapWith(run.startedFromAt),
         pinned: exists(this.pinning()).mapWith(Boolean),
       })
@@ -151,10 +162,11 @@ export class DrizzleArchiveReferences implements ArchiveReferencesPort {
     // RETENTION_AFTER_SUPERSEDED_MS
     const supersededRetentionOver = sql`coalesce(${this.supersededAt()} <= ${supersededBy}, false)`;
     // RETENTION_AFTER_RELEASE_MS counts from the later of completion and the holder's release, which only the owner of
-    // the working copy knows, so it cannot be over before it is over since completion.
-    const releaseRetentionMayBeOver = lte(
-      workingCopyArchive.completedAt,
-      releasedBy,
+    // the working copy knows, so it cannot be over before it is over since completion. It lets nothing go while an
+    // older archive of the same working copy is stored.
+    const releaseRetentionMayBeOver = and(
+      lte(workingCopyArchive.completedAt, releasedBy),
+      not(exists(this.olderStored())),
     );
 
     return or(
@@ -178,7 +190,14 @@ export class DrizzleArchiveReferences implements ArchiveReferencesPort {
     return sql<Date | null>`(${this.db
       .select({ at: min(newer.completedAt) })
       .from(newer)
-      .where(sameKey)})`;
+      .where(newerOfTheSame)})`;
+  }
+
+  private olderStored() {
+    return this.db
+      .select({ one: sql`1` })
+      .from(older)
+      .where(olderOfTheSame);
   }
 
   private lastStartedFromAt() {

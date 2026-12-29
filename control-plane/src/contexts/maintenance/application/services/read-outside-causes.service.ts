@@ -101,20 +101,21 @@ export class ReadOutsideCauses implements PendingJobsPort {
   // Send-backs whose stored patterns cannot be read, by id: their team, and when that was last so.
   readonly #stuck = new Map<string, { team: string; at: number }>();
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const pass = { after: this.#after };
 
     // Kept once the pass ends or stops, so one that starts meanwhile misses nothing before the place this one reached.
     try {
-      await this.readDue(pass);
+      await this.readDue(pass, stopping);
     } finally {
       this.#after = pass.after;
     }
   }
 
-  private async readDue(pass: {
-    after: QueuedCorrection | null;
-  }): Promise<void> {
+  private async readDue(
+    pass: { after: QueuedCorrection | null },
+    stopping?: AbortSignal,
+  ): Promise<void> {
     const now = this.clock.now();
     const due = await this.corrections.causeUnread(AT_ONCE, pass.after, now, {
       corrections: this.#entries.resting(),
@@ -123,6 +124,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const outcomes: Outcome[] = [];
 
     for (const each of due) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       const { correction } = each;
       const asks = asksGitHub(each);
 
@@ -232,7 +237,11 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       // It still counts against its run, as any send-back without a known cause does; the team sees the cause is unknown and may retract it.
       if (unread.unknownReads + 1 >= UNKNOWN_READS) {
-        await this.corrections.causeUnknown(correction.id, now);
+        await this.corrections.causeUnknown(
+          correction.id,
+          unread.unknownReads,
+          now,
+        );
         this.logger.warn(
           { correctionId: correction.id.value, reads: unread.unknownReads + 1 },
           'GitHub never said whether a correction came of its base moving; its cause is shown as unknown',
@@ -242,6 +251,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       await this.corrections.causeUnknownUntil(
         correction.id,
+        unread.unknownReads,
         new Date(now.getTime() + UNKNOWN_AGAIN_MS),
       );
       return 'put-off';

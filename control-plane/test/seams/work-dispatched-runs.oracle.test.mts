@@ -545,6 +545,7 @@ class Spotlight {
               : null,
         }),
         runs,
+        { starting: async () => true },
       ).on(new DispatchOrdered(RUN, WORKSPACE));
     } catch (error) {
       // It is heard again later, as is everything whose record another changed first.

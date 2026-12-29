@@ -7,6 +7,7 @@ import type { DefinedIntegrationsPort } from '@integrations/application/ports/de
 import type { InboxLinksPort } from '@integrations/application/ports/inbox-links.port';
 import type {
   IntegrationRuntimePort,
+  ResolvedTool,
   ToolAnswer,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { MeteredCallsPort } from '@integrations/application/ports/metered-calls.port';
@@ -31,7 +32,9 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface RunTool {
   readonly declared: DeclaredTool;
@@ -41,6 +44,11 @@ export interface RunTool {
   defaultFor(input: string): unknown;
   effectKey(inputs: ToolCallInputs): string | null;
   call(inputs: ToolCallInputs): Promise<RunToolCall>;
+}
+
+interface RunTeam {
+  readonly teamId: TeamId;
+  readonly workspaceId: WorkspaceId;
 }
 
 export type RunToolCall =
@@ -70,18 +78,42 @@ export class ResolveToolForRun {
     run: RunAttemptRef,
     requester: UserId | null,
   ): Promise<RunTool | null> {
-    const teamId = task.teamId;
-    const definitions = await this.defined.ofTeam(teamId);
-    const resolved = await this.runtime.tool(definitions, tool, {
-      ...task,
-      runId: run.runId,
-      url: await this.links.task(task.workspaceId, task.teamId, task.taskId),
-    });
+    const resolved = await this.runtime.tool(
+      await this.defined.ofTeam(task.teamId),
+      tool,
+      {
+        ...task,
+        runId: run.runId,
+        url: await this.links.task(task.workspaceId, task.teamId, task.taskId),
+      },
+    );
 
-    if (!resolved) {
-      return null;
-    }
+    return resolved ? this.usable(resolved, tool, task, run, requester) : null;
+  }
 
+  // For the run of a named agent in a chat.
+  async resolveWithoutTask(
+    tool: ToolName,
+    team: RunTeam,
+    run: RunAttemptRef,
+    requester: UserId | null,
+  ): Promise<RunTool | null> {
+    const resolved = await this.runtime.toolWithoutTask(
+      await this.defined.ofTeam(team.teamId),
+      tool,
+      team.teamId,
+    );
+
+    return resolved ? this.usable(resolved, tool, team, run, requester) : null;
+  }
+
+  private async usable(
+    resolved: ResolvedTool,
+    tool: ToolName,
+    { teamId, workspaceId }: RunTeam,
+    run: RunAttemptRef,
+    requester: UserId | null,
+  ): Promise<RunTool> {
     const found = await this.callAuthResolver.connectionFor(
       teamId,
       resolved.integration,
@@ -128,7 +160,7 @@ export class ResolveToolForRun {
           await this.callAuthResolver.forRun(
             {
               teamId,
-              workspaceId: task.workspaceId,
+              workspaceId,
               run,
               injectedSecrets: resolved.injectedSecrets,
             },

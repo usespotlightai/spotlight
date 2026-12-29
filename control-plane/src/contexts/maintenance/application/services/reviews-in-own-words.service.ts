@@ -49,7 +49,7 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     this.#entries = apart.job(this.name);
   }
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
     const due = await this.reviews.due(AT_ONCE, now, this.#entries.resting());
 
@@ -60,6 +60,10 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     const outcomes: Outcome[] = [];
 
     for (const each of due) {
+      if (stopping?.aborted) {
+        break;
+      }
+
       const worked = await this.#entries.work(
         {
           key: each.id.value,

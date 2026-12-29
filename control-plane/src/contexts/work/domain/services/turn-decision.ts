@@ -41,6 +41,7 @@ export const TurnDecision = {
       currentStation: task.stationId,
       lastWords: turn.lastWords,
       unbacked: turn.unbacked,
+      stopRequested: turn.stopRequested,
     });
 
     if (turn.stopRequested || !turn.outcome.handsOver) {

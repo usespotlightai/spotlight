@@ -38,6 +38,15 @@ const vouchedWithoutCanary = ({
   change.proof?.control.verdict === 'held' &&
   !change.needsAPerson;
 
+// The canary tests what the pull request holds: it runs Spotlight's config, so beside another commit it would prove nothing about what merges.
+export const testingWhatItHolds = (
+  route: CanaryRoute,
+  isAtOwnCommit: boolean,
+): CanaryRoute =>
+  route.kind === 'canary' && !isAtOwnCommit
+    ? { kind: 'person', because: 'other-commit', days: route.days }
+    : route;
+
 export const canaryRouteOf = (
   outlook: CanaryOutlook,
   change: ProposedChange,

@@ -3,17 +3,23 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import {
   FILED_TASKS,
   type FiledTasksPort,
 } from '@work/application/ports/filed-tasks.port';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp } from './support/app';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
+import { writtenMeanwhile } from './support/written-meanwhile';
 
 let app: INestApplication;
 let db: DrizzleDatabase;
@@ -40,6 +46,36 @@ const filed = (agentCommands: readonly string[]) =>
     filedBy: team.owner,
     agentCommands,
   });
+
+describe('the note on a filed task', () => {
+  it('is on it once, also when its run writes the task at the same moment', async () => {
+    const taskId = await filed([]);
+    const told = 'A person dismissed the pattern this task fixes.';
+
+    // In the transaction of whoever tells it, as a dismissal does.
+    await writtenMeanwhile(
+      db,
+      (tx) =>
+        tx
+          .update(schema.task)
+          .set({ version: sql`${schema.task.version} + 1` })
+          .where(eq(schema.task.id, taskId.value)),
+      'update "task" set%',
+      () =>
+        app
+          .get<TransactionPort>(TRANSACTION)
+          .inTransaction(() =>
+            app.get<symbol, FiledTasksPort>(FILED_TASKS).note(taskId, told),
+          ),
+    );
+
+    expect(
+      (await tasks.find(taskId))?.notes
+        .map((each) => each.body.value)
+        .filter((each) => each === told),
+    ).toEqual([told]);
+  });
+});
 
 describe('the agent commands of a filed task', () => {
   it('keeps the agent commands its description has the agent run', async () => {

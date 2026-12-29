@@ -55,6 +55,19 @@ export class LineResuming {
     return handedToRun(this.dispatch, resumed, line);
   }
 
+  // The same task when the person holds it for no chat of theirs.
+  async released(task: Task, line: LineMap, person: UserId): Promise<Task> {
+    const released = task.releasedAsSuspended(person, {
+      line,
+      rank: await this.rankAt(task.resumeDestination(line, 'continue', null)),
+      at: this.clock.now(),
+    });
+
+    return released === task
+      ? task
+      : handedToRun(this.dispatch, released, line);
+  }
+
   async turnHeads(hold: Hold | null): Promise<readonly TurnHeads[]> {
     if (!hold) {
       return [];

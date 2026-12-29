@@ -9,6 +9,20 @@ import { required } from '@/lib/required';
 export const inviteKeys = {
   forWorkspace: (slug?: string) => ['invites', slug ?? null] as const,
   byToken: (token?: string) => ['invite', token ?? null] as const,
+  preview: (token?: string, viewerId?: string) =>
+    [...inviteKeys.byToken(token), viewerId ?? null] as const,
+};
+
+export const readWorkspaceInvites = async (
+  slug: string | undefined,
+  signal?: AbortSignal,
+): Promise<WorkspaceInviteResponseDto[]> => {
+  const { data } = await listWorkspaceInvites({
+    path: { slug: required(slug) },
+    signal,
+    throwOnError: true,
+  });
+  return data;
 };
 
 export function useWorkspaceInvites(
@@ -17,12 +31,6 @@ export function useWorkspaceInvites(
   return useQuery({
     queryKey: inviteKeys.forWorkspace(slug),
     enabled: Boolean(slug),
-    queryFn: async () => {
-      const { data } = await listWorkspaceInvites({
-        path: { slug: required(slug) },
-        throwOnError: true,
-      });
-      return data;
-    },
+    queryFn: () => readWorkspaceInvites(slug),
   });
 }

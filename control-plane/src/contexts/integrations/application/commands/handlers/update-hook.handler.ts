@@ -4,6 +4,7 @@ import type { HookCompilerPort } from '@integrations/application/ports/hook-comp
 import { HookProblems } from '@integrations/application/rendering/hook-problems';
 import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
+import { hookToSave } from '@integrations/application/services/hooks-to-save';
 import { signingSecretChange } from '@integrations/application/services/signing-secrets';
 import { HookDefinitionVersionConflictError } from '@integrations/domain/exceptions/hook-definition-version-conflict.error';
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
@@ -57,7 +58,7 @@ export class UpdateHookHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const compiled = this.compiler.compile(command.definition);
+      const compiled = hookToSave(this.compiler, command.definition);
 
       if (!compiled.ok) {
         return { outcome: 'invalid', problems: compiled.problems };

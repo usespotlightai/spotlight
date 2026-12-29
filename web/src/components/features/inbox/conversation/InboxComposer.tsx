@@ -4,6 +4,7 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { useAnswerInboxItem } from '@/hooks/api/useAnswerInboxItem';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
+import { useMentions } from '@/hooks/useMentions';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
 import { t } from '@/lib/i18n';
 import { answerPlaceholder } from '@/lib/inbox';
@@ -35,6 +36,7 @@ export function InboxComposer({
   const stop = useStopRun();
   const { line, station: currentStation } = useTaskStation(teamId, taskId);
   const shared = useSharedDraft(taskId);
+  const mentions = useMentions({ slug, teamId });
 
   return (
     <ChatInput
@@ -45,6 +47,7 @@ export function InboxComposer({
       running={stoppable}
       shared={shared}
       focusOnReply
+      mentions={mentions}
       settings={<FixedAgent agent={currentStation} />}
       below={
         <FixedRepositories

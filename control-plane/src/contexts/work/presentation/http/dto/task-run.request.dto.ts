@@ -57,4 +57,12 @@ export class SendTaskMessageRequestDto extends SendMessageRequestDto {
       'The id of the station where the sender saw the task. The message is refused when the task is at another station.',
   })
   readonly stationId?: string;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    example: false,
+    description:
+      'Whether it corrects the last answer that an agent gave on the task. A correction does not put the task on hold.',
+  })
+  readonly corrects?: boolean;
 }

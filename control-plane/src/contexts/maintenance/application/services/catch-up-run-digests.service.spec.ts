@@ -236,4 +236,14 @@ describe('catching up the run digests after a start', () => {
 
     expect(tried).toEqual(['run_1', 'run_2']);
   });
+
+  it('goes on from the same page when the process stopped it, and tries no failed attempt then', async () => {
+    const { job, asked, tried } = caughtUp([page('2'), page(null)]);
+
+    await job.processDue(AbortSignal.abort());
+    await job.processDue();
+
+    expect(asked.map((each) => each.after)).toEqual([null, null]);
+    expect(tried).toEqual([]);
+  });
 });

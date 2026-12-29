@@ -60,6 +60,7 @@ import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.v
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -69,6 +70,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const PULL_REQUESTS = {
@@ -396,6 +398,7 @@ const reacted = async (
   const updated = task.reactTo(outcome, {
     at: world.now,
     voice: Voice.fromHappening(payload.happening),
+    fromOutside: false,
     members: TEAM,
     attachments: [],
     ranksAtDestination: [],
@@ -524,7 +527,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
       return run ? task.dropUnstartedRun(run) : task;
     }
     case 'delete':
-      return task.deleted(LINE);
+      return task.deleted(LINE, world.now);
   }
 };
 

@@ -26,8 +26,6 @@ import { workspacePath } from '@/lib/workspace';
 
 const TITLE = t('pages.workspaceMembers.title');
 
-const DESCRIPTION = t('pages.workspaceMembers.description');
-
 export function WorkspaceMembers() {
   const { slug } = useParams();
   const [params] = useSearchParams();
@@ -50,7 +48,7 @@ export function WorkspaceMembers() {
 
   if (failed(found)) {
     return (
-      <SettingsPage title={TITLE} description={DESCRIPTION}>
+      <SettingsPage title={TITLE}>
         <SettingsSection>
           <CouldNotLoad
             what={t('pages.workspaceMembers.loadErrorSubject')}
@@ -78,13 +76,12 @@ export function WorkspaceMembers() {
 
   return (
     <>
-      <SettingsPage title={TITLE} description={DESCRIPTION}>
+      <SettingsPage title={TITLE} action={actions}>
         {show !== 'invited' && (
           <MembersList
             slug={slug}
             members={members}
             show={show}
-            action={actions}
             onEndAccess={setQuestion}
           />
         )}
@@ -102,7 +99,6 @@ export function WorkspaceMembers() {
             slug={slug}
             invites={invites}
             alone={show === 'invited'}
-            action={show === 'invited' ? actions : undefined}
           />
         )}
       </SettingsPage>

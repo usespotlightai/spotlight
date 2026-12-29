@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { EDITOR_NAMES, type EditorApp } from '@/lib/editor';
+import { api, json } from '@/mocks/http';
+import { useHandlers } from '@/mocks/overrides';
 import { world } from '@/mocks/world';
 import { blockedBy, relatedTo } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
@@ -13,6 +15,7 @@ import {
   pageStory,
   toggle,
 } from '@/stories/application';
+import { stackWait } from '@/test/fixtures/change-stack-cases';
 
 type TaskArgs = {
   readonly task:
@@ -145,6 +148,31 @@ export const WaitingForYou: Story = {
     await titled(canvas, 'Upgrade the Postgres driver');
     await expect(
       await canvas.findByRole('link', { name: /^Pull request\s*, open$/ }),
+    ).toBeVisible();
+  },
+};
+
+export const ItsChangeStackWaits: Story = {
+  name: 'Its change stack waits',
+  args: { task: 'task_postgres' },
+  beforeEach: () =>
+    useHandlers(
+      api.get('/teams/:teamId/tasks/:taskId/change-stack', () =>
+        json({
+          latest: {
+            repository: 'api',
+            state: 'generating',
+            checkStatus: null,
+            added: 61,
+            removed: 4,
+            waitsFor: stackWait('shared-draft'),
+          },
+        }),
+      ),
+    ),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Waiting for another change stack/),
     ).toBeVisible();
   },
 };

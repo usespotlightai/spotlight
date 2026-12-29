@@ -55,14 +55,23 @@ export const ProposalList = {
     };
   },
 
+  // Also those that somebody decided on already.
+  named(
+    list: readonly NumberedProposal[],
+    numbers: readonly number[],
+  ): readonly TaskProposal[] {
+    return [...new Set(numbers)].map((number) =>
+      numbered(list, number, 'replace'),
+    );
+  },
+
   replacedBy(
     list: readonly NumberedProposal[],
     numbers: readonly number[],
     by: ProposalPosition,
     at: Date,
   ): readonly TaskProposal[] {
-    return [...new Set(numbers)]
-      .map((number) => numbered(list, number, 'replace'))
+    return ProposalList.named(list, numbers)
       .filter((proposal) => proposal.isOpen)
       .map((proposal) => proposal.replace(by, at));
   },

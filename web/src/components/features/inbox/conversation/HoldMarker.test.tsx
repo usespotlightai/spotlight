@@ -17,6 +17,8 @@ const note = (over: Partial<Note>): Note => ({
   attachments: [],
   at: '2026-11-16T09:00:00.000Z',
   author: { id: 'user_1', name: 'Sam Rivera', image: null },
+  agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,
@@ -77,5 +79,25 @@ describe('HoldMarker', () => {
         'Sam Rivera resumed the line. Running again at Implementation.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('says only that the hold ended when no person ended it', () => {
+    const { container } = render(
+      <HoldMarker
+        note={note({
+          voice: 'world',
+          author: null,
+          resumption: {
+            next: 'continue',
+            station: 'Implementation',
+            summary: null,
+          },
+        })}
+      />,
+    );
+
+    expect(container).toHaveTextContent(
+      /^The hold ended\. Running again at Implementation\.$/,
+    );
   });
 });

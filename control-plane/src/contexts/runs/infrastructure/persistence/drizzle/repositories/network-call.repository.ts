@@ -131,6 +131,7 @@ const toCall = (row: Row): NetworkCall =>
       headers: row.headers,
       body: bytesOf(row.body),
       timeoutMs: row.timeoutMs,
+      confidentialHeaders: row.confidentialHeaders,
     }),
     secrets: row.secrets.map((each) => SecretName.of(each)),
     placement: RunnerPlacement.ofLabelGroups(row.placement),
@@ -197,6 +198,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
         headers: { ...added.request.headers },
         body: base64Of(added.request.body),
         timeoutMs: added.request.timeoutMs,
+        confidentialHeaders: [...added.request.confidentialHeaders],
         secrets: added.secrets.map((each) => each.value),
         placement: added.placement.labelGroups.map((group) => [...group]),
         ...secretsClaimColumns(added.secretsClaim),
@@ -224,6 +226,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
         : await this.context.db
             .update(networkCall)
             .set({
+              url: saved.request.url,
               headers: { ...saved.request.headers },
               body: base64Of(saved.request.body),
               ...secretsClaimColumns(saved.secretsClaim),

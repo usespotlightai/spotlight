@@ -40,14 +40,36 @@ const readAs = <T>(expression: Expression, error: unknown, fallback: T): T => {
   return fallback;
 };
 
+export type Truth = 'true' | 'false' | 'neither' | 'failed';
+
+/** What a condition says. It says neither where its answer is no bool, and has failed where it has none. */
+export const truthOf = (
+  expression: Expression,
+  against: CelVariables,
+): Truth => {
+  try {
+    const read = expression.evaluate(against);
+
+    return typeof read === 'boolean' ? (read ? 'true' : 'false') : 'neither';
+  } catch (error) {
+    return readAs(expression, error, 'failed');
+  }
+};
+
 export const isTrue = (
+  expression: Expression,
+  against: CelVariables,
+): boolean => truthOf(expression, against) === 'true';
+
+/** Whether a condition says false. One without an answer does not, and nobody hears of it: it is only asked again what it said as part of another. */
+export const isFalse = (
   expression: Expression,
   against: CelVariables,
 ): boolean => {
   try {
-    return expression.evaluate(against) === true;
-  } catch (error) {
-    return readAs(expression, error, false);
+    return expression.evaluate(against) === false;
+  } catch {
+    return false;
   }
 };
 

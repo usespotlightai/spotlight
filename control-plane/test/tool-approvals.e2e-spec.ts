@@ -15,6 +15,7 @@ import { CalledTool } from '@work/domain/value-objects/called-tool.vo';
 import { HarnessPermission } from '@work/domain/value-objects/harness-permission.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -213,7 +214,7 @@ describe('an approval a run asked for', () => {
 
     await tasks.save(
       task.answerAs(
-        { person: owner, team: MEMBER },
+        { person: owner, team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,
@@ -266,7 +267,7 @@ describe('an approval a run asked for', () => {
 
     await tasks.save(
       task.answerAs(
-        { person: owner, team: MEMBER },
+        { person: owner, team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,
@@ -318,7 +319,7 @@ describe('an approval a run asked for', () => {
 
     await tasks.save(
       task.answerAs(
-        { person: owner, team: MEMBER },
+        { person: owner, team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,
@@ -353,7 +354,7 @@ describe('an approval a run asked for', () => {
 
     await tasks.save(
       task.answerAs(
-        { person: owner, team: MEMBER },
+        { person: owner, team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,
@@ -487,7 +488,7 @@ describe('an approval a run asked for', () => {
 
     await tasks.save(
       task.answerAs(
-        { person: owner, team: MEMBER },
+        { person: owner, team: MEMBER, actors: everybodyActs },
         at,
         {
           line: null,

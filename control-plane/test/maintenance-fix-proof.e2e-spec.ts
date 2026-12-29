@@ -67,8 +67,10 @@ const work = partial<WorkPort>({
 const changed = new Map<string, readonly ChangedFile[]>();
 
 const fixChanges: FixChangesPort = {
-  changedIn: async (_workspaceId, pullRequest) =>
-    changed.get(pullRequest) ?? [],
+  changedIn: async (_workspaceId, pullRequest) => ({
+    files: changed.get(pullRequest) ?? [],
+    complete: true,
+  }),
 };
 
 const heads = new Map<string, string>();

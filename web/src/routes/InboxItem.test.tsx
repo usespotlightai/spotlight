@@ -129,6 +129,7 @@ const note = (over: Record<string, unknown> = {}) => ({
   position: 0,
   kind: 'asked',
   voice: 'station',
+  tagged: [],
   station: 'Triage',
   stationColor: '#edc12b',
   stationPosition: 0,
@@ -520,13 +521,11 @@ describe('InboxItem', () => {
       'Try again, the CI results are readable now.',
     );
     expect(
-      within(htmlElement(shown.closest('[data-note]'))).getByLabelText(
-        'Maya wrote this',
-      ),
+      within(htmlElement(shown.closest('[data-note]'))).getByText('Maya'),
     ).toBeInTheDocument();
   });
 
-  it('shows the message of a person without naming them', () => {
+  it('names the person who wrote a message', () => {
     waiting.mockReturnValue(
       item([
         note(),
@@ -534,6 +533,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'The retry queue.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Maya', image: null },
           coAuthors: [],
         }),
@@ -543,7 +543,7 @@ describe('InboxItem', () => {
     renderItem();
 
     expect(screen.getByText('The retry queue.')).toBeInTheDocument();
-    expect(screen.queryByText('Maya')).not.toBeInTheDocument();
+    expect(screen.getByText('Maya')).toBeInTheDocument();
   });
 
   it('keeps the prompt the station was given behind a disclosure', async () => {
@@ -571,6 +571,7 @@ describe('InboxItem', () => {
         position: 1,
         kind: 'answered',
         voice: 'person',
+        tagged: [],
         runId: null,
         author: { id: 'user_3', name: 'Sam', image: null },
         body: 'Per token.',
@@ -607,7 +608,7 @@ describe('InboxItem', () => {
       expect(visit).toHaveTextContent('Limit per token.');
       expect(visit).not.toHaveTextContent('Return 429.');
       expect(screen.getByText('Per token.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
       expect(
         screen.queryByText('Per workspace or per token?'),
       ).not.toBeInTheDocument();
@@ -657,7 +658,7 @@ describe('InboxItem', () => {
       await waitFor(() =>
         expect(screen.getAllByText('Per token.')).toHaveLength(1),
       );
-      expect(screen.getByLabelText('Sam wrote this')).toBeInTheDocument();
+      expect(screen.getByText('Sam')).toBeInTheDocument();
     });
 
     it('says when a visit passed the task back', () => {
@@ -766,6 +767,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'A person wrote this.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -815,6 +817,7 @@ describe('InboxItem', () => {
           position: 1,
           body: 'The retry queue.',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -898,6 +901,7 @@ describe('InboxItem', () => {
             kind: 'answered',
             body: 'Check the cap too.',
             voice: 'person',
+            tagged: [],
             author: { id: 'user_2', name: 'Leon', image: null },
           }),
         ]),
@@ -1006,14 +1010,14 @@ describe('InboxItem', () => {
       waiting.mockReturnValue([{ ...only, standing: null, answerable: false }]);
     });
 
-    it('leaves the answer to its assignee', () => {
+    it('leaves the answer to the team', () => {
       renderItem();
 
       expect(
         screen.queryByRole('textbox', { name: /Answer/ }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByText(/Only the assignee can reply here/),
+        screen.getByText(/Only team members can reply here/),
       ).toBeInTheDocument();
     });
   });
@@ -1089,6 +1093,7 @@ describe('InboxItem', () => {
           body: 'The retry queue.',
           at: '2026-08-29T14:35:00.000Z',
           voice: 'person',
+          tagged: [],
           author: { id: 'user_2', name: 'Leon', image: null },
           coAuthors: [],
         }),
@@ -1186,6 +1191,7 @@ describe('InboxItem', () => {
       position: 1,
       kind: 'answered',
       voice: 'person',
+      tagged: [],
       runId: null,
       body: 'Drain webhook-retries first.',
       at: '2026-08-29T12:10:00.000Z',

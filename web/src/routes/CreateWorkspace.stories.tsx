@@ -2,7 +2,7 @@ import type { Meta, StoryContext, StoryObj } from '@storybook/react-vite';
 import { expect, screen, waitFor } from 'storybook/test';
 
 import type { CreateWorkspaceRequestDto } from '@/lib/api';
-import { api, json } from '@/mocks/http';
+import { api, json, problem } from '@/mocks/http';
 import { useHandlers } from '@/mocks/overrides';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -31,9 +31,15 @@ const nameTeam = async (user: User) => {
   await user.click(screen.getByRole('button', { name: 'Continue' }));
 };
 
+const nameAgent = async (user: User) => {
+  await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Juno');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+};
+
 const create = async (user: User, name: string) => {
   await nameWorkspace(user, name);
   await nameTeam(user);
+  await nameAgent(user);
   await user.click(await screen.findByRole('button', { name: /^Role:/ }));
   await user.click(
     await screen.findByRole('menuitemradio', { name: 'Founder' }),
@@ -71,10 +77,36 @@ export const NamingTheFirstTeam: Story = {
   },
 };
 
+export const NamingTheFirstAgent: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await nameWorkspace(userEvent, 'Northwind');
+    await nameTeam(userEvent);
+    await expect(
+      await canvas.findByRole('heading', { name: 'Name your first agent' }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+    await expect(
+      canvas.getByRole('button', { name: 'Continue' }),
+    ).toBeDisabled();
+    await userEvent.type(
+      canvas.getByRole('textbox', { name: 'Name' }),
+      'Ada Love',
+    );
+    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'AdaLove',
+    );
+    await userEvent.click(canvas.getByRole('radio', { name: 'Clover' }));
+    await userEvent.click(canvas.getByRole('radio', { name: 'Purple' }));
+    await expect(canvas.getByRole('radio', { name: 'Clover' })).toBeChecked();
+    await expect(canvas.getByRole('radio', { name: 'Purple' })).toBeChecked();
+  },
+};
+
 export const TellingUsAboutYou: Story = {
   play: async ({ canvas, userEvent }) => {
     await nameWorkspace(userEvent, 'Northwind');
     await nameTeam(userEvent);
+    await nameAgent(userEvent);
     await expect(
       await canvas.findByRole('heading', { name: 'Tell us about you' }),
     ).toBeVisible();
@@ -134,6 +166,27 @@ export const AddressTaken: Story = {
         'This workspace URL is taken. Go back and choose another.',
       ),
     ).toBeVisible();
+  },
+};
+
+export const AgentCouldNotBeCreated: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.post('/teams/:teamId/agents', () =>
+        problem(503, 'Couldn’t create the agent. Try again.'),
+      ),
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await create(userEvent, 'Northwind');
+    await expect(
+      await screen.findByText('Couldn’t create the agent. Try again.'),
+    ).toBeVisible();
+    // The workspace exists by now, so only the agent is tried again.
+    await expect(canvas.queryByRole('button', { name: 'Back' })).toBeNull();
+    await expect(
+      canvas.getByRole('button', { name: 'Create agent' }),
+    ).toBeEnabled();
   },
 };
 

@@ -215,6 +215,7 @@ const heardOf = (
           {
             at,
             voice: Voice.world(),
+            fromOutside: false,
             attachments: [],
             ranksAtDestination: [],
             members: TeamMembers.of([]),

@@ -6,6 +6,7 @@ import {
 } from '@lines/domain/value-objects/search-policy.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { SEARCHABLE_FIELDS } from '@shared-kernel/domain/value-objects/searchable-field';
 import { describe, expect, it } from 'vitest';
 
 const fieldOf = (made: () => unknown): string | null => {
@@ -36,7 +37,63 @@ describe('LineSearchPolicy', () => {
       catastropheMargin: 0.25,
       gateTasks: 6,
       gateWaitDays: 21,
+      keep: [],
     });
+  });
+
+  it('keeps the fields it names, in one order, and nothing by default', () => {
+    expect(LineSearchPolicy.DEFAULT.keep).toEqual([]);
+    expect(
+      LineSearchPolicy.of({ keep: ['model', 'harness', 'model'] }).keep,
+    ).toEqual(['harness', 'model']);
+    expect(
+      LineSearchPolicy.of({ keep: ['model', 'harness'] }).equals(
+        LineSearchPolicy.of({ keep: ['harness', 'model'] }),
+      ),
+    ).toBe(true);
+    expect(
+      LineSearchPolicy.of({ keep: ['model'] }).equals(LineSearchPolicy.DEFAULT),
+    ).toBe(false);
+  });
+
+  it('keeps only fields a search may change, and leaves it one that changes how the station runs', () => {
+    const everyRunField = SEARCHABLE_FIELDS.filter(
+      (each) => each !== 'description',
+    );
+
+    expect(() => LineSearchPolicy.of({ keep: ['judge'] })).toThrow(
+      'Search keep must list only fields a search may change (prompt, harness, model, effort, profile, skills, tools, decisions, memories, description), not judge.',
+    );
+    for (const keep of [SEARCHABLE_FIELDS, everyRunField]) {
+      expect(() => LineSearchPolicy.of({ keep })).toThrow(
+        'Search keep must leave at least one field besides description for the search to change.',
+      );
+      expect(fieldOf(() => StationSearchOverride.of({ keep }))).toBe('keep');
+    }
+    expect(
+      LineSearchPolicy.of({ keep: everyRunField.slice(1) }).keep,
+    ).toHaveLength(8);
+  });
+
+  it('gives a station the fields its line keeps, unless the station names its own, or none', () => {
+    const line = LineSearchPolicy.of({ keep: ['model'] });
+    const kept = (keep?: readonly string[]) =>
+      line.resolvedFor({
+        kind: 'work',
+        search: StationSearchOverride.of({ keep }),
+      })?.keep;
+
+    expect(line.resolvedFor({ kind: 'work', search: null })?.keep).toEqual([
+      'model',
+    ]);
+    expect(kept()).toEqual(['model']);
+    expect(kept(['prompt'])).toEqual(['prompt']);
+    expect(kept([])).toEqual([]);
+    expect(
+      StationSearchOverride.of({ keep: [] }).equals(
+        StationSearchOverride.of({}),
+      ),
+    ).toBe(false);
   });
 
   it('takes a catastrophe margin above 0 and at most 1', () => {

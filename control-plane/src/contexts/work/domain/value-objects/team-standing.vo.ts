@@ -41,6 +41,11 @@ export class TeamStanding {
     return this.reach === 'member';
   }
 
+  // An admin who is not on the team does not read what the team and its agents say.
+  get readsTeamChats(): boolean {
+    return this.reach === 'member';
+  }
+
   assertActsOnTasks(unseen: () => Error): void {
     if (!this.seesTasks) {
       throw unseen();

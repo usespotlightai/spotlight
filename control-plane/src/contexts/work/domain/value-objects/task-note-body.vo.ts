@@ -228,6 +228,19 @@ export class TaskNoteBody {
       : TaskNoteBody.of(`${said}\n\n${words.value}`);
   }
 
+  /** The line has to know that no person said it, for when a person says something else. */
+  static answeredByAgent(name: string, words: TaskNoteBody): TaskNoteBody {
+    return TaskNoteBody.of(
+      `${name}, an agent of the team, answered this. If a person says something else, follow the person.\n\n${words.value}`,
+    );
+  }
+
+  static corrects(name: string, words: TaskNoteBody): TaskNoteBody {
+    return TaskNoteBody.of(
+      `A person corrected the answer of ${name}. Where the two differ, follow the person.\n\n${words.value}`,
+    );
+  }
+
   static fromInput(
     raw: string,
     attachments: readonly Attachment[] = [],
@@ -269,9 +282,28 @@ export class TaskNoteBody {
         ? `The person moved the task to ${at.name.value}. It waits there until someone starts it.`
         : `The person handed the task to the line. It is at ${at.name.value}, and the line works on it from now on.`;
 
+    return TaskNoteBody.withoutTheChat(moved);
+  }
+
+  static releasedFromChat(at: {
+    name: StationName;
+    isCompleted: boolean;
+  }): TaskNoteBody {
+    return TaskNoteBody.withoutTheChat(
+      at.isCompleted
+        ? `The hold ended, and the task moved to ${at.name.value}, so the task is done.`
+        : `The hold ended. The task is at ${at.name.value}, and the line works on it from now on.`,
+    );
+  }
+
+  private static withoutTheChat(moved: string): TaskNoteBody {
     return TaskNoteBody.of(
       `${moved} Do not push to its branch again. When the person asks for more changes, make them on a new branch.`,
     );
+  }
+
+  static released(resumed: TaskNoteBody): TaskNoteBody {
+    return TaskNoteBody.of(`The hold ended. ${resumed.value}`);
   }
 
   static movesOnResume(

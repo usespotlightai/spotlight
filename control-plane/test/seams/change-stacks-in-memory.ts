@@ -6,6 +6,7 @@ import { QuestionAnswerVersionConflictError } from '@change-review/domain/except
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
+import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import {
   Diff,
   type DiffFile,
@@ -32,7 +33,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const TASK = TaskId.of('task_1');
+export const TASK = TaskId.of('task_1');
 
 export const SILENT: LoggerPort = {
   debug: () => undefined,
@@ -41,10 +42,10 @@ export const SILENT: LoggerPort = {
   error: () => undefined,
 };
 
-// A change of as many files, with one hunk in each: h1 in a.ts, h2 in b.ts.
+// A change of as many files, with one hunk in each: h1 in a.ts, h2 in b.ts. Another `turn` of it wrote other code.
 const PATHS = ['a.ts', 'b.ts', 'c.ts', 'd.ts'] as const;
 
-const changeOf = (files: number): Diff =>
+const changeOf = (files: number, turn = 0): Diff =>
   Diff.of(
     PATHS.slice(0, files).map((path, at): DiffFile => ({
       path,
@@ -58,13 +59,14 @@ const changeOf = (files: number): Diff =>
           oldLines: 1,
           newStart: 1,
           newLines: 1,
-          patch: `@@ -1 +1 @@\n-before\n+after in ${path}`,
+          patch: `@@ -1 +1 @@\n-before\n+after in ${path}${turn === 0 ? '' : `, turn ${turn}`}`,
         },
       ],
     })),
   );
 
-const factsAbout = (diff: Diff): StackFacts =>
+// `bound`: the code of h2 took the place of that of h1, so both belong in one layer.
+const factsAbout = (diff: Diff, bound: boolean): StackFacts =>
   StackFacts.of({
     hunks: diff.hunks.map((each) => ({
       hunk: each.id,
@@ -77,7 +79,16 @@ const factsAbout = (diff: Diff): StackFacts =>
       defines: [],
       outside: [],
     })),
-    links: [],
+    links: bound
+      ? [
+          {
+            kind: 'replaces',
+            from: HunkId.of('h2'),
+            to: HunkId.of('h1'),
+            because: ['sign'],
+          },
+        ]
+      : [],
     imports: [],
   });
 
@@ -85,8 +96,9 @@ export const begunStack = (
   id: string,
   now: Date,
   taskStacks: readonly ChangeStack[] = [],
+  over: { request?: CheckRequest; bound?: boolean; turn?: number } = {},
 ): ChangeStack => {
-  const diff = changeOf(2);
+  const diff = changeOf(2, over.turn);
 
   return ChangeStack.startGeneration({
     id: ChangeStackId.of(id),
@@ -100,8 +112,8 @@ export const begunStack = (
     repository: 'widgets',
     base: null,
     diff,
-    facts: factsAbout(diff),
-    request: null,
+    facts: factsAbout(diff, over.bound === true),
+    request: over.request ?? null,
     taskStacks,
     now,
   });
@@ -178,6 +190,25 @@ export const stacksInMemory = (): StoredStacks => {
       ofTask: async (taskId) =>
         all()
           .filter((each) => each.taskId?.equals(taskId) ?? false)
+          .map(copy),
+      inLineWith: async (ids) => {
+        const wanted = all().filter((each) =>
+          ids.some((id) => id.equals(each.id)),
+        );
+
+        return all()
+          .filter(
+            (each) =>
+              wanted.includes(each) ||
+              wanted.some(
+                (one) => one.taskId !== null && each.taskId?.equals(one.taskId),
+              ),
+          )
+          .map((each) => each.inLine);
+      },
+      ofIds: async (ids) =>
+        all()
+          .filter((each) => ids.some((id) => id.equals(each.id)))
           .map(copy),
       ofRun: async (runId) =>
         all()

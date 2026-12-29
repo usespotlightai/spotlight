@@ -107,7 +107,7 @@
     }
   },
   "team": {
-    "agent": "Agent",
+    "chats": "Chats",
     "runs": "Runs",
     "insights": "Insights",
     "memory": "Memory"
@@ -122,8 +122,8 @@
     "error": "Couldn’t add member."
   },
   "useAgentChatTrail": {
-    "agent": "Agent",
-    "chat": "Chat"
+    "chat": "Chat",
+    "chats": "Chats"
   },
   "useAttachments": {
     "uploadError": "Upload failed",
@@ -274,8 +274,6 @@
     "hoursAgo": "{{hours}}h ago"
   },
   "apiSpec": {
-    "toolCount_one": "{{count}} tool",
-    "toolCount_other": "{{count}} tools",
     "kind": {
       "openapi": "OpenAPI spec",
       "graphql": "GraphQL schema",
@@ -329,5 +327,17 @@
   "useEndMemberAccess": {
     "suspendError": "Couldn’t suspend member.",
     "changeRoleError": "Couldn’t change role."
+  },
+  "useAddAgent": {
+    "error": "Couldn’t create the agent. Try again."
+  },
+  "useCorrectAnswer": {
+    "error": "Couldn’t send the correction. Try again."
+  },
+  "dismissalForm": {
+    "dismiss": "Dismiss",
+    "reasonLabel": "Reason for dismissing {{name}}",
+    "dismissLabel": "Dismiss {{name}}",
+    "reasonPlaceholder": "Tell the agent why (optional)"
   }
 }

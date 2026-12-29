@@ -1,16 +1,18 @@
-import { Check, ChevronDown } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
+import { MeetAgentStep } from '@/components/features/onboarding/MeetAgentStep';
 import {
   SetupAbout,
   type SetupAboutProps,
 } from '@/components/features/onboarding/SetupAbout';
 import { SetupSkillCommand } from '@/components/features/onboarding/SetupSkillCommand';
+import { SetupStep } from '@/components/features/onboarding/SetupStep';
 import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useAgentsOfTeam } from '@/hooks/api/useAgents';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
 import type { SetupStepResponseDto } from '@/lib/api/types.gen';
@@ -18,7 +20,6 @@ import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { runnersPath } from '@/lib/runner';
-import { cn } from '@/lib/utils';
 
 type SetupStepsProps = {
   teamId: string;
@@ -27,104 +28,12 @@ type SetupStepsProps = {
   resolved: boolean;
 };
 
-type StepProps = {
-  step: SetupStepResponseDto;
-  action: ReactNode;
-  disabled: boolean;
-};
-
-function Step({ step, action, disabled }: StepProps) {
-  const [expanded, setExpanded] = useState(false);
-
-  const revisable = step.done && Boolean(action);
-  const showAction = !step.done || expanded;
-
-  const [clipped, setClipped] = useState(!showAction);
-  if (!showAction && !clipped) {
-    setClipped(true);
-  }
-
-  const heading = (
-    <div>
-      <p className="font-medium text-foreground text-sm leading-6">
-        {step.title}
-      </p>
-      <p className="text-muted-foreground text-sm leading-6">
-        {step.description}
-      </p>
-    </div>
-  );
-
-  return (
-    <li className="flex items-start gap-3">
-      <span
-        aria-hidden
-        className={
-          step.done
-            ? 'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500'
-            : 'mt-1 size-4 shrink-0 rounded-full border border-muted-foreground/40'
-        }
-      >
-        {step.done && <Check className="size-3" />}
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col items-start">
-        {revisable ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((open) => !open)}
-            aria-expanded={expanded}
-            className="flex w-full items-start justify-between gap-2 text-left outline-none"
-          >
-            {heading}
-            <ChevronDown
-              className={cn(
-                'mt-1.5 size-3.5 shrink-0 text-muted-foreground transition-transform duration-200',
-                expanded && 'rotate-180',
-              )}
-              aria-hidden
-            />
-          </button>
-        ) : (
-          heading
-        )}
-
-        {Boolean(action) && (
-          <div
-            className={cn(
-              'grid w-full transition-all duration-200 ease-out',
-              showAction
-                ? 'grid-rows-[1fr] opacity-100'
-                : 'grid-rows-[0fr] opacity-0',
-            )}
-            onTransitionEnd={() => {
-              if (showAction) {
-                setClipped(false);
-              }
-            }}
-          >
-            <div
-              className={cn('min-h-0 min-w-0', clipped && 'overflow-hidden')}
-            >
-              <div
-                className={cn('pt-4', disabled && 'opacity-50')}
-                inert={disabled}
-              >
-                {action}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </li>
-  );
-}
-
 export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const { slug } = useParams();
   const query = useOnboarding(teamId);
   const onboarding = query.data;
   const github = useGitHub(slug);
+  const agent = useAgentsOfTeam(slug, teamId).at(0);
 
   if (nonEmpty(slug) && (loading(query) || loading(github))) {
     return <SetupStepsSkeleton about={about} />;
@@ -179,12 +88,24 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
       <ul className="flex flex-col gap-5">
         {onboarding.steps.map((step) => (
-          <Step
-            key={step.key}
-            step={step}
-            action={goAndDoIt(step)}
-            disabled={resolved && step.key !== 'configuration'}
-          />
+          <Fragment key={step.key}>
+            <SetupStep
+              title={step.title}
+              description={step.description}
+              done={step.done}
+              action={goAndDoIt(step)}
+              disabled={resolved && step.key !== 'configuration'}
+            />
+
+            {step.key === 'harness' && agent && (
+              <MeetAgentStep
+                slug={slug}
+                teamId={teamId}
+                agent={agent}
+                hostConnected={step.done}
+              />
+            )}
+          </Fragment>
         ))}
       </ul>
     </div>

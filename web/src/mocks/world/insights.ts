@@ -659,6 +659,19 @@ const loadOf = (teamId: string, window: Window, unanswered: number) => {
   };
 };
 
+// Agents took the questions of some runs that nobody on the team had to act on.
+const agentAnswersOf = (runs: readonly HistoryRun[]) => {
+  const answered = Math.floor(
+    runs.filter((run) => run.humanAction === null).length / 5,
+  );
+
+  return {
+    answered,
+    passedOn: Math.floor(answered / 4),
+    corrected: Math.floor(answered / 10),
+  };
+};
+
 const lastActOf = (runs: readonly HistoryRun[], personId: string) =>
   runs
     .filter((run) => run.openedBy === personId)
@@ -722,6 +735,7 @@ export const peopleOf = (
       ),
       dismissed: changeOf(load.dismissed, before.dismissed, 'down'),
     },
+    agentAnswers: agentAnswersOf(now),
     adoption: {
       activeCount: active.length,
       activeChange: changeOf(active.length, activeIn(span.before).length, 'up'),

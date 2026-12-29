@@ -559,36 +559,39 @@ describe('AssistSessions', () => {
   });
 
   describe('withdrawing a session', () => {
-    it.each([true, false])(
-      'cancels its run while no runner took it, and says whether it will never start: %s',
-      async (unstarted) => {
-        for (const queued of [true, false]) {
-          const { service, sessions, cancelledUnstarted, ordered } = servicing({
-            unstarted,
-          });
-          await (queued ? ordered() : service.request(ORDER));
-          const before = [...sessions.stored.values()];
+    it.each([
+      { unstarted: true, queued: true, says: 'withdrawn' },
+      { unstarted: true, queued: false, says: 'withdrawn' },
+      { unstarted: false, queued: true, says: 'under-way' },
+      { unstarted: false, queued: false, says: 'not-queued-yet' },
+    ])(
+      'cancels its run while no runner took it: $says where the run was cancelled: $unstarted, and queued: $queued',
+      async ({ unstarted, queued, says }) => {
+        const { service, sessions, cancelledUnstarted, ordered } = servicing({
+          unstarted,
+        });
+        await (queued ? ordered() : service.request(ORDER));
+        const before = [...sessions.stored.values()];
 
-          await expect(service.withdraw(ORDER)).resolves.toBe(unstarted);
-          expect(cancelledUnstarted).toEqual(['id_2']);
-          // The end of its run fails it, as any other.
-          expect([...sessions.stored.values()]).toEqual(before);
-        }
+        await expect(service.withdraw(ORDER)).resolves.toBe(says);
+        expect(cancelledUnstarted).toEqual(['id_2']);
+        // The end of its run fails it, as any other.
+        expect([...sessions.stored.values()]).toEqual(before);
       },
     );
 
     it('has nothing to cancel for a session never ordered or one that failed', async () => {
       const { service, cancelledUnstarted, ordered } = servicing();
 
-      await expect(service.withdraw(ORDER)).resolves.toBe(true);
+      await expect(service.withdraw(ORDER)).resolves.toBe('withdrawn');
 
       await ordered();
       await service.runEnded({ runId: 'id_2', failed: true, endedAt: NOW });
 
-      await expect(service.withdraw(ORDER)).resolves.toBe(true);
+      await expect(service.withdraw(ORDER)).resolves.toBe('withdrawn');
       await expect(
         service.withdraw({ ...ORDER, workspaceId: 'ws_2' }),
-      ).resolves.toBe(true);
+      ).resolves.toBe('withdrawn');
       expect(cancelledUnstarted).toEqual([]);
     });
 
@@ -597,7 +600,7 @@ describe('AssistSessions', () => {
       await ordered();
       await service.submit(submitted({ score: 0.5 }));
 
-      await expect(service.withdraw(ORDER)).resolves.toBe(false);
+      await expect(service.withdraw(ORDER)).resolves.toBe('under-way');
       expect(cancelledUnstarted).toEqual([]);
     });
   });

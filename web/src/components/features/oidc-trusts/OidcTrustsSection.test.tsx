@@ -91,15 +91,13 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByText(
-        'No OIDC trusts yet. Define one in Terraform so CI jobs can use short-lived tokens without storing a key.',
-      ),
+      screen.getByText('No OIDC trusts yet. Define one in Terraform.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('counts the trusts, and says of each when it last issued a token', () => {
+  it('lists the trusts, and says of each when it last issued a token', () => {
     listed.mockReturnValue([
       trust(),
       trust({
@@ -112,7 +110,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /^OIDC trusts\s*2$/ }),
+      screen.getByRole('heading', { level: 2, name: 'OIDC trusts' }),
     ).toBeInTheDocument();
     expect(screen.getByText('infra-apply')).toBeInTheDocument();
     expect(screen.getByText('infra-plan')).toBeInTheDocument();
@@ -120,14 +118,14 @@ describe('OidcTrustsSection', () => {
     expect(screen.getByText('Never issued a token')).toBeInTheDocument();
   });
 
-  it('shows the description of a trust in two lines, and all of it in the tooltip', () => {
+  it('shows the description of a trust in one line, and all of it in the tooltip', () => {
     const description = 'Applies the platform from main. '.repeat(20).trim();
     listed.mockReturnValue([trust({ description })]);
 
     renderPage();
 
     const [shown] = screen.getAllByText(description);
-    expect(shown).toHaveClass('line-clamp-2');
+    expect(shown).toHaveClass('line-clamp-1');
     expect(shown).toHaveAccessibleDescription(description);
   });
 

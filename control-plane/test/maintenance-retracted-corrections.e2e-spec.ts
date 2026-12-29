@@ -42,6 +42,7 @@ import { eventually } from './support/eventually';
 import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
+import { writtenMeanwhile } from './support/written-meanwhile';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -512,6 +513,43 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
       expect.objectContaining({ found: null }),
     ]);
   });
+
+  it.each([
+    ['put', true],
+    ['delete', false],
+  ] as const)(
+    'is changed once by a person (%s) while Spotlight writes it at the same moment',
+    async (method, retracted) => {
+      const recorded = await recordedFor(randomInt(1, 1_000_000_000));
+
+      if (!retracted) {
+        await retraction('put', recorded.id).expect(200);
+      }
+
+      const [before] = await correctionsOf(recorded.key);
+      const answered = await writtenMeanwhile(
+        db,
+        (tx) =>
+          tx
+            .update(schema.correction)
+            .set({ version: sql`${schema.correction.version} + 1` })
+            .where(eq(schema.correction.id, recorded.id)),
+        'update "correction" set%',
+        async () => retraction(method, recorded.id).expect(200),
+      );
+      const [after] = await correctionsOf(recorded.key);
+
+      expect(bodyOf<TaskCorrectionBody>(answered)).toMatchObject({
+        id: recorded.id,
+        retracted,
+      });
+      expect(after).toMatchObject({
+        outsideCause: retracted ? 'retracted' : null,
+        // The other writer’s, and the person’s one.
+        version: before.version + 2,
+      });
+    },
+  );
 
   it('is retracted when its review was dismissed before Spotlight recorded the review', async () => {
     const reviewId = randomInt(1, 1_000_000_000);

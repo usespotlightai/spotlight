@@ -62,4 +62,40 @@ describe('ChatMessageBody.fromInput', () => {
 
     expect(cut.value).toMatch(/^x?(?:🚀)+…$/u);
   });
+
+  it('has a notice for the agent under its words', () => {
+    const body = ChatMessageBody.of('Why?').withNotice(
+      'Also tagged here: Milo.',
+    );
+
+    expect(body.words).toBe('Why?');
+    expect(body.notice).toBe('Also tagged here: Milo.');
+    expect(body.value).toBe('Why?\n\nAlso tagged here: Milo.');
+  });
+
+  it('has room for a notice up to its limit', () => {
+    const body = ChatMessageBody.of('Why?');
+
+    expect(body.withNotice('n'.repeat(body.room)).value).toHaveLength(
+      ChatMessageBody.MAX_LENGTH,
+    );
+    expect(() => body.withNotice('n'.repeat(body.room + 1))).toThrow(
+      InvalidChatMessageError,
+    );
+  });
+
+  it('refuses a notice that says nothing', () => {
+    expect(() => ChatMessageBody.of('Why?').withNotice(' \n')).toThrow(
+      InvalidChatMessageError,
+    );
+  });
+
+  it('is not the same as one whose writer said the notice', () => {
+    const told = ChatMessageBody.of('Why?').withNotice('Now?');
+
+    expect(told.equals(ChatMessageBody.of('Why?\n\nNow?'))).toBe(false);
+    expect(told.equals(ChatMessageBody.of('Why?').withNotice('Now?'))).toBe(
+      true,
+    );
+  });
 });

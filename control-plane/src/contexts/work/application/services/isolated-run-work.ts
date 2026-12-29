@@ -41,6 +41,8 @@ export class IsolatedRunWork implements RunWork {
     throw new NotAllowedForIsolatedRunError(`use the repository ${name}`);
   }
 
+  readonly artifactSource = null;
+
   readonly limitsPushes = false;
 
   async pushRefusal(): Promise<string | null> {

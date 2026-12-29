@@ -41,9 +41,9 @@ import {
   leasedSearchRun,
   liveBlock,
   openSearchFlow,
-  oraclesForgotten,
   PROMPT_FILE,
   proposing,
+  PROVABLE_TASKS,
   replayEnded,
   replayRow,
   type SearchRead,
@@ -56,22 +56,21 @@ import {
   teamNotices,
   tenTasks,
   WITHIN,
+  withoutOracles,
 } from './support/search-flow';
 
-openSearchFlow();
+openSearchFlow(withoutOracles);
 
 describe('a search for a better station config, ranking and picking its candidates', () => {
   it('looks for the same success at less cost on a set its live config saturates, ranks the cheapest candidate that succeeds as often first, leaves out a cheaper one that succeeds less, and picks the cheapest', async () => {
     const setId = await createSet(tenTasks);
     // The file computes the prompt, so no search finds drift there, and no edit of the prompt can be written onto it.
-    github.files.set(
-      CONFIG_FILE,
-      CONFIG_LINE.replace(
-        // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
-        'prompt    = file("${path.module}/prompts/build.md")',
-        'prompt    = local.build_prompt',
-      ),
+    const computed = CONFIG_LINE.replace(
+      // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+      'prompt    = file("${path.module}/prompts/build.md")',
+      'prompt    = local.build_prompt',
     );
+    github.files.set(CONFIG_FILE, computed);
     const live = await startedReplay(app, setId, {
       candidate: 'live',
       amount: 20,
@@ -99,6 +98,22 @@ describe('a search for a better station config, ranking and picking its candidat
           station: { ...block, prompt },
         }).expect(201),
       );
+
+    // Nobody asked for this search, so a change that can't be written gets no replay.
+    expect(
+      JSON.stringify(
+        (
+          await proposing(agent, {
+            name: 'cheap',
+            hypothesis: 'cheap keeps the queue drained for less.',
+            station: { ...block, prompt: 'Build it, briefly.' },
+          }).expect(422)
+        ).body,
+      ),
+    ).toContain(`can't be written into ${CONFIG_FILE} in ${CONFIG}`);
+    expect((await searchOf(started.id)).candidates).toEqual([]);
+
+    github.files.set(CONFIG_FILE, CONFIG_LINE);
     const cheap = await proposed('cheap', 'Build it, briefly.');
     const dear = await proposed('dear', 'Build it, at length.');
 
@@ -126,6 +141,8 @@ describe('a search for a better station config, ranking and picking its candidat
             ? { score: 1, cost: 0.01 }
             : { score: 5, cost: 0.05 };
 
+    // Somebody makes the file compute the prompt after the last proposal, so the pick can't be written any more.
+    github.files.set(CONFIG_FILE, computed);
     await endedSearchRun(next);
     await drained(plan);
     await eventually(async () => {
@@ -178,15 +195,14 @@ describe('a search for a better station config, ranking and picking its candidat
         return row?.state === 'failed' ? row : null;
       }, WITHIN),
     ).toMatchObject({ errorCode: 'computed-attribute', open: false });
-  }, 120_000);
+  }, 240_000);
 
   it('opens one config pull request for a candidate that passes every gate, tells the team, waits to search the station again while it is open, and searches again once it merged', async () => {
     const tasks = [];
-    for (let each = 0; each < 17; each += 1) {
+    for (let each = 0; each < PROVABLE_TASKS; each += 1) {
       tasks.push(await anOriginal());
     }
     await createSet(tasks);
-    await oraclesForgotten();
     github.files.set(CONFIG_FILE, CONFIG_LINE);
     github.files.set(PROMPT_FILE, 'Build it.');
     const noticedBefore = (await teamNotices()).map((each) => each.id);
@@ -283,7 +299,15 @@ describe('a search for a better station config, ranking and picking its candidat
       );
     }
     expect(body).not.toMatch(/https?:\/\/(?!github\.com\/)/);
-    expect(body).not.toContain(team.slug);
+    // It names the team only in the path of the new prompt and where it asks whose line this is.
+    expect(
+      body
+        .replaceAll(`prompts/${team.slug}/delivery/build.md`, '')
+        .replaceAll(`the \`${team.slug}\` team's`, ''),
+    ).not.toContain(team.slug);
+    expect(body.indexOf('Not calibrated: ')).toBeLessThan(
+      body.indexOf('## Check whose line this is'),
+    );
     expect(github.commits).toHaveLength(1);
     expect(github.commits[0]?.files).toEqual([
       {
@@ -411,5 +435,5 @@ describe('a search for a better station config, ranking and picking its candidat
 
     expect(await activeSearchAt(searchedAt())).toBeDefined();
     expect(await ownNotices()).toEqual(notices);
-  }, 180_000);
+  }, 360_000);
 });

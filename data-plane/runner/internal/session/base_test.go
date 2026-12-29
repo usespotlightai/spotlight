@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -48,7 +49,7 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	began := git(t, repository, "rev-parse", "HEAD")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, logger)
+	marked := markBases(context.Background(), account.OwnerOf(nil), dir, []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, logger)
 
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "work")
 
@@ -84,7 +85,7 @@ func TestMarkStartsKeepsTheTreeTheRunsFirstAttemptBeganOn(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	checkouts := []protocol.Checkout{{Path: "widgets"}}
-	checking := stackcheck.Options{Log: logger}
+	checking := stackcheck.Options{As: account.OwnerOf(nil), Log: logger}
 	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
 	writeFile(t, filepath.Join(repository, "first.txt"), "the first attempt's work\n")
 	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
@@ -126,7 +127,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftTheDefaultBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "an earlier run")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets"}}, logger)
+	marked := markBases(context.Background(), account.OwnerOf(nil), dir, []protocol.Checkout{{Path: "widgets"}}, logger)
 
 	if got := git(t, repository, "rev-parse", stackcheck.BaseRef); got != branched {
 		t.Fatalf("base is %s, want where the branch left develop, %s", got, branched)
@@ -170,7 +171,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftItsBaseBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "fix")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, logger)
+	marked := markBases(context.Background(), account.OwnerOf(nil), dir, []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, logger)
 
 	if marked["widgets"] != released {
 		t.Fatalf("base is %q, want where the branch left release/1.x, %s", marked["widgets"], released)
@@ -197,7 +198,7 @@ func TestCheckBranchesNotesACheckoutThatEndsOffTheTasksBranch(t *testing.T) {
 	git(t, filepath.Join(dir, "off"), "switch", "--quiet", "-c", "elsewhere")
 
 	journal := &journalWriter{}
-	checkBranches(context.Background(), dir, []protocol.Checkout{
+	checkBranches(context.Background(), account.OwnerOf(nil), dir, []protocol.Checkout{
 		{Path: "on", Branch: "feat/task"},
 		{Path: "off", Branch: "feat/task"},
 		{Path: "reviewed"},

@@ -126,6 +126,16 @@ const github = (
         message: 'Remember: queues\n\nSpotlight-Memory-Proposals: set_1\n',
       });
     }
+    if (url.includes('/git/commits/commit_sealed')) {
+      return answering(200, {
+        message:
+          'build: terse\n\nSpotlight-Config-Change: pr_1 commit_0 tree_0',
+        parents: [
+          { sha: url.endsWith('_on_top') ? 'commit_sealed' : 'commit_0' },
+        ],
+        tree: { sha: url.endsWith('_amended') ? 'tree_theirs' : 'tree_0' },
+      });
+    }
     if (url.endsWith('/git/commits/commit_theirs')) {
       return answering(200, { message: 'Fix a typo' });
     }
@@ -199,6 +209,22 @@ describe('GitHubRepositoryContents', () => {
       commit: 'commit_1',
       defaultBranch: 'trunk',
     });
+  });
+
+  it('names the latest commit of a branch, and none for a branch GitHub does not have', async () => {
+    const asked = vi
+      .fn<(url: string) => Promise<unknown>>()
+      .mockResolvedValueOnce(answering(200, { object: { sha: 'tip_1' } }))
+      .mockResolvedValueOnce(answering(404, { message: 'Not Found' }));
+    vi.stubGlobal('fetch', asked);
+
+    expect(await contents().tipOf(WORKSPACE, PLATFORM, 'release/2')).toBe(
+      'tip_1',
+    );
+    expect(await contents().tipOf(WORKSPACE, PLATFORM, 'gone')).toBeNull();
+    expect(asked.mock.calls[0]?.[0]).toContain(
+      '/acme/platform/git/ref/heads/release/2',
+    );
   });
 
   it('reads a file too large to inline through its blob', async () => {
@@ -296,7 +322,7 @@ describe('GitHubRepositoryContents', () => {
       message: 'Remember: queues',
       files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
       deleting: ['memory/core/old.md'],
-      mark: 'Spotlight-Memory-Proposals: set_1',
+      mark: { line: 'Spotlight-Memory-Proposals: set_1', sealed: false },
     });
 
     expect(
@@ -328,11 +354,117 @@ describe('GitHubRepositoryContents', () => {
           message: 'Remember: queues',
           files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
           deleting: [],
-          mark,
+          mark: { line: mark, sealed: false },
         }),
       ).rejects.toBeInstanceOf(BranchTakenError);
       expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
     }
+  });
+
+  const sealedOnto = (head: string, mark: string) => {
+    sent = [];
+    github({ branchTaken: true, head });
+
+    return contents().committed(WORKSPACE, PLATFORM, {
+      branch: 'spotlight/search-1-terse',
+      base: 'commit_1',
+      replacing: null,
+      message: 'build: terse',
+      files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
+      deleting: [],
+      mark: { line: mark, sealed: true },
+    });
+  };
+
+  it('moves a branch from its own sealed commit, and names the parent and the tree of the new one', async () => {
+    await sealedOnto('commit_sealed', 'Spotlight-Config-Change: pr_1');
+
+    expect(
+      sent.find(
+        (each) => each.url.endsWith('/git/commits') && each.method === 'POST',
+      )?.body.message,
+    ).toBe('build: terse\n\nSpotlight-Config-Change: pr_1 commit_1 tree_2');
+    expect(sent.find((each) => each.method === 'PATCH')).toMatchObject({
+      body: { sha: 'commit_2', force: true },
+    });
+  });
+
+  it.each([
+    { head: 'commit_sealed', isMarked: true },
+    { head: 'commit_sealed_on_top', isMarked: false },
+    { head: 'commit_sealed_amended', isMarked: false },
+    { head: 'commit_theirs', isMarked: false },
+  ])(
+    'names the head of a branch and whether its own seal is on it: $head',
+    async ({ head, isMarked }) => {
+      github({ branchTaken: true, head });
+
+      expect(
+        await contents().headOfBranch(
+          WORKSPACE,
+          PLATFORM,
+          'spotlight/search-1-terse',
+          { line: 'Spotlight-Config-Change: pr_1', sealed: true },
+        ),
+      ).toEqual({ commit: head, isMarked });
+    },
+  );
+
+  it('hands out the new commit before the branch moves, and moves nothing when that fails', async () => {
+    github();
+
+    const movedWhenKept: boolean[] = [];
+    const committed = (keep: (commit: string) => Promise<void>) =>
+      contents().committed(
+        WORKSPACE,
+        PLATFORM,
+        {
+          branch: 'spotlight/search-1-terse',
+          base: 'commit_1',
+          replacing: null,
+          message: 'build: terse',
+          files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
+          deleting: [],
+          mark: null,
+        },
+        keep,
+      );
+    const hasMoved = () => sent.some((each) => each.url.includes('/git/refs'));
+
+    await expect(
+      committed(async (commit) => {
+        expect(commit).toBe('commit_2');
+        throw new Error('Another took over');
+      }),
+    ).rejects.toThrow('Another took over');
+    expect(hasMoved()).toBe(false);
+
+    await committed(async () => {
+      movedWhenKept.push(hasMoved());
+    });
+
+    expect(movedWhenKept).toEqual([false]);
+    expect(hasMoved()).toBe(true);
+  });
+
+  it.each([
+    ['is another change’s', 'commit_sealed', 'pr_2'],
+    [
+      'somebody amended, with its message as it was',
+      'commit_sealed_amended',
+      'pr_1',
+    ],
+    [
+      'somebody put on top, with the same message',
+      'commit_sealed_on_top',
+      'pr_1',
+    ],
+    ['says nothing of it', 'commit_theirs', 'pr_1'],
+  ])('does not move a branch whose head %s', async (_, head, id) => {
+    await expect(
+      sealedOnto(head, `Spotlight-Config-Change: ${id}`),
+    ).rejects.toBeInstanceOf(BranchTakenError);
+    expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
   });
 
   it('lists the files right inside a folder, with no text for one that is not a regular file, and leaves out folders', async () => {
@@ -422,7 +554,7 @@ describe('GitHubRepositoryContents', () => {
 });
 
 // A repository of `files` regular files, `spotlight.tf` at its root among them, at one commit; counts every call to GitHub.
-const repositoryOf = (files: number, folder = '') => {
+const repositoryOf = (files: number, folder = '', truncated = false) => {
   const commit = 'a'.repeat(40);
   const calls: string[] = [];
   let inFlight = 0;
@@ -441,6 +573,7 @@ const repositoryOf = (files: number, folder = '') => {
       mode: '100644',
       sha: at.toString(16).padStart(40, '0'),
     })),
+    { path: 'linked.tf', type: 'blob', mode: '120000', sha: 'e'.repeat(40) },
   ];
 
   vi.stubGlobal('fetch', async (url: string) => {
@@ -462,7 +595,7 @@ const repositoryOf = (files: number, folder = '') => {
       });
     }
     if (url.includes(`/git/trees/${commit}`)) {
-      return answering(200, { tree });
+      return answering(200, { tree, truncated });
     }
     if (url.includes('/git/blobs/')) {
       inFlight += 1;
@@ -537,6 +670,30 @@ describe('reading a station config and its folder, as the source drift check doe
       'https://api.github.com/repos/acme/platform',
       'https://api.github.com/repos/acme/platform/commits/trunk',
     ]);
+  });
+
+  it('lists every path of the repository after that, links among them, without another call', async () => {
+    const github = repositoryOf(3, 'spotlight');
+    const reader = contents();
+
+    await check(reader, 'spotlight');
+    github.calls.length = 0;
+
+    expect(await reader.pathsAt(WORKSPACE, PLATFORM, 'a'.repeat(40))).toEqual([
+      { path: 'spotlight/spotlight.tf', isLink: false },
+      { path: 'spotlight/src/file-0.ts', isLink: false },
+      { path: 'spotlight/src/file-1.ts', isLink: false },
+      { path: 'linked.tf', isLink: true },
+    ]);
+    expect(github.calls).toEqual([]);
+  });
+
+  it('lists no paths when GitHub leaves some out', async () => {
+    repositoryOf(3, 'spotlight', true);
+
+    expect(
+      await contents().pathsAt(WORKSPACE, PLATFORM, 'a'.repeat(40)),
+    ).toBeNull();
   });
 
   it('keeps what one workspace read from another', async () => {

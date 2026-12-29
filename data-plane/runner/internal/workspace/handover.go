@@ -2,8 +2,6 @@ package workspace
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 
 	"usespotlight.ai/data-plane/protocol"
 )
@@ -11,13 +9,10 @@ import (
 const HandoverPath = ".spotlight/outcome.json"
 
 func (w *Workspace) TakeHandover() *protocol.Handover {
-	path := filepath.Join(w.Dir, HandoverPath)
-
-	raw, err := os.ReadFile(path)
+	raw, err := w.take(HandoverPath)
 	if err != nil {
 		return nil
 	}
-	_ = os.Remove(path)
 
 	var written struct {
 		Next string `json:"next"`

@@ -109,6 +109,7 @@ const tasks = (found: Task | null) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),

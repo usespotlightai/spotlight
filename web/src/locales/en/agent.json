@@ -5,10 +5,8 @@
     "placeholder": "Reply…"
   },
   "agentChats": {
-    "emptyDescription": "Describe what you want to work on. The agent will help you turn it into tasks.",
     "loading": "Loading chats",
     "loadErrorSubject": "Couldn’t load chats.",
-    "emptyTitle": "No chats yet",
     "olderChats": "Couldn’t load older chats."
   },
   "agentQueued": {
@@ -37,6 +35,14 @@
   "chatPullRequest": {
     "handToLineError": "Couldn’t send the task to the line"
   },
+  "chatTaskEnding": {
+    "completed": "Completed <task/>.",
+    "completedInPullRequest": "Completed <task/> in <pr/>.",
+    "failed": "<task/> failed.",
+    "failedAtStation": "<task/> failed at <station/>.",
+    "deleted": "Deleted <task/>.",
+    "cancelled": "{{person}} cancelled <task/>."
+  },
   "chatPullRequestCard": {
     "openTask": "Open task",
     "handToLine": "Send to line",
@@ -61,21 +67,14 @@
     "pullRequestOnHold": "Pull request on hold",
     "pullRequestsOnHold": "Pull requests on hold"
   },
-  "newChatComposer": {
-    "label": "Plan with the agent",
-    "placeholder": "What do you want to plan?",
-    "chooseRepositories": "Choose repositories",
-    "agentsLoadError": "Couldn’t load agents. Reload the page to try again.",
-    "noAgent": "No agents configured for this workspace yet.",
-    "agentsLoading": "Loading agents…"
-  },
   "proposedTaskCard": {
     "dismiss": "Dismiss",
     "createTask": "Create task",
     "restoreLabel": "Restore {{title}}",
     "copy": "Copy {{title}}",
     "restore": "Restore",
-    "proposal": "the proposal"
+    "proposal": "the proposal",
+    "because": "Reason: {{reason}}"
   },
   "proposedTaskFacts": {
     "descriptionLabel": "Description of {{title}}",
@@ -87,5 +86,29 @@
     "startedAtDeletedStation": "<task/> started at a station that was deleted",
     "sentence": "<start/>.",
     "sentenceAfterTasks": "<start/>, after <tasks/>."
+  },
+  "chatWoke": {
+    "wokeUp": "Woke up for “{{subject}}”"
+  },
+  "chatChecks": {
+    "once": "Checked “{{subject}}”, nothing new",
+    "many_one": "Checked {{count}} time, nothing new",
+    "many_other": "Checked {{count}} times, nothing new",
+    "loading": "Loading what it did",
+    "loadErrorSubject": "Couldn’t load what it did."
+  },
+  "chatSkippedLooks": {
+    "oncePaused": "Didn’t look for work related to <task/> while paused.",
+    "onceAtCeiling": "To stay within its monthly ceiling, it didn’t look for work related to <task/>.",
+    "manyPaused_one": "Didn’t look for work related to {{count}} completed task while paused",
+    "manyPaused_other": "Didn’t look for work related to {{count}} completed tasks while paused",
+    "manyAtCeiling_one": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed task",
+    "manyAtCeiling_other": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed tasks"
+  },
+  "chatRenewed": {
+    "agent": "The agent",
+    "summarized": "{{name}} summarized the conversation so far",
+    "newHarness": "{{name}} now runs on {{harness}} and summarized the conversation so far",
+    "summary": "Summary"
   }
 }

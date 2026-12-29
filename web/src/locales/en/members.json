@@ -41,16 +41,16 @@
     },
     "leave": {
       "title": "Leave this workspace?",
-      "description": "You’ll lose access immediately but stay on the member list. An admin or owner can restore your access.",
+      "description": "You’ll lose access immediately but stay on the member list. Questions waiting for you go to the task’s team. An admin or owner can restore your access.",
       "confirm": "Leave workspace",
       "pending": "Leaving…",
-      "descriptionForOwner": "You’ll lose access immediately but stay on the member list. Another owner can restore your access."
+      "descriptionForOwner": "You’ll lose access immediately but stay on the member list. Questions waiting for you go to the task’s team. Another owner can restore your access."
     },
-    "whatKeepsWorking": "Your tokens and OIDC trusts remain active. Invitations you sent will stop working.",
+    "whatKeepsWorking": "Your tokens, OIDC trusts and invites remain active.",
     "lowerOwnRole": {
       "title": "Make yourself a member?",
-      "descriptionForOwner": "You’ll lose permission to change workspace settings. Only another owner can restore your role.",
-      "descriptionForAdmin": "You’ll lose permission to change workspace settings. Only another admin or an owner can restore your role.",
+      "descriptionForOwner": "You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. Only another owner can restore your role.",
+      "descriptionForAdmin": "You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. Only another admin or an owner can restore your role.",
       "confirm": "Change role",
       "pending": "Changing the role…"
     }
@@ -72,7 +72,6 @@
       "invited": "Pending invites"
     },
     "expired": "Expired",
-    "expiresWithinDay": "Expires within a day",
     "outcomeCount": {
       "invited_one": "{{count}} invited",
       "invited_other": "{{count}} invited",
@@ -83,17 +82,17 @@
       "notSent_one": "{{count}} not sent",
       "notSent_other": "{{count}} not sent"
     },
-    "invitedBy": "Invited by {{name}}",
-    "invitedByUnknown": "Invited by someone who has left",
-    "expiresInDays_one": "Expires in {{count}} day",
-    "expiresInDays_other": "Expires in {{count}} days",
+    "invitedBy": "Invited by",
     "joinAsAdmin": "You’ll join Spotlight as a workspace admin.",
     "joinAsMember": "You’ll join Spotlight as a workspace member.",
     "joinTeamsAsAdmin_one": "You’ll join as an admin on the {{teams}} team.",
     "joinTeamsAsAdmin_other": "You’ll join as an admin on the {{teams}} teams.",
     "joinTeamsAsMember_one": "You’ll join as a member of the {{teams}} team.",
     "joinTeamsAsMember_other": "You’ll join as a member of the {{teams}} teams.",
-    "inviteStopped": "Invitation inactive. The sender is no longer an admin. Check the address before resending."
+    "teams": "Teams",
+    "email": "Email",
+    "role": "Role",
+    "expires": "Expires"
   },
   "membersFilterMenu": {
     "label": "Filter members",
@@ -132,15 +131,17 @@
     "label": "Teams: {{teams}}"
   },
   "endAccessDialog": {
-    "checkingTokens": "Checking for tokens…",
-    "consequences": "Their invitations will stop working. Runs, schedules and hooks will continue. This list excludes tokens they may have copied from others.",
+    "checkingTokens": "Checking for tokens and invites…",
+    "consequences": "Runs, schedules and hooks will continue. This list excludes tokens they may have copied from others.",
     "checkAgain": "Check again",
     "pending": "Working…"
   },
   "madeAccessList": {
     "tokensDescription": "Anyone with a copy can still use the token. Revoking a CI token stops CI until you provide a replacement. Revocation is permanent.",
-    "revokeTokenLabel": "Revoke {{name}}",
-    "revokeToken": "Revoke <token>{{name}}</token>"
+    "revokeLabel": "Revoke {{name}}",
+    "revokeToken": "Revoke <token>{{name}}</token>",
+    "invitesDescription": "Invites you don’t select will keep working.",
+    "revokeInvite": "Revoke <invite>{{email}}</invite>"
   },
   "memberAccess": {
     "tokensCreated_one": "{{name}} created {{count}} active token",
@@ -153,31 +154,35 @@
     "checkWorkloads_other": "These trusts still issue tokens to the workloads. Verify that you own them.",
     "suspend": {
       "title": "Suspend {{name}}?",
-      "description": "They’ll lose access immediately. Their team memberships and work stay intact, and they’ll remain on the member list. You can restore access later.",
+      "description": "They’ll lose access immediately. Their team memberships and work stay intact, and they’ll remain on the member list. Questions waiting for them go to the task’s team. You can restore access later.",
       "confirm": "Suspend",
       "confirmAndRevoke_one": "Suspend and revoke {{count}} token",
       "confirmAndRevoke_other": "Suspend and revoke {{count}} tokens",
       "pending": "Suspending…",
       "success": "{{name}} is suspended",
       "successWithRemaining": "{{name}} is suspended, but {{found}}",
-      "unanswered": "Couldn’t confirm whether {{name}} was suspended. Check their status before trying again."
+      "unanswered": "Couldn’t confirm whether {{name}} was suspended. Check their status before trying again.",
+      "confirmAndRevokeInvites_one": "Suspend and revoke {{count}} invite",
+      "confirmAndRevokeInvites_other": "Suspend and revoke {{count}} invites",
+      "confirmAndRevokeSelected": "Suspend and revoke selected"
     },
     "makeMember": {
       "title": "Make {{name}} a member?",
-      "description": "They’ll lose permission to change workspace settings.",
+      "description": "They’ll lose permission to change workspace settings. Questions waiting for them in teams they’re not on go to those teams.",
       "confirm": "Change role",
       "confirmAndRevoke_one": "Change role and revoke {{count}} token",
       "confirmAndRevoke_other": "Change role and revoke {{count}} tokens",
       "pending": "Changing the role…",
       "success": "{{name}} is a member now",
       "successWithRemaining": "{{name}} is a member now, but {{found}}",
-      "unanswered": "Couldn’t confirm the role change. Check the current role before trying again."
+      "unanswered": "Couldn’t confirm the role change. Check the current role before trying again.",
+      "confirmAndRevokeInvites_one": "Change role and revoke {{count}} invite",
+      "confirmAndRevokeInvites_other": "Change role and revoke {{count}} invites",
+      "confirmAndRevokeSelected": "Change role and revoke selected"
     },
     "revokeTokens_one": "Revoke {{count}} token",
     "revokeTokens_other": "Revoke {{count}} tokens",
-    "tokensLoadError": "Couldn’t check tokens.",
-    "trustsLoadError": "Couldn’t check OIDC trusts.",
-    "loadError": "Couldn’t check tokens and OIDC trusts.",
+    "loadError": "Couldn’t check {{what}}.",
     "tokensStillWork_one": "{{names}} still works.",
     "tokensStillWork_other": "{{names}} still work.",
     "tokensMayStillWork_one": "{{names}} may still work.",
@@ -189,6 +194,26 @@
     "newTrusts_other": "new OIDC trusts were created: {{names}}. Check them.",
     "trustsStillWork_one": "an OIDC trust they created still works: {{names}}. Check it.",
     "trustsStillWork_other": "OIDC trusts they created still work: {{names}}. Check them.",
-    "tokensAndTrusts": "{{tokens}} Also, {{trusts}}"
+    "loadErrorSubject": {
+      "tokens": "tokens",
+      "trusts": "OIDC trusts",
+      "invites": "invites"
+    },
+    "alsoFound": "{{first}} Also, {{next}}",
+    "invitesSent_one": "{{name}} sent {{count}} open invite",
+    "invitesSent_other": "{{name}} sent {{count}} open invites",
+    "invitesSentUncertain_one": "{{name}} sent {{count}} invite that may still work",
+    "invitesSentUncertain_other": "{{name}} sent {{count}} invites that may still work",
+    "invitesAccepted_one": "{{emails}} already accepted the invite. Check the member list.",
+    "invitesAccepted_other": "{{emails}} already accepted their invites. Check the member list.",
+    "invitesNotRevoked_one": "the invite to {{emails}} still works. Try again.",
+    "invitesNotRevoked_other": "the invites to {{emails}} still work. Try again.",
+    "invitesStillWork_one": "the invite to {{emails}} still works.",
+    "invitesStillWork_other": "the invites to {{emails}} still work.",
+    "invitesMayStillWork_one": "the invite to {{emails}} may still work. Try again.",
+    "invitesMayStillWork_other": "the invites to {{emails}} may still work. Try again.",
+    "revokeInvites_one": "Revoke {{count}} invite",
+    "revokeInvites_other": "Revoke {{count}} invites",
+    "revokeSelected": "Revoke selected"
   }
 }

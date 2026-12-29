@@ -72,5 +72,8 @@ export const searchPolicyNote = (policy: SearchPolicy): TooltipNote => ({
         ? OBJECTIVES[policy.objective]
         : t('stations.searchPolicy.stationHealthPicks'),
     ],
+    ...(policy.keep.length > 0
+      ? [[t('stations.searchPolicy.keep'), policy.keep.join(', ')] as const]
+      : []),
   ],
 });

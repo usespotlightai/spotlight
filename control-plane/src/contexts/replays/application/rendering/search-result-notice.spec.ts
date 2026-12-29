@@ -140,6 +140,25 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says that no canary runs beside a commit that Spotlight did not write, whatever else would decide', () => {
+    for (const over of [
+      {},
+      { replaysUntrusted: true },
+      { controlUntold: true },
+    ]) {
+      expect(
+        SearchResultWording.opened({
+          ...PICKED,
+          objective: 'pattern',
+          forCanary: { kind: 'person', because: 'other-commit', days: 9 },
+          ...over,
+        }).points[1],
+      ).toBe(
+        'The latest commit of its pull request is not the one Spotlight wrote, so no canary runs. Judge the change yourself.',
+      );
+    }
+  });
+
   it('says in one sentence that replays here can’t be trusted, so a low-risk change tries on live work (R11-P2-61)', () => {
     const second = (forCanary: PickedResult['forCanary']) =>
       SearchResultWording.opened({

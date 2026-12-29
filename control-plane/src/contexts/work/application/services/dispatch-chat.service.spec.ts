@@ -27,11 +27,14 @@ import type { BriefingContext } from '@work/application/ports/team-memories.port
 import type { TraceParentPort } from '@work/application/ports/trace-parent.port';
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
+import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import type { OrderedRun } from '@work/application/services/ordered-run';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
@@ -168,6 +171,7 @@ const dispatching = (
         find: async () => null,
       }),
     ),
+    namedAgentsOf({ lines: over.lines }),
   );
 
   return {
@@ -340,4 +344,52 @@ describe('DispatchChat', () => {
     expect(ordered.briefedMemories.value).toEqual({ briefed: [], omitted: [] });
     expect(run.spec.briefing).not.toContain('What the team has learned');
   });
+
+  it.each([
+    ['only looks back, as a person can still join it', 'internal', true],
+    ['follows text from outside', 'external', false],
+  ] as const)(
+    'offers writing tools or not to a run that %s',
+    async (_which, trust, offered) => {
+      const chat = chatIn([API])
+        .assignRun(RunId.of('run_1'), NOW)
+        .runEnded(RunId.of('run_1'), {
+          session: HarnessSession.of('session_1'),
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: NOW,
+        })
+        .chat.woken(
+          ChatWakeUp.of({
+            reference: 'wake_1',
+            trust,
+            causes: [
+              {
+                kind: 'team-task-ended',
+                subject: 'Remove the old login',
+                instruction: null,
+                late: false,
+                happened: null,
+              },
+            ],
+          }),
+          NOW,
+        );
+      const { chat: woken, handed } = dispatched(chat, RunId.of('run_2'));
+      const ordering = await dispatching().enqueue(
+        woken,
+        RunId.of('run_2'),
+        handed,
+      );
+      const writing = builtInToolsForChat().filter(
+        ({ declared }) => woken.toolRefusal(declared) !== null,
+      );
+      const names = ordering?.run.spec.manifest?.map((each) => each.name);
+
+      expect(writing.length).toBeGreaterThan(0);
+      expect(
+        writing.every(({ declared }) => names?.includes(declared.tool.value)),
+      ).toBe(offered);
+    },
+  );
 });

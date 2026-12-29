@@ -36,6 +36,19 @@ describe('navigationTargets', () => {
   });
 });
 
+describe('navigationTargets for agents', () => {
+  it('opens the agents of the workspace, not one per team', () => {
+    const targets = navigationTargets('acme', teams);
+
+    expect(targets).toContainEqual(
+      expect.objectContaining({ label: 'Go to Agents', to: '/w/acme/agents' }),
+    );
+    expect(targets.map((each) => each.id)).not.toContain(
+      `team:${PLATFORM_ID}:agent`,
+    );
+  });
+});
+
 describe('lineTargets', () => {
   it('opens each line board with the team as context', () => {
     const [line] = lines;

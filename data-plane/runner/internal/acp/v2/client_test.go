@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/acp"
 	v2 "usespotlight.ai/data-plane/runner/internal/acp/v2"
 )
@@ -73,6 +74,7 @@ func started(t *testing.T, script string, answer acp.Permission) (*v2.Client, *w
 	t.Helper()
 
 	client, err := v2.Start(context.Background(), acp.Options{
+		As:          account.OwnerOf(nil),
 		Executable:  harness(t, script),
 		Env:         map[string]string{"PATH": os.Getenv("PATH")},
 		Root:        t.TempDir(),
@@ -107,6 +109,7 @@ func TestAnOlderAnswerToTheHandshakeIsTheOlderProtocol(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := v2.Start(context.Background(), acp.Options{
+				As:         account.OwnerOf(nil),
 				Executable: harness(t, `{ initialize: `+initialize+` }`),
 				Env:        map[string]string{"PATH": os.Getenv("PATH")},
 				Root:       t.TempDir(),

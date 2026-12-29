@@ -3,6 +3,7 @@ import type {
   AssistSessionsPort,
   AssistState,
   AssistWithdrawalsPort,
+  Withdrawal,
 } from '@assist/application/ports/assist-sessions.port';
 import type { ResultChecksPort } from '@assist/application/ports/result-checks.port';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
@@ -79,8 +80,8 @@ export class ClaudeCodeAssistSessions
   }
 
   // A session runs as it is ordered, so none is left to take back.
-  async withdraw(): Promise<boolean> {
-    return false;
+  async withdraw(): Promise<Withdrawal> {
+    return 'under-way';
   }
 
   private async ran(order: AssistOrder): Promise<AssistState> {

@@ -14,10 +14,12 @@
   "changeStackNotice": {
     "emptyDescription": "Change stacks appear here after a run finishes at a station that generates them.",
     "onHold": "Change stack on hold",
+    "waiting": "Change stack waiting",
     "generatingTitle": "Generating the change stack",
     "takesLonger": "This is taking longer than usual. Spotlight waits up to a day for the current session to finish without starting another one.",
     "errorTitle": "Couldn’t generate the change stack",
     "errorDescription": "Generation stopped early.",
+    "generateAgain": "Generate again",
     "emptyTitle": "No change stack yet",
     "generatingDescription": "Organizing {{hunks}} across {{files}} for review."
   },
@@ -83,9 +85,17 @@
   "newerStackNotice": {
     "title": "A newer change is here.",
     "generating": "Its change stack is being generated.",
+    "failed": "Its change stack couldn’t be generated. {{reason}}",
     "ready": "You see the change you opened.",
     "commenting": "Add or cancel your comment to see it.",
     "show": "Show it"
+  },
+  "stackWait": {
+    "sharedDraft": "Waiting for another change stack of the same change, so Spotlight can reuse its layers.",
+    "usageLimitStopsToday": "Paused due to a usage limit. Spotlight stops waiting at {{time}}.",
+    "usageLimitStopsLater": "Paused due to a usage limit. Spotlight stops waiting on {{day}} at {{time}}.",
+    "nextTry": "Spotlight didn’t get a usable draft and will try again at {{until}}.",
+    "other": "Waiting for Spotlight to generate the change stack."
   },
   "pullRequestState": {
     "state": {

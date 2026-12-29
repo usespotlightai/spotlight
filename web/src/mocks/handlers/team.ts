@@ -5,11 +5,13 @@ import type {
   ChatResponseDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
+  DecideChatApprovalRequestDto,
   MemoryResponseDto,
   ProposedMemoryResponseDto,
   RememberRequestDto,
   SendChatMessageRequestDto,
   StartChatRequestDto,
+  DismissProposalRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
@@ -17,6 +19,7 @@ import { nextId } from '@/mocks/ids';
 import { pageOf, wholeList } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
+import { agentStore } from '@/mocks/world/agents';
 import { SAM } from '@/mocks/world/people';
 import {
   type ChatRecord,
@@ -133,7 +136,7 @@ const memoryHandlers = [
   ),
 ];
 
-const chatsOf = (teamId: string): ChatRecord[] => {
+export const chatsOf = (teamId: string): ChatRecord[] => {
   const chats = teamChats();
   chats[teamId] ??= [];
   return chats[teamId];
@@ -142,8 +145,9 @@ const chatsOf = (teamId: string): ChatRecord[] => {
 const chatIn = (teamId: string, chatId: unknown): ChatRecord | undefined =>
   teamChats()[teamId]?.find((each) => each.chat.id === chatId);
 
-const summaryOfChat = ({
+export const summaryOfChat = ({
   runId: _runId,
+  runPurpose: _runPurpose,
   messages: _messages,
   ...summary
 }: ChatResponseDto): ChatSummaryResponseDto => summary;
@@ -212,7 +216,11 @@ const answerTo = (
   return 'Here is how I would break this down: first find where it happens in the code, then fix the cause rather than the symptom, then add a check so it cannot come back quietly. Say the word and I will propose those as tasks.';
 };
 
-const answered = (record: ChatRecord, sentAt: string, body: string): void => {
+export const answered = (
+  record: ChatRecord,
+  sentAt: string,
+  body: string,
+): void => {
   const runId = `run_${record.chat.id}_${record.journals.length + 1}`;
   const journal = chatTurn(runId, sentAt, [
     { kind: 'thought', text: 'Reading what the team already has on this.' },
@@ -235,10 +243,29 @@ const answered = (record: ChatRecord, sentAt: string, body: string): void => {
   record.chat.runId = null;
 };
 
+// The first agent of a team also has the chats from before it had any.
+const isWith = (
+  teamId: string,
+  request: Request,
+  chat: ChatSummaryResponseDto,
+): boolean => {
+  const agent = new URL(request.url).searchParams.get('agent');
+  const first = agentStore().agents.find((each) => each.teamId === teamId);
+
+  return (
+    agent === null ||
+    chat.agentId === agent ||
+    (chat.agentId === null && first?.id === agent)
+  );
+};
+
 const chatsPage = (teamId: string, request: Request) =>
   pageOf(
     (teamChats()[teamId] ?? [])
       .map((each) => summaryOfChat(each.chat))
+      .filter(
+        (chat) => chat.scope === 'private' && isWith(teamId, request, chat),
+      )
       .filter((chat) => searchHolds(request, chat.title))
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
     request,
@@ -289,7 +316,12 @@ const chatHandlers = [
           progress: null,
           waiting: null,
           waitingForYou: false,
+          scope: 'private',
+          agentId: input.agentId ?? null,
+          startedFrom: null,
+          unread: false,
           runId: null,
+          runPurpose: 'answering',
           messages: [messageBy(SAM, 0, input.body, at, traces)],
         },
         journals: [],
@@ -351,6 +383,28 @@ const chatHandlers = [
     },
   ),
 
+  api.post<DecideChatApprovalRequestDto>(
+    '/teams/:teamId/chats/:chatId/approvals/:position/decision',
+    async ({ params, request }) => {
+      const record = chatIn(String(params.teamId), params.chatId);
+      const approval = record?.chat.messages.find(
+        (each) => each.position === Number(params.position),
+      )?.approval;
+      if (!approval) {
+        return notFound();
+      }
+      if (approval.status !== 'pending') {
+        return problem(409, 'Somebody already decided this.');
+      }
+
+      const { approve } = await request.json();
+      approval.status = approve ? 'approved' : 'dismissed';
+      approval.decidedBy = SAM;
+
+      return noContent();
+    },
+  ),
+
   api.post(
     '/teams/:teamId/chats/:chatId/proposals/:position/acceptance',
     ({ params }) => {
@@ -385,9 +439,9 @@ const chatHandlers = [
     },
   ),
 
-  api.post(
+  api.post<DismissProposalRequestDto>(
     '/teams/:teamId/chats/:chatId/proposals/:position/dismissal',
-    ({ params }) => {
+    async ({ params, request }) => {
       const record = chatIn(String(params.teamId), params.chatId);
       const proposal = record?.chat.messages.find(
         (each) => each.position === Number(params.position),
@@ -399,7 +453,9 @@ const chatHandlers = [
         return problem(409, 'Sorry, that proposal was already decided.');
       }
 
+      const { because } = await request.json();
       proposal.state = 'dismissed';
+      proposal.dismissedBecause = nonEmpty(because) ? because : null;
 
       return noContent();
     },
@@ -424,6 +480,7 @@ const chatHandlers = [
 
       proposal.state = 'open';
       proposal.replacedBy = null;
+      proposal.dismissedBecause = null;
 
       return noContent();
     },

@@ -4,6 +4,8 @@ export type DockedDecision = {
   readonly id: string;
   readonly kind: string;
   readonly label: string;
+  // Whom it waits for, in words. Absent where that is always the person who reads it.
+  readonly waitsFor?: string;
   readonly groupId: string;
   readonly group: string;
   readonly content: ReactNode;

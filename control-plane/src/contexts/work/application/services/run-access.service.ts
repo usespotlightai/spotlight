@@ -65,8 +65,8 @@ export class RunAccess implements RunViewerSource {
     return this.access.seesWorkspaceOfTeam(teamId, viewer);
   }
 
-  async viewerOn(teamId: TeamId, person: UserId): Promise<ConversationViewer> {
-    return { person, team: await this.access.standingOn(teamId, person) };
+  viewerOn(teamId: TeamId, person: UserId): Promise<ConversationViewer> {
+    return this.access.viewerOn(teamId, person);
   }
 
   async shownInWorkspace<T>(

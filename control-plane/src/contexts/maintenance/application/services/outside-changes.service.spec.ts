@@ -173,6 +173,18 @@ const waitingPattern = async (): Promise<Pattern> => {
 };
 
 describe('following outside changes of a line (R11-P2-82)', () => {
+  it('follows no line after the one it is at once the process stops', async () => {
+    const { outside, saved } = following({
+      pattern: refusedPattern(),
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+    });
+
+    await outside.processDue(AbortSignal.abort());
+
+    expect(saved).toEqual([]);
+  });
+
   it('has a refused pattern wait a week at most on a scheduled search’s change, crediting its pull request', async () => {
     const waiting = await waitingPattern();
 

@@ -3,6 +3,7 @@ import { ConfigurationChangedNotice } from '@/components/features/runs/Configura
 import { MovedOnFooter } from '@/components/features/runs/MovedOnFooter';
 import { RunComposer } from '@/components/features/runs/RunComposer';
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
+import { WaitingComposer } from '@/components/features/runs/WaitingComposer';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -35,8 +36,9 @@ export function RunFooter({
     teamId,
     conversation?.taskId,
   );
+  const station = run.station?.name ?? t('runs.runFooter.unnamedStation');
   const closed = (
-    station: string,
+    at: string,
     because: string,
     stopRunId: string | null = null,
   ) => (
@@ -44,8 +46,8 @@ export function RunFooter({
       slug={slug}
       teamId={teamId}
       taskId={conversation?.taskId}
-      station={station}
-      label={t('runs.runFooter.label', { station })}
+      station={at}
+      label={t('runs.runFooter.label', { station: at })}
       placeholder={WRITE_A_MESSAGE}
       because={because}
       stopRunId={stopRunId}
@@ -91,7 +93,23 @@ export function RunFooter({
         shownRunId={run.id}
         taskId={conversation?.taskId}
         current={current}
-        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
+        station={station}
+        onSent={onSent}
+      />
+    );
+  }
+
+  if (latest.yourMessage === 'awaits-another') {
+    return (
+      <WaitingComposer
+        slug={slug}
+        teamId={teamId}
+        runId={latest.id}
+        shownRunId={run.id}
+        taskId={conversation?.taskId}
+        station={station}
+        label={t('runs.runFooter.label', { station })}
+        stoppable={stoppable(latest)}
         onSent={onSent}
       />
     );
@@ -100,11 +118,7 @@ export function RunFooter({
   const refused = messageRefusal(latest.yourMessage);
 
   if (nonEmpty(refused)) {
-    return closed(
-      run.station?.name ?? t('runs.runFooter.unnamedStation'),
-      refused,
-      stoppable(latest) ? latest.id : null,
-    );
+    return closed(station, refused, stoppable(latest) ? latest.id : null);
   }
 
   return (
@@ -122,7 +136,7 @@ export function RunFooter({
         runId={latest.id}
         shownRunId={run.id}
         taskId={conversation?.taskId}
-        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
+        station={station}
         stoppable={stoppable(latest)}
         yourMessage={latest.yourMessage}
         onSent={onSent}

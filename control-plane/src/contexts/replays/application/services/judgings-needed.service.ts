@@ -1,6 +1,7 @@
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
+  comparisonLeftBy,
   leftByItsSearch,
   readByItsReplayAlone,
 } from '@replays/domain/services/judging-needed';
@@ -27,6 +28,16 @@ export class JudgingsNeeded {
         await this.searches.find(replay.searchId),
         attempt,
       )
+    );
+  }
+
+  // Whether anybody still reads how the run compares with another one.
+  async comparisonNeeded(run: RunId): Promise<boolean> {
+    const replay = await this.replays.ranAs(run);
+
+    return (
+      !replay?.searchId ||
+      !comparisonLeftBy(await this.searches.find(replay.searchId))
     );
   }
 }

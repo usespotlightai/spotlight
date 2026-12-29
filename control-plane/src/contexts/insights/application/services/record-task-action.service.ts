@@ -2,17 +2,23 @@ import type { FactRecorder } from '@insights/application/services/fact-recorder.
 import { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
 import {
-  type DrivenRun,
+  asksAPerson,
   isLineWork,
+  type PutToAPerson,
 } from '@insights/domain/services/line-work';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import { actionKindOf } from '@insights/domain/value-objects/person-action.vo';
+import {
+  QuestionHandling,
+  type QuestionFacts,
+} from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -29,10 +35,20 @@ export interface TaskOpenedReceived {
   readonly at: string;
 }
 
-export interface TaskAskedReceived extends DrivenRun {
+export interface TaskAskedReceived extends PutToAPerson {
   readonly taskId: string;
   readonly workspaceId: string;
   readonly stationId: string;
+  readonly at: string;
+  readonly runId: string | null;
+  readonly agentFirst: boolean;
+}
+
+// What became of the question that the task asked at `askedAt`.
+export interface QuestionReceived {
+  readonly taskId: string;
+  readonly workspaceId: string;
+  readonly askedAt: string;
   readonly at: string;
 }
 
@@ -75,7 +91,52 @@ export class RecordTaskAction {
 
     const ask = InboxAsk.of(StationId.of(event.stationId), new Date(event.at));
 
-    return this.recording(event, (taskActions) => taskActions.asked(ask));
+    const handling = event.agentFirst
+      ? QuestionHandling.of({
+          askedAt: ask.at,
+          agentFirst: true,
+          runId:
+            nonEmpty(event.runId) && asksAPerson(event)
+              ? RunId.of(event.runId)
+              : null,
+        })
+      : null;
+
+    return this.recording(event, (taskActions) => {
+      const asked = taskActions.asked(ask);
+
+      return handling ? asked.handled(handling) : asked;
+    });
+  }
+
+  leftToPeople(event: QuestionReceived): Promise<void> {
+    return this.handled(event, { leftAt: new Date(event.at) });
+  }
+
+  taken(event: QuestionReceived): Promise<void> {
+    return this.handled(event, { takenAt: new Date(event.at) });
+  }
+
+  answeredByAgent(event: QuestionReceived): Promise<void> {
+    return this.handled(event, { answeredAt: new Date(event.at) });
+  }
+
+  agentCorrected(event: QuestionReceived): Promise<void> {
+    return this.handled(event, { correctedAt: new Date(event.at) });
+  }
+
+  private handled(
+    event: QuestionReceived,
+    fact: Omit<QuestionFacts, 'askedAt'>,
+  ): Promise<void> {
+    const handling = QuestionHandling.of({
+      ...fact,
+      askedAt: new Date(event.askedAt),
+    });
+
+    return this.recording(event, (taskActions) =>
+      taskActions.handled(handling),
+    );
   }
 
   acted(event: TaskActedOnReceived): Promise<void> {

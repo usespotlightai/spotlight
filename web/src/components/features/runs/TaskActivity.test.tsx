@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +13,7 @@ import { partial } from '@/test/partial';
 
 const runs = vi.fn<() => Run[]>();
 const moves = vi.fn<() => TaskMoveResponseDto[]>(() => []);
+const agentNotes = vi.fn<() => Note[]>(() => []);
 const proposals = vi.fn<() => TaskProposal[]>(() => []);
 
 const inboxItem = vi.fn<() => InboxItemView | undefined>(() => undefined);
@@ -43,6 +45,9 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: runs() }),
 }));
 
+vi.mock('@/hooks/api/useAgentNotes', () => ({
+  useAgentNotes: () => ({ data: agentNotes() }),
+}));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: moves() }),
 }));
@@ -59,12 +64,21 @@ vi.mock('@/hooks/api/useAcceptTaskProposal', () => ({
 }));
 
 vi.mock('@/hooks/api/useDismissTaskProposal', () => ({
-  useDismissTaskProposal: () => ({ mutate: () => {}, isPending: false }),
+  useDismissTaskProposal: () => ({
+    mutateAsync: async () => {},
+    isPending: false,
+  }),
 }));
 
 vi.mock('@/hooks/api/useRestoreTaskProposal', () => ({
   useRestoreTaskProposal: () => ({ mutate: () => {}, isPending: false }),
 }));
+
+vi.mock('@/hooks/api/useSendMessage', () => ({
+  useMessagesInFlight: () => [],
+}));
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
+vi.mock('@/hooks/useInboxWrites', () => ({ useInboxWrites: () => [] }));
 
 vi.mock('@/hooks/api/useStopRun', () => ({
   useStopRun: () => ({ mutate: () => {} }),
@@ -116,6 +130,7 @@ const proposed = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   },
 });
@@ -127,6 +142,7 @@ const asked = (over: Partial<Note> = {}) =>
     position: 3,
     runId: 'run_1',
     voice: 'station',
+    tagged: [],
     station: 'Review',
     body: 'One risk: the cache never expires.',
     suggestsClosing: false,
@@ -136,10 +152,27 @@ const asked = (over: Partial<Note> = {}) =>
 const itemWith = (notes: Note[]) =>
   partial<InboxItemView>({ resolved: false, notes });
 
-const shown = () =>
+vi.mock('@/components/features/runs/RunComposer', () => ({
+  RunComposer: ({ runId }: { runId: string }) => (
+    <div role="textbox" aria-label={`Answer ${runId}`} />
+  ),
+}));
+
+const shown = (
+  task: Pick<
+    ComponentProps<typeof TaskActivity>,
+    'yourMessage' | 'assignee'
+  > = {},
+) =>
   render(
     <MemoryRouter>
-      <TaskActivity slug="acme" teamId="team_1" taskId="task_1" hold={null} />
+      <TaskActivity
+        slug="acme"
+        teamId="team_1"
+        taskId="task_1"
+        hold={null}
+        {...task}
+      />
     </MemoryRouter>,
   );
 
@@ -158,6 +191,28 @@ describe('TaskActivity', () => {
     shown();
 
     expect(screen.queryByText('Waiting for you')).not.toBeInTheDocument();
+  });
+
+  it('takes the answer below the question', () => {
+    runs.mockReturnValue([{ ...run(PENDING, true), yourMessage: 'answer' }]);
+    shown({ yourMessage: 'answer' });
+
+    expect(
+      screen.getByRole('textbox', { name: 'Answer run_1' }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Ana Test', 'Waiting for Ana Test to reply.'],
+    [undefined, 'Waiting for the team to reply.'],
+  ])('says that it waits for someone else: %s', (assignee, words) => {
+    runs.mockReturnValue([
+      { ...run(PENDING, false), yourMessage: 'awaits-another' },
+    ]);
+    shown({ yourMessage: 'awaits-another', assignee });
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('shows an answered question to everyone', () => {
@@ -352,5 +407,28 @@ describe('TaskActivity', () => {
     expect(
       screen.queryByLabelText('Message from Review'),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows what a person wrote to an agent', () => {
+    runs.mockReturnValue([]);
+    agentNotes.mockReturnValueOnce([
+      partial<Note>({
+        position: 1,
+        form: 'agent-talk',
+        kind: 'message',
+        voice: 'person',
+        tagged: [],
+        author: { id: 'user_maya', name: 'Maya Chen', image: null },
+        agent: null,
+        body: '@Juno do you know the table?',
+        attachments: [],
+        at: '2026-12-27T09:00:00.000Z',
+      }),
+    ]);
+    shown();
+
+    expect(screen.getByLabelText('Maya Chen’s message')).toHaveTextContent(
+      '@Juno do you know the table?',
+    );
   });
 });

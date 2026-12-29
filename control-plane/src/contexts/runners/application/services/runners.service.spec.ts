@@ -565,6 +565,30 @@ describe('Runners', () => {
     });
   });
 
+  describe('saying whether a host is another pool’s or trust’s', () => {
+    it('says so only for a host known through another one', async () => {
+      const { service } = running(aPullPool());
+
+      await expect(service.isAnothersHost(THROUGH_TRUST, HOST)).resolves.toBe(
+        true,
+      );
+      await expect(service.isAnothersHost(THROUGH_POOL, HOST)).resolves.toBe(
+        false,
+      );
+    });
+
+    it('says not for a host that is not known, or a name no host could have', async () => {
+      const { service } = running(aPullPool(), { host: null });
+
+      await expect(service.isAnothersHost(THROUGH_POOL, HOST)).resolves.toBe(
+        false,
+      );
+      await expect(service.isAnothersHost(THROUGH_POOL, 'x')).resolves.toBe(
+        false,
+      );
+    });
+  });
+
   describe('starting a runner through a trust', () => {
     it('starts one under the trust’s labels, and returns its one-run token once', async () => {
       const { service, added } = running(null, {

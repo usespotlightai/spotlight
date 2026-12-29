@@ -23,6 +23,7 @@ describe('PersonMessage', () => {
     );
     const { container } = render(
       <PersonMessage
+        at="2026-08-29T12:00:00.000Z"
         body="Why does this log keep failing?"
         attachments={[]}
         authors={[]}
@@ -46,9 +47,10 @@ describe('PersonMessage', () => {
     ).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('shows the avatars of everyone who wrote the message', () => {
+  it('names everyone who wrote the message, and says when', () => {
     render(
       <PersonMessage
+        at="2026-08-29T12:00:00.000Z"
         body="Cap it at 500."
         attachments={[]}
         authors={[
@@ -58,16 +60,20 @@ describe('PersonMessage', () => {
       />,
     );
 
-    expect(
-      screen.getByRole('img', { name: 'Anna and Ben wrote this' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Anna and Ben')).toBeInTheDocument();
+    expect(screen.getByRole('time')).toBeInTheDocument();
   });
 
-  it('shows no avatars where nobody is named', () => {
+  it('shows no header where nobody is named', () => {
     render(
-      <PersonMessage body="Cap it at 500." attachments={[]} authors={[]} />,
+      <PersonMessage
+        at="2026-08-29T12:00:00.000Z"
+        body="Cap it at 500."
+        attachments={[]}
+        authors={[]}
+      />,
     );
 
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('time')).not.toBeInTheDocument();
   });
 });

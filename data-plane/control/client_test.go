@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1260,5 +1262,208 @@ func TestAReadOfAKeyNoMemoryHasSaysItsStatus(t *testing.T) {
 	var answered interface{ StatusCode() int }
 	if !errors.As(err, &answered) || answered.StatusCode() != http.StatusNotFound {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPublishesAnArtifactOfTheRun(t *testing.T) {
+	var asked, sent string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		asked, sent = request.Method+" "+request.URL.Path, string(body)
+		_, _ = io.WriteString(writer, `{"title":"Report","version":1,"sharedWithTeam":true}`)
+	}))
+	defer server.Close()
+
+	client, err := control.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := client.PublishArtifact(
+		context.Background(), "run_1", protocol.ArtifactPublication{Title: "Report", File: "file_1"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "POST /api/runs/run_1/artifacts" || sent != `{"title":"Report","file":"file_1"}` {
+		t.Errorf("asked %s with %s", asked, sent)
+	}
+	if !strings.Contains(string(answer), `"version":1`) {
+		t.Errorf("answered %s", answer)
+	}
+}
+
+var renewals = map[string]func(context.Context, *control.Client) error{
+	"of a run": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewLease(ctx, "run_1")
+		return err
+	},
+	"of a change stack check": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewCheckLease(ctx, "stack_1", false)
+		return err
+	},
+	"of a push diff": func(ctx context.Context, client *control.Client) error {
+		_, err := client.RenewPushDiffLease(ctx, "pd_1")
+		return err
+	},
+}
+
+func TestAnArchiveLeaseThatHangsIsGivenUp(t *testing.T) {
+	control.RenewWithin(t, 50*time.Millisecond)
+	over := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over }))
+	defer server.Close()
+	defer close(over)
+	sandbox, err := control.ForSandbox(server.URL, "sandbox_1", "sandbox-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := sandbox.HoldArchiveLease(ctx, "run_1", 2); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Errorf("holding the sandbox ended with %v", err)
+	}
+}
+
+func TestARenewalThatHangsLeavesRoomForAnotherWithinTheLease(t *testing.T) {
+	// A host renews every 20 seconds, and the control plane gives a run 60.
+	const every, lease = 20 * time.Second, 60 * time.Second
+
+	limit := control.RenewalLimit()
+	if limit >= every || 2*every+limit >= lease {
+		t.Errorf("a renewal may take %s, so a second one does not fit in the lease", limit)
+	}
+	if limit < 10*time.Second {
+		t.Errorf("a renewal may take only %s, so a slow one is given up", limit)
+	}
+}
+
+func TestARenewalThatHangsIsGivenUp(t *testing.T) {
+	for name, renew := range renewals {
+		t.Run(name, func(t *testing.T) {
+			control.RenewWithin(t, 50*time.Millisecond)
+			var hang atomic.Bool
+			hang.Store(true)
+			over := make(chan struct{})
+			defer close(over)
+			client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+				if hang.Load() {
+					<-over
+				}
+				_, _ = w.Write([]byte(`{"stop":false}`))
+			})
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			err := renew(ctx, client)
+			if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+				t.Fatalf("the renewal ended with %v", err)
+			}
+			var lost interface{ RunNoLongerLeased() bool }
+			if errors.As(err, &lost) || control.CheckLeaseLost(err) {
+				t.Errorf("a renewal that hangs counts as a lost lease: %v", err)
+			}
+
+			hang.Store(false)
+			if err := renew(ctx, client); err != nil {
+				t.Errorf("the next renewal: %v", err)
+			}
+		})
+	}
+}
+
+func TestASlowRenewalIsSentOnce(t *testing.T) {
+	control.RenewWithin(t, 10*time.Second)
+	var sent atomic.Int32
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		sent.Add(1)
+		time.Sleep(100 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"stop":true}`))
+	})
+
+	stop, err := client.RenewLease(context.Background(), "run_1")
+	if err != nil || !stop || sent.Load() != 1 {
+		t.Errorf("a slow renewal answered stop %t and %v after %d requests", stop, err, sent.Load())
+	}
+}
+
+func TestOnlyRenewalsAreCutShort(t *testing.T) {
+	control.RenewWithin(t, 20*time.Millisecond)
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = w.Write([]byte(`[]`))
+	})
+
+	if _, err := client.Messages(context.Background(), "run_1"); err != nil {
+		t.Errorf("reading the messages: %v", err)
+	}
+}
+
+// lossy passes connections on to a server, and drops everything on those made before a loss.
+type lossy struct {
+	address string
+	made    atomic.Int32
+	lost    atomic.Int32
+}
+
+func (l *lossy) dial(ctx context.Context, network, _ string) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, l.address)
+	if err != nil {
+		return nil, err
+	}
+	return &lossyConn{Conn: conn, from: l, number: l.made.Add(1)}, nil
+}
+
+func (l *lossy) lose() { l.lost.Store(l.made.Load()) }
+
+type lossyConn struct {
+	net.Conn
+	from   *lossy
+	number int32
+}
+
+func (l *lossyConn) Write(sent []byte) (int, error) {
+	if l.from.lost.Load() >= l.number {
+		return len(sent), nil
+	}
+	return l.Conn.Write(sent)
+}
+
+func TestTheRenewalAfterALostConnectionTakesANewOne(t *testing.T) {
+	control.RenewWithin(t, 300*time.Millisecond)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Errorf("the call came over %s", r.Proto)
+		}
+		_, _ = w.Write([]byte(`{"stop":false}`))
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	network := &lossy{address: server.Listener.Addr().String()}
+	transport := server.Client().Transport.(*http.Transport).Clone()
+	transport.DialContext = network.dial
+	t.Cleanup(transport.CloseIdleConnections)
+
+	client, err := control.New(server.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Through(transport)
+
+	if _, err := client.RenewLease(context.Background(), "run_1"); err != nil {
+		t.Fatalf("the first renewal: %v", err)
+	}
+	network.lose()
+	if _, err := client.RenewLease(context.Background(), "run_1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a renewal over a lost connection ended with %v", err)
+	}
+	if _, err := client.RenewLease(context.Background(), "run_1"); err != nil {
+		t.Errorf("the renewal after it: %v", err)
+	}
+	if made := network.made.Load(); made != 2 {
+		t.Errorf("three renewals made %d connections", made)
 	}
 }

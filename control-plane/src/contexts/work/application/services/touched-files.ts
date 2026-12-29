@@ -62,16 +62,16 @@ export class TouchedFiles {
     const answered = new AbortController();
 
     try {
-      const paths = await Promise.race([
+      const changed = await Promise.race([
         this.pullRequests.changedIn(task.workspaceId, repository, url),
         this.clock.sleep(MAX_WAIT_MS, answered.signal).then(() => null),
       ]);
 
-      if (!paths) {
+      if (!changed) {
         throw new Error('GitHub took too long to answer');
       }
 
-      return paths.map((path) => ({ repository, path }));
+      return changed.paths.map((path) => ({ repository, path }));
     } catch (error) {
       this.logger.warn(
         { err: error, taskId: task.id.value, pullRequest: url.value },

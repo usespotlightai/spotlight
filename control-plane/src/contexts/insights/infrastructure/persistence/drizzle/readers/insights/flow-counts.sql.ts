@@ -97,14 +97,14 @@ const inboxIn = async (
   team: TeamInPeriod,
 ): Promise<readonly InboxRow[]> => {
   const { current, previous } = team.period;
-  const answerMs = msOf(sql`waits.acted_at - waits.asked_at`);
+  const waitedMs = msOf(sql`waits.ended_at - waits.reached_at`);
   const result = await db.execute<InboxRow>(sql`
     select
-      waits.asked_at >= ${asUtc(current.from)} as is_current,
+      waits.reached_at >= ${asUtc(current.from)} as is_current,
       waits.station_id,
       count(*)::int as asks,
-      count(*) filter (where waits.acted_at is null)::int as unanswered,
-      ${spreadOver(answerMs, sql`waits.acted_at is not null`)} as inbox
+      count(*) filter (where waits.ended_at is null)::int as unanswered,
+      ${spreadOver(waitedMs, sql`waits.ended_at is not null and not waits.taken`)} as inbox
     from ${inboxWaits(team, previous.from, current.to)}
     group by 1, 2
   `);

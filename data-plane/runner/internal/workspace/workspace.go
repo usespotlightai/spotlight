@@ -3,7 +3,6 @@ package workspace
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,38 +40,30 @@ func (w *Workspace) DiskFailed() error {
 const StatePath = ".spotlight/state"
 
 func (w *Workspace) State() (string, error) {
-	dir := filepath.Join(w.Dir, StatePath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := w.MakeRoom(filepath.FromSlash(StatePath), nil); err != nil {
 		return "", fmt.Errorf("create state directory: %w", err)
 	}
 
-	return dir, nil
-}
-
-func (w *Workspace) ChownAll(uid, gid uint32) error {
-	return filepath.WalkDir(w.Dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if owned, ok := info.Sys().(*syscall.Stat_t); ok && owned.Uid == uid && owned.Gid == gid {
-			return nil
-		}
-
-		return os.Lchown(path, int(uid), int(gid))
-	})
+	return filepath.Join(w.Dir, StatePath), nil
 }
 
 func (w *Workspace) Clear(preserve []string) error {
-	return clearAt(w.Dir, "", preserve)
+	root, err := os.OpenRoot(w.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	return clearAt(root, "", preserve)
 }
 
-func clearAt(dir, at string, preserve []string) error {
-	entries, err := os.ReadDir(filepath.Join(dir, at))
+func clearAt(root *os.Root, at string, preserve []string) error {
+	opened, err := root.Open(filepath.Join(".", at))
+	if err != nil {
+		return err
+	}
+	entries, err := opened.ReadDir(-1)
+	_ = opened.Close()
 	if err != nil {
 		return err
 	}
@@ -84,9 +75,9 @@ func clearAt(dir, at string, preserve []string) error {
 		switch {
 		case slices.Contains(preserve, name):
 		case entry.IsDir() && containsPreserved(preserve, name):
-			problems = append(problems, clearAt(dir, name, preserve))
+			problems = append(problems, clearAt(root, name, preserve))
 		default:
-			problems = append(problems, os.RemoveAll(filepath.Join(dir, name)))
+			problems = append(problems, root.RemoveAll(name))
 		}
 	}
 

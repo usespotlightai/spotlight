@@ -72,6 +72,7 @@ const connecting = (
       mayView: vi.fn(),
       viewableOf,
       teamAccessIn: vi.fn(),
+      teamAccessOfMember: vi.fn(),
       teamAccessOfMembers: vi.fn(),
       inWorkspaceOfTeam: vi.fn(),
       inWorkspace: vi.fn(async () =>
@@ -83,6 +84,7 @@ const connecting = (
       permissionsAsTeamMember: vi.fn(),
       actorOnTeam: vi.fn(),
       accessOnTeam: vi.fn(),
+      accessAmongActors: vi.fn(),
       mayPlan: vi.fn(),
     } satisfies WorkspaceAccessPort,
     partial<WorkspaceReaderPort>({

@@ -274,6 +274,7 @@ describe('Search', () => {
         heldOutTasks: 3,
         repeats: 1,
         objective: 'success',
+        keep: [],
       });
     });
 
@@ -706,6 +707,40 @@ describe('Search', () => {
       expect(() => search.proposalRejected(run(1))).toThrow(
         SearchProposalsExhaustedError,
       );
+    });
+
+    it('keeps why the station’s file took no proposal, of the last one refused for it', () => {
+      const search = searching()
+        .proposalRejected(run(1), 'It holds a comment.')
+        .proposalRejected(run(1), `It is one line.${' '.repeat(2_000)}`)
+        .proposalRejected(run(1));
+
+      expect(search.iterations[0]?.attempts).toBe(3);
+      expect(search.iterations[0]?.unwritable).toMatch(/^It is one line\./);
+      expect(search.iterations[0]?.unwritable?.length).toBeLessThanOrEqual(
+        1_000,
+      );
+    });
+
+    it('knows whether a person asked for it, also when they join a search that Spotlight started', () => {
+      const askOf = (requestedBy: string | null, from = 1) =>
+        SearchAsk.of({
+          id: CandidateId.of(`ask_${requestedBy ?? 'spotlight'}`),
+          name: CandidateName.searched(requestedBy === null ? 'own' : 'theirs'),
+          hypothesis: Hypothesis.of('The agents skip the tests.'),
+          requestedBy: requestedBy === null ? null : UserId.of(requestedBy),
+          from,
+        });
+      const own = aSearch({ asks: [askOf(null)] });
+
+      expect(aSearch().somebodyAskedForIt).toBe(false);
+      expect(own.somebodyAskedForIt).toBe(false);
+      expect(own.ask(askOf('user_1')).somebodyAskedForIt).toBe(true);
+      expect(aSearch().ask(askOf('user_1')).somebodyAskedForIt).toBe(true);
+      expect(aSearch({ asks: [askOf('user_1')] }).somebodyAskedForIt).toBe(
+        true,
+      );
+      expect(aSearch({ requestedBy: 'user_1' }).somebodyAskedForIt).toBe(true);
     });
 
     it('takes no candidate once its run ended, nor from a run that was never its run', () => {

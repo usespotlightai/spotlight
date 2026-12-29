@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 func TestASetupStepThatInstalledIsRecordedThoughAnotherFailed(t *testing.T) {
@@ -36,6 +37,7 @@ func TestASetupStepThatInstalledIsRecordedThoughAnotherFailed(t *testing.T) {
 	}
 
 	o := Options{
+		As:  account.OwnerOf(nil),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Env: map[string]string{"PATH": bin + ":" + os.Getenv("PATH")},
 	}

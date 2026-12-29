@@ -237,6 +237,7 @@ const sideBySide = async (
   const work = new WorkSideBySideJudgings(
     judgings,
     judge,
+    { comparisonNeeded: async () => true },
     judgesReading(reading),
     new InMemoryJudgeRefusals(),
     clock,

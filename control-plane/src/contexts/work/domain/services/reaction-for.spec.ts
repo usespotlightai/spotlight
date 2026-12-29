@@ -170,6 +170,7 @@ const destinationHeld = (outcome: Outcome) =>
 const ON = {
   at: NOW,
   voice: Voice.world(),
+  fromOutside: false,
   attachments: [],
   ranksAtDestination: [],
   members: TeamMembers.of([]),

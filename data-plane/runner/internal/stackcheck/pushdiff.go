@@ -2,8 +2,10 @@ package stackcheck
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/workspace"
@@ -53,8 +55,8 @@ func (o Options) diffPush(ctx context.Context, push protocol.PushDiff) (diff, ba
 		return "", "", err.Error()
 	}
 
-	tree, err := os.MkdirTemp(space.Dir, "push-diff-")
-	if err != nil {
+	tree := filepath.Join(space.Dir, "push-diff-"+rand.Text())
+	if err := o.makeRoom(tree); err != nil {
 		o.Log.Warn("could not make room to diff a push", "error", err)
 		return "", "", err.Error()
 	}

@@ -123,11 +123,12 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -242,6 +243,8 @@ interface State {
   readonly agent: SearchAgent | null;
   readonly budget: SearchBudget;
   readonly objective: SearchObjective;
+  // The fields its candidates leave as its starting config has them, fixed as it starts.
+  readonly keep: readonly SearchableField[];
   readonly aim: PatternAim | null;
   // Gate (a) on prospective tasks, for a search that proves a pattern's fix by replay.
   readonly gate: SearchGate | null;
@@ -273,6 +276,16 @@ const agentFits = (state: {
   (state.agent !== null ||
     (state.trigger === 'request' && state.budget.iterations === 1));
 
+const lastUnwritable = (
+  iterations: readonly SearchIteration[],
+): string | null => {
+  const reasons = iterations.flatMap((each) =>
+    each.unwritable === null ? [] : [each.unwritable],
+  );
+
+  return itemAt(reasons, reasons.length - 1) ?? null;
+};
+
 export class Search extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -287,6 +300,7 @@ export class Search extends EventRecorder {
     agent: SearchAgent | null;
     budget: SearchBudget;
     objective: SearchObjective;
+    keep?: readonly SearchableField[];
     split: HeldOutSplit;
     calibrates: boolean;
     seed: { candidate: SeedCandidate; replayId: ReplayId };
@@ -300,6 +314,7 @@ export class Search extends EventRecorder {
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
+    const keep = input.keep ?? [];
     // A cost ladder tries the rungs its plan funds, nearest the live model (R11-P2-75).
     const aim = input.aim?.fundedBy(input.budget.perIteration) ?? null;
     const gate = input.gate ? SearchGate.of(input.gate) : null;
@@ -331,6 +346,12 @@ export class Search extends EventRecorder {
     ) {
       throw new InvalidSearchError(
         'aims at a pattern only for an ask or a person’s requested change, before its seed is replayed',
+      );
+    }
+
+    if (aim?.stepsDownTheLadder && keep.includes('model')) {
+      throw new InvalidSearchError(
+        'steps down to cheaper models only when it may change the model',
       );
     }
 
@@ -400,6 +421,7 @@ export class Search extends EventRecorder {
       agent: input.agent,
       budget: input.budget,
       objective: input.objective,
+      keep: [...keep],
       aim,
       gate,
       split: input.split,
@@ -431,6 +453,7 @@ export class Search extends EventRecorder {
             agent: input.agent,
             budget: input.budget,
             objective: input.objective,
+            keep,
             heldOutTasks: input.split.heldOutTasks,
           }),
         ),
@@ -449,8 +472,9 @@ export class Search extends EventRecorder {
   }
 
   static rehydrate(
-    stored: Omit<State, 'gate' | 'judged'> & {
+    stored: Omit<State, 'gate' | 'judged' | 'keep'> & {
       readonly gate?: SearchGate | null;
+      readonly keep?: readonly SearchableField[];
       // What each judging session of its runs cost, as its ledger records it; only spend in the ceiling's currency counts.
       readonly judgeSpends: readonly Money[];
     },
@@ -460,6 +484,7 @@ export class Search extends EventRecorder {
     const state: State = {
       ...rest,
       gate: stored.gate ?? null,
+      keep: stored.keep ?? [],
       judged: judgeSpends
         .filter((each) => each.currency === currency)
         .reduce((sum, each) => sum.plus(each), Money.none(currency)),
@@ -558,6 +583,10 @@ export class Search extends EventRecorder {
 
   get objective(): SearchObjective {
     return this.state.objective;
+  }
+
+  get keep(): readonly SearchableField[] {
+    return this.state.keep;
   }
 
   get concurrency(): number {
@@ -808,6 +837,18 @@ export class Search extends EventRecorder {
     );
   }
 
+  // Why the station's file takes none of what the agent proposed for the ask, when Spotlight refused it for that.
+  unwritableFor(ask: SearchAsk): string | null {
+    return lastUnwritable(this.agentIterationsFor(ask));
+  }
+
+  // The same for its next agent, while such a change is still refused.
+  get unwritable(): string | null {
+    return this.somebodyAskedForIt
+      ? null
+      : lastUnwritable(this.state.iterations);
+  }
+
   private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
     return this.state.iterations.filter(
       (each) => each.number >= ask.from && each.kind === 'propose',
@@ -892,6 +933,14 @@ export class Search extends EventRecorder {
       this.state.asks.some(
         (each) => each.id.equals(opening) && each.bySpotlight,
       )
+    );
+  }
+
+  // A person started it, or asked its agent for something since. Then they can make by hand what it finds, also where Spotlight can't write it.
+  get somebodyAskedForIt(): boolean {
+    return (
+      (this.state.trigger === 'request' && !this.startedBySpotlight) ||
+      this.state.asks.some((each) => !each.bySpotlight)
     );
   }
 
@@ -1006,6 +1055,11 @@ export class Search extends EventRecorder {
       stage.pick === null &&
       this.state.gate?.isPending !== true
     );
+  }
+
+  // Its pick of this candidate stands: it was not taken back since.
+  stillPicks(candidateId: CandidateId): boolean {
+    return this.pickedCandidate?.equals(candidateId) === true;
   }
 
   get pickedCandidate(): CandidateId | null {
@@ -1944,10 +1998,11 @@ export class Search extends EventRecorder {
     return this.changingIteration(run, (each) => each.causeRecorded(cause));
   }
 
-  proposalRejected(run: RunId): Search {
+  // With the reason, when only the station's file stood in the way.
+  proposalRejected(run: RunId, unwritable: string | null = null): Search {
     const iteration = this.proposingIn(run);
 
-    return this.changingIteration(run, () => iteration.rejected());
+    return this.changingIteration(run, () => iteration.rejected(unwritable));
   }
 
   recordReplayEndState(

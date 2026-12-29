@@ -14,6 +14,19 @@ export interface OpenTaskReading {
   readonly lastNote: string | null;
 }
 
+export interface CompletedTaskReading {
+  readonly id: TaskId;
+  readonly title: TaskTitle;
+  readonly completedAt: Date;
+  readonly pullRequests: readonly string[];
+  readonly lastNote: string | null;
+}
+
+export interface WholeCompletedTaskReading extends CompletedTaskReading {
+  readonly stationId: StationId;
+  readonly description: string | null;
+}
+
 export interface OpenTaskReaderPort {
   newest(
     lineId: LineId,
@@ -21,5 +34,13 @@ export interface OpenTaskReaderPort {
     limit: number,
   ): Promise<readonly OpenTaskReading[]>;
 
+  completedSince(
+    lineId: LineId,
+    since: Date,
+    limit: number,
+  ): Promise<readonly CompletedTaskReading[]>;
+
   find(taskId: TaskId): Promise<OpenTaskReading | null>;
+
+  findCompleted(taskId: TaskId): Promise<WholeCompletedTaskReading | null>;
 }

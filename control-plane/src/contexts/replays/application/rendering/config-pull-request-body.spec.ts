@@ -320,6 +320,9 @@ describe('ConfigPullRequestBody', () => {
       expect(
         proposed({ kind: 'person', because: 'canary-off', days: null }),
       ).toContain('No canary runs: the line runs no canaries at this station');
+      expect(
+        proposed({ kind: 'person', because: 'other-commit', days: 9 }),
+      ).toContain('No canary runs: the latest commit of this pull request');
     });
   });
 
