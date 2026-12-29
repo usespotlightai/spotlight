@@ -2,12 +2,13 @@
 //
 //   0 8 * * 1-5 in Europe/Luxembourg    // → that one
 //   0 8 * * in UTC, or 0 0 30 2 *, which names no day    // → refused
-//   0 8 * * * in Mars/Base    // → refused, in the app and in Terraform
+//   0 8 * * * in Mars/Base, or in a zone without a name    // → refused, in the app and in Terraform
 import { InvalidAgentError } from '@agents/domain/exceptions/invalid-agent.error';
 import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
 import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
@@ -89,6 +90,8 @@ const HISTORIES: readonly History[] = [
       ['Europe/Luxembourg', true],
       ['America/Havana', true],
       [' UTC ', true],
+      ['', false],
+      ['  ', false],
       ['Mars/Base', false],
       ['Luxembourg time', false],
     ] as const
@@ -114,11 +117,10 @@ oracleProperty({
   id: 'agent-routine-schedules',
   law: {
     statement:
-      'A routine has a schedule of exactly five cron fields, each within its range, that names a day which exists, in a time zone that exists, or in UTC when nobody said one. Every other one is refused, in the app and in Terraform alike. A follow-up in a time zone that does not exist is refused too.',
+      'A routine has a schedule of exactly five cron fields, each within its range, that names a day which exists, in a time zone that exists, or in UTC when nobody said one. An empty zone is none that exists; one that was stored before that counts as UTC. Every other one is refused, in the app and in Terraform alike. A follow-up in a time zone that does not exist is refused too.',
     authority:
       'InvalidRoutineError: ‘isn’t a valid schedule. Use five cron fields, as in 0 8 * * 1-5’, ‘isn’t a known time zone. Use a name such as Europe/Luxembourg’. The route: ‘The time zone of the person. UTC when left out’.',
-    limits:
-      'Known fault, left out: an empty time zone is taken, and then the routine runs on the clock of the server. Names such as mon and jan are not asked for.',
+    limits: 'Names such as mon and jan are not asked for.',
   },
   owns: [
     'src/contexts/agents/domain/value-objects/routine-schedule.vo.ts#RoutineSchedule.repeating',
@@ -136,10 +138,21 @@ oracleProperty({
       once: inZone
         ? { kind: 'once', at: '2027-01-05T08:00:00.000Z', timezone }
         : 'refused',
+      stored: nonEmpty(timezone) ? timezone : 'UTC',
     };
   },
   driver: noting(({ cron, zone }, observe) => {
     const calendar = new CronRoutineCalendar();
+    const stored = {
+      kind: 'schedule',
+      cron,
+      timezone: zone?.trim() ?? 'UTC',
+    } as const;
+
+    observe('stored', [
+      RoutineSchedule.rehydrate(stored).timezone,
+      RoutineSchedule.declared(RoutineTrigger.rehydrate(stored)).timezone,
+    ]);
 
     observe(
       'in the app',
@@ -186,6 +199,12 @@ oracleProperty({
       seen(observations, 'once'),
       expected.once,
     ) ??
+    differs(
+      'stored',
+      'a stored one without a zone is in UTC',
+      seen(observations, 'stored'),
+      [expected.stored, expected.stored],
+    ) ??
     pass,
   calibrations: [
     {
@@ -211,6 +230,12 @@ oracleProperty({
       law: 'a follow-up needs a zone that exists',
       history: { enumerated: 0 },
       corrupt: saying('once', 'refused'),
+    },
+    {
+      name: 'a stored one has no zone',
+      law: 'a stored one without a zone is in UTC',
+      history: { enumerated: 0 },
+      corrupt: saying('stored', ['', '']),
     },
   ],
 });

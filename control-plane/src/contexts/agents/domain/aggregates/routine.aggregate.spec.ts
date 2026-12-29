@@ -313,6 +313,21 @@ describe('Routine', () => {
     );
   });
 
+  it('says which time zone it does not know, also when it has no name', () => {
+    const calendar = {
+      nextAfter: () => {
+        throw new Error('Invalid timezone.');
+      },
+    };
+
+    expect(() =>
+      RoutineSchedule.repeating('0 9 * * *', 'Mars/Base', calendar),
+    ).toThrow(/^Mars\/Base isn’t a known time zone/);
+    expect(() => RoutineSchedule.repeating('0 9 * * *', ' ', calendar)).toThrow(
+      /^An empty name isn’t a known time zone/,
+    );
+  });
+
   it('refuses a time that has passed, and a schedule nobody can read', () => {
     expect(() => RoutineSchedule.once(NOON, null, EVERY_MINUTE, NOON)).toThrow(
       /future/,

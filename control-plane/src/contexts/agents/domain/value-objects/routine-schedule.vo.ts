@@ -1,9 +1,12 @@
 import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import {
+  DEFAULT_TIMEZONE,
+  storedTimezone,
+} from '@agents/domain/value-objects/routine-time-zone';
 import type { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { sameJson } from '@shared-kernel/domain/json-value';
-
-const DEFAULT_TIMEZONE = 'UTC';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const EVERY_DAY = '0 0 * * *';
 
@@ -104,7 +107,11 @@ export class RoutineSchedule {
   }
 
   static rehydrate(stored: StoredSchedule): RoutineSchedule {
-    return new RoutineSchedule(stored);
+    return new RoutineSchedule(
+      stored.kind === 'event'
+        ? stored
+        : { ...stored, timezone: storedTimezone(stored.timezone) },
+    );
   }
 
   private static known(
@@ -117,7 +124,7 @@ export class RoutineSchedule {
       calendar,
       EVERY_DAY,
       zone,
-      `${zone} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
+      `${nonEmpty(zone) ? zone : 'An empty name'} isn’t a known time zone. Use a name such as Europe/Luxembourg.`,
     );
 
     return zone;

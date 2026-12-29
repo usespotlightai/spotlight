@@ -47,6 +47,7 @@ const CHANGES = {
   'makes it once, last year': { schedule: { at: '2026-01-06T10:00:00.000Z' } },
   'makes it soon': { schedule: { cron: 'soon' } },
   'moves it to Mars': { timezone: 'Mars/Base' },
+  'moves it to no zone': { timezone: ' ' },
 } as const satisfies Record<string, Written>;
 
 type Change = keyof typeof CHANGES;
@@ -56,6 +57,7 @@ const REFUSED: readonly Change[] = [
   'makes it once, last year',
   'makes it soon',
   'moves it to Mars',
+  'moves it to no zone',
 ];
 
 type Step =
@@ -317,7 +319,7 @@ oracleProperty({
     authority:
       'RoutinesPort: ‘The routines of the team chat, and those of the private chats of this viewer. Without a viewer, only the former’, ‘Null when the agent has no such routine that this viewer sees’. Routine.isOpenTo: ‘Whoever reads the conversation that it belongs to sees and changes it.’ The route: ‘Change a routine; what is left out stays as it is’. That a change lets a paused routine go on is the lifecycle’s.',
     limits:
-      'A turn that is due and not taken yet, for a few seconds, is lost with any change of a routine, also of its title; nobody wrote down whether it must be. An empty zone is left out: it is a known fault that Spotlight takes the zone of its server then. Whether the person acts on the team is asked before, by the handlers. What Terraform declares is agent-routine-declarations.',
+      'A turn that is due and not taken yet, for a few seconds, is lost with any change of a routine, also of its title; nobody wrote down whether it must be. Whether the person acts on the team is asked before, by the handlers. What Terraform declares is agent-routine-declarations.',
   },
   owns: [
     'src/contexts/agents/application/services/agent-routines.service.ts#AgentRoutines.ofAgent',
