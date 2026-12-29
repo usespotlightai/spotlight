@@ -323,7 +323,7 @@ const world = () => {
                 told: ends.map((each) => [
                   each.voice.kind,
                   each.voice.author?.value ?? null,
-                  /^The hold ended\. /.test(each.body.value),
+                  each.body.value.startsWith('The hold ended. '),
                   /chat|suspend|ada/i.test(each.body.value),
                 ]),
                 runs: task.running,

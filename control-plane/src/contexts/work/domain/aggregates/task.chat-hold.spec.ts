@@ -382,10 +382,10 @@ describe('a task a chat opens a pull request for', () => {
       expect(back.openHold).toBeNull();
       expect(back.stationId.equals(REVIEW)).toBe(true);
       expect(back.wantsRun(line)).toBe(true);
-      expect(note?.form).toBe('resumed');
-      expect(note?.voice).toEqual(Voice.world());
-      expect(note?.body.value).toMatch(/^The hold ended\. /);
-      expect(note?.body.value).not.toMatch(/chat|suspend/i);
+      expect(note.form).toBe('resumed');
+      expect(note.voice).toEqual(Voice.world());
+      expect(note.body.value).toMatch(/^The hold ended\. /);
+      expect(note.body.value).not.toMatch(/chat|suspend/i);
       expect(resumptionsOf(back)).toEqual([['continue', 'ship']]);
     });
 
