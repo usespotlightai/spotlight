@@ -85,11 +85,7 @@ describe('SetModelKeyHandler', () => {
 
   it.each([
     ['refused', 'invalid', 'Anthropic doesn’t accept this key.'],
-    [
-      'no-models',
-      'invalid',
-      'Anthropic doesn’t let this key read its models.',
-    ],
+    ['no-models', 'invalid', 'Anthropic doesn’t let this key read its models.'],
     ['unanswered', 'upstream-error', 'Anthropic didn’t answer, so try again.'],
   ] as const)(
     'stores nothing when the check ends as %s, and says why',
