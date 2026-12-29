@@ -65,4 +65,11 @@ describe('ServerCommand', () => {
       'both arguments and a digest',
     );
   });
+
+  it.each(['', 'abc', 'A'.repeat(64)])(
+    'refuses the stored digest “%s”, which no command has',
+    (digest) => {
+      expect(() => ServerCommand.of([], digest)).toThrow('not a SHA-256 one');
+    },
+  );
 });

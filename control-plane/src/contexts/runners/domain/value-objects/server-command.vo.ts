@@ -3,6 +3,8 @@ import { InvalidListeningPortError } from '@runners/domain/exceptions/invalid-li
 /** The most characters of a command that Spotlight keeps, with one more for the end of each argument. */
 export const MAX_COMMAND = 16_384;
 
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
 const lengthOf = (command: readonly string[]): number =>
   command.reduce((sum, each) => sum + each.length + 1, 0);
 
@@ -23,6 +25,13 @@ export class ServerCommand {
       throw new InvalidListeningPortError(
         'command',
         `is longer than ${MAX_COMMAND} characters`,
+      );
+    }
+
+    if (digest !== null && !SHA256_HEX.test(digest)) {
+      throw new InvalidListeningPortError(
+        'command',
+        'has a digest that is not a SHA-256 one',
       );
     }
 
