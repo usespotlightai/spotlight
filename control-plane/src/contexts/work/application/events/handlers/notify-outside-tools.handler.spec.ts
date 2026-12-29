@@ -146,6 +146,7 @@ describe('NotifyOutsideTools', () => {
       agent.id,
       NotePosition.of(1),
       new Date(),
+      new Date(),
     );
     const firstResponder = FirstResponder.askedAt(agent, new Date());
 

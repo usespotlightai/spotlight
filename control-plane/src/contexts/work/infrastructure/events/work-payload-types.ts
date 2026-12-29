@@ -40,8 +40,10 @@ import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event'
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -77,6 +79,7 @@ import { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run.even
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -411,6 +414,9 @@ export const WORK_PAYLOAD_TYPES = [
   TaskAsked,
   TaskAskedAgent,
   TaskAskLeftToPeople,
+  TaskAnsweredByAgent,
+  TaskQuestionTaken,
+  TaskAgentAnswerCorrected,
   TaskAssigned,
   TaskConversationReopened,
   InboxRequestOpened,

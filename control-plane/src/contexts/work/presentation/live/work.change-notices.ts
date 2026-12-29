@@ -53,8 +53,10 @@ import type { ProposalsReplaced } from '@work/domain/events/proposals-replaced.e
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
 import type { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
 import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import type { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import type { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
@@ -90,6 +92,7 @@ import type { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import type { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskReordered } from '@work/domain/events/task-reordered.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -159,6 +162,9 @@ type TaskEvent =
   | TaskAgentSpoke
   | TaskAgentsTagged
   | TaskToldAgent
+  | TaskAnsweredByAgent
+  | TaskQuestionTaken
+  | TaskAgentAnswerCorrected
   | TaskAssigned
   | TaskConversationReopened
   | TaskFailed
@@ -241,6 +247,9 @@ const TASK_KINDS = [
   'task.asked-agent',
   'task.ask-left-to-people',
   'task.agent-spoke',
+  'task.answered-by-agent',
+  'task.question-taken',
+  'task.agent-answer-corrected',
   'task.agents-tagged',
   'task.told-agent',
   'task.assigned',

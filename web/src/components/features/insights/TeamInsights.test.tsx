@@ -809,42 +809,46 @@ describe('TeamInsights', () => {
     );
   });
 
+  const people = {
+    period: { name: '30d' },
+    load: {
+      asks: 4,
+      tasks: 2,
+      asksPerTask: 2,
+      toAnswer: { p50Ms: 60_000, p90Ms: 60_000, count: 4 },
+      unanswered: 0,
+      sentBack: 1,
+      sentBackRate: 0.5,
+      dismissed: 1,
+      askedTaskIds: [],
+      dismissedTaskIds: ['task_9'],
+    },
+    loadChanges: {
+      asksPerTask: null,
+      toAnswer: null,
+      sentBackRate: null,
+      dismissed: null,
+    },
+    agentAnswers: { answered: 12, passedOn: 3, corrected: 1 },
+    adoption: {
+      activeCount: 1,
+      activeChange: null,
+      newAdopterCount: 0,
+      weeklyCount: 0,
+      monthlyCount: 0,
+      stickiness: null,
+      people: [],
+    },
+  };
+
   it('drills from people’s load into the runs that asked them', () => {
-    answers.people = queried({
-      period: { name: '30d' },
-      load: {
-        asks: 4,
-        tasks: 2,
-        asksPerTask: 2,
-        toAnswer: { p50Ms: 60_000, p90Ms: 60_000, count: 4 },
-        unanswered: 0,
-        sentBack: 1,
-        sentBackRate: 0.5,
-        dismissed: 1,
-        askedTaskIds: [],
-        dismissedTaskIds: ['task_9'],
-      },
-      loadChanges: {
-        asksPerTask: null,
-        toAnswer: null,
-        sentBackRate: null,
-        dismissed: null,
-      },
-      adoption: {
-        activeCount: 1,
-        activeChange: null,
-        newAdopterCount: 0,
-        weeklyCount: 0,
-        monthlyCount: 0,
-        stickiness: null,
-        people: [],
-      },
-    });
+    answers.people = queried(people);
 
     showing('?tab=people');
 
     expect(screen.getByText('Conversations per task')).toBeInTheDocument();
     expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
+    expect(screen.getByText('3 passed on, 1 corrected')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',
@@ -857,5 +861,19 @@ describe('TeamInsights', () => {
       'href',
       '/w/acme/team/team_1/insights?tab=traces&taskIds=task_9',
     );
+  });
+
+  it('shows people’s load from an old server, which does not say what agents answered', () => {
+    const { agentAnswers: _unknown, ...old } = people;
+
+    for (const data of [old, { ...old, agentAnswers: null }]) {
+      answers.people = queried(data);
+
+      const { unmount } = showing('?tab=people');
+
+      expect(screen.getByText('Conversations per task')).toBeInTheDocument();
+      expect(screen.queryByText('Answered by agents')).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

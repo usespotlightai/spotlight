@@ -1,4 +1,5 @@
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -23,6 +24,9 @@ import { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
@@ -30,6 +34,7 @@ import { TaskHeld } from '@work/domain/events/task-held.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
@@ -287,6 +292,7 @@ describe('WORK_EVENT_MAPPERS', () => {
         runId: 'run_1',
         driver: 'person',
         runAsked: true,
+        agentFirst: false,
       },
     ]);
     expect(
@@ -303,6 +309,51 @@ describe('WORK_EVENT_MAPPERS', () => {
         ),
       )[0],
     ).toEqual(expect.objectContaining({ runId: null, driver: 'line' }));
+  });
+
+  it('publishes which question an agent had first, left to people, or answered, which one a person took from it, and which answer a person corrected', () => {
+    const askedAt = new Date('2026-12-29T09:00:00Z');
+    const at = new Date('2026-12-29T09:05:00Z');
+    const agent = AgentId.of('agent_juno');
+    const facts = {
+      taskId: 'task_1',
+      workspaceId: 'ws_1',
+      askedAt: '2026-12-29T09:00:00.000Z',
+      at: '2026-12-29T09:05:00.000Z',
+    };
+
+    expect(
+      [
+        new TaskAsked(
+          TASK,
+          WORKSPACE,
+          StationId.of('station_1'),
+          null,
+          askedAt,
+          RUN,
+          'line',
+          true,
+          true,
+        ),
+        new TaskAskLeftToPeople(
+          TASK,
+          WORKSPACE,
+          agent,
+          NotePosition.of(0),
+          at,
+          askedAt,
+        ),
+        new TaskQuestionTaken(TASK, WORKSPACE, askedAt, at),
+        new TaskAnsweredByAgent(TASK, WORKSPACE, agent, askedAt, at),
+        new TaskAgentAnswerCorrected(TASK, WORKSPACE, agent, askedAt, at),
+      ].flatMap(published),
+    ).toEqual([
+      expect.objectContaining({ kind: 'work.task-asked.v1', agentFirst: true }),
+      { kind: 'work.task-ask-left-to-people.v1', ...facts },
+      { kind: 'work.task-question-taken.v1', ...facts },
+      { kind: 'work.task-answered-by-agent.v1', ...facts },
+      { kind: 'work.task-agent-answer-corrected.v1', ...facts },
+    ]);
   });
 
   it('publishes the turn a task waits on a person for, and whether it hands the work over', () => {
