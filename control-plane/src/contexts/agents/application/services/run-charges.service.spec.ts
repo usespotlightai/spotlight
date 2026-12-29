@@ -32,15 +32,23 @@ const begun = (
 ) => {
   const wakeUps = new WakeUpsInMemory();
   const spends = new SpendsInMemory();
+  const asked: string[] = [];
 
   return {
+    asked,
     wakeUps,
     spends,
     charges: new RunCharges(
       new OneAgent(agent).port,
       spends.port,
       wakeUps.port,
-      { of: async () => facts },
+      {
+        of: async (ids) => {
+          asked.push(...ids.map((each) => each.value));
+
+          return facts;
+        },
+      },
       AT_ONCE,
       { now: () => now, sleep: async () => {} },
     ),
@@ -60,11 +68,11 @@ const begun = (
         }).reserve('wake_1', NOON),
       );
     },
-    end: async () => {
+    end: async (at = NOON) => {
       const wakeUp = firstOf(wakeUps.stored);
 
       if (wakeUp) {
-        await wakeUps.port.save(wakeUp.end('spoke', NOON));
+        await wakeUps.port.save(wakeUp.end('spoke', at));
       }
     },
   };
@@ -163,6 +171,7 @@ describe('RunCharges', () => {
 
     expect(early.spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
     expect(late.spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+    expect(late.asked).toEqual(['run_1']);
 
     await late.charges.settle(
       RUN,
@@ -173,19 +182,40 @@ describe('RunCharges', () => {
   });
 
   it('counts from the end of the wake-up when nobody knows the run, and never while it is open', async () => {
-    const { charges, spends, woken, end } = begun(
-      [],
-      juno(),
-      minutesAfter(180),
-    );
+    const early = begun([], juno(), minutesAfter(60 + 179));
+    const late = begun([], juno(), minutesAfter(60 + 180));
+
+    for (const { charges, spends, woken, end } of [early, late]) {
+      await woken();
+      await charges.settleForgotten({ key: 'wake_1', at: NOON });
+      expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+
+      await end(minutesAfter(60));
+      await charges.settleForgotten({ key: 'wake_1', at: NOON });
+    }
+
+    expect(early.spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+    expect(late.spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+  });
+
+  it('charges nothing for an unknown run that was overtaken, but the price of an unknown run', async () => {
+    const { charges, spends, wakeUps, woken } = begun([]);
+    const next = RunId.of('run_2');
 
     await woken();
-    await charges.settleForgotten({ key: 'wake_1', at: NOON });
+
+    const wakeUp = firstOf(wakeUps.stored);
+
+    if (wakeUp) {
+      await charges.overtake(wakeUp.id, RUN, next);
+      await wakeUps.port.save(wakeUp.start(next, NOON));
+    }
+
     expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
 
-    await end();
-    await charges.settleForgotten({ key: 'wake_1', at: NOON });
-    expect(spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+    await charges.settle(next, PRICE);
+
+    expect(spends.charges).toEqual([['wake_1', 'settled', 0.2]]);
   });
 
   it('tries again when somebody else charged the month meanwhile', async () => {

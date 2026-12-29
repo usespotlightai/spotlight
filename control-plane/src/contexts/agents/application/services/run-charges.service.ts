@@ -19,6 +19,16 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const TRIES = 3;
 
+interface RunLife {
+  readonly began: boolean;
+  readonly hasEnded: boolean;
+  readonly endedAt: Date | null;
+}
+
+// None at all, or one that ended before it began. One that a runner took and lost counts as begun.
+const neverBegan = ({ began, hasEnded }: RunLife): boolean =>
+  hasEnded && !began;
+
 /** Charges an agent for what it does by itself: first a reservation, then the price of the run. */
 export class RunCharges implements AgentSpendingPort {
   constructor(
@@ -73,7 +83,8 @@ export class RunCharges implements AgentSpendingPort {
     await this.change(wakeUp.value, (spend) =>
       spend.overtake(
         { wakeUp: wakeUp.value, run: overtaken.value, by: by.value },
-        // One that Runs does not know was never enqueued.
+        // A wake-up hears of its run before the run is enqueued. So one that Runs does not know was never enqueued, and
+        // nothing it did can cost anything. Elsewhere such a run counts as begun: see lifeOf.
         run?.started ?? false,
       ),
     );
@@ -102,7 +113,7 @@ export class RunCharges implements AgentSpendingPort {
   async close(id: WakeUpId): Promise<void> {
     const wakeUp = await this.wakeUps.withId(id);
 
-    if (wakeUp?.isClosed && (await this.neverBegan(wakeUp.runId))) {
+    if (wakeUp?.isClosed && neverBegan(await this.lifeOf(wakeUp.runId))) {
       await this.release(id.value, wakeUp.runId);
     }
   }
@@ -116,15 +127,11 @@ export class RunCharges implements AgentSpendingPort {
     }
 
     const runId = wakeUp ? wakeUp.runId : RunId.of(key);
+    const life = await this.lifeOf(runId);
 
-    if (await this.neverBegan(runId)) {
+    if (neverBegan(life)) {
       await this.release(key, runId);
-      return;
-    }
-
-    const life = runId && (await this.lifeOf(runId));
-
-    if (life?.hasEnded) {
+    } else if (life.hasEnded) {
       const endedAt = life.endedAt ?? wakeUp?.closedAt ?? at;
 
       await this.change(key, (spend, now) =>
@@ -133,23 +140,13 @@ export class RunCharges implements AgentSpendingPort {
     }
   }
 
-  // None at all, or one that ended before a runner started it.
-  private async neverBegan(runId: RunId | null): Promise<boolean> {
+  // One that Runs does not know counts as begun and ended: a price or an end was heard of it, or its wake-up is over, so
+  // it may have cost something.
+  private async lifeOf(runId: RunId | null): Promise<RunLife> {
     if (!runId) {
-      return true;
+      return { began: false, hasEnded: true, endedAt: null };
     }
 
-    const { began, hasEnded } = await this.lifeOf(runId);
-
-    return hasEnded && !began;
-  }
-
-  // One that Spotlight no longer knows counts as begun and ended, so that its cost is never missed.
-  private async lifeOf(runId: RunId): Promise<{
-    readonly began: boolean;
-    readonly hasEnded: boolean;
-    readonly endedAt: Date | null;
-  }> {
     const run = firstOf(await this.runs.of([runId]));
 
     return {
