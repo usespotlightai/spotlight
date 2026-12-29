@@ -61,7 +61,7 @@ describe('ApprovalIntent', () => {
       cpuMsOf(() => {
         expect(
           ApprovalIntent.from(`${'.'.repeat(100_000)}a`)?.value,
-        ).toHaveLength(200);
+        ).toHaveLength(500);
       }),
     ).toBeLessThan(LINEAR_WITHIN_MS);
   });
