@@ -47,9 +47,11 @@ export function ChatSkippedLooks({
       </DisclosureToggle>
 
       <Collapsible open={open} appear={false} lazy>
-        <ul className="flex flex-col items-start gap-2 pt-2 pl-[18px] text-xs">
+        <ul className="flex flex-col items-start gap-1.5 pt-2 pb-1 pl-[18px] text-xs">
           {tasks.map((task) => (
-            <li key={task.id}>{mentioned(task)}</li>
+            <li key={task.id} className="flex max-w-full">
+              {mentioned(task)}
+            </li>
           ))}
         </ul>
       </Collapsible>
