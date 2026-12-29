@@ -109,6 +109,7 @@ import {
   SIGNUP_SURVEYS,
   type SignupSurveysPort,
 } from '@identity/application/ports/signup-surveys.port';
+import { SUSPENDED_MEMBERS } from '@identity/application/ports/suspended-members.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
 import {
@@ -232,6 +233,7 @@ import { DrizzleMemberDirectory } from '@identity/infrastructure/persistence/dri
 import { DrizzleMemberReader } from '@identity/infrastructure/persistence/drizzle/readers/member.reader';
 import { DrizzleOidcTrustReader } from '@identity/infrastructure/persistence/drizzle/readers/oidc-trust.reader';
 import { DrizzlePersonReader } from '@identity/infrastructure/persistence/drizzle/readers/person.reader';
+import { DrizzleSuspendedMembers } from '@identity/infrastructure/persistence/drizzle/readers/suspended-members.reader';
 import { DrizzleUserEmailReader } from '@identity/infrastructure/persistence/drizzle/readers/user-email.reader';
 import { DrizzleWorkspaceDirectory } from '@identity/infrastructure/persistence/drizzle/readers/workspace-directory.reader';
 import { DrizzleWorkspaceRecords } from '@identity/infrastructure/persistence/drizzle/readers/workspace-records.reader';
@@ -382,6 +384,7 @@ const adapters: Provider[] = [
   { provide: OIDC_TRUST_READER, useClass: DrizzleOidcTrustReader },
   { provide: MEMBER_DIRECTORY, useClass: DrizzleMemberDirectory },
   { provide: MEMBER_LOOKUP, useExisting: MEMBER_DIRECTORY },
+  { provide: SUSPENDED_MEMBERS, useClass: DrizzleSuspendedMembers },
   { provide: INVITE_READER, useClass: DrizzleInviteReader },
   { provide: USER_EMAIL_READER, useClass: DrizzleUserEmailReader },
   { provide: EMAIL_OWNERS, useClass: DrizzleEmailOwners },

@@ -228,6 +228,10 @@ export class Hold {
     return HoldRights.endableBy(this.state, person);
   }
 
+  endsWithAccessOf(person: UserId): boolean {
+    return HoldRights.endsWithAccessOf(this.state, person);
+  }
+
   drivenBy(viewer: HoldViewer): boolean {
     return HoldRights.drives(this.state, viewer);
   }
