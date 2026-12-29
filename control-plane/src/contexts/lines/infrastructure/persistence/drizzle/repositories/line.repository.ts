@@ -251,12 +251,11 @@ export class DrizzleLineRepository implements LineRepository {
 
   async find(id: LineId): Promise<Line | null> {
     const found = firstOf(
-      await hydratedLines(
-        this.context,
-        await this.context.db
+      await hydratedLines(this.context, (among) =>
+        this.context.db
           .select()
           .from(line)
-          .where(eq(line.id, id.value))
+          .where(and(eq(line.id, id.value), among))
           .limit(1),
       ),
     );
@@ -266,12 +265,11 @@ export class DrizzleLineRepository implements LineRepository {
 
   async findToReplace(id: LineId): Promise<Line | null> {
     const found = firstOf(
-      await linesToReplace(
-        this.context,
-        await this.context.db
+      await linesToReplace(this.context, (among) =>
+        this.context.db
           .select()
           .from(line)
-          .where(eq(line.id, id.value))
+          .where(and(eq(line.id, id.value), among))
           .limit(1),
       ),
     );
@@ -280,12 +278,11 @@ export class DrizzleLineRepository implements LineRepository {
   }
 
   async ofTeam(teamId: TeamId): Promise<readonly Line[]> {
-    const found = await linesToReplace(
-      this.context,
-      await this.context.db
+    const found = await linesToReplace(this.context, (among) =>
+      this.context.db
         .select()
         .from(line)
-        .where(eq(line.teamId, teamId.value))
+        .where(and(eq(line.teamId, teamId.value), among))
         .orderBy(line.id),
     );
 
@@ -300,13 +297,13 @@ export class DrizzleLineRepository implements LineRepository {
       return [];
     }
 
-    return hydratedLines(
-      this.context,
-      await this.context.db
+    return hydratedLines(this.context, (among) =>
+      this.context.db
         .select()
         .from(line)
         .where(
           and(
+            among,
             eq(line.workspaceId, workspaceId.value),
             inArray(
               sql<string>`lower(${line.defaultAssignee})`,

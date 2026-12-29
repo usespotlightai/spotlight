@@ -47,6 +47,7 @@ import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { MarkKind } from '@integrations/domain/value-objects/mark-kind.vo';
 import { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import { OAuthScope } from '@integrations/domain/value-objects/oauth-scope.vo';
+import { OAuth2ClientBinding } from '@integrations/domain/value-objects/oauth2-client-binding.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { OAuth2Endpoint } from '@integrations/domain/value-objects/oauth2-endpoint.vo';
 import { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
@@ -129,6 +130,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   ToolBacking,
   ToolInputs,
   ToolName,
+  OAuth2ClientBinding,
   OAuth2ClientId,
   OAuth2Endpoint,
   OAuthScope,

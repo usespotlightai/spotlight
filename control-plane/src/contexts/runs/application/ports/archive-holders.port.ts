@@ -6,7 +6,8 @@ export interface HeldWorkingCopy {
 }
 
 // A source that deletes a holder also tells GoneArchiveHoldersPort. Otherwise the removal job finds its archives only
-// once the release retention since their completion is over, and not while they are pinned.
+// once the release retention since their completion is over, and not while they are pinned or an older archive of the
+// same working copy is stored.
 export interface ArchiveHolderSource {
   readonly owner: string;
 

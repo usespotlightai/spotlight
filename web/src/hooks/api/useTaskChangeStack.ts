@@ -6,7 +6,8 @@ import {
 } from '@/lib/api';
 import { required } from '@/lib/required';
 
-const taskChangeStackKeys = {
+export const taskChangeStackKeys = {
+  ofTasks: ['change-stacks', 'task'] as const,
   forTask: (taskId?: string) =>
     ['change-stacks', 'task', taskId ?? null] as const,
 };

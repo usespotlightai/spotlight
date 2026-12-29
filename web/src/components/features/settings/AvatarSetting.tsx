@@ -75,10 +75,7 @@ export function AvatarSetting({
   const label = t('settings.avatarSetting.change', { name });
 
   return (
-    <SettingsRow
-      label={t('settings.avatarSetting.label')}
-      description={editable ? t('settings.avatarSetting.hint') : undefined}
-    >
+    <SettingsRow label={t('settings.avatarSetting.label')}>
       {editable ? (
         <>
           {nonEmpty(avatarUrl) ? (

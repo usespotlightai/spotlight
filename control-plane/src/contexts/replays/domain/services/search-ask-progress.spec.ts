@@ -45,6 +45,7 @@ interface Shape {
   readonly dropped?: boolean;
   readonly asks?: readonly string[];
   readonly answered?: boolean;
+  readonly unwritable?: string;
   readonly briefed?: boolean;
   readonly gate?: SearchGate | null;
   readonly waiting?: boolean;
@@ -78,6 +79,7 @@ const aSearch = (shape: Shape): Search => {
     dropped: shape.dropped ? requests : [],
     asks: (shape.asks ?? []).map(askNamed),
     agentProposedFor: () => shape.answered ?? false,
+    unwritableFor: () => shape.unwritable ?? null,
     briefed: () => shape.briefed ?? true,
     gate: shape.gate ?? null,
     waitsForGateTasks: shape.waiting ?? false,
@@ -292,6 +294,13 @@ describe('the progress of a candidate asked of a station search', () => {
       state: 'ended',
       comparedOn: null,
       end: { kind: 'unanswered' },
+    });
+    expect(
+      progressOf([aSearch({ ...declined, unwritable: 'It holds a comment.' })]),
+    ).toEqual({
+      state: 'ended',
+      comparedOn: null,
+      end: { kind: 'unwritable', reason: 'It holds a comment.' },
     });
     expect(progressOf([aSearch({ ...declined, answered: true })])).toEqual({
       state: 'ended',

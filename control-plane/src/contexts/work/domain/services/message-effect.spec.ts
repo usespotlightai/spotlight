@@ -8,6 +8,7 @@ import {
   TO_THE_TASK,
 } from '@work/domain/services/message-effect';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -74,7 +75,8 @@ const outcome = (
   person: UserId,
   team: TeamStanding,
   to: MessageAddress = CURRENT_RUN,
-) => MessageEffect.outcome(messaged, to, { person, team });
+) =>
+  MessageEffect.outcome(messaged, to, { person, team, actors: everybodyActs });
 
 describe('MessageEffect', () => {
   describe('addressTo', () => {

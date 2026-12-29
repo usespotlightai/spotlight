@@ -8,6 +8,10 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -30,6 +34,24 @@ import { and, eq, notInArray } from 'drizzle-orm';
 type Row = typeof inboxRequest.$inferSelect;
 type ReadRow = typeof inboxRequestRead.$inferSelect;
 
+// Which of the stored times do not follow each other.
+const misorderedIn = (
+  row: Row,
+  reads: readonly ReadRow[],
+): readonly string[] => [
+  ...(row.openedAt < row.createdAt ? ['opened before created'] : []),
+  ...(row.resolvedAt && row.resolvedAt < row.openedAt
+    ? ['resolved before opened']
+    : []),
+  ...(reads.some((each) => each.readAt < row.openedAt)
+    ? ['read before opened']
+    : []),
+];
+
+const earlierOf = (one: Date, other: Date): Date => (one < other ? one : other);
+const laterOf = (one: Date, other: Date): Date => (one > other ? one : other);
+
+// Servers whose clocks differ stored some rows in which a read or a close is before the opening, or the opening before the creation. They load as if each came with what it follows. The time of the opening stays as it is stored: raised, the next save would announce the item again.
 const toInboxRequest = (row: Row, reads: readonly ReadRow[]): InboxRequest =>
   InboxRequest.rehydrate({
     id: InboxRequestId.of(row.id),
@@ -38,22 +60,28 @@ const toInboxRequest = (row: Row, reads: readonly ReadRow[]): InboxRequest =>
     form: row.form,
     about: InboxRequestSubject.of(row.about),
     asks: InboxRequestAsks.of(row.asks),
-    createdAt: row.createdAt,
+    createdAt: earlierOf(row.createdAt, row.openedAt),
     openedAt: row.openedAt,
     reads: reads.map((each) =>
-      InboxRequestRead.of({ by: UserId.of(each.userId), at: each.readAt }),
+      InboxRequestRead.of({
+        by: UserId.of(each.userId),
+        at: laterOf(each.readAt, row.openedAt),
+      }),
     ),
-    resolvedAt: row.resolvedAt,
+    resolvedAt: row.resolvedAt && laterOf(row.resolvedAt, row.openedAt),
     resolvedByAPerson: row.resolvedByAPerson,
     version: row.version,
   });
 
 @Injectable()
 export class DrizzleInboxRequestRepository implements InboxRequestRepository {
+  readonly #warnedOf = new Set<string>();
+
   constructor(
     private readonly context: DrizzleContext,
     @Inject(DOMAIN_EVENT_DISPATCHER)
     private readonly events: DomainEventDispatcher,
+    @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
   async add(added: InboxRequest): Promise<void> {
@@ -148,7 +176,22 @@ export class DrizzleInboxRequestRepository implements InboxRequestRepository {
       .from(inboxRequestRead)
       .where(eq(inboxRequestRead.inboxRequestId, row.id));
 
+    this.warnsOnceOf(row.id, misorderedIn(row, reads));
+
     return toInboxRequest(row, reads);
+  }
+
+  // A save does not store every corrected time, so the same item can load like this many times.
+  private warnsOnceOf(id: string, misordered: readonly string[]): void {
+    if (misordered.length === 0 || this.#warnedOf.has(id)) {
+      return;
+    }
+
+    this.#warnedOf.add(id);
+    this.logger.warn(
+      { inboxRequestId: id, misordered },
+      'Corrected the stored times of an inbox request as it loaded',
+    );
   }
 
   async find(id: InboxRequestId): Promise<InboxRequest | null> {

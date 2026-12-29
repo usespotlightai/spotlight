@@ -18,6 +18,10 @@ const chat: ChatSummary = {
   waiting: null,
   waitingForYou: false,
   targetStation: null,
+  scope: 'private',
+  agentId: null,
+  startedFrom: null,
+  unread: false,
 };
 
 const showing = (over: Partial<ChatSummary>) =>

@@ -70,7 +70,7 @@ const cohort = (hunks: string[][]): ProposedCohort => ({
   })),
 });
 
-const stackWith = (request: CheckRequest | null) =>
+const begunWith = (request: CheckRequest | null) =>
   ChangeStack.startGeneration({
     id: STACK,
     origin: StackOrigin.run(RunId.of('run-1')),
@@ -86,7 +86,12 @@ const stackWith = (request: CheckRequest | null) =>
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
     request,
     now: NOW,
-  }).propose([cohort([['h1'], ['h2']])], LATER);
+  });
+
+const LAYERS = [cohort([['h1'], ['h2']])];
+
+const stackWith = (request: CheckRequest | null) =>
+  begunWith(request).propose(LAYERS, LATER);
 
 const reacting = (
   stack: ChangeStack | null,
@@ -140,6 +145,28 @@ const checkFor = (stack: ChangeStack) =>
     now: LATER,
   });
 
+const failingFor = (stack: ChangeStack) =>
+  checkFor(stack)
+    .claimedFor(CHECKER, RunnerOffer.none(), LATER)
+    .recordResult(
+      CHECKER,
+      {
+        steps: stack.checkSteps(stack.entries()),
+        layers: stack.layers(),
+        leftOut: [],
+      },
+      [
+        { step: 'whole', passed: true, output: '', durationMs: 1 },
+        {
+          step: stack.layers()[0],
+          passed: false,
+          output: 'no',
+          durationMs: 1,
+        },
+      ],
+      LATER,
+    );
+
 describe('StackCheckReactions', () => {
   it('begins a check once a stack that requested one completes', async () => {
     const stack = stackWith(CheckRequest.of('npm test', 'npm ci'));
@@ -168,11 +195,26 @@ describe('StackCheckReactions', () => {
 
   it('requests the stack to redraft once its layers fail', async () => {
     const stack = stackWith(CheckRequest.of('npm test', null));
-    const { reactions, savedStacks } = reacting(stack, null);
+    const { reactions, savedStacks } = reacting(stack, failingFor(stack));
 
     await reactions.onLayersFailed(STACK);
 
     expect(savedStacks[0]?.redrafting).toBe(true);
+  });
+
+  it('requests no second redraft when it hears of the failed layers again after the first ended', async () => {
+    const stack = stackWith(CheckRequest.of('npm test', null));
+
+    for (const ended of [
+      failingFor(stack).retainCheckedLayers(LATER),
+      failingFor(stack).redrafted(stack.entries(), LATER),
+    ]) {
+      const { reactions, savedStacks } = reacting(stack, ended);
+
+      await reactions.onLayersFailed(STACK);
+
+      expect(savedStacks).toEqual([]);
+    }
   });
 
   it('redrafts no stack a newer one of its task superseded, and keeps its checked layers', async () => {
@@ -193,22 +235,7 @@ describe('StackCheckReactions', () => {
       request: null,
       now: LATER,
     });
-    const failing = checkFor(stack)
-      .claimedFor(CHECKER, RunnerOffer.none(), LATER)
-      .recordResult(
-        CHECKER,
-        { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
-        [
-          { step: 'whole', passed: true, output: '', durationMs: 1 },
-          {
-            step: stack.layers()[0],
-            passed: false,
-            output: 'no',
-            durationMs: 1,
-          },
-        ],
-        LATER,
-      );
+    const failing = failingFor(stack);
     const { reactions, saved, savedStacks } = reacting(stack, failing, [
       stack,
       newer,
@@ -220,24 +247,26 @@ describe('StackCheckReactions', () => {
     expect(saved[0]?.status).toBe('checked');
   });
 
+  it('redrafts no stack a person asked to generate again, and keeps its checked layers', async () => {
+    const again = begunWith(CheckRequest.of('npm test', null))
+      .want()
+      .stopUndrafted(NOW)
+      .generateAgain()
+      .propose(LAYERS, LATER);
+    const { reactions, saved, savedStacks } = reacting(
+      again,
+      failingFor(again),
+    );
+
+    await reactions.onLayersFailed(STACK);
+
+    expect(savedStacks).toEqual([]);
+    expect(saved[0]?.status).toBe('checked');
+  });
+
   it('hands the redrafted layers to the check', async () => {
     const stack = stackWith(CheckRequest.of('npm test', null));
-    const redrafting = checkFor(stack)
-      .claimedFor(CHECKER, RunnerOffer.none(), LATER)
-      .recordResult(
-        CHECKER,
-        { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
-        [
-          { step: 'whole', passed: true, output: '', durationMs: 1 },
-          {
-            step: stack.layers()[0],
-            passed: false,
-            output: 'no',
-            durationMs: 1,
-          },
-        ],
-        LATER,
-      );
+    const redrafting = failingFor(stack);
     const { reactions, saved } = reacting(stack, redrafting);
 
     await reactions.onRedrafted(STACK);
@@ -248,22 +277,7 @@ describe('StackCheckReactions', () => {
 
   it('retains the checked layers once redrafting ends', async () => {
     const stack = stackWith(CheckRequest.of('npm test', null));
-    const redrafting = checkFor(stack)
-      .claimedFor(CHECKER, RunnerOffer.none(), LATER)
-      .recordResult(
-        CHECKER,
-        { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
-        [
-          { step: 'whole', passed: true, output: '', durationMs: 1 },
-          {
-            step: stack.layers()[0],
-            passed: false,
-            output: 'no',
-            durationMs: 1,
-          },
-        ],
-        LATER,
-      );
+    const redrafting = failingFor(stack);
     const { reactions, saved } = reacting(stack, redrafting);
 
     await reactions.onRedraftingEnded(STACK);

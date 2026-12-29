@@ -14,6 +14,7 @@ import {
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import {
+  fieldOf,
   provedUnused,
   stillConfigured,
   type UnusedPart,
@@ -22,6 +23,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // `conditional`: a noisy signal, which counts as reproduced only when the pattern's tasks show it more often than the other tasks; `no`: no replay can show the pattern.
@@ -283,6 +285,7 @@ export class PatternAim {
     quiet?: boolean;
     replaysUntrusted?: boolean;
     ladder?: readonly string[];
+    unused?: readonly UnusedPart[];
   }): PatternAim {
     return PatternAim.of({
       code: this.code,
@@ -310,16 +313,25 @@ export class PatternAim {
     return this.with({ ladder });
   }
 
-  // Whether its search, which an agent runs for Spotlight's ask, steps down a cost ladder: a cost pattern proven by replay (R11-P2-75).
+  // Its search removes no unused part of a field it keeps.
+  keeping(keep: readonly SearchableField[]): PatternAim {
+    return this.with({
+      unused: this.unused.filter((each) => !keep.includes(fieldOf(each))),
+    });
+  }
+
+  // Whether its search, which an agent runs for Spotlight's ask, steps down a cost ladder: a cost pattern proven by replay (R11-P2-75), where the search may change the model.
   mayStepDown(input: {
     readonly askedBySpotlight: boolean;
     readonly agentless: boolean;
+    readonly keep: readonly SearchableField[];
   }): boolean {
     return (
       this.lowersCost &&
       this.proof === 'replay' &&
       input.askedBySpotlight &&
-      !input.agentless
+      !input.agentless &&
+      !input.keep.includes('model')
     );
   }
 

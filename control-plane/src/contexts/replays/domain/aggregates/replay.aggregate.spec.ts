@@ -30,6 +30,7 @@ import {
   FINGERPRINT,
   later,
   measuresOf,
+  measuresSpending,
   premeteredMeasuresOf,
   NOW,
   JUDGE,
@@ -39,6 +40,8 @@ import {
   SEARCH_ID,
   STATION,
   slots,
+  pairVerdictOf,
+  runOf,
 } from '@replays/domain/replays.fake-spec';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -123,6 +126,36 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
 });
 
 describe('Replay', () => {
+  it('takes the verdict of a comparison that a server before this one ordered for a check', () => {
+    const baseline = concludedAll(
+      aReplay({
+        id: 'baseline_1',
+        count: 1,
+        baseline: true,
+        candidate: candidateOf('live', 'candidate_live', JUDGE),
+      }),
+    );
+    const ordered = concludedAll(
+      aReplay({
+        id: 'replay_1',
+        count: 1,
+        pairwiseReferenceId: 'baseline_1',
+        searchId: SEARCH_ID,
+        candidate: candidateOf('searched', 'candidate_proposed', JUDGE),
+      }),
+    ).pairAgainst(baseline.asPairingReference, () => true);
+    const checked = Replay.rehydrate({ ...stateOf(ordered), searchId: null });
+    const judged = checked.pair(
+      runOf('replay_1', 0),
+      runOf('baseline_1', 0),
+      pairVerdictOf('win'),
+    );
+
+    expect(checked.pairs).toBe(false);
+    expect(judged.entries[0]?.pairing?.verdict?.outcome).toBe('win');
+    expect(judged.current).toBe('finished');
+  });
+
   it('refuses to load a stored replay that breaks how a replay starts or ends', () => {
     const stored = stateOf(aReplay({ count: 2 }));
 
@@ -879,6 +912,31 @@ describe('Replay', () => {
     }
   });
 
+  describe('settling whether a replay of the answer starts', () => {
+    const live = (endedAt: number) =>
+      concludedAll(aReplay({ id: 'replay_live' }), { endedAt: later(endedAt) });
+    const answer = aReplay({ id: 'replay_answer' });
+
+    it('settles every live replay while it goes, and once it finished', () => {
+      const finished = concludedAll(answer, { endedAt: later(100_000) });
+
+      expect(answer.settlesOracleFor(live(200_000))).toBe(true);
+      expect(finished.settlesOracleFor(live(200_000))).toBe(true);
+    });
+
+    it('settles only live replays that finished before it, once it ended early', () => {
+      for (const ended of [
+        answer.stop(later(100_000), BY, 'requested'),
+        answer.spentSoFarAt(answer.ceiling, answer.ceiling, later(100_000)),
+      ]) {
+        expect(ended.endedEarly).toBe(true);
+        expect(ended.settlesOracleFor(live(90_000))).toBe(true);
+        expect(ended.settlesOracleFor(live(100_000))).toBe(true);
+        expect(ended.settlesOracleFor(live(100_001))).toBe(false);
+      }
+    });
+  });
+
   describe('deleting', () => {
     it('names its runs in flight to cancel unless it was stopped already', () => {
       const inProgress = reserved(aReplay({ count: 2 }), 1);
@@ -1280,6 +1338,33 @@ describe('Replay', () => {
       ]);
     });
 
+    it('has its runs cancelled at its ceiling only when its search is wanted no more, and once stopped in any case', () => {
+      const going = reserved(aReplay({ count: 4, ceiling: 10 }), 2);
+      const over = going.spentSoFarAt(
+        Money.of(10, 'USD'),
+        Money.of(10, 'USD'),
+        NOW,
+      );
+      const stopped = going.stop(NOW, BY, 'search-ended');
+      const cancelledOf = (replay: Replay) =>
+        [true, false].map((wantedNoMore) =>
+          replay.runsToCancelIn({ wantedNoMore }),
+        );
+      const both = [run(0), run(1)];
+
+      expect(over.current).toBe('ceiling-reached');
+      expect(cancelledOf(going)).toEqual([[], []]);
+      expect(cancelledOf(over)).toEqual([both, []]);
+      expect(cancelledOf(stopped)).toEqual([both, both]);
+      expect(
+        cancelledOf(
+          over
+            .recordRunEnd(run(0), endOf('completed'))
+            .measure(run(0), measuresOf(1), NOW),
+        ),
+      ).toEqual([[run(1)], []]);
+    });
+
     it('keeps a part of its ceiling for judging only outside a search, within the ceiling (R10-21)', () => {
       expect(() => aReplay({ ceiling: 4, judgingPart: 5 })).toThrow(
         InvalidReplayError,
@@ -1360,6 +1445,79 @@ describe('Replay', () => {
         run(2),
         run(3),
       ]);
+    });
+
+    const spending = (
+      costs: readonly (number | EntryMeasures | null)[],
+      input: { ceiling: number; unpricedRate?: number },
+    ) => {
+      const ids = runIds();
+      const replay = costs.reduce<Replay>(
+        (before, cost, at) => {
+          const reserved = before.reserving(slots(1), ids, new Date());
+
+          return ranToEnd(reserved, run(at), 'completed', cost);
+        },
+        aReplay({ count: 9, ...input }),
+      );
+
+      return { replay, ids };
+    };
+    const nextOf = ({ replay, ids }: ReturnType<typeof spending>) =>
+      replay.reserving(slots(4), ids, new Date()).occupying.length;
+
+    it('takes the mean cost of the runs with a price alone, as those without one tell nothing of the next', () => {
+      const costs = [null, null, null, 5];
+
+      expect(nextOf(spending(costs, { ceiling: 16 }))).toBe(2);
+      expect(spending(costs, { ceiling: 9 }).replay.current).toBe(
+        'ceiling-reached',
+      );
+    });
+
+    it('counts what is known of a run with a call nobody could price as spent, but not the run in the mean', () => {
+      const inPart = measuresSpending(ModelSpent.of([Money.of(1, 'USD')], 1));
+
+      // 1 + 5 are spent, and one priced run shares them.
+      expect(nextOf(spending([inPart, 5], { ceiling: 18 }))).toBe(2);
+      // None is priced yet, so 1 is what each costs, as before.
+      expect(nextOf(spending([inPart], { ceiling: 3 }))).toBe(2);
+      expect(nextOf(spending([inPart], { ceiling: 2 }))).toBe(1);
+    });
+
+    it('takes the mean of all its runs where each without a price is charged a rate', () => {
+      // 3 + 3 + 3 + 5 of 25 is 3.50 a run.
+      expect(
+        nextOf(
+          spending([null, null, null, 5], { ceiling: 25, unpricedRate: 3 }),
+        ),
+      ).toBe(3);
+      // One that spent nothing shares in it too: 5 of 12 is 2.50 a run.
+      expect(
+        nextOf(
+          spending([measuresSpending(ModelSpent.none()), 5], {
+            ceiling: 12,
+            unpricedRate: 3,
+          }),
+        ),
+      ).toBe(2);
+    });
+
+    it('counts what a run stopped by its runner’s limit cost before any of its runs is priced, as it always did', () => {
+      const ids = runIds();
+      const limited = aReplay({ count: 9, ceiling: 10 })
+        .reserving(slots(1), ids, NOW)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('failed', { failure: 'usage-limited' }))
+        .measure(run(0), measuresOf(4), later(61_000));
+      const replay = ranToEnd(
+        limited.reserving(slots(1), ids, NOW),
+        run(1),
+        'completed',
+        null,
+      );
+
+      expect(nextOf({ replay, ids })).toBe(1);
     });
 
     it('replays on under a raised ceiling while it dispatches, and only ever raises it (R11-P3-15)', () => {
@@ -1683,6 +1841,55 @@ describe('Replay', () => {
           .recordReview(run(0), passed, null, later(63_000))
           .recordVerdict(run(0), REFERENCE_MET, later(64_000)).current,
       ).toBe('finished');
+    });
+
+    it('goes back to waiting when its checks run again while the replay runs, and once it ended keeps what they found', () => {
+      const checking = ChangeChecks.checking();
+      const two = done(reserved(aReplay({ count: 2 }), 2))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+
+      expect(two.entries[0]?.succeeded).toBe(true);
+      expect(
+        two.recordReview(run(0), checking, null, later(64_000)).entries[0]
+          ?.succeeded,
+      ).toBeNull();
+
+      const ended = done(reserved(aReplay({ count: 1 }), 1))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+
+      ended.pullEvents();
+      const late = ended
+        .recordReview(run(0), checking, null, later(64_000))
+        .recordReview(run(0), passed, null, later(65_000));
+
+      expect(ended.current).toBe('finished');
+      expect(late.outcome().entries[0]).toMatchObject({
+        succeeded: true,
+        concluded: true,
+      });
+      expect(late.pullEvents()).toEqual([]);
+    });
+
+    it('still takes a late result that says passed or failed once the replay ended', () => {
+      const failed = ChangeChecks.rehydrate({
+        state: 'failed',
+        failedAt: ['tests'],
+        why: null,
+      });
+      const ended = done(reserved(aReplay({ count: 1 }), 1))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+      const refuted = ended.recordReview(run(0), failed, null, later(64_000));
+
+      expect(ended.current).toBe('finished');
+      expect(refuted.entries[0]?.checks?.state).toBe('failed');
+      expect(refuted.entries[0]?.succeeded).toBe(false);
+      expect(
+        refuted.recordReview(run(0), passed, null, later(65_000)).entries[0]
+          ?.succeeded,
+      ).toBe(true);
     });
 
     it('requests judging once its change stack is complete, once, then finishes on the verdict', () => {
@@ -2033,12 +2240,75 @@ describe('Replay', () => {
         expect(stopped.outcome().entries[0]?.claimShown).toBeNull();
       });
 
-      it('fails the marks with a judging that failed, so the run concludes without waiting for them', () => {
-        const failed = searched().recordJudgingFailure(
+      it('reads a run on its mark whether or not judging the run failed, whichever comes first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+
+        for (const [met, shown] of [
+          [true, false],
+          [false, true],
+        ] as const) {
+          const marking = (replay: Replay) =>
+            replay.recordClaimMark(run(0), 0, claimMarked(met), later(64_000));
+
+          for (const replay of [
+            failing(marking(judging)),
+            marking(failing(judging)),
+          ]) {
+            expect(replay.current).toBe('finished');
+            expect(replay.outcome().entries[0]).toMatchObject({
+              succeeded: null,
+              claimShown: shown,
+            });
+          }
+        }
+        expect(failing(judging).current).toBe('running');
+      });
+
+      it('reads a run whose mark failed as well as telling nothing, whichever failed first', () => {
+        const judging = searched(ONE_CLAIM_MARK);
+        const failing = (replay: Replay) =>
+          replay.recordJudgingFailure(run(0), 'ungrounded', later(64_000), BY);
+        const unmarked = (replay: Replay) =>
+          replay.recordClaimMarkFailure(run(0), 0, 'errored', later(64_000));
+
+        for (const replay of [
+          failing(unmarked(judging)),
+          unmarked(failing(judging)),
+        ]) {
+          expect(replay.current).toBe('finished');
+          expect(replay.outcome().entries[0]?.claimShown).toBeNull();
+        }
+      });
+
+      it('still ends the marks of a replay that stopped as its judge had no credits', () => {
+        const stopped = searched(ONE_CLAIM_MARK).recordJudgingFailure(
+          run(0),
+          'insufficient-credits',
+          later(64_000),
+          BY,
+        );
+        const ended = stopped.recordClaimMarkFailure(
+          run(0),
+          0,
+          'stopped-before-judging',
+          later(65_000),
+        );
+
+        expect(stopped.wasStopped).toBe(true);
+        expect(ended.outcome().entries[0]).toMatchObject({
+          concluded: true,
+          claimShown: null,
+          claimMarking: false,
+        });
+      });
+
+      it('fails the marks with a judging that was never asked for, so the run concludes without waiting for them', () => {
+        const failed = searched().recordJudgingNotAsked(
           run(0),
           'no-reference',
           later(63_000),
-          BY,
         );
 
         expect(
@@ -2231,7 +2501,7 @@ describe('Replay', () => {
       JUDGE,
       'npm test',
     );
-    const checksOf = (state: 'passed' | 'failed') =>
+    const checksOf = (state: 'generating' | 'checking' | 'passed' | 'failed') =>
       ChangeChecks.of([
         {
           repository: 'api',
@@ -2263,9 +2533,10 @@ describe('Replay', () => {
         .measure(run(at), measuresOf(1), later(61_000))
         .recordReview(run(at), checks, null, later(62_000))
         .recordVerdict(run(at), verdictOf(passes), later(63_000));
-    const calibrated = () => {
+    const calibrated = (searchId: SearchId | null = null) => {
       const reservedCalibration = reserved(
         aReplay({
+          ...(searchId === null ? {} : { searchId }),
           count: 1,
           repeats: 2,
           candidate: live,
@@ -2374,6 +2645,51 @@ describe('Replay', () => {
         answered.recordRejudgment(run(0), verdictOf(false)).entries[0]
           ?.judgeAgreed,
       ).toBe(true);
+    });
+
+    it('keeps the first checks of a run whose recheck was asked for, whatever a late review says, so the replay still loads', () => {
+      const replay = calibrated();
+
+      for (const state of ['generating', 'checking', 'failed'] as const) {
+        const late = replay.recordReview(
+          run(0),
+          checksOf(state),
+          null,
+          later(90_000),
+        );
+
+        expect(late.entries[0]?.checks?.state).toBe('passed');
+        expect(late.entries[0]?.succeeded).toBe(true);
+      }
+    });
+
+    it('counts what a late review says generating the change cost, though the first checks stay', () => {
+      const replay = calibrated();
+      const late = replay.recordReview(
+        run(0),
+        checksOf('checking'),
+        ModelSpent.of([Money.of(5, 'USD')], 0),
+        later(90_000),
+      );
+
+      expect(late.entries[0]?.checks?.state).toBe('passed');
+      expect(late.charged.amount - replay.charged.amount).toBeCloseTo(5);
+    });
+
+    it('tells its search what a late review added, also once a recheck was asked for', () => {
+      const replay = calibrated(SEARCH);
+
+      replay.pullEvents();
+      const late = replay.recordReview(
+        run(0),
+        checksOf('checking'),
+        ModelSpent.of([Money.of(5, 'USD')], 0),
+        later(90_000),
+      );
+
+      expect(
+        late.pullEvents().filter((each) => each instanceof ReplaySpendChanged),
+      ).toHaveLength(1);
     });
 
     it('notes a second judging that failed, and a recheck still under way, without agreeing or flipping', () => {

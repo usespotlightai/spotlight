@@ -12,6 +12,7 @@ import type { ReflectionResult } from '@replays/domain/value-objects/reflection-
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -27,6 +28,9 @@ export type SearchIterationKind = (typeof SEARCH_ITERATION_KINDS)[number];
 
 export const ATTEMPTS_PER_PROPOSAL = 3;
 
+// It may quote the file.
+const MAX_REASON = 1_000;
+
 interface Looked {
   readonly incumbent: CandidateId;
   readonly reflectedOn: readonly ReflectedTask[];
@@ -36,6 +40,8 @@ interface Looked {
 interface Proposing {
   readonly proposals: readonly SearchProposal[];
   readonly attempts: number;
+  // Why the station's file took none of the last change that Spotlight refused for it, or null if it refused none for that.
+  readonly unwritable: string | null;
 }
 
 export type SearchIterationWork = StateOf<
@@ -77,7 +83,7 @@ export class SearchIteration {
       work:
         kind === 'reflect'
           ? { kind, runId, looked: null, result: null }
-          : { kind, runId, proposals: [], attempts: 0 },
+          : { kind, runId, proposals: [], attempts: 0, unwritable: null },
       agentSpent: null,
     });
   }
@@ -86,7 +92,7 @@ export class SearchIteration {
     return new SearchIteration({
       number,
       state: 'wanted',
-      work: { kind: 'request', proposals: [], attempts: 0 },
+      work: { kind: 'request', proposals: [], attempts: 0, unwritable: null },
       agentSpent: null,
     });
   }
@@ -166,6 +172,12 @@ export class SearchIteration {
     const { work } = this.state;
 
     return work.kind === 'reflect' ? 0 : work.attempts;
+  }
+
+  get unwritable(): string | null {
+    const { work } = this.state;
+
+    return work.kind === 'reflect' ? null : work.unwritable;
   }
 
   get agentSpent(): ModelSpent | null {
@@ -350,14 +362,23 @@ export class SearchIteration {
     });
   }
 
-  rejected(): SearchIteration {
+  rejected(unwritable: string | null = null): SearchIteration {
     const { work } = this.state;
 
     if (work.kind === 'reflect') {
       throw cannot('reject a proposal while it looks into failing tasks');
     }
 
-    return this.with({ work: { ...work, attempts: work.attempts + 1 } });
+    return this.with({
+      work: {
+        ...work,
+        attempts: work.attempts + 1,
+        unwritable:
+          unwritable === null
+            ? work.unwritable
+            : startOf(unwritable, MAX_REASON),
+      },
+    });
   }
 
   spentByAgent(spent: ModelSpent): SearchIteration {

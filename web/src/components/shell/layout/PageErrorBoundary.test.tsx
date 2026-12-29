@@ -47,7 +47,7 @@ describe('PageErrorBoundary', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'This page could not be loaded.',
+      'Couldn’t load this page.',
     );
 
     broken = false;
@@ -88,14 +88,14 @@ describe('PageErrorBoundary', () => {
 
     render(
       <MemoryRouter>
-        <PageErrorBoundary what="The message" centered>
+        <PageErrorBoundary what="Couldn’t load the message." centered>
           <Page />
         </PageErrorBoundary>
       </MemoryRouter>,
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The message could not be loaded.',
+      'Couldn’t load the message.',
     );
   });
 

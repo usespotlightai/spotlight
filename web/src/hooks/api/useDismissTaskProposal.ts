@@ -15,6 +15,7 @@ type DismissTaskProposalInput = {
   teamId: string;
   taskId: string;
   number: number;
+  because: string;
 };
 
 export function useDismissTaskProposal(): UseMutationResult<
@@ -30,9 +31,11 @@ export function useDismissTaskProposal(): UseMutationResult<
       teamId,
       taskId,
       number,
+      because,
     }: DismissTaskProposalInput) => {
       const { response } = await dismissTaskProposal({
         path: { teamId, taskId, number },
+        body: { because },
         throwOnError: true,
       });
       await refreshAfterWrite(queryClient, response, [

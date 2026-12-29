@@ -94,6 +94,7 @@ const reconciling = (options: { task?: Task; state?: SetupState } = {}) => {
     settingUpIn: vi.fn(async () => [task]),
     settingUp: vi.fn(async () => [task]),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     settingUpFor: vi.fn(async () => task),
   } satisfies Partial<TaskRepository>;
 

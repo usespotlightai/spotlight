@@ -585,6 +585,33 @@ describe('searchabilityCaveatOf (DOP-74)', () => {
     ).toEqual({ caveat: { kind: 'replay-unread' }, progress: 'measuring' });
   });
 
+  it('says the calibration is paused rather than under way or still to come, and that a running one measures', () => {
+    const near = statusOf(TP_A);
+    const growing = calibrationGateOf(
+      near,
+      REFUSING,
+      18,
+      false,
+      undefined,
+      true,
+    );
+    const unread = statusOf(null);
+    const measuring = statusOf(null, null, MEASURING);
+    const progressOf = (
+      gate: typeof growing,
+      status: typeof near,
+      paused: boolean,
+    ) => searchabilityCaveatOf(gate, status, REFUSING, live, paused)?.progress;
+
+    expect(progressOf(growing, near, true)).toBe('paused');
+    expect(
+      progressOf(calibrationGateOf(unread, REFUSING, 10), unread, true),
+    ).toBe('paused');
+    expect(
+      progressOf(calibrationGateOf(measuring, REFUSING, 10), measuring, true),
+    ).toBe('measuring');
+  });
+
   it('says nothing once searches are refused, or of a reading that tracks live', () => {
     const offLive = statusOf(measured(4, 4, 14, 8, { tasks: 6, succeeded: 4 }));
     const tracking = statusOf(measured(14, 2));

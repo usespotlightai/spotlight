@@ -143,6 +143,8 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     attachments: attachmentsOf(reply.attachments),
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -177,6 +179,8 @@ const notedBySam = (
     attachments: [],
     at: now(),
     author: SAM,
+    agent: null,
+    tagged: [],
     coAuthors: [],
     source: null,
     deferredTo: null,
@@ -636,10 +640,8 @@ const reviewHandlers = [
       const landsOn = review.landings.find(
         (each) => each.repository === (submitted.repository ?? null),
       )?.pullRequest;
-
-      if (!nonEmpty(landsOn)) {
-        return problem(409, 'Sorry, there is no pull request to review yet.');
-      }
+      // Without a pull request, the review waits until the task opens one.
+      const state = nonEmpty(landsOn) ? 'posted' : 'sending';
       const id = nextId('review');
 
       for (const comment of review.comments) {
@@ -650,8 +652,10 @@ const reviewHandlers = [
             comment.repository === null ||
             comment.repository === submitted.repository)
         ) {
-          comment.state = 'posted';
-          comment.url = `${landsOn}#discussion_${comment.id}`;
+          comment.state = state;
+          comment.url = nonEmpty(landsOn)
+            ? `${landsOn}#discussion_${comment.id}`
+            : null;
         }
       }
       review.reviews.push({
@@ -662,7 +666,7 @@ const reviewHandlers = [
         isAgentAuthored: false,
         verdict: submitted.verdict,
         body: submitted.body ?? '',
-        state: 'posted',
+        state,
         failure: null,
         submittedAt: now(),
       });
@@ -726,7 +730,13 @@ const memoryReviewOf = (
   if (taskOfAnyRun(runId) !== taskId) {
     return undefined;
   }
-  store.memoryReviews[runId] ??= { taskId, runId, memories: [], failures: [] };
+  store.memoryReviews[runId] ??= {
+    taskId,
+    runId,
+    memories: [],
+    failures: [],
+    mayDecide: true,
+  };
 
   return store.memoryReviews[runId];
 };
@@ -792,6 +802,7 @@ const memoryHandlers = [
     memory.state = 'closed';
     memory.closedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
     memory.settledAt = now();
+    memory.ending = 'dismissed';
     memory.pullRequest = memory.pullRequest && {
       ...memory.pullRequest,
       state: 'closed',

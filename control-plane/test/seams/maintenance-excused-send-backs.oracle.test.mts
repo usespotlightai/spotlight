@@ -17,6 +17,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -189,6 +190,10 @@ const correctionOf = (
     source,
     key: `key:${minute}`,
     text: source === 'push' ? null : 'Look at this again.',
+    reverted:
+      source === 'revert'
+        ? PullRequestUrl.of('https://github.com/acme/api/pull/155')
+        : null,
     place: null,
     pair:
       source === 'push'

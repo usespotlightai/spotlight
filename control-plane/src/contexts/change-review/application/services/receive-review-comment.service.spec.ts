@@ -60,6 +60,7 @@ const receiving = (stored: ReviewComment[] = []) => {
   const service = new ReceiveReviewComment(
     {
       run: async () => null,
+      commitsOfTurn: async () => null,
       teamOfRun: async () => null,
       repositoriesOfRun: async () => [],
       task: async () => null,
@@ -72,6 +73,7 @@ const receiving = (stored: ReviewComment[] = []) => {
         reviewedPullRequest: null,
         reviewing: false,
         currentRunId: null,
+        working: false,
       }),
     },
     repository,

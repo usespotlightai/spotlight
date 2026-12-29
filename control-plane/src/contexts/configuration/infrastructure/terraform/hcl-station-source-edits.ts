@@ -10,7 +10,6 @@ import type {
 import {
   stationFileOf,
   terraformAttributeOf,
-  terraformNameOf,
   terraformTypeOf,
 } from '@configuration/application/rendering/terraform-layout';
 import {
@@ -34,7 +33,7 @@ const TERRAFORM_FILE = '.tf';
 const directoryOf = (path: string): string =>
   path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
-/** What the station has when its block leaves a field out, so an attribute that says the same is dropped. */
+/** What the station has when its block leaves a field out. An edit that asks for it drops the attribute if it stands as an edit added it, and else writes it out. */
 const unsetFor = (
   station: StationSourceBlock,
 ): Readonly<Record<StationSourceField, HclLiteral>> => {
@@ -131,7 +130,7 @@ const literalIn = (
 
   if (!isLiteral(value)) {
     throw new UnwritableValue(
-      `Station field ${field} cannot be written into Terraform. Please change it by hand.`,
+      `Spotlight can’t write the station field ${field} to Terraform. Edit it manually in the Terraform source.`,
     );
   }
 
@@ -252,6 +251,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
         block: { type: 'station', key: request.stationKey.value },
         fields,
         blocks: [judge],
+        made: request.madeFiles,
       }),
     );
   }
@@ -267,6 +267,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
           key: request.stationKey.value,
         },
         fields: [],
+        made: [],
         blocks: [
           {
             type: request.block,
@@ -283,7 +284,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
 
 type LineEdit = Pick<
   StationSourceEditRequest,
-  'file' | 'teamKey' | 'lineKey' | 'configFiles'
+  'file' | 'teamId' | 'teamKey' | 'lineKey' | 'configFiles' | 'repositoryPaths'
 >;
 
 const lineEditOf = (request: LineEdit) => {
@@ -298,8 +299,7 @@ const lineEditOf = (request: LineEdit) => {
       attribute: 'team_id',
       type: terraformTypeOf('team'),
       key: request.teamKey,
-      label: terraformNameOf(request.teamKey),
-      labelOf: (key: string) => terraformNameOf(request.teamKey, key),
+      id: request.teamId,
     },
     resource: { type: terraformTypeOf('line'), key: request.lineKey.value },
     module: request.configFiles
@@ -309,6 +309,8 @@ const lineEditOf = (request: LineEdit) => {
           each.endsWith(TERRAFORM_FILE) &&
           directoryOf(each) === directoryOf(request.file.path),
       ),
+    files: request.configFiles,
+    repository: request.repositoryPaths,
     read: async (path: string) => contents.get(path) ?? null,
   };
 };
@@ -326,6 +328,22 @@ const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
             inFile: each.values.found,
           },
         })),
+        leftFiles: edited.leftFiles.map(({ attribute, path, instead }) => ({
+          field: attribute,
+          path,
+          instead,
+        })),
+        movedComments: edited.movedComments.map(
+          ({ attribute, comment, was, now }) => ({
+            field: attribute,
+            comment,
+            was,
+            now,
+          }),
+        ),
+        cautions: edited.cautions.map((each) =>
+          each === 'dynamic-blocks' ? 'dynamic-stations' : each,
+        ),
       }
     : {
         ok: false,

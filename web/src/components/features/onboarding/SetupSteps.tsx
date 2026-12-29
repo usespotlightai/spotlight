@@ -1,8 +1,8 @@
-import { Check, ChevronDown } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
+import { MeetAgentStep } from '@/components/features/onboarding/MeetAgentStep';
 import { ModelKeyForm } from '@/components/features/onboarding/ModelKeyForm';
 import { RunnerChoice } from '@/components/features/onboarding/RunnerChoice';
 import {
@@ -10,9 +10,11 @@ import {
   type SetupAboutProps,
 } from '@/components/features/onboarding/SetupAbout';
 import { SetupSkillCommand } from '@/components/features/onboarding/SetupSkillCommand';
+import { SetupStep } from '@/components/features/onboarding/SetupStep';
 import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useAgentsOfTeam } from '@/hooks/api/useAgents';
 import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
@@ -24,7 +26,6 @@ import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
 import { runnersPath } from '@/lib/runner';
-import { cn } from '@/lib/utils';
 
 type SetupStepsProps = {
   teamId: string;
@@ -32,104 +33,6 @@ type SetupStepsProps = {
   about: SetupAboutProps | undefined;
   resolved: boolean;
 };
-
-type StepProps = {
-  step: SetupStepResponseDto;
-  action: ReactNode;
-  disabled: boolean;
-};
-
-function Step({ step, action, disabled }: StepProps) {
-  const [expanded, setExpanded] = useState(false);
-
-  const revisable = step.done && Boolean(action);
-  const showAction = !step.done || expanded;
-
-  const [clipped, setClipped] = useState(!showAction);
-  if (!showAction && !clipped) {
-    setClipped(true);
-  }
-
-  const heading = (
-    <div>
-      <p className="font-medium text-foreground text-sm leading-6">
-        {step.title}
-      </p>
-      <p className="text-muted-foreground text-sm leading-6">
-        {step.description}
-      </p>
-    </div>
-  );
-
-  return (
-    <li className="flex items-start gap-3">
-      <span className="sr-only">
-        {step.done
-          ? t('onboarding.setupSteps.done')
-          : t('onboarding.setupSteps.notDone')}
-      </span>
-      <span
-        aria-hidden
-        className={
-          step.done
-            ? 'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500'
-            : 'mt-1 size-4 shrink-0 rounded-full border border-muted-foreground/40'
-        }
-      >
-        {step.done && <Check className="size-3" />}
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col items-start">
-        {revisable ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((open) => !open)}
-            aria-expanded={expanded}
-            className="flex w-full items-start justify-between gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring/50 focus-visible:outline-offset-4"
-          >
-            {heading}
-            <ChevronDown
-              className={cn(
-                'mt-1.5 size-3.5 shrink-0 text-muted-foreground transition-transform duration-200',
-                expanded && 'rotate-180',
-              )}
-              aria-hidden
-            />
-          </button>
-        ) : (
-          heading
-        )}
-
-        {Boolean(action) && (
-          <div
-            className={cn(
-              'grid w-full transition-all duration-200 ease-out',
-              showAction
-                ? 'grid-rows-[1fr] opacity-100'
-                : 'grid-rows-[0fr] opacity-0',
-            )}
-            onTransitionEnd={() => {
-              if (showAction) {
-                setClipped(false);
-              }
-            }}
-          >
-            <div
-              className={cn('min-h-0 min-w-0', clipped && 'overflow-hidden')}
-            >
-              <div
-                className={cn('pt-4', disabled && 'opacity-50')}
-                inert={disabled || !showAction}
-              >
-                {action}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </li>
-  );
-}
 
 // The steps that a person can still take once the task is resolved. The workspace can turn the platform pool on later, and then it needs a key.
 const staysOpen = (step: SetupStepResponseDto): boolean =>
@@ -143,6 +46,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const pages = useCustomSettingsPages();
   const platformPool = usePlatformPool(slug);
   const { data: workspace } = useWorkspace(slug);
+  const agent = useAgentsOfTeam(slug, teamId).at(0);
 
   if (nonEmpty(slug) && (loading(query) || loading(github) || loading(pages))) {
     return <SetupStepsSkeleton about={about} />;
@@ -200,6 +104,12 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
     );
   };
 
+  const hostStep = onboarding.steps.find(({ key }) => key === 'harness');
+  const hostConnected = hostStep?.done === true;
+  // The agent answers with a model, so the key comes before it. A missing key does not lock it: a host may bring its own sign-in.
+  const meetAfter =
+    onboarding.steps.find(({ key }) => key === 'model-key') ?? hostStep;
+
   return (
     <div className="flex flex-col gap-6">
       {about && (
@@ -208,12 +118,24 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
       <ul className="flex flex-col gap-5">
         {onboarding.steps.map((step) => (
-          <Step
-            key={step.key}
-            step={step}
-            action={goAndDoIt(step)}
-            disabled={resolved && !staysOpen(step)}
-          />
+          <Fragment key={step.key}>
+            <SetupStep
+              title={step.title}
+              description={step.description}
+              done={step.done}
+              action={goAndDoIt(step)}
+              disabled={resolved && !staysOpen(step)}
+            />
+
+            {step === meetAfter && agent && (
+              <MeetAgentStep
+                slug={slug}
+                teamId={teamId}
+                agent={agent}
+                hostConnected={hostConnected}
+              />
+            )}
+          </Fragment>
         ))}
       </ul>
     </div>

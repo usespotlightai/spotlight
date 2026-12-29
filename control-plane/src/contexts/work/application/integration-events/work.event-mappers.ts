@@ -39,6 +39,18 @@ import {
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
 import {
+  TASK_AGENT_ANSWER_CORRECTED,
+  type TaskAgentAnswerCorrectedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-agent-answer-corrected.integration-event';
+import {
+  TASK_ANSWERED_BY_AGENT,
+  type TaskAnsweredByAgentIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-answered-by-agent.integration-event';
+import {
+  TASK_ASK_LEFT_TO_PEOPLE,
+  type TaskAskLeftToPeopleIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
+import {
   TASK_ASKED,
   type TaskAskedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-asked.integration-event';
@@ -63,6 +75,10 @@ import {
   type TaskFailedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-failed.integration-event';
 import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
+import {
   TASK_HELD,
   type TaskHeldIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-held.integration-event';
@@ -83,9 +99,17 @@ import {
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
 import {
+  TASK_QUESTION_TAKEN,
+  type TaskQuestionTakenIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-question-taken.integration-event';
+import {
   TASK_RUN_ASSIGNED,
   type TaskRunAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-run-assigned.integration-event';
+import {
+  TASK_RUN_RELEASED,
+  type TaskRunReleasedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-run-released.integration-event';
 import {
   TASK_TURN_AWAITED,
   type TaskTurnAwaitedIntegrationEvent,
@@ -107,19 +131,35 @@ import type { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import type { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import type { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import type { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
+import type { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
+import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskHeld } from '@work/domain/events/task-held.event';
 import type { TaskMoved } from '@work/domain/events/task-moved.event';
 import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskPassed } from '@work/domain/events/task-passed.event';
+import type { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
+import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import type { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
+
+const taskRunReleased = (
+  event: TaskRunEnded | TaskRunDetached,
+): TaskRunReleasedIntegrationEvent => ({
+  kind: TASK_RUN_RELEASED,
+  taskId: event.taskId.value,
+  workspaceId: event.workspaceId.value,
+  runId: event.runId.value,
+});
 
 const inboxRequestOpened = (
   event: InboxRequestOpened | InboxRequestReopened,
@@ -202,6 +242,8 @@ export const WORK_EVENT_MAPPERS = [
       runId: event.runId.value,
     }),
   ),
+  mapping<TaskRunEnded>('task.run-ended', taskRunReleased),
+  mapping<TaskRunDetached>('task.run-detached', taskRunReleased),
   mapping<TaskTurnAwaited>(
     'task.turn-awaited',
     (event): TaskTurnAwaitedIntegrationEvent => ({
@@ -235,6 +277,16 @@ export const WORK_EVENT_MAPPERS = [
     'task.completed',
     (event): TaskCompletedIntegrationEvent => ({
       kind: TASK_COMPLETED,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      stationId: event.stationId.value,
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<TaskFinished>(
+    'task.finished',
+    (event): TaskFinishedIntegrationEvent => ({
+      kind: TASK_FINISHED,
       taskId: event.taskId.value,
       workspaceId: event.workspaceId.value,
       stationId: event.stationId.value,
@@ -309,7 +361,7 @@ export const WORK_EVENT_MAPPERS = [
       teamId: event.teamId.value,
       holdId: event.holdId.value,
       stationId: event.stationId.value,
-      by: event.by.value,
+      by: event.by?.value ?? null,
       fromRunId: event.from?.value ?? null,
       verdict: event.verdict,
       end: event.end,
@@ -351,7 +403,49 @@ export const WORK_EVENT_MAPPERS = [
     runId: event.by?.value ?? null,
     driver: event.driver,
     runAsked: event.runAsked,
+    agentFirst: event.agentFirst,
   })),
+  mapping<TaskAskLeftToPeople>(
+    'task.ask-left-to-people',
+    (event): TaskAskLeftToPeopleIntegrationEvent => ({
+      kind: TASK_ASK_LEFT_TO_PEOPLE,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      at: event.at.toISOString(),
+      askedAt: event.askedAt.toISOString(),
+      ...(event.because ? { because: event.because } : {}),
+    }),
+  ),
+  mapping<TaskQuestionTaken>(
+    'task.question-taken',
+    (event): TaskQuestionTakenIntegrationEvent => ({
+      kind: TASK_QUESTION_TAKEN,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<TaskAnsweredByAgent>(
+    'task.answered-by-agent',
+    (event): TaskAnsweredByAgentIntegrationEvent => ({
+      kind: TASK_ANSWERED_BY_AGENT,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<TaskAgentAnswerCorrected>(
+    'task.agent-answer-corrected',
+    (event): TaskAgentAnswerCorrectedIntegrationEvent => ({
+      kind: TASK_AGENT_ANSWER_CORRECTED,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      askedAt: event.askedAt.toISOString(),
+      at: event.at.toISOString(),
+    }),
+  ),
   mapping<ChatStarted>(
     'chat.started',
     (event): ChatStartedIntegrationEvent => ({

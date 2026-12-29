@@ -2,6 +2,7 @@ import type {
   ExportableConfigurationDto,
   ExportableResourceDto,
 } from '@configuration/application/dto/exportable-configuration.dto';
+import { JUNO } from '@configuration/application/juno.fake-spec';
 import type { LineDefinition } from '@lines/application/contracts/line-definition.contract';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -598,6 +599,14 @@ export const CONFIGURATION: ExportableConfigurationDto = {
           name: 'LINEAR_SIGNING',
         },
       ],
+    },
+    {
+      kind: 'agent',
+      ownedBy: 'team',
+      id: JUNO.id,
+      address: 'core/juno',
+      teamKey: 'core',
+      agent: JUNO,
     },
     {
       kind: 'team',

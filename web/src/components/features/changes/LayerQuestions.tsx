@@ -28,7 +28,7 @@ export function LayerQuestions({
 
       {layer.questions.map((question) => (
         <LayerQuestionThread
-          key={question.id}
+          key={question.question}
           stack={stack}
           question={question}
           onReveal={onReveal}

@@ -47,6 +47,7 @@ import type { StopMispricedCalibrations } from '@replays/application/services/st
 import type { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
+import type { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import type { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import type { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import type { ChangeJudged } from '@replays/domain/events/change-judged.event';
@@ -57,6 +58,7 @@ import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
+import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
 import type { OwnWorkRechecked } from '@replays/domain/events/own-work-rechecked.event';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
@@ -229,6 +231,7 @@ export interface ReplaysReactions {
   readonly turningOff: TurnOffSearches;
   readonly following: FollowConfigPullRequests;
   readonly wakingChangeJudgings: WorkChangeJudgings;
+  readonly wakingUnneededJudgings: WakeUnneededJudgings;
   readonly wakingSideBySideJudgings: WorkSideBySideJudgings;
   readonly judgeSpend: RecordJudgeSpend;
   readonly judgedCeilings: JudgedCeilings;
@@ -564,6 +567,17 @@ export const replaysSubscribers = (
     (event) => reactions.cancellingRuns.stopped(event),
     { callsOut: true },
   ),
+  subscribing<ReplayStopped>(
+    'replays.wake-judgings-of-stopped-replay',
+    ['replay.stopped'],
+    (event) => reactions.wakingUnneededJudgings.ofReplay(event.replayId),
+  ),
+  // The replays at their ceiling, which do not stop with their search.
+  subscribing<SearchEnded | SearchGateSettled>(
+    'replays.wake-judgings-of-ended-search',
+    ['search.ended', 'search.gate-settled'],
+    (event) => reactions.wakingUnneededJudgings.ofSearch(event.searchId),
+  ),
   subscribing<ReplayDeleted>(
     'replays.stop-runs-of-deleted-replay',
     ['replay.deleted'],
@@ -788,6 +802,11 @@ export const replaysSubscribers = (
     ['config-pull-request.blocked'],
     (event) => reactions.noticingResults.pullRequestBlocked(event),
     { callsOut: true },
+  ),
+  subscribing<ConfigPullRequestUnblocked>(
+    'replays.end-notice-of-waiting-config-pull-request',
+    ['config-pull-request.unblocked'],
+    (event) => reactions.noticingResults.pullRequestUnblocked(event),
   ),
   subscribing<ConfigPullRequestOpened>(
     'replays.close-stale-config-pull-request-once-opened',

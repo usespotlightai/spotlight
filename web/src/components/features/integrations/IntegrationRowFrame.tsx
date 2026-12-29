@@ -10,7 +10,7 @@ type IntegrationRowFrameProps = {
   logo: ReactNode;
   name: string;
   mark?: ReactNode;
-  summary: ReactNode;
+  summary?: ReactNode;
   need?: ReactNode;
   children: ReactNode;
 };
@@ -64,7 +64,9 @@ export function IntegrationRowFrame({
                 </button>
                 {mark}
               </span>
-              <span className="text-muted-foreground text-xs">{summary}</span>
+              {Boolean(summary) && (
+                <span className="text-muted-foreground text-xs">{summary}</span>
+              )}
             </div>
           </div>
 

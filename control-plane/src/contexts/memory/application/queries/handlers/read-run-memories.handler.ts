@@ -44,7 +44,7 @@ export class ReadRunMemoriesHandler implements QueryHandlerPort<
       const runId = RunId.of(query.runId);
       const [run, runContext] = await Promise.all([
         this.work.run(runId),
-        this.work.contextOfRun(runId),
+        this.work.workedFor(runId),
       ]);
 
       if (!run || !runContext || !access.sees(runContext)) {

@@ -1,14 +1,4 @@
-import {
-  Bell,
-  Blocks,
-  ChevronLeft,
-  KeyRound,
-  LockKeyhole,
-  Mail,
-  Server,
-  Settings2,
-  Users,
-} from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { SettingsNavGroup } from '@/components/shell/layout/SettingsNavGroup';
@@ -56,7 +46,7 @@ export function SettingsSidebar({
   const customIn = (group: CustomSettingsPageDto['group']) =>
     customSettingsPagesIn(custom, group, workspace.role).map((page) => (
       <li key={page.id}>
-        <SidebarLink to={customSettingsPath(slug, page.id)} icon={Blocks}>
+        <SidebarLink to={customSettingsPath(slug, page.id)}>
           {page.label}
         </SidebarLink>
       </li>
@@ -87,12 +77,12 @@ export function SettingsSidebar({
         >
           <SettingsNavGroup heading={t('shell.settingsSidebar.account')}>
             <li>
-              <SidebarLink to={emailsPath(slug)} icon={Mail}>
+              <SidebarLink to={emailsPath(slug)}>
                 {t('shell.settingsSidebar.emails')}
               </SidebarLink>
             </li>
             <li>
-              <SidebarLink to={notificationsPath(slug)} icon={Bell}>
+              <SidebarLink to={notificationsPath(slug)}>
                 {t('shell.settingsSidebar.notifications')}
               </SidebarLink>
             </li>
@@ -101,13 +91,13 @@ export function SettingsSidebar({
 
           <SettingsNavGroup heading={t('shell.settingsSidebar.workspace')}>
             <li>
-              <SidebarLink to={workspaceGeneralPath(slug)} icon={Settings2}>
+              <SidebarLink to={workspaceGeneralPath(slug)}>
                 {t('shell.settingsSidebar.general')}
               </SidebarLink>
             </li>
             {isAdmin(workspace.role) && (
               <li>
-                <SidebarLink to={membersPath(slug)} icon={Users}>
+                <SidebarLink to={membersPath(slug)}>
                   {t('shell.settingsSidebar.members')}
                 </SidebarLink>
               </li>
@@ -115,7 +105,6 @@ export function SettingsSidebar({
             <li>
               <SidebarLink
                 to={runnersPath(slug)}
-                icon={Server}
                 trailing={
                   <p className="text-xs">{fleet && onlineCount(fleet)}</p>
                 }
@@ -124,13 +113,13 @@ export function SettingsSidebar({
               </SidebarLink>
             </li>
             <li>
-              <SidebarLink to={secretsPath(slug)} icon={LockKeyhole}>
+              <SidebarLink to={secretsPath(slug)}>
                 {t('shell.settingsSidebar.secrets')}
               </SidebarLink>
             </li>
             {isAdmin(workspace.role) && (
               <li>
-                <SidebarLink to={apiAccessPath(slug)} icon={KeyRound}>
+                <SidebarLink to={apiAccessPath(slug)}>
                   {t('shell.settingsSidebar.apiAccess')}
                 </SidebarLink>
               </li>
@@ -142,10 +131,7 @@ export function SettingsSidebar({
             <SettingsNavGroup key={team.id} heading={team.name}>
               {TEAM_SETTINGS_PAGES.map((page) => (
                 <li key={page.id}>
-                  <SidebarLink
-                    to={teamSettingsPath(slug, team.id, page.id)}
-                    icon={page.icon}
-                  >
+                  <SidebarLink to={teamSettingsPath(slug, team.id, page.id)}>
                     {page.label}
                   </SidebarLink>
                 </li>

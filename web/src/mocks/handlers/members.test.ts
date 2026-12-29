@@ -56,7 +56,7 @@ describe('the mock members', () => {
     expect(
       pending.find((each) => each.email === 'dana.wright@contractors.io')
         ?.invitedBy,
-    ).toBeNull();
+    ).toMatchObject({ name: 'Tom Becker' });
     expect(
       pending.every(
         (each) => Date.parse(each.expiresAt) > Date.parse(each.invitedAt),
@@ -170,6 +170,22 @@ describe('the mock members', () => {
     ).toMatchObject({ suspendedAt: null, mayBeSuspended: true });
   });
 
+  it('adds nobody suspended to a team', async () => {
+    const lena = { path: { slug: SLUG, userId: 'user_5' } };
+    await suspendMember({ ...lena, throwOnError: true });
+
+    const added = await addTeamMember({
+      path: { teamId: PLATFORM_ID },
+      body: { userId: 'user_5' },
+    });
+
+    expect(added.error).toMatchObject({
+      status: 422,
+      detail:
+        'This person is suspended in this workspace. Unsuspend them first, then add them to the team.',
+    });
+  });
+
   it('keeps the last owner from suspending or leaving', async () => {
     const suspended = await suspendMember({
       path: { slug: SLUG, userId: 'user_1' },
@@ -219,7 +235,9 @@ describe('the mock members', () => {
     });
     const again = await acceptInvite({ path: { token: 'invite_platform' } });
 
+    expect(preview).not.toHaveProperty('email');
     expect(preview).toMatchObject({
+      viewerIsInvitee: false,
       workspaceName: 'Acme',
       role: 'member',
       teamNames: ['Platform'],

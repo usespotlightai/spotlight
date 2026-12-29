@@ -123,6 +123,7 @@ const connection = (
   owner: ConnectionOwner,
   accessToken: string,
   workspaceId = WorkspaceId.of('ws_1'),
+  at = new Date('2026-09-01T00:00:00.000Z'),
 ) =>
   IntegrationConnection.connectFrom({
     workspaceId,
@@ -137,7 +138,7 @@ const connection = (
       linkedAccount: `@${accessToken}`,
     }),
     agreed: goingTo('https://api.linear.app'),
-    at: new Date('2026-09-01T00:00:00.000Z'),
+    at,
   });
 
 // As a server of the version before stores it.
@@ -568,6 +569,43 @@ describe('integration connections stored per owner', () => {
     expect(refreshed?.refreshToken?.value).toBe('alice-r-2');
     expect(refreshed?.refreshClaim).toBeNull();
     expect(refreshed?.hasToken(AccessToken.of('alice'))).toBe(false);
+  });
+
+  it('neither writes over nor removes a connection that was made in the place of the one that was read', async () => {
+    const teamId = TeamId.of(randomUUID());
+    const alice = ConnectionOwner.person(UserId.of('user_alice'));
+    await connections.save(connection(teamId, alice, 'alice'));
+    const read = present(await connections.of(teamId, LINEAR, alice));
+
+    await connections.remove(read);
+    await connections.save(
+      connection(
+        teamId,
+        alice,
+        'alice-again',
+        undefined,
+        // A millisecond is enough to tell them apart.
+        new Date('2026-09-01T00:00:00.001Z'),
+      ),
+    );
+    const again = present(await connections.of(teamId, LINEAR, alice));
+    expect(again.version).toBe(read.version);
+
+    await expect(
+      connections.save(read.claimRefresh(NOW)),
+    ).rejects.toBeInstanceOf(IntegrationConnectionVersionConflictError);
+    await expect(connections.remove(read)).rejects.toBeInstanceOf(
+      IntegrationConnectionVersionConflictError,
+    );
+    expect(
+      (await connections.of(teamId, LINEAR, alice))?.accessToken.value,
+    ).toBe('alice-again');
+
+    await connections.save(again.claimRefresh(NOW));
+    await connections.remove(
+      present(await connections.of(teamId, LINEAR, alice)),
+    );
+    expect(await connections.of(teamId, LINEAR, alice)).toBeNull();
   });
 
   it('reconnects a person’s connection in place, and deletes it when they disconnect', async () => {

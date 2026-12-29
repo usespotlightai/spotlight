@@ -7,6 +7,7 @@ import {
   type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
+  StoredBinaryPatch,
   StoredCohort,
   StoredFacts,
   StoredFile,
@@ -62,6 +63,10 @@ export const changeStack = pgTable(
     baseCommit: text('base_commit'),
     state: changeStackState('state').$type<ChangeStackState>().notNull(),
     files: jsonb('files').$type<StoredFile[]>().notNull(),
+    binaryPatches: jsonb('binary_patches')
+      .$type<StoredBinaryPatch[]>()
+      .notNull()
+      .default([]),
     cohorts: jsonb('cohorts').$type<StoredCohort[]>().notNull(),
     failure: changeStackFailure('failure').$type<StackFailure>(),
     startedAt: timestamptz('started_at').notNull(),
@@ -84,6 +89,7 @@ export const changeStack = pgTable(
     jobAttempts: integer('job_attempts').notNull(),
     jobDueAt: timestamptz('job_due_at'),
     waitingSince: timestamptz('waiting_since'),
+    sessionNumber: integer('session_number'),
     draftProblems: jsonb('draft_problems')
       .$type<StoredStackProblem[]>()
       .notNull()
@@ -94,6 +100,10 @@ export const changeStack = pgTable(
     check(
       'change_stack_job_attempts_not_negative',
       sql`${table.jobAttempts} >= 0`,
+    ),
+    check(
+      'change_stack_session_number_positive',
+      sql`${table.sessionNumber} IS NULL OR ${table.sessionNumber} >= 1`,
     ),
     check(
       'change_stack_one_origin',

@@ -5,7 +5,7 @@ export class SearchCandidateNameTakenError extends DomainError {
 
   constructor(readonly candidateName: string) {
     super(
-      `This search has a candidate named ${candidateName} already; name it otherwise`,
+      `A candidate named ${candidateName} already exists in this search. Choose another name`,
     );
     this.name = 'SearchCandidateNameTakenError';
   }

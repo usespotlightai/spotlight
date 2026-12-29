@@ -53,6 +53,8 @@ export interface HookRecord {
   readonly teamId: TeamId;
   readonly key: string;
   readonly version: number;
+  // As it is stored.
+  readonly definition: unknown;
   readonly written: WrittenHookDocument;
 }
 

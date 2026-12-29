@@ -8,7 +8,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 
 const API = 'https://api.github.com';
 
-const TIMEOUT_MS = 30_000;
+export const TIMEOUT_MS = 30_000;
 
 const TOO_MANY = 429;
 
@@ -67,7 +67,7 @@ const fetched = (
     throw new GitHubUnansweredError(requestOf(path, init), error);
   });
 
-const PASSING_FAILURE_WAITS_MS = [250, 1_000] as const;
+export const PASSING_FAILURE_WAITS_MS = [250, 1_000] as const;
 
 const PASSING_STATUSES: ReadonlySet<number> = new Set([500, 502, 503, 504]);
 

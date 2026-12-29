@@ -36,6 +36,7 @@ const read = (charges: readonly SessionCharge[], viewer = 'user_1') => {
 
   return new ReadGroupingSpendHandler(
     new MaintenanceAccess({
+      mayAct: async () => false,
       viewerOf: async (team, user) =>
         team.value === 'team_1' && user.value === 'user_1'
           ? { workspaceId: WORKSPACE, by: user }

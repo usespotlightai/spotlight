@@ -1,5 +1,8 @@
 import { InvalidKeptServerError } from '@runners/domain/exceptions/invalid-kept-server.error';
-import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
+import {
+  ListeningPort,
+  type ListeningPortFacts,
+} from '@runners/domain/value-objects/listening-port.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 
 const MAX_SERVER_LABEL = 60;
@@ -17,6 +20,11 @@ const labelOf = (raw: string | null | undefined): string | null => {
   return label === '' ? null : label;
 };
 
+interface KeptServerFacts extends ListeningPortFacts {
+  readonly label?: string | null;
+  readonly sandboxId: string;
+}
+
 export class KeptServer {
   private constructor(
     readonly server: ListeningPort,
@@ -24,17 +32,22 @@ export class KeptServer {
     readonly sandboxId: SandboxId,
   ) {}
 
-  static of(input: {
-    port: number;
-    address: string;
-    process: string;
-    command: readonly string[];
-    cwd: string;
-    label?: string | null;
-    sandboxId: string;
-  }): KeptServer {
+  static of(
+    input: KeptServerFacts & { readonly commandDigest?: string | null },
+  ): KeptServer {
     return new KeptServer(
       ListeningPort.of(input),
+      labelOf(input.label),
+      SandboxId.of(input.sandboxId),
+    );
+  }
+
+  static reported(
+    input: KeptServerFacts,
+    sha256: (text: string) => string,
+  ): KeptServer {
+    return new KeptServer(
+      ListeningPort.reported(input, sha256),
       labelOf(input.label),
       SandboxId.of(input.sandboxId),
     );
@@ -52,9 +65,24 @@ export class KeptServer {
     return (
       this.server.port === listening.port &&
       this.server.cwd === listening.cwd &&
-      this.server.command.length === listening.command.length &&
-      this.server.command.every((each, at) => each === listening.command[at])
+      this.server.command.equals(listening.command)
     );
+  }
+
+  // A sandbox that took over a server whose command was too long to keep reports it with no command.
+  withCommandOf(earlier: KeptServer | null): KeptServer {
+    return earlier !== null &&
+      this.server.command.unknown &&
+      earlier.server.command.digest !== null &&
+      this.port === earlier.port &&
+      this.server.process === earlier.server.process &&
+      this.server.cwd === earlier.server.cwd
+      ? new KeptServer(
+          this.server.startedWith(earlier.server.command),
+          this.label,
+          this.sandboxId,
+        )
+      : this;
   }
 
   labelled(label: string | null): KeptServer {

@@ -345,6 +345,7 @@ describe('the titles of the runs on the Runners page, for viewers on different t
           sees: true,
           actsOn: teamsOf.get(viewer.value)?.includes(team) ?? false,
           joined: teamsOf.get(viewer.value)?.includes(team) ?? false,
+          actors: [],
         })),
       }),
     });

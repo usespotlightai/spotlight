@@ -170,7 +170,8 @@ describe('a message', () => {
     expect(added).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Your message was not sent',
-        description: 'The conversation changed before it could be sent.',
+        description:
+          'Couldn’t send your message because the conversation changed.',
       }),
     );
     expect(added.mock.calls[0]).toMatchObject([

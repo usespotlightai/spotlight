@@ -1,5 +1,7 @@
 import { isOutsideAuthor } from '@github/application/contracts/author-association.contract';
+import type { GitHubComment } from '@github/application/dto/github-comment.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
+import type { GitHubMentionsPort } from '@github/application/ports/github-mentions.port';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import type {
   ConflictedPullRequest,
@@ -29,6 +31,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
+  type AsksAgentPayload,
+  GITHUB_THREAD_MARK,
   type Happened,
   PULL_REQUEST_MARK,
   REVIEW_MARK,
@@ -111,8 +115,12 @@ const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
     baseChecks: event.baseChecks,
   });
 
-  return nonEmpty(body) ? { body } : null;
+  // The checks of the repository say it, about a branch that Spotlight pushed.
+  return nonEmpty(body) ? { body, fromRepository: true } : null;
 };
+
+const fromRepository = ({ speaker }: PullRequestActivity): boolean =>
+  speaker !== null && (!speaker.outside || speaker.repositoryIsPrivate);
 
 const conflictOf = (conflict: ConflictedPullRequest): Happened['message'] => ({
   body: `The pull request conflicts with ${conflict.base}. Rebase the branch on ${conflict.base} and push it.`,
@@ -131,8 +139,43 @@ const messageOf = (
         to: event.reviewComment.to,
         reviewComment: event.reviewComment.id,
         pullRequest: event.pullRequest,
+        ...(fromRepository(event) ? { fromRepository: true } : {}),
       }
     : null;
+
+// What a routine of an agent can match.
+const statedOf = (said: {
+  pullRequest: string | null;
+  branch: string | null;
+  repository?: string | null;
+  label?: string | null;
+  author?: string | null;
+}): NonNullable<Happened['facts']> => {
+  const repository =
+    said.repository ??
+    (nonEmpty(said.pullRequest)
+      ? PullRequestUrl.of(said.pullRequest).repository?.value
+      : null);
+
+  return Object.fromEntries(
+    Object.entries({
+      repository,
+      branch: said.branch,
+      pull_request: said.pullRequest,
+      label: said.label,
+      author: said.author,
+    }).flatMap(([field, value]) => (nonEmpty(value) ? [[field, value]] : [])),
+  );
+};
+
+const statedIn = (event: PullRequestActivity): NonNullable<Happened['facts']> =>
+  statedOf({
+    pullRequest: event.pullRequest,
+    branch: event.branch,
+    repository: event.checkSuite?.repository ?? null,
+    label: event.label,
+    author: event.details?.author ?? null,
+  });
 
 const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   activity: event.activity,
@@ -160,6 +203,7 @@ interface Report {
   readonly closedByBot?: boolean;
   readonly closedAt?: Date | null;
   readonly occurrence: string | null;
+  readonly facts: NonNullable<Happened['facts']>;
 }
 
 const reviewRequested = (
@@ -178,6 +222,7 @@ const reviewRequested = (
     answers: raising.answers,
     state: 'raised',
     correlationKeys: { branch: null, marks },
+    facts: statedIn(event),
     message: happening.carriesComment ? messageOf(event) : null,
     ourOwn: event.ignoredAsBot,
     opens: {
@@ -236,6 +281,7 @@ const reported = (
     answers: raising.answers,
     state: 'raised',
     correlationKeys,
+    facts: report.facts,
     message: report.message,
     ourOwn: report.ourOwn,
     opens: null,
@@ -270,6 +316,7 @@ const happenedFrom = (
     closedByBot: closes(activity) && event.sentByBot,
     closedAt: closes(activity) ? event.closedAt : null,
     occurrence: happening.occurrence,
+    facts: statedIn(event),
   });
 };
 
@@ -313,6 +360,50 @@ const happenedIn = (
   });
 };
 
+const AGENT_ASKED = 'github.agent.asked';
+
+// The page itself, as text from outside.
+const surroundingsOf = (mention: GitHubComment): string =>
+  [
+    `${mention.on === 'issue' ? 'Issue' : 'Pull request'}: ${mention.title}\n${mention.url}`,
+    mention.description,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+const askingOf = (
+  mention: GitHubComment,
+  role: AsksAgentPayload['role'],
+): AsksAgentPayload => ({
+  gitHubAccount: mention.accountId,
+  marks: [{ kind: GITHUB_THREAD_MARK, value: mention.url, finds: true }],
+  surroundings: surroundingsOf(mention),
+  role,
+  // A mention on a pull request that names nobody asks for a review.
+  unnamed: mention.on === 'issue' ? 'oldest' : 'nobody',
+  repository: mention.repository,
+});
+
+const agentAsked = (mention: GitHubComment): Happened => ({
+  happening: AGENT_ASKED,
+  summary: 'Somebody asked an agent on GitHub.',
+  answers: false,
+  state: 'raised',
+  correlationKeys: {
+    branch: null,
+    marks: [{ kind: GITHUB_THREAD_MARK, value: mention.url }],
+  },
+  message: {
+    body: mention.body,
+    path: mention.path,
+    from: mention.from,
+    to: mention.to,
+  },
+  ourOwn: false,
+  opens: null,
+  asksAgent: askingOf(mention, 'asks'),
+});
+
 export class GitHubWebhookProvider
   implements WebhookProviderPort, GitHubHappeningsPort
 {
@@ -333,6 +424,7 @@ export class GitHubWebhookProvider
   constructor(
     private readonly github: GitHubWebhooksPort,
     private readonly markdown: ThreadedGitHubMarkdown,
+    private readonly mentions: GitHubMentionsPort,
   ) {}
 
   async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
@@ -354,9 +446,21 @@ export class GitHubWebhookProvider
   async read(delivered: Delivered): Promise<WebhookReading> {
     const sent = await this.github.activityIn(delivered);
     const activity = await this.asMarkdown(sent);
+    const happenings = activity.flatMap((each, at) =>
+      happenedIn(each, sent[at]),
+    );
+    const mention = await this.mentions.mentionIn(delivered);
 
     return {
-      happenings: activity.flatMap((each, at) => happenedIn(each, sent[at])),
+      happenings: mention
+        ? [
+            agentAsked(mention),
+            ...happenings.map((each) => ({
+              ...each,
+              asksAgent: askingOf(mention, 'repeats'),
+            })),
+          ]
+        : happenings,
       unread: 0,
       unanswered: [],
     };
@@ -411,6 +515,7 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: conflictOf(conflict),
+              facts: statedOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
               occurrence: happening.occurrence,
@@ -453,7 +558,10 @@ export class GitHubWebhookProvider
       happening.kind === 'activity'
         ? [
             reported(happening.activity, correlationOf(happening), {
-              message: nonEmpty(message) ? { body: message } : null,
+              message: nonEmpty(message)
+                ? { body: message, fromRepository: true }
+                : null,
+              facts: statedOf(refused),
               ourOwn: false,
               closedPullRequest: null,
               occurrence: happening.occurrence,
@@ -481,6 +589,7 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: null,
+              facts: statedOf({ pullRequest: close.pullRequest, branch: null }),
               ourOwn: false,
               closedPullRequest: close.pullRequest,
               closedAt: close.closedAt,

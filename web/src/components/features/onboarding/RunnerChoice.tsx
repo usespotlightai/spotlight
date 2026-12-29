@@ -1,9 +1,6 @@
-import { Box, Server } from 'lucide-react';
-
 import { StatusDot } from '@/components/features/runners/StatusDot';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
-import { RowIcon } from '@/components/shared/RowIcon';
 import { ButtonLink } from '@/components/ui/button-link';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
@@ -32,7 +29,6 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
       <SettingsSection>
         <SettingsRow
           stack
-          leading={<RowIcon icon={Box} />}
           label={platformPool.name}
           description={platformPool.description}
         >
@@ -54,7 +50,6 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
         </SettingsRow>
         <SettingsRow
           stack
-          leading={<RowIcon icon={Server} />}
           label={t('onboarding.runnerChoice.hosts')}
           description={t('onboarding.runnerChoice.hostsDescription')}
         >

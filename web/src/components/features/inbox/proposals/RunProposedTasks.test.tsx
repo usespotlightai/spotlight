@@ -19,7 +19,10 @@ const accept = {
   mutateAsync: vi.fn(() => Promise.resolve()),
   isPending: false,
 };
-const dismiss = { mutate: vi.fn(), isPending: false };
+const dismiss = {
+  mutateAsync: vi.fn(() => Promise.resolve()),
+  isPending: false,
+};
 const restore = { mutate: vi.fn(), isPending: false };
 
 vi.mock('@/hooks/api/useTaskProposals', () => ({
@@ -67,6 +70,7 @@ const proposed = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   },
 });
@@ -82,7 +86,7 @@ const showing = (proposals: TaskProposal[]) => {
 
 beforeEach(() => {
   accept.mutateAsync.mockClear();
-  dismiss.mutate.mockReset();
+  dismiss.mutateAsync.mockClear();
   restore.mutate.mockReset();
   proposalsState.isPending = false;
   proposalsState.errorUpdateCount = 0;
@@ -129,7 +133,7 @@ describe('RunProposedTasks', () => {
 
     expect(
       screen.getByRole('button', {
-        name: 'This run proposed 2 tasks, 1 to decide',
+        name: 'This run proposed 2 tasks, 1 pending',
       }),
     ).toHaveAttribute('aria-expanded', 'true');
   });
@@ -150,11 +154,13 @@ describe('RunProposedTasks', () => {
     showing([proposed(4, 'Back off on a 503')]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.type(screen.getByRole('textbox'), 'Not now{Enter}');
 
-    expect(dismiss.mutate).toHaveBeenCalledWith({
+    expect(dismiss.mutateAsync).toHaveBeenCalledWith({
       teamId: 'team_1',
       taskId: 'task_1',
       number: 4,
+      because: 'Not now',
     });
   });
 
@@ -198,7 +204,7 @@ describe('RunProposedTasks', () => {
 
     expect(
       screen.getByRole('status', {
-        name: 'Loading the tasks this run proposed',
+        name: 'Loading proposed tasks',
       }),
     ).toBeInTheDocument();
   });

@@ -93,54 +93,83 @@ const containerOf = (file: IndexedFile, symbol: IndexedSymbol): string | null =>
     )
     .sort((a, b) => b.line - a.line)[0]?.name ?? null;
 
+const bySide = (
+  files: readonly IndexedFile[],
+): Record<SourceSide, ReadonlyMap<string, IndexedFile>> => {
+  const on = (side: SourceSide) =>
+    new Map(
+      files
+        .filter((file) => file.side === side)
+        .map((file) => [file.path, file]),
+    );
+
+  return { before: on('before'), after: on('after') };
+};
+
 export const indexedFacts = (
   diff: Diff,
   index: SymbolIndex,
   testing: (path: string) => boolean = () => false,
 ): IndexedFacts => {
-  const changed = new Map<string, HunkId>();
+  const files = bySide(index.files);
+  const fileAt = (side: SourceSide, path: string) =>
+    files[side].get(path) ?? null;
+  const changed = new Map<IndexedFile, Map<number, HunkId>>();
   const touched = new Map<string, { hunk: HunkId; lines: number[] }[]>();
   const covered = new Set<HunkId>();
-  const indexedPaths = new Set(
-    index.files.map((file) => `${file.side}:${file.path}`),
-  );
 
   for (const file of diff.files) {
     for (const hunk of file.hunks) {
       const lines = changedLinesOf(hunk);
       const before = file.previousPath ?? file.path;
 
-      touched.set(file.path, [
-        ...(touched.get(file.path) ?? []),
-        {
-          hunk: hunk.id,
-          lines: lines.added.length > 0 ? lines.added : [hunk.newStart],
-        },
-      ]);
+      const place = {
+        hunk: hunk.id,
+        lines: lines.added.length > 0 ? lines.added : [hunk.newStart],
+      };
+      const places = touched.get(file.path);
+
+      if (places) {
+        places.push(place);
+      } else {
+        touched.set(file.path, [place]);
+      }
       const sides: [SourceSide, string, number[]][] = [
         ['after', file.path, lines.added],
         ['before', before, lines.removed],
       ];
 
       for (const [side, path, numbers] of sides) {
-        if (indexedPaths.has(`${side}:${path}`)) {
-          covered.add(hunk.id);
+        const indexed = fileAt(side, path);
+
+        if (!indexed) {
+          continue;
         }
+
+        const lineHunks = changed.get(indexed) ?? new Map<number, HunkId>();
+
         for (const line of numbers) {
-          changed.set(`${side}:${path}:${line}`, hunk.id);
+          lineHunks.set(line, hunk.id);
         }
+        changed.set(indexed, lineHunks);
+        covered.add(hunk.id);
       }
     }
   }
 
   const hunkAt = (file: IndexedFile, line: number): HunkId | null =>
-    changed.get(`${file.side}:${file.path}:${line}`) ?? null;
+    changed.get(file)?.get(line) ?? null;
+  const namesIn = new Map<IndexedFile, Map<string, IndexedSymbol[]>>();
+  const symbolsNamed = (
+    file: IndexedFile,
+    name: string,
+  ): readonly IndexedSymbol[] => {
+    const names =
+      namesIn.get(file) ?? groupedBy(file.symbols, (symbol) => symbol.name);
 
-  const files = new Map(
-    index.files.map((file) => [`${file.side}:${file.path}`, file]),
-  );
-  const fileAt = (side: SourceSide, path: string) =>
-    files.get(`${side}:${path}`) ?? null;
+    namesIn.set(file, names);
+    return names.get(name) ?? [];
+  };
   const pathsAfter = new Map([
     ...diff.files.flatMap((each) =>
       each.status === 'deleted' ? [] : [[each.path, each.path] as const],
@@ -352,13 +381,10 @@ export const indexedFacts = (
         for (const path of file.scope) {
           const target = fileAt(file.side, path);
 
-          for (const symbol of target?.symbols ?? []) {
-            if (
-              target &&
-              symbol.name === reference.name &&
-              symbol.kind !== 'route' &&
-              symbol.kind !== 'method'
-            ) {
+          for (const symbol of target
+            ? symbolsNamed(target, reference.name)
+            : []) {
+            if (target && symbol.kind !== 'route' && symbol.kind !== 'method') {
               link(file, user, target, symbol);
             }
           }

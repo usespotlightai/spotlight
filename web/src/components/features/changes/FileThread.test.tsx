@@ -60,6 +60,7 @@ const shown = (
         teamId: 'team_1',
         taskId: 'task_1',
         repository: null,
+        changeStack: null,
         review: partial<CodeReview>({ comments, landings: [] }),
         threads: [],
         composing: null,

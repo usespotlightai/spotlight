@@ -1,4 +1,4 @@
-import { Inbox, MousePointer2, Package, Settings2 } from 'lucide-react';
+import { Inbox, MessagesSquare, Package, Settings2 } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -306,6 +306,16 @@ describe('newTabPath', () => {
     );
   });
 
+  it('opens the first page of a team that has no agent', () => {
+    expect(
+      newTabPath(
+        'acme',
+        [{ id: 'team_1', name: 'Platform', agents: [] }],
+        '/w/acme/inbox',
+      ),
+    ).toBe('/w/acme/team/team_1');
+  });
+
   it('opens the inbox in a workspace without teams', () => {
     expect(newTabPath('acme', [], '/w/acme/settings/general')).toBe(
       '/w/acme/inbox',
@@ -316,7 +326,7 @@ describe('newTabPath', () => {
 describe('tabIconOf', () => {
   it('follows the area of the page', () => {
     expect(tabIconOf('/w/acme/inbox/item_1')).toBe(Inbox);
-    expect(tabIconOf('/w/acme/team/team_1/agent/chat_1')).toBe(MousePointer2);
+    expect(tabIconOf('/w/acme/team/team_1/agent/chat_1')).toBe(MessagesSquare);
     expect(tabIconOf('/w/acme/settings/runners')).toBe(Settings2);
     expect(tabIconOf('/w/acme/team/team_1/lines/line_1')).toBe(Package);
   });

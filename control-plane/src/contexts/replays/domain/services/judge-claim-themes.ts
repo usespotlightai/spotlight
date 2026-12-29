@@ -1,5 +1,6 @@
 import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 
 // What people send a station's work back for, as a judge claim: a missing claim
 // the judge should check, or a claim the team stopped or never enforced.
@@ -96,7 +97,7 @@ const stemOf = (word: string): string => {
 
 const wordsOf = (text: string): ReadonlySet<string> =>
   new Set(
-    text
+    joinedAccents(text)
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((each) => each.length > 1 && !STOP_WORDS.has(each))
@@ -288,10 +289,15 @@ const claimOfLeftOut = (summary: string, leftOut: RegExp): string | null => {
  * "The change was made without adding a CHANGELOG entry" becomes "The change
  * adds a CHANGELOG entry.", and "The branch was handed off without rebasing on
  * the latest main" becomes "The branch is rebased on the latest main before
- * hand-off.". A summary with no "without …" names the mistake instead.
+ * hand-off.". A summary with no "without …" names the mistake instead. Its
+ * accents are joined, as Terraform applies it, so the claim that is proved is
+ * the one that goes live.
  */
-export const claimOfTheme = (summary: string): string =>
-  claimOfLeftOut(summary, WITHOUT) ?? namedMistakeOf(summary);
+export const claimOfTheme = (summary: string): string => {
+  const text = joinedAccents(summary);
+
+  return claimOfLeftOut(text, WITHOUT) ?? namedMistakeOf(text);
+};
 
 /**
  * The claim a draft offers for what people sent work back for (R11-P2-93):
@@ -300,7 +306,7 @@ export const claimOfTheme = (summary: string): string =>
  * names no work left out: a draft offers only a claim that reads as one.
  */
 export const leftOutClaimOf = (summary: string): string | null =>
-  claimOfLeftOut(summary, LEFT_OUT);
+  claimOfLeftOut(joinedAccents(summary), LEFT_OUT);
 
 export interface MissingClaim {
   readonly claim: string;

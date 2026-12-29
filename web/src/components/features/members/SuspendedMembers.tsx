@@ -25,7 +25,6 @@ export function SuspendedMembers({
   return (
     <SettingsSection
       title={t('members.suspendedMembers.title')}
-      count={suspended.length}
       listLabel={t('members.suspendedMembers.title')}
     >
       {suspended.map((member) => (

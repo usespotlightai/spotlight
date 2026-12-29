@@ -13,6 +13,7 @@ import type { PatternSource } from '@maintenance/domain/value-objects/pattern-so
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
 import { findingColumnOf } from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
 import {
+  correction,
   pattern,
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
@@ -30,6 +31,7 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -38,6 +40,8 @@ import {
   and,
   desc,
   eq,
+  exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -110,8 +114,11 @@ const columnsOf = (written: Pattern) => {
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
+    // One that waits for the team after it came back keeps the task of its fix in the same way.
     // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there. An instance from before this drops the task when it saves the pattern: it then stays dismissed at a late merge, as before.
-    routeTaskId: written.fixedIn?.value ?? written.closedTask?.value ?? null,
+    routeTaskId:
+      (written.fixedIn ?? written.closedTask ?? written.cameBackAfter)?.value ??
+      null,
     routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,
     routeRetirementId:
@@ -247,14 +254,47 @@ export class DrizzlePatternRepository implements PatternRepository {
     lineId: LineId,
     unloadable: UnloadablePatterns = 'fail',
   ): Promise<Pattern[]> {
-    const rows = await this.context.db
+    return this.withMembers(await this.rowsLocked([lineId]), unloadable);
+  }
+
+  async lockLines(lineIds: readonly LineId[]): Promise<void> {
+    await this.rowsLocked(lineIds);
+  }
+
+  // The lines before their patterns: a pattern that is added meanwhile has no row to lock yet.
+  private async rowsLocked(lineIds: readonly LineId[]): Promise<Row[]> {
+    const ids = [...new Set(lineIds.map((each) => each.value))].sort();
+
+    for (const id of ids) {
+      await this.context.db.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`line-patterns:${id}`}, 0))`,
+      );
+    }
+
+    return this.context.db
       .select()
       .from(pattern)
-      .where(eq(pattern.lineId, lineId.value))
+      .where(inArray(pattern.lineId, ids))
       .orderBy(pattern.id)
       .for('update');
+  }
 
-    return this.withMembers(rows, unloadable);
+  async lock(ids: readonly PatternId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db
+      .select({ id: pattern.id })
+      .from(pattern)
+      .where(
+        inArray(
+          pattern.id,
+          ids.map((each) => each.value),
+        ),
+      )
+      .orderBy(pattern.id)
+      .for('update');
   }
 
   async withKey(
@@ -296,6 +336,70 @@ export class DrizzlePatternRepository implements PatternRepository {
         eq(pattern.state, 'dismissed'),
         eq(pattern.routeTaskId, taskId.value),
       ),
+    );
+  }
+
+  revertedIn(
+    workspaceId: WorkspaceId,
+    pullRequests: readonly PullRequestUrl[],
+  ): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.workspaceId, workspaceId.value),
+        eq(pattern.state, 'surfaced'),
+        inArray(
+          pattern.fixRevertedPullRequest,
+          pullRequests.map((each) => each.value),
+        ),
+      ),
+    );
+  }
+
+  waitingAfterReverts(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'surfaced'),
+        isNotNull(pattern.fixRevertedPullRequest),
+      ),
+      'skip',
+    );
+  }
+
+  cameBackAfter(taskId: TaskId): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'surfaced'), eq(pattern.routeTaskId, taskId.value)),
+    );
+  }
+
+  fixedInRevertedTasks(since: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        or(
+          and(
+            eq(pattern.state, 'resolved'),
+            eq(pattern.routeKind, 'task'),
+            gt(pattern.fixingSince, since),
+          ),
+          and(eq(pattern.state, 'surfaced'), gt(pattern.surfacedAt, since)),
+        ),
+        // The time of the correction can lie before the fix, so it says nothing: it is that of the last update of the pull request.
+        exists(
+          this.context.db
+            .select({ id: correction.id })
+            .from(correction)
+            .where(
+              and(
+                eq(correction.taskId, pattern.routeTaskId),
+                eq(correction.source, 'revert'),
+                or(
+                  isNull(correction.outsideCause),
+                  ne(correction.outsideCause, 'retracted'),
+                ),
+              ),
+            ),
+        ),
+      ),
+      'skip',
     );
   }
 
@@ -538,8 +642,18 @@ export class DrizzlePatternRepository implements PatternRepository {
     }
 
     const members = await this.context.db
-      .select()
+      .select({
+        ...getTableColumns(patternMember),
+        revert: sql<boolean>`${correction.id} is not null`,
+      })
       .from(patternMember)
+      .leftJoin(
+        correction,
+        and(
+          eq(correction.id, patternMember.correctionId),
+          eq(correction.source, 'revert'),
+        ),
+      )
       .where(
         inArray(
           patternMember.patternId,

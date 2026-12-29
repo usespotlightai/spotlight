@@ -129,7 +129,7 @@ describe('SandboxServerPill', () => {
   it('starts a stopped server again on a click', async () => {
     pill({ ...VITE, state: 'stopped' });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
+      screen.getByRole('button', { name: 'Restart vite on port 5173' }),
     );
 
     await waitFor(() =>
@@ -147,7 +147,7 @@ describe('SandboxServerPill', () => {
     pill({ ...VITE, state: 'stopped' });
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Start vite on port 5173 again and open it on this computer',
+        name: 'Restart vite on port 5173 and open it on this computer',
       }),
     );
 
@@ -168,7 +168,7 @@ describe('SandboxServerPill', () => {
 
     pill({ ...VITE, state: 'stopped' });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
+      screen.getByRole('button', { name: 'Restart vite on port 5173' }),
     );
 
     expect(
@@ -195,7 +195,7 @@ describe('SandboxServerPill', () => {
     try {
       pill({ ...VITE, state: 'stopped' });
       fireEvent.click(
-        screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
+        screen.getByRole('button', { name: 'Restart vite on port 5173' }),
       );
 
       expect(
@@ -238,7 +238,7 @@ describe('SandboxServerPill', () => {
     try {
       pill({ ...VITE, state: 'stopped' });
       fireEvent.click(
-        screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
+        screen.getByRole('button', { name: 'Restart vite on port 5173' }),
       );
 
       await vi.advanceTimersByTimeAsync(273_000);
@@ -251,7 +251,7 @@ describe('SandboxServerPill', () => {
       await vi.advanceTimersByTimeAsync(28_000);
       expect(
         await screen.findByRole('button', {
-          name: 'Start vite on port 5173 again',
+          name: 'Restart vite on port 5173',
         }),
       ).toBeEnabled();
     } finally {

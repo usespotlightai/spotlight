@@ -9,7 +9,9 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
+type MemberRow = typeof patternMember.$inferSelect & {
+  readonly revert: boolean;
+};
 
 const SURFACED = new Date('2026-12-01T09:00:00.000Z');
 const FIXING = new Date('2026-12-02T09:00:00.000Z');
@@ -22,6 +24,7 @@ const MEMBER: MemberRow = {
   stationId: 'station_1',
   at: SURFACED,
   byAgent: false,
+  revert: false,
 };
 
 const aRow = (over: Partial<Row> = {}): Row => ({
@@ -340,6 +343,19 @@ describe('toPattern', () => {
         'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
       ),
     );
+  });
+
+  it('knows when the fix was reverted, unless the pattern went back to the team at that same time', () => {
+    const revertedAt = (at: Date) =>
+      read({
+        ...SURFACED_ROW,
+        fixRevertedAt: at,
+        fixRevertedBy: 'https://github.com/acme/app/pull/2',
+      })().fixRevert;
+    const before = new Date(SURFACED.getTime() - 1);
+
+    expect(revertedAt(before)).toMatchObject({ at: before, madeAt: before });
+    expect(revertedAt(SURFACED)).toMatchObject({ at: SURFACED, madeAt: null });
   });
 
   it('rejects how a fix was reverted while the pattern does not wait for the team', () => {

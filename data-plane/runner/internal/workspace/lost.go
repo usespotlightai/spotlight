@@ -2,8 +2,7 @@ package workspace
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"io"
 )
 
 const LostBackgroundPath = ".spotlight/background-lost.json"
@@ -14,28 +13,24 @@ type LostTask struct {
 }
 
 func (w *Workspace) KeepLostBackground(tasks []LostTask) error {
-	path := filepath.Join(w.Dir, LostBackgroundPath)
-	if len(tasks) == 0 {
-		return w.Remove(LostBackgroundPath)
+	if err := w.Remove(LostBackgroundPath); err != nil || len(tasks) == 0 {
+		return err
 	}
 	raw, err := json.Marshal(tasks)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	return w.Receive(LostBackgroundPath, nil, func(file io.Writer) error {
+		_, err := file.Write(raw)
 		return err
-	}
-	return os.WriteFile(path, raw, 0o644)
+	})
 }
 
 func (w *Workspace) TakeLostBackground() []LostTask {
-	path := filepath.Join(w.Dir, LostBackgroundPath)
-
-	raw, err := os.ReadFile(path)
+	raw, err := w.take(LostBackgroundPath)
 	if err != nil {
 		return nil
 	}
-	_ = os.Remove(path)
 
 	var tasks []LostTask
 	if json.Unmarshal(raw, &tasks) != nil {

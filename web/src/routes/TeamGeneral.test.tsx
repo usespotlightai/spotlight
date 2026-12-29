@@ -95,6 +95,7 @@ const workspaceMember = (
   id: string,
   name: string,
   teams: { id: string; name: string }[],
+  suspendedAt: string | null = null,
 ) => ({
   id,
   name,
@@ -103,6 +104,7 @@ const workspaceMember = (
   role: 'member',
   teams,
   joinedAt: '2026-09-01T09:00:00.000Z',
+  suspendedAt,
   assignableRoles: [],
 });
 
@@ -175,11 +177,11 @@ describe('TeamGeneral', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('lists the members with a count', () => {
+  it('lists the members', () => {
     showing();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*2/ }),
+      screen.getByRole('heading', { name: 'Members' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Leon Liang')).toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
@@ -280,10 +282,10 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the team name' }),
+      screen.getByRole('status', { name: 'Loading team name' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the members' }),
+      screen.getByRole('status', { name: 'Loading members' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Team name')).toBeInTheDocument();
     expect(
@@ -304,7 +306,7 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The team’s settings could not be loaded.',
+      'Couldn’t load the team’s settings.',
     );
     expect(screen.queryByText('Team name')).not.toBeInTheDocument();
 
@@ -319,7 +321,7 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Members could not be loaded.',
+      'Couldn’t load members.',
     );
     expect(
       screen.queryByText('No members yet. Add one to get started.'),
@@ -385,6 +387,25 @@ describe('TeamGeneral', () => {
     ).toBeInTheDocument();
   });
 
+  it('leaves out suspended people, and says so when only they are left', async () => {
+    everyone.mockReturnValue([
+      workspaceMember('user_1', 'Leon Liang', [
+        { id: 'team_1', name: 'Platform' },
+      ]),
+      workspaceMember('user_4', 'Lena Park', [], '2026-09-12T09:00:00.000Z'),
+    ]);
+    showing();
+
+    await openAdd();
+
+    expect(
+      screen.queryByRole('menuitem', { name: /^Lena Park/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Everyone else in the workspace is suspended.'),
+    ).toBeInTheDocument();
+  });
+
   it('keeps Add a member after a failed add, with no inline error', () => {
     adding.mockReturnValue('failed');
     showing();
@@ -435,7 +456,7 @@ describe('TeamGeneral', () => {
       screen.queryByRole('button', { name: 'Add a member' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('No members yet. Please ask an admin to add people.'),
+      screen.getByText('No members yet. Ask an admin to add people.'),
     ).toBeInTheDocument();
   });
 });

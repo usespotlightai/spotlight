@@ -16,7 +16,8 @@ export class ListeningPortRequestDto {
   @ApiProperty({
     type: [String],
     example: ['node', 'node_modules/.bin/vite'],
-    description: 'The arguments the process started with',
+    description:
+      'The arguments the process started with. A command longer than 16384 characters keeps no arguments, only a digest that tells it from another.',
   })
   readonly command!: string[];
 

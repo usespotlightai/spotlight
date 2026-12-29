@@ -18,23 +18,29 @@ import { LiveCandidates } from '@replays/application/services/live-candidates.se
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { AGENT, aBudget, sha256 } from '@replays/domain/replays.fake-spec';
 import {
   currentBaselineFor,
   needsBaseline,
 } from '@replays/domain/services/baseline';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
+import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import {
   TRANSACTION,
   type TransactionPort,
@@ -98,6 +104,39 @@ export interface StartedReplay {
   readonly baselineId: string | null;
 }
 
+// A search whose seed is the baseline, told to nobody, so that it proposes nothing.
+const searchOver = async (
+  app: INestApplication,
+  set: ReplaySet,
+  live: Candidate,
+  baselineId: ReplayId,
+): Promise<SearchId> => {
+  const id = SearchId.of(randomUUID());
+  const search = Search.start({
+    id,
+    set: set.snapshot,
+    agent: AGENT,
+    budget: aBudget({ concurrency: 10 }),
+    calibrates: false,
+    objective: 'success',
+    split: HeldOutSplit.drawn({
+      searchId: id,
+      entries: set.entries,
+      hash: sha256,
+    }),
+    seed: { candidate: live.asSeed, replayId: baselineId },
+    trigger: 'schedule',
+    requests: [],
+    at: new Date(),
+    by: ChangeActor.spotlight(set.workspaceId),
+  });
+
+  search.pullEvents();
+  await app.get(DrizzleSearchRepository).add(search);
+
+  return id;
+};
+
 export const startedReplay = async (
   app: INestApplication,
   setId: string,
@@ -105,6 +144,8 @@ export const startedReplay = async (
     readonly candidate: string;
     readonly amount: number;
     readonly repeats?: number;
+    // Of a search, whose changes are compared side by side with the baseline's.
+    readonly ofSearch?: boolean;
   },
 ): Promise<StartedReplay> => {
   const sets = app.get(DrizzleReplaySetRepository);
@@ -162,6 +203,10 @@ export const startedReplay = async (
         requested && needed && live
           ? { id: baselineId, candidate: live.asReplayed, repeats, ceiling }
           : null;
+      const searchId =
+        terms.ofSearch === true
+          ? await searchOver(app, set, present(live), baselineId)
+          : null;
 
       await replays.add(
         Replay.start({
@@ -180,6 +225,7 @@ export const startedReplay = async (
           at: new Date(),
           by: ChangeActor.spotlight(set.workspaceId),
           wanting,
+          ...(searchId ? { searchId } : {}),
         }),
       );
 

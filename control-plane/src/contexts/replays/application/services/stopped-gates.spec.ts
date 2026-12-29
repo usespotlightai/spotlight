@@ -8,6 +8,7 @@ import type {
 } from '@replays/application/ports/search-notices.port';
 import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
+import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
@@ -40,13 +41,19 @@ import {
 } from '@replays/domain/reopened-gates.fake-spec';
 import {
   aSet,
+  BY,
   later,
+  NOW,
   replayFor,
   SEARCH_ID,
+  slots,
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const set = aSet(10);
@@ -232,6 +239,7 @@ describe('a finished search whose gate reopened', () => {
       memory.searchRepository,
       memory.whileRunsStart(),
       suppliers.dispatch,
+      new CancelReplayRuns(suppliers.dispatch),
       CLOCK,
       TRANSACTION,
     );
@@ -247,6 +255,57 @@ describe('a finished search whose gate reopened', () => {
     await cancelling.gateSettled(settled);
 
     expect(states()).toEqual(['stopped', 'stopped']);
+  });
+
+  it('cancels the runs of its replays at their ceiling once a person stops it, its request is withdrawn or searches are turned off, and leaves them for any other way to stop', async () => {
+    const ways = {
+      ...Object.fromEntries(
+        Object.entries(WAYS).map(([way, { stop }]) => [way, stop]),
+      ),
+      'a person stops it': async () =>
+        memory.searchRepository.save(theSearch().stop(later(30), BY)),
+    };
+    const cancelledBy: Record<string, number> = {};
+
+    for (const [way, stop] of Object.entries(ways)) {
+      memory = new InMemoryReplays();
+      suppliers = new FakeSuppliers();
+      await kept(gatingAgain(set));
+
+      const ids = [RunId.of('run_1'), RunId.of('run_2')];
+      const over = replayFor(set, GATE_SEED, ASKED.value, null)
+        .reserving(slots(2), () => present(ids.shift()), NOW)
+        .spentSoFarAt(Money.of(100, 'USD'), Money.of(1, 'USD'), NOW);
+
+      memory.replays.set(GATE_SEED, over);
+
+      const cancelling = new CancelSearch(
+        memory.searchRepository,
+        memory.replayRepository,
+        suppliers.dispatch,
+        new CancelReplayRuns(suppliers.dispatch),
+        CLOCK,
+        TRANSACTION,
+      );
+      const settled = new SearchGateSettled(SEARCH_ID, theSearch().workspaceId);
+
+      await cancelling.gateSettled(settled);
+      expect(suppliers.dispatch.cancelled).toEqual([]);
+
+      await stop();
+      suppliers.dispatch.cancelled = [];
+      await cancelling.gateSettled(settled);
+      cancelledBy[way] = suppliers.dispatch.cancelled.length;
+      expect(memory.replays.get(GATE_SEED)?.current).toBe('ceiling-reached');
+    }
+
+    expect(cancelledBy).toEqual({
+      'searches are turned off': 2,
+      'the request is withdrawn': 2,
+      'another judge is set': 0,
+      'the station leaves': 0,
+      'a person stops it': 2,
+    });
   });
 
   it('tells the person who asked why it stopped, not that too few tasks came', async () => {
@@ -271,6 +330,10 @@ describe('a finished search whose gate reopened', () => {
         advise: async (notice) => {
           advised.push(notice);
         },
+        adviseUntilEnded: async (notice) => {
+          advised.push(notice);
+        },
+        endAdvice: async () => undefined,
       },
       { caveatAt: async () => null },
     );
@@ -285,7 +348,7 @@ describe('a finished search whose gate reopened', () => {
 
     expect(noticed).toHaveLength(1);
     expect(noticed[0]?.headline).toBe(
-      'The search of the Build station stopped before a result',
+      'Search stopped before producing a result for the Build station',
     );
     expect(noticed[0]?.points[0]).toBe(
       'A person turned off search for the station.',

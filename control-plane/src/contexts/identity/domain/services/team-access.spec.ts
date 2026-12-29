@@ -136,6 +136,27 @@ describe('TeamAccess, reading a team', () => {
   });
 });
 
+describe('TeamAccess, everybody who acts on each team', () => {
+  it('names them in the order of the teams, and nobody for a deleted team or one of another workspace', () => {
+    expect(
+      TeamAccess.actorsOnEach(
+        [
+          PLATFORM,
+          PLATFORM.delete(Dependents.none(), changeActorIn(ACME.id)),
+          team('Platform', [ON_PLATFORM], 'ws_2'),
+          team('Payments', [ON_PAYMENTS, OUTSIDER]),
+        ],
+        ACME,
+      ),
+    ).toEqual([
+      [OWNER, ADMIN, ON_PLATFORM],
+      [],
+      [],
+      [OWNER, ADMIN, ON_PAYMENTS],
+    ]);
+  });
+});
+
 describe('TeamAccess, joining a team', () => {
   const joins = (principal: PersonPrincipal | TokenPrincipal) =>
     TeamAccess.joinedTeam(PLATFORM, ACME, principal);

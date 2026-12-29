@@ -50,6 +50,9 @@ describe('calibrationPauseText', () => {
     expect(calibrationPauseTodo(ceiling)).toBe(
       'It resumes once the replay_check ceiling is raised.',
     );
+    expect(calibrationPauseTodo(ceiling, true)).toBe(
+      'Searches at this station wait until this calibration finishes or someone stops it. It resumes once the replay_check ceiling is raised.',
+    );
     expect(calibrationPauseText({ kind: 'unpriced' })).toBe(
       'Paused: its runs aren’t priced yet.',
     );

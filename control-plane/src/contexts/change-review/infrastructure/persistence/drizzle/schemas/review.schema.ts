@@ -101,6 +101,7 @@ export const review = pgTable(
     authorName: text('author_name'),
     verdict: reviewVerdict('verdict').notNull(),
     body: text('body').notNull(),
+    reviewedCommit: text('reviewed_commit'),
     state: reviewState('state').notNull(),
     githubId: bigint('github_id', { mode: 'number' }),
     verdictOnGitHub: reviewVerdict('verdict_on_github'),

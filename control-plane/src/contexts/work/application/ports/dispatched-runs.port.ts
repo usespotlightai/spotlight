@@ -12,6 +12,8 @@ export type DispatchedFor =
       readonly kind: 'task';
       readonly taskId: TaskId;
       readonly stationId: StationId;
+      // Those its line gave the task when the run was ordered.
+      readonly repositories: readonly Repository[];
     }
   | { readonly kind: 'chat'; readonly chatId: ChatId }
   | {

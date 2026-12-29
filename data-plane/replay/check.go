@@ -36,6 +36,14 @@ const (
 	dependencyChanged = "urn:spotlight:problem:dependency-changed"
 	noRunsToReplay    = "urn:spotlight:problem:no-runs-to-replay"
 	ceilingTooLow     = "urn:spotlight:problem:check-ceiling-too-low"
+	notNewestPush     = "urn:spotlight:problem:not-newest-push"
+
+	// Tells Spotlight that this CLI knows notNewestPush. Without it, Spotlight answers with noRunsToReplay instead.
+	knownProblemsHeader = "Spotlight-Known-Problems"
+	knownProblems       = "not-newest-push"
+
+	// Right after a force push, GitHub may still name the commit from before as the newest push.
+	secondLookAfter = 30 * time.Second
 )
 
 type checkSide struct {
@@ -130,6 +138,8 @@ type stationCheck struct {
 	pending  bool
 	misses   int
 	progress string
+	// Spotlight said that a newer push is there, and started no check.
+	overtaken bool
 }
 
 type checkReport struct {
@@ -272,6 +282,7 @@ func (p planned) wanted() int {
 }
 
 func (c *checking) run(plan planned, options checkOptions, report *checkReport) {
+	var overtaken []func()
 	for _, each := range plan.Stations {
 		checked := &stationCheck{Station: each.Path, Resource: each.Resource, teamID: each.TeamID}
 		report.Stations = append(report.Stations, checked)
@@ -283,6 +294,16 @@ func (c *checking) run(plan planned, options checkOptions, report *checkReport) 
 		}
 
 		c.start(checked, each, options)
+		if checked.overtaken {
+			overtaken = append(overtaken, func() { c.start(checked, each, options) })
+		}
+	}
+
+	if len(overtaken) > 0 {
+		c.sleep(min(secondLookAfter, options.timeout))
+	}
+	for _, askAgain := range overtaken {
+		askAgain()
 	}
 
 	deadline := c.now().Add(options.timeout)
@@ -339,7 +360,7 @@ func (c *checking) start(checked *stationCheck, each plannedStation, options che
 	var read checkRead
 	var err error
 	for failures := 0; ; failures++ {
-		err = c.api.call(http.MethodPost, teamPath(each.TeamID)+"/replay-checks", body, map[string]string{idempotencyHeader: key}, &read)
+		err = c.api.call(http.MethodPost, teamPath(each.TeamID)+"/replay-checks", body, map[string]string{idempotencyHeader: key, knownProblemsHeader: knownProblems}, &read)
 		if !transient(err) || failures+1 >= maxFailures {
 			break
 		}
@@ -347,7 +368,12 @@ func (c *checking) start(checked *stationCheck, each plannedStation, options che
 	}
 
 	var answer *answered
+	checked.overtaken = errors.As(err, &answer) && answer.errorBody.Type == notNewestPush
+	checked.Message = ""
 	switch {
+	case checked.overtaken:
+		checked.Status = checkUndecided
+		checked.Message = answer.errorBody.Detail
 	case errors.As(err, &answer) && answer.errorBody.Type == nothingToReplay:
 		checked.Status = checkUnchanged
 		checked.Message = answer.errorBody.Detail

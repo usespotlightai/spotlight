@@ -56,6 +56,8 @@ const note = (position: number, at: string, station = 'Backlog'): Note => ({
   body: `note ${position}`,
   at,
   author: null,
+  agent: null,
+  tagged: [],
   coAuthors: [],
   source: null,
   deferredTo: null,
@@ -473,7 +475,7 @@ describe('Conversation', () => {
       note(2, LATER),
     ]);
 
-    expect(screen.getAllByLabelText('What Backlog said')).toHaveLength(2);
+    expect(screen.getAllByLabelText('Message from Backlog')).toHaveLength(2);
     expect(
       screen.queryByRole('button', { name: /note 0/ }),
     ).not.toBeInTheDocument();

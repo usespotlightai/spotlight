@@ -30,7 +30,7 @@ export const OfflineWithUnsentChanges: Story = {
   args: { unsent: 3 },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Offline')).toBeVisible();
-    await expect(canvas.getByText('3 changes not sent yet')).toBeVisible();
+    await expect(canvas.getByText('3 unsent changes')).toBeVisible();
   },
 };
 
@@ -38,7 +38,7 @@ export const ServerUnreachable: Story = {
   args: { online: true, unsent: 1 },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent(
-      /^1 change not sent yet$/,
+      /^1 unsent change$/,
     );
   },
 };

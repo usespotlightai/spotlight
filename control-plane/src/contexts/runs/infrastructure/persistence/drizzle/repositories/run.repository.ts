@@ -340,6 +340,22 @@ export class DrizzleRunRepository implements RunRepository {
     return row ? toRun(row) : null;
   }
 
+  async findLocked(id: RunId): Promise<Run | null> {
+    if (!this.context.transacting) {
+      throw new Error('A lock on a run needs a transaction');
+    }
+
+    await this.context.db
+      .select({ id: run.id })
+      .from(run)
+      .where(eq(run.id, id.value))
+      // Not a shared lock: fetches that overlap would hold off everybody who changes the run.
+      .for('no key update');
+
+    // A statement of its own, so that it sees what the transaction it waited for wrote.
+    return this.findById(id);
+  }
+
   async save(saved: Run): Promise<void> {
     if (!saved.hasEvents) {
       await this.stored(saved);
@@ -475,11 +491,23 @@ const startOf = (saving: Run) => ({
   startedFromCheckouts: saving.startedFrom?.parts.checkouts ?? null,
   startedFromAttempt: saving.startedFrom?.attempt ?? null,
   startedFromAt: saving.startedFrom?.at ?? null,
-  endHeads: saving.endHeads.map((each) => each.parts),
+  endHeads: saving.endHeads.map((each) => ({
+    ...each.parts,
+    ...(saving.endHeadsAttempt === null
+      ? {}
+      : { attempt: saving.endHeadsAttempt }),
+  })),
   firstStartedAt: saving.spent.firstStartedAt,
   queuedMs: saving.spent.queuedMs,
   runningMs: saving.spent.runningMs,
 });
+
+// Where nothing says which attempt reported them, only a run on its first attempt leaves no doubt.
+const endHeadsAttemptOf = (row: Row): number | null => {
+  const reported = firstOf(row.endHeads);
+
+  return reported ? (reported.attempt ?? (row.attempt === 1 ? 1 : null)) : null;
+};
 
 const startFrom = (row: Row): StartingPoint | null => {
   const { startedFromAttempt, startedFromAt, startedFromCheckouts } = row;
@@ -595,6 +623,7 @@ export const toRun = ({ run: row }: Selected): Run =>
     queuedAt: row.queuedAt,
     createdAt: row.createdAt,
     endHeads: row.endHeads.map((each) => CheckoutHead.rehydrate(each)),
+    endHeadsAttempt: endHeadsAttemptOf(row),
     spent: TimeSpent.rehydrate({
       queuedMs: row.queuedMs,
       runningMs: row.runningMs,

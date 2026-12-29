@@ -4,10 +4,13 @@ import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 
-const FORMS: Readonly<Record<NoticeForm, NoticeFormName>> = {
+// Null for one that a person can only act on in Spotlight.
+const FORMS: Readonly<Record<NoticeForm, NoticeFormName | null>> = {
   ended: 'ended',
   advice: 'advice',
   pattern: 'pattern',
+  asked: null,
+  'name-agent': null,
 };
 
 export class NotifyOutsideToolsOfNotices {
@@ -21,7 +24,9 @@ export class NotifyOutsideToolsOfNotices {
 
     const teamId = notice?.teamId;
 
-    if (!notice?.openToTeam || !teamId) {
+    const form = notice && FORMS[notice.form];
+
+    if (!notice?.openToTeam || !teamId || !form) {
       return;
     }
 
@@ -29,7 +34,7 @@ export class NotifyOutsideToolsOfNotices {
       id: notice.id.value,
       workspaceId: notice.workspaceId.value,
       teamId: teamId.value,
-      form: FORMS[notice.form],
+      form,
       headline: notice.wording.headline,
       points: notice.wording.points,
       externalLink: notice.externalLink

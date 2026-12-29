@@ -10,6 +10,7 @@ import {
   HunkId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { MAX_JOB_ATTEMPTS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -120,6 +121,23 @@ describe('QuestionAnswer', () => {
     );
   });
 
+  it('knows the rounds before the one under way, and all that were ordered', () => {
+    const attemptsOf = (rounds: readonly GradingRound[]) =>
+      rounds.map((each) => each.attempt);
+    const first = given('The bot.').leaseJob(NOW);
+    const second = first.leaseJob(new Date(NOW.getTime() + 3_600_000));
+
+    expect(given('The bot.').orderedRounds).toEqual([]);
+    expect(attemptsOf(first.earlierRounds)).toEqual([]);
+    expect(attemptsOf(first.orderedRounds)).toEqual([1]);
+    expect(attemptsOf(second.earlierRounds)).toEqual([1]);
+    expect(itemAt(second.earlierRounds, 0)?.equals(first.gradingRound)).toBe(
+      true,
+    );
+    // Waiting hands the attempt back, and its session was ordered all the same.
+    expect(attemptsOf(second.waitJob(LATER).orderedRounds)).toEqual([1, 2]);
+  });
+
   it('wakes the job that waits for the session grading its reply, and nothing else', () => {
     const waiting = given('The bot.').leaseJob(NOW).waitJob(NOW);
     const round = given('The bot.').leaseJob(NOW).gradingRound;
@@ -191,31 +209,6 @@ describe('QuestionAnswer', () => {
     expect(answer.answers({ ...QUESTION, question: 'Who signs it now?' })).toBe(
       false,
     );
-  });
-
-  it('answers again only after the stack asks the question in other words, and waits for a new grade', () => {
-    const answer = given(null);
-
-    expect(() =>
-      answer.answeredAgain({
-        question: QUESTION,
-        reply: null,
-        now: LATER,
-      }),
-    ).toThrow('You already answered this question.');
-
-    const again = answer.answeredAgain({
-      question: { ...QUESTION, question: 'Who signs it now?' },
-      reply: 'The integration.',
-      now: LATER,
-    });
-
-    expect(again.id).toEqual(answer.id);
-    expect(again.asked).toBe('Who signs it now?');
-    expect(again.grading).toBe('pending');
-    expect(again.verdict).toBeNull();
-    expect(again.answeredAt).toEqual(LATER);
-    expect(again.gradingRound.equals(answer.gradingRound)).toBe(false);
   });
 
   it('stops answering a question once its expected answer changes', () => {

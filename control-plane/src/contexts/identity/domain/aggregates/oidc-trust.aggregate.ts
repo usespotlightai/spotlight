@@ -65,6 +65,8 @@ export class OidcTrust extends EventRecorder {
       throw new ScopesExceedCallerError(input.key.value);
     }
 
+    input.workload.assertNamesAnOwner();
+
     const created = new OidcTrust({
       id: input.id,
       workspaceId: input.workspaceId,
@@ -137,6 +139,8 @@ export class OidcTrust extends EventRecorder {
         `OIDC trust ${this.key.value} ${because}.`,
       );
     }
+
+    spec.workload.assertNamesAnOwner();
 
     if (this.hasSpec(spec)) {
       return this;

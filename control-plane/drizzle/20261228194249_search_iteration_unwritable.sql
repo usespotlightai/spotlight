@@ -1,0 +1,1 @@
+ALTER TABLE "replay_search_iteration" ADD COLUMN "unwritable" text;

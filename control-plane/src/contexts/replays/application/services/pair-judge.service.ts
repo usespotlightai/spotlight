@@ -9,7 +9,10 @@ import {
   type SettledSession,
   type SessionRefused,
 } from '@replays/application/ports/session-outcomes';
-import type { SideBySideJudgeSessionsPort } from '@replays/application/ports/side-by-side-judge-sessions.port';
+import type {
+  AskedComparison,
+  SideBySideJudgeSessionsPort,
+} from '@replays/application/ports/side-by-side-judge-sessions.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { groundedPair } from '@replays/domain/services/grounded-pair';
 import {
@@ -158,6 +161,10 @@ export class PairJudge implements PairJudgePort {
       })),
       model,
     };
+  }
+
+  withdraw(asked: AskedComparison): Promise<boolean> {
+    return this.sessions.withdraw(asked);
   }
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null {

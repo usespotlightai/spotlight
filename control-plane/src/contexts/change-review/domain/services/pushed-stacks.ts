@@ -9,9 +9,9 @@ import {
   type TaskPullRequests,
 } from '@change-review/domain/services/pull-request-routing';
 import {
-  latestShownPerRepository,
+  latestFollowedPerRepository,
   newestFirst,
-  type ShownStack,
+  shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
@@ -22,13 +22,6 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const shownOf = (stack: ChangeStack): ShownStack => ({
-  id: stack.id.value,
-  startedAt: stack.startedAt,
-  repository: stack.repository,
-  state: stack.state,
-});
-
 export const latestStackOf = (
   task: TaskPullRequests,
   stacks: readonly ChangeStack[],
@@ -36,7 +29,7 @@ export const latestStackOf = (
 ): ChangeStack | null =>
   latestPerPullRequest(
     task,
-    latestShownPerRepository(stacks, shownOf),
+    latestFollowedPerRepository(stacks, shownStackOf),
     (stack) => stack.repository,
   ).find((share) => share.pullRequest.equals(pullRequest))?.items[0] ?? null;
 
@@ -44,7 +37,7 @@ export const latestRunStackLike = (
   stacks: readonly ChangeStack[],
   like: ChangeStack,
 ): ChangeStack | null =>
-  newestFirst(stacks, shownOf).find(
+  newestFirst(stacks, shownStackOf).find(
     (each) =>
       each.runId !== null &&
       RepositoryName.same(each.repository, like.repository),
@@ -117,6 +110,41 @@ export const recordsPush = (
   followed !== null &&
   !pushSuperseded(diffs, next) &&
   (!showsPush(followed, next.push.head) || waitingBefore(diffs, next));
+
+// The diff that is of the next push too, as its commit was pushed before: one still waiting or being read, or the one on
+// show. Without it a push made in between, which can still be on its way, would count as the last.
+export const pushedBefore = (
+  diffs: readonly PushDiff[],
+  next: PushDiff,
+  followed: ChangeStack | null,
+): PushDiff | null => {
+  const alive = otherPushes(diffs, next).filter(
+    (each) => each.status === 'waiting' || each.status === 'diffed',
+  );
+  const ofCommit = alive.filter((each) =>
+    each.push.head.equals(next.push.head),
+  );
+  const before =
+    ofCommit.find((each) => each.status === 'waiting') ??
+    (showsPush(followed, next.push.head)
+      ? ofCommit.sort(pushOrder)[ofCommit.length - 1]
+      : undefined);
+
+  if (
+    !followed ||
+    !before ||
+    pushOrder(before, next) > 0 ||
+    alive.some((each) => pushOrder(each, next) > 0)
+  ) {
+    return null;
+  }
+
+  // GitHub tells times to the second: within one, only a push between them tells that this is another.
+  return before.push.pushedAt.getTime() < next.push.pushedAt.getTime() ||
+    alive.some((each) => pushOrder(each, before) > 0)
+    ? before
+    : null;
+};
 
 export type PushStacking =
   | 'wanted'

@@ -2,6 +2,7 @@ import { Review } from '@change-review/domain/aggregates/review.aggregate';
 import { ReviewVersionConflictError } from '@change-review/domain/exceptions/review-version-conflict.error';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
@@ -41,6 +42,9 @@ const toReview = (row: Row, comments: readonly string[]): Review =>
     }),
     verdict: row.verdict,
     body: row.body,
+    reviewedCommit: nonEmpty(row.reviewedCommit)
+      ? CommitSha.parsed(row.reviewedCommit)
+      : null,
     comments: comments.map((each) => ReviewCommentId.of(each)),
     stage: reviewStageOf(row),
     submittedAt: row.submittedAt,
@@ -57,6 +61,7 @@ const toRow = (aggregate: Review): Row => ({
   authorName: aggregate.author.name.value,
   verdict: aggregate.verdict,
   body: aggregate.body,
+  reviewedCommit: aggregate.reviewedCommit?.value ?? null,
   state: aggregate.state,
   githubId: aggregate.githubId,
   verdictOnGitHub: aggregate.verdictOnGitHub,

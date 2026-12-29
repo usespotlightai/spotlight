@@ -84,6 +84,12 @@ export interface TaskRepository {
     before: Date,
   ): Promise<readonly TaskPlace[]>;
 
+  // Those whose agent had until then to answer first.
+  withAgentAnswerDueBefore(
+    before: Date,
+    limit: number,
+  ): Promise<readonly TaskPlace[]>;
+
   // The tasks with no run, outside a completed station, that own an open pull request opened before the time.
   waitingOnPullRequestsOpenedBefore(
     before: Date,

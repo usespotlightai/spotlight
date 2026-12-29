@@ -27,7 +27,13 @@ export class ClaimEvidence {
     line: LineMap | null,
     lastWords: string | null = null,
   ): Promise<readonly UnbackedClaim[]> {
-    const known: readonly KnownPullRequest[] = task.ownedPullRequests;
+    const known = task.ownedPullRequests.map(
+      ({ url, lastClose }): KnownPullRequest => ({
+        url,
+        open: lastClose === null,
+        merged: lastClose?.merged ?? false,
+      }),
+    );
     const unopened = unopenedClaim({
       suggestsClosing: handover?.suggestsClosing() ?? false,
       lastWords: handover ? null : lastWords,

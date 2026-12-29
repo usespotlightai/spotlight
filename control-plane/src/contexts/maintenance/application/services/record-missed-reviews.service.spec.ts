@@ -139,6 +139,7 @@ const backfill = (
         teamId: TeamId.of('team_1'),
         lineId: LINE,
         title: 'A tidepool change',
+        finishedAt: null,
         pullRequests: [],
       }),
       producingRuns: async (taskId) => {
@@ -171,7 +172,7 @@ const backfill = (
       },
       remove: async () => {},
     }),
-    partial<TaskGroupingRepository>({ ofTask: async () => null }),
+    partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
     { generate: () => `correction_${added.length}` },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn() }),
@@ -179,6 +180,7 @@ const backfill = (
       now: () => new Date(Date.parse('2026-12-16T00:00:00Z') + APP_AHEAD_MS),
       sleep: async () => {},
     },
+    { mergedAt: async () => new Map() },
   );
   const reviewRecorded = vi.fn(async () => {});
   const service = new RecordMissedReviews(

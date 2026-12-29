@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -226,7 +227,7 @@ func TestRebasesTheLastRunsCommitsOntoWhatWasPushedWhenTheBranchMovedOnBothSides
 
 	pushed := f.push(t, "spotlight/task-1", "REVIEW.md", "a person's fix\n")
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -254,7 +255,7 @@ func TestResetsToWhatWasPushedAndKeepsTheLastRunsCommitsWhenTheyDoNotRebase(t *t
 
 	pushed := f.push(t, "spotlight/task-1", "README.md", "a person's rewrite\n")
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -284,7 +285,7 @@ func TestLeavesADivergedCheckoutAloneWhenUncommittedWorkBlocksARebase(t *testing
 
 	f.push(t, "spotlight/task-1", "REVIEW.md", "a person's fix\n")
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -307,7 +308,7 @@ func TestSwitchesBackToTheTasksBranchAndSaysWhereTheLastRunLeftIt(t *testing.T) 
 	opts := f.options()
 	opts.LeftByEarlierRun = true
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, opts)
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, opts)
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -331,7 +332,7 @@ func TestSwitchesACheckoutFromABaseToTheTasksBranchWithoutBlamingALastRun(t *tes
 	f := setUp(t)
 	f.fromBase(t)
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{f.checkout("spotlight/task-1")}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -353,7 +354,7 @@ func TestSaysWhereTheLastRunLeftACheckoutOnTheDefaultBranch(t *testing.T) {
 	opts := f.options()
 	opts.LeftByEarlierRun = true
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, opts)
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{f.checkout("spotlight/task-1")}, opts)
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -458,7 +459,7 @@ func TestStopsARebaseTheLastRunLeftUnfinishedAndKeepsWhereItStood(t *testing.T) 
 		t.Fatal("the rebase applied cleanly, want a conflict")
 	}
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -486,7 +487,7 @@ func TestClearsAnUnfinishedRebaseThatGitCannotAbort(t *testing.T) {
 	}
 	write(t, filepath.Join(f.tree(), "README.md"), "half done\n")
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -543,7 +544,7 @@ func TestClonesAgainWhenARestoredCheckoutIsNotAWorkingRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), account.OwnerOf(nil), []protocol.Checkout{checkout}, f.options())
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -675,7 +676,7 @@ func TestFailsOnARemoteItCannotReach(t *testing.T) {
 func TestSetupRunsInTheCheckout(t *testing.T) {
 	tree := t.TempDir()
 
-	output, err := prepare.Setup(context.Background(), tree, "echo installing && touch installed", nil, 0, nil)
+	output, err := prepare.Setup(context.Background(), tree, "echo installing && touch installed", account.OwnerOf(nil), 0, nil)
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -689,7 +690,7 @@ func TestSetupRunsInTheCheckout(t *testing.T) {
 }
 
 func TestSetupConnectsThroughTheLocalProxy(t *testing.T) {
-	output, err := prepare.Setup(context.Background(), t.TempDir(), "echo $HTTPS_PROXY", nil, 0,
+	output, err := prepare.Setup(context.Background(), t.TempDir(), "echo $HTTPS_PROXY", account.OwnerOf(nil), 0,
 		map[string]string{"HTTPS_PROXY": "http://127.0.0.1:3128"})
 	if err != nil || output != "http://127.0.0.1:3128" {
 		t.Errorf("output %q: %v", output, err)
@@ -697,7 +698,7 @@ func TestSetupConnectsThroughTheLocalProxy(t *testing.T) {
 }
 
 func TestSetupThatTakesTooLongIsStopped(t *testing.T) {
-	_, err := prepare.Setup(context.Background(), t.TempDir(), "sleep 5", nil, 100*time.Millisecond, nil)
+	_, err := prepare.Setup(context.Background(), t.TempDir(), "sleep 5", account.OwnerOf(nil), 100*time.Millisecond, nil)
 	if err == nil || !strings.Contains(err.Error(), "did not finish") {
 		t.Fatalf("got %v", err)
 	}
@@ -831,6 +832,6 @@ func TestKeepsEachCheckoutsOutputInOrderAndPreparesTheRestWhenOneFails(t *testin
 }
 
 func prepared(ctx context.Context, checkouts []protocol.Checkout, opts prepare.Options) (string, error) {
-	done, err := prepare.Checkouts(ctx, checkouts, opts)
+	done, err := prepare.Checkouts(ctx, account.OwnerOf(nil), checkouts, opts)
 	return done.Output, err
 }

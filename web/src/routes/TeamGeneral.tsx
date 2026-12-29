@@ -28,10 +28,7 @@ export function TeamGeneral() {
   }
 
   return (
-    <SettingsPage
-      title={t('pages.teamGeneral.title')}
-      description={t('pages.teamGeneral.description')}
-    >
+    <SettingsPage title={t('pages.teamGeneral.title')}>
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad

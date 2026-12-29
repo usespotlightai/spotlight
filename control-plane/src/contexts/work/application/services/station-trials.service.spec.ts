@@ -239,6 +239,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
     workspaceId: WorkspaceId.of('ws_1'),
     ended: true,
     startedFrom: {
+      attempt: 1,
       archiveId: 'archive_1',
       archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
       at: NOW,
@@ -486,6 +487,7 @@ describe('StationTrials', () => {
   it('sends a trial to the store its archive is in, not where the line keeps working copies now', async () => {
     facts = factsOf({
       startedFrom: {
+        attempt: 1,
         archiveId: 'archive_1',
         archiveRestoredFrom: WorkingCopyRequirement.in(
           WorkingCopyStoreName.of('pando-eu'),
@@ -566,6 +568,7 @@ describe('StationTrials', () => {
     const BASE = 'b'.repeat(40);
     facts = factsOf({
       startedFrom: {
+        attempt: 1,
         archiveId: 'archive_1',
         archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
         at: NOW,
@@ -785,6 +788,7 @@ describe('StationTrials', () => {
       () => {
         facts = factsOf({
           startedFrom: {
+            attempt: 1,
             archiveId: 'archive_1',
             archiveRestoredFrom: null,
             at: NOW,

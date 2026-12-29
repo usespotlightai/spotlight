@@ -70,7 +70,7 @@ export class TeamJudge {
   }
 
   get described(): string {
-    return `Judged by ${this.model} (${this.effort}) on profile ${this.profile}.`;
+    return `${this.model} (${this.effort}) on profile ${this.profile}`;
   }
 }
 

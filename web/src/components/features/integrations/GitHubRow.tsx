@@ -65,15 +65,7 @@ export function GitHubRow({
           />
         )
       }
-      summary={
-        !connected
-          ? t('integrations.gitHubRow.notInstalled')
-          : repositories.data
-            ? t('integrations.gitHubRow.canAccess', {
-                count: accessible.length,
-              })
-            : t('integrations.gitHubRow.installed')
-      }
+      summary={!connected && t('integrations.gitHubRow.notInstalled')}
       need={
         !connected &&
         nonEmpty(href) && (

@@ -25,6 +25,24 @@ const nameOf = (key: string): string => key.split('/').at(-1) ?? key;
 const folderOf = (key: string): string =>
   ['memory/platform', ...key.split('/').slice(0, -1)].join('/');
 
+// As the control plane writes it: the names of the exported Terraform, and the place the key names.
+const hclOf = (key: string): string => {
+  const [line, station] = key.split('/').slice(0, -1);
+  const scope = [line, station].filter(nonEmpty);
+
+  return [
+    `resource "spotlight_memories" "${['platform', ...(scope.length > 0 ? scope : ['team'])].join('_')}" {`,
+    '  team_id = spotlight_team.platform.id',
+    ...(nonEmpty(line) ? [`  line    = "${line}"`] : []),
+    ...(nonEmpty(station) ? [`  station = "${station}"`] : []),
+    '  files = {',
+    `    "${nameOf(key)}" = file("\${path.module}/${folderOf(key)}/${nameOf(key)}.md")`,
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+};
+
 const proposed = (
   over: Partial<ProposedMemoryResponseDto> &
     Pick<ProposedMemoryResponseDto, 'id' | 'body'> & {
@@ -45,13 +63,14 @@ const proposed = (
       folder: { repository: HANDBOOK, path: folderOf(key) },
       file: `${nameOf(key)}.md`,
       text: `${nonEmpty(over.repository) ? `---\nrepository: ${over.repository}\n---\n` : ''}${over.body}\n`,
-      hcl: `resource "spotlight_memories" "${nameOf(folderOf(key))}" {\n  team = "platform"\n  files = {\n    ${nameOf(key)} = file("${folderOf(key)}/${nameOf(key)}.md")\n  }\n}\n`,
+      hcl: hclOf(key),
       writable,
     },
     pullRequest: null,
     acceptedBy: null,
     closedBy: null,
     settledAt: null,
+    ending: null,
     harness: 'claude-code',
     steps: [],
     notes: [],
@@ -66,12 +85,14 @@ export const seedMemoryReviews = (): Record<
   [RUN_ID]: {
     taskId: 'task_retries',
     runId: RUN_ID,
+    mayDecide: true,
     failures: [],
     memories: [
       proposed({
         id: 'memory_billing',
         key: 'drain-webhook-retries-first',
         state: 'merged',
+        ending: 'merged',
         body: 'Leave billing-retries alone while billing is being reconciled; drain webhook-retries first.',
         pullRequest: {
           url: `${HANDBOOK_PULL}41`,
@@ -92,6 +113,7 @@ export const seedMemoryReviews = (): Record<
         id: 'memory_gone',
         key: 'delivery/implementation/gone-is-permanent',
         state: 'merged',
+        ending: 'merged',
         pullRequest: {
           url: `${HANDBOOK_PULL}41`,
           state: 'merged',
@@ -128,12 +150,14 @@ export const seedMemoryReviews = (): Record<
   [DISK_RUN_ID]: {
     taskId: 'task_disk',
     runId: DISK_RUN_ID,
+    mayDecide: true,
     failures: [],
     memories: [
       proposed({
         id: 'memory_crash_dumps',
         key: 'incidents/investigate/clear-crash-dumps',
         state: 'merged',
+        ending: 'merged',
         pullRequest: {
           url: `${HANDBOOK_PULL}44`,
           state: 'merged',
@@ -153,6 +177,7 @@ export const seedMemoryReviews = (): Record<
         scope: 'line',
         repository: 'acme/infra',
         body: 'Size eu-west-1 worker disks at 200 GB, double the other regions.',
+        ending: 'dismissed',
         closedBy: { id: TOM.id, name: TOM.name, image: TOM.image },
         settledAt: minutesAfter(runEnded(DISK_RUN_ID), 72),
       }),

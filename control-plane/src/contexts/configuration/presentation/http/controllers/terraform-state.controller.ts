@@ -47,11 +47,11 @@ interface Posted {
 }
 
 const NO_SUCH_STATE =
-  'No such workspace, or you may not use its Terraform state.';
+  'Workspace not found or you don’t have access to its Terraform state.';
 
 const forbidden = (act: string): ForbiddenException =>
   new ForbiddenException(
-    `Your token or role does not give the ${act} permission in this workspace.`,
+    `Your token or role doesn’t grant the ${act} permission in this workspace.`,
   );
 
 const md5Of = (body: Uint8Array): string =>
@@ -60,7 +60,7 @@ const md5Of = (body: Uint8Array): string =>
 const assertDigest = (md5: string, sent: string | undefined): void => {
   if (nonEmpty(sent) && Buffer.from(sent, 'base64').toString('hex') !== md5) {
     throw new BadRequestException(
-      'The Content-MD5 header does not match the state Terraform sent. Please run the command again.',
+      'The Content-MD5 header doesn’t match the Terraform state. Run the command again.',
     );
   }
 };

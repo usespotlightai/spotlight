@@ -79,12 +79,32 @@ export interface FilesUnder {
   readonly extension: string;
 }
 
+export interface CheckoutCommit {
+  /** The folder of the checkout. */
+  readonly path: string;
+  readonly commit: string;
+}
+
+export interface RunTurnLookup {
+  readonly startedAt: Date | null;
+  /** The commits its checkouts began on; empty where the turn did not report them. */
+  readonly began: readonly CheckoutCommit[];
+  /** The commits it left them on; empty while it works, and where it failed. */
+  readonly ended: readonly CheckoutCommit[];
+}
+
 export interface WorkRunLookupPort {
   run(runId: RunId): Promise<RunLookup | null>;
 
   leasedBy(runId: RunId, runner: RunnerId): Promise<LeasedRunLookup | null>;
 
+  latestTurnOf(runId: RunId): Promise<RunTurnLookup | null>;
+
+  // What a run works with, from its line as it is now; none once a task run's station is gone.
   contextOfRun(runId: RunId): Promise<RunContext | null>;
+
+  // For whom and where a run worked, to look back on it: also once its station is gone, then as it was ordered.
+  workedFor(runId: RunId): Promise<RunContext | null>;
 
   locationOf(runId: RunId): Promise<RunLocation | null>;
 

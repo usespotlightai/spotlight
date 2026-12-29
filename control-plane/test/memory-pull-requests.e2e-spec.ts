@@ -97,6 +97,8 @@ const pullRequests: MemoryPullRequestsPort = {
   },
   closeOpenFrom: async () => {},
   heldByAPerson: async () => pushedByAPerson,
+  newestFrom: async () => null,
+  comment: async () => {},
 };
 
 const reviewPath = (runId: RunId, of: Task = team.list) =>
@@ -372,7 +374,7 @@ describe('writing what runs remember into the team’s memory folder', () => {
     pushedByAPerson = false;
 
     expect(JSON.stringify(refused.body)).toContain(
-      'Remove the memory from the pull request by hand, or close the pull request.',
+      'Remove this memory from the pull request manually or close the pull request.',
     );
     const review = firstOf(await proposalsOf(runId));
     expect(review).toMatchObject({

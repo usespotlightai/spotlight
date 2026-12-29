@@ -23,7 +23,8 @@ export interface EffectsPort {
 
   settle(effect: Effect, result: unknown): Promise<void>;
 
-  release(effect: Effect): Promise<void>;
+  // With startedAt, only a claim that started by then: one that another caller took since stays.
+  release(effect: Effect, startedAt?: Date): Promise<void>;
 
   // Releases each effect that started before the cutoff and whose scope starts with the prefix. Settled effects stay.
   releaseStarted(scopePrefix: string, cutoff: Date): Promise<void>;

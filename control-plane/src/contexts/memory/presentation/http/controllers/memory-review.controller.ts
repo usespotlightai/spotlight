@@ -15,6 +15,7 @@ import {
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -24,6 +25,11 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+
+const NOT_THE_TEAM = {
+  description:
+    'The caller is neither a member of the team nor an admin of its workspace',
+};
 
 @ApiTags('memories')
 @ApiUnauthorizedResponse({ description: 'No valid session' })
@@ -64,6 +70,7 @@ export class MemoryReviewController {
   @ApiParam({ name: 'memoryId', type: String })
   @ApiOkResponse({ type: MemoryReviewResponseDto })
   @ApiNotFoundResponse({ description: 'No such memory for this caller' })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   @ApiConflictResponse({
     description: 'It was accepted, merged or closed meanwhile',
   })
@@ -91,6 +98,7 @@ export class MemoryReviewController {
   @ApiParam({ name: 'memoryId', type: String })
   @ApiOkResponse({ type: MemoryReviewResponseDto })
   @ApiNotFoundResponse({ description: 'No such memory for this caller' })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   @ApiConflictResponse({
     description:
       'It was merged or closed meanwhile, or it is in a pull request a person pushed to, which Spotlight no longer changes',

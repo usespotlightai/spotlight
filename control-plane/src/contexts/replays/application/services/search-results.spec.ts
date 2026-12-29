@@ -2,6 +2,7 @@ import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
   SearchNotice,
   StationNotice,
+  StationNoticeKey,
 } from '@replays/application/ports/search-notices.port';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
@@ -24,8 +25,10 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
+import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -77,6 +80,7 @@ let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
 let noticed: SearchNotice[];
 let advised: StationNotice[];
+let endedAdvice: { readonly about: string; readonly at: Date }[];
 let caveat: BorderlineWarning | null;
 
 const caveats = { caveatAt: async () => caveat };
@@ -87,6 +91,12 @@ const notices = {
   },
   advise: async (notice: StationNotice) => {
     advised.push(notice);
+  },
+  adviseUntilEnded: async (notice: StationNotice) => {
+    advised.push(notice);
+  },
+  endAdvice: async ({ about }: StationNoticeKey, at: Date) => {
+    endedAdvice.push({ about, at });
   },
 };
 
@@ -330,6 +340,7 @@ beforeEach(() => {
   pullRequests = new InMemoryConfigPullRequests();
   noticed = [];
   advised = [];
+  endedAdvice = [];
   caveat = null;
 });
 
@@ -601,8 +612,7 @@ describe('NoticeSearchResults', () => {
     expect(advised).toMatchObject([
       {
         about: `needs a person ${search.id.value}`,
-        headline:
-          'A candidate for the Build station needs a person before it becomes a config change',
+        headline: 'Review the proposed configuration for the Build station',
         points: [flag, expect.stringContaining('yourself')],
       },
     ]);
@@ -696,18 +706,18 @@ describe('NoticeSearchResults', () => {
     expect(noticed).toEqual([
       expect.objectContaining({
         headline:
-          'Sorry, the config pull request for the Build station could not be opened',
+          'Couldn’t open the configuration pull request for the Build station',
         pullRequest: null,
         points: [
           'Candidate one changes the station config.',
-          'Reason: Line delivery has no Terraform source. Please add a source block with repository and path to spotlight_line.',
+          'Reason: Line delivery has no Terraform source. Add a source block with repository and path to spotlight_line.',
         ],
       }),
     ]);
   });
 
-  it('tells the team in one short sentence that the pull request raising a ceiling could not be opened', async () => {
-    const proposed = ConfigPullRequest.proposeCeiling({
+  const ceilingRaise = () =>
+    ConfigPullRequest.proposeCeiling({
       id: ConfigPullRequestId.of('pr_ceiling'),
       raise: present(
         CeilingRaise.of({
@@ -727,10 +737,12 @@ describe('NoticeSearchResults', () => {
       at: NOW,
       by: ChangeActor.spotlight(STATION.workspaceId),
     });
+
+  it('tells the team in one short sentence that the pull request raising a ceiling could not be opened', async () => {
+    const proposed = ceilingRaise();
     const reason = ConfigPullRequestReason.of({
       code: 'repository-unreachable',
-      message:
-        'Workspace is not connected to GitHub. Please connect it to access repositories.',
+      message: 'Connect this workspace to GitHub to access repositories.',
     });
 
     await pullRequests.add(proposed.failed(reason, NOW));
@@ -745,9 +757,102 @@ describe('NoticeSearchResults', () => {
         about: 'ceiling raise failed pr_ceiling',
         headline:
           'Spotlight could not open the pull request to raise the replay check ceiling.',
-        points: [],
+        points: [
+          'Reason: Connect this workspace to GitHub to access repositories.',
+          'Propose it again on the page of the station, or raise the ceiling in Terraform.',
+        ],
       }),
     ]);
+  });
+
+  it('keeps the raw error of a raise that could not be opened out of the notice', async () => {
+    const proposed = ceilingRaise();
+    const reason = ConfigPullRequestReason.of({
+      code: 'github-error',
+      message: 'connect ECONNREFUSED 10.0.0.7:5432',
+    });
+
+    await pullRequests.add(proposed.failed(reason, NOW));
+    await noticing().pullRequestFailed(
+      new ConfigPullRequestFailed(proposed.id, STATION.workspaceId, reason),
+    );
+
+    expect(advised.map((each) => each.points)).toEqual([
+      [
+        'Reason: an unexpected error. Its text is in the logs of Spotlight.',
+        'Propose it again on the page of the station, or raise the ceiling in Terraform.',
+      ],
+    ]);
+  });
+
+  const MISSING = ConfigPullRequestReason.of({
+    code: 'file-missing',
+    message:
+      'File teams/core.tf not found on the default branch of acme/infra.',
+  });
+
+  const blockedEvent = (id: ConfigPullRequestId) =>
+    new ConfigPullRequestBlocked(
+      id,
+      STATION.workspaceId,
+      STATION.teamId,
+      MISSING,
+      NOW,
+    );
+
+  it('advises the team while a pick waits, and ends that advice with the wait', async () => {
+    const search = finishedWithNothing();
+    const blocked = pullRequestOf(search).blocked(MISSING, NOW);
+
+    await memory.searchRepository.add(search);
+    await pullRequests.add(blocked);
+    await noticing().pullRequestBlocked(blockedEvent(blocked.id));
+
+    expect(noticed).toEqual([]);
+    expect(advised).toEqual([
+      expect.objectContaining({
+        about: 'waits for its file pr_1',
+        headline:
+          'Waiting for the configuration file before opening a pull request for the Build station',
+      }),
+    ]);
+    expect(endedAdvice).toEqual([]);
+
+    await noticing().pullRequestUnblocked(
+      new ConfigPullRequestUnblocked(blocked.id, STATION.workspaceId, NOW),
+    );
+
+    expect(endedAdvice).toEqual([
+      { about: 'waits for its file pr_1', at: NOW },
+    ]);
+  });
+
+  it('tells the team that the pull request raising a ceiling waits for its file', async () => {
+    const blocked = ceilingRaise().blocked(MISSING, NOW);
+
+    await pullRequests.add(blocked);
+    await noticing().pullRequestBlocked(blockedEvent(blocked.id));
+
+    expect(advised).toEqual([
+      expect.objectContaining({
+        about: 'waits for its file pr_ceiling',
+        headline:
+          'The pull request to raise the replay check ceiling waits for its file in the repository.',
+        points: [
+          'Spotlight opens it once the file lets it. It tries again when the line is applied or a pull request merges into the repository, and every hour, for up to 7 days.',
+          'Reason: File teams/core.tf not found on the default branch of acme/infra.',
+        ],
+      }),
+    ]);
+  });
+
+  it('does not say that a pull request waits once the wait is over', async () => {
+    const failed = ceilingRaise().blocked(MISSING, NOW).liveMovedOn(NOW);
+
+    await pullRequests.add(failed);
+    await noticing().pullRequestBlocked(blockedEvent(failed.id));
+
+    expect(advised).toEqual([]);
   });
 
   it('keeps the raw error of a failed config pull request out of the notice', async () => {
@@ -766,7 +871,10 @@ describe('NoticeSearchResults', () => {
 
     expect(noticed).toEqual([
       expect.objectContaining({
-        points: ['Candidate one changes the station config.'],
+        points: [
+          'Candidate one changes the station config.',
+          'Reason: an unexpected error. Its text is in the logs of Spotlight.',
+        ],
       }),
     ]);
   });
@@ -802,8 +910,8 @@ describe('NoticeSearchResults', () => {
     expect(advised[0]).toMatchObject({
       headline: 'Spotlight cannot search the Build station',
       points: [
-        'No runner can start the harness of the search agent.',
-        'Please set a harness for the station, or an agent in its search policy.',
+        'No runner can start the search agent’s harness.',
+        'Set a harness for the station or specify an agent in its search policy.',
       ],
     });
   });
@@ -830,8 +938,8 @@ describe('NoticeSearchResults', () => {
       expect.objectContaining({
         headline: 'Spotlight cannot search the Build station',
         points: [
-          'The judge of the station does not give the same verdict twice for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files to change.” in 4 runs; “The note says how to test the change.” in 3 runs.',
-          'Please make the claims of the judge more exact.',
+          'The station’s judge gave different verdicts for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files to change.” in 4 runs; “The note says how to test the change.” in 3 runs.',
+          'Make the judge’s claims more specific.',
         ],
       }),
     ]);
@@ -893,17 +1001,23 @@ describe('SearchSchedules', () => {
   });
 
   it('gives the day back the requests of a search stopped without a verdict, and keeps those of one that ran its course (DOP-12)', async () => {
-    const counting = (search: Search, request = 'candidate_asked') =>
+    const counting = (search: Search, name = 'candidate_asked') => {
+      const searchId = search.id;
+      const request = CandidateId.of(name);
+
       memory.schedules.set(
         STATION.stationId.value,
-        present(memory.schedules.get(STATION.stationId.value)).requested({
-          searchId: search.id,
-          request: CandidateId.of(request),
-          at: NOW,
-          requestsPerDay: 3,
-          ofSearch: () => false,
-        }),
+        present(memory.schedules.get(STATION.stationId.value))
+          .requested({
+            searchId,
+            request,
+            at: NOW,
+            requestsPerDay: 3,
+            ofSearch: () => false,
+          })
+          .stepConfirmed({ kind: 'join', searchId, request }),
       );
+    };
     const finishedSearch = aSearch({ requestedBy: 'user_1' }).turnOff(NOW);
 
     counting(finishedSearch);

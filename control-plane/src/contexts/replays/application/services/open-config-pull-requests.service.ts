@@ -1,16 +1,26 @@
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
+  ConfigCommit,
   ConfigFile,
+  ConfigPullRequestOpening,
   ConfigRepositoryPort,
+  EarlierConfigPullRequest,
+  OpenedConfigPullRequest,
 } from '@replays/application/ports/config-repository.port';
-import type { LinesPort } from '@replays/application/ports/lines.port';
+import type {
+  LinesPort,
+  StationView,
+} from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type {
+  LeftFile,
+  StationSourceEdit,
   StationSourceEdited,
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import { CeilingRaiseBody } from '@replays/application/rendering/ceiling-raise-body';
+import { configCommitMark } from '@replays/application/rendering/config-commit-mark';
 import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
@@ -20,17 +30,28 @@ import { JudgeDraftBody } from '@replays/application/rendering/judge-draft-body'
 import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
+import { withSourceCautions } from '@replays/application/rendering/source-cautions.text';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
+import {
+  type FollowConfigPullRequests,
+  seenLiveOrLater,
+} from '@replays/application/services/follow-config-pull-requests.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
-import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type {
+  LiveConfig,
+  StationConfigs,
+} from '@replays/application/services/station-configs.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type {
   ConfigPullRequest,
+  ConfigSourceOf,
+  HostClose,
   OpenedPullRequest,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
@@ -43,7 +64,10 @@ import type {
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import { canaryRouteOf } from '@replays/domain/services/canary-route';
+import {
+  canaryRouteOf,
+  testingWhatItHolds,
+} from '@replays/domain/services/canary-route';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { withClaims } from '@replays/domain/services/judge-claim-block';
 import { overfitOf } from '@replays/domain/services/overfit';
@@ -60,6 +84,7 @@ import {
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
+import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
@@ -70,6 +95,7 @@ import type { RegressionLimit } from '@replays/domain/value-objects/regression-l
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -94,11 +120,30 @@ const appliedLimitOf = (
   return threshold && !threshold.needsSizing ? threshold.limit : null;
 };
 
-// stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.
+interface ProposedConfigs {
+  readonly basedOn: StationFingerprint;
+  readonly proposing: StationFingerprint;
+}
+
+// Keeps what was committed: the commit, and the files that are left for new ones in it.
+type Committed = (
+  commit: string,
+  leftFiles: readonly LeftFile[],
+) => Promise<void>;
+
+// With a reason: when gone, the search or the station is no longer there, so it fails. Otherwise the file in the repository stops the pick, and the aggregate keeps it.
 type Opened =
   | {
       readonly opened: OpenedPullRequest;
       readonly canaryRoute: CanaryRoute | null;
+      // As what is kept of it fits the pull request that an earlier try opened.
+      readonly held?: ConfigPullRequest;
+    }
+  // Somebody closed or merged it before Spotlight knew of it.
+  | {
+      readonly settled: OpenedPullRequest;
+      readonly close: HostClose;
+      readonly held: ConfigPullRequest;
     }
   | { readonly liveMovedOn: true }
   | {
@@ -109,15 +154,38 @@ type Opened =
 const goneAs = (
   code: ConfigPullRequestReason['code'],
   message: string,
-): Opened => ({
+): Extract<Opened, { reason: unknown }> => ({
   reason: ConfigPullRequestReason.of({ code, message }),
   gone: true,
+});
+
+const hostedAs = (
+  { url, number, hostId, repository }: OpenedConfigPullRequest,
+  basedOn: StationFingerprint,
+  proposing: StationFingerprint,
+): OpenedPullRequest => ({
+  url: PullRequestUrl.of(url),
+  number,
+  hostId,
+  repository: Repository.of(repository),
+  basedOn,
+  proposing,
 });
 
 const stoppedBy = (reason: ConfigPullRequestReason): Opened => ({
   reason,
   gone: false,
 });
+
+const openedOn = (
+  pullRequest: ConfigPullRequest,
+  {
+    opened,
+    canaryRoute,
+    held = pullRequest,
+  }: Extract<Opened, { opened: unknown }>,
+  now: Date,
+): ConfigPullRequest => held.open(opened, now, canaryRoute);
 
 export class OpenConfigPullRequests implements PendingJobsPort {
   readonly name = 'Opening config pull requests';
@@ -146,6 +214,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
     private readonly stationConfigs: Pick<StationConfigs, 'live' | 'validate'>,
+    private readonly following: Pick<FollowConfigPullRequests, 'liveSeen'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -184,8 +253,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     let pullRequest: ConfigPullRequest = found;
 
-    const committed = async (commit: string) => {
-      const next = pullRequest.commit(CommitSha.of(commit), this.clock.now());
+    const committed: Committed = async (commit, leftFiles) => {
+      const next = pullRequest.commit(
+        CommitSha.of(commit),
+        leftFiles.flatMap(({ instead }) => (instead === null ? [] : [instead])),
+        this.clock.now(),
+      );
 
       await this.saved(next);
       pullRequest = (await this.pullRequests.find(next.id)) ?? next;
@@ -205,6 +278,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         );
         return;
       }
+      // People are not shown its text, but told that it is in the logs.
+      if (error.code === 'github-error') {
+        this.logger.warn(
+          { err: error, pullRequestId: pullRequest.id.value },
+          'GitHub refused a config pull request for good',
+        );
+      }
 
       opened = stoppedBy(
         ConfigPullRequestReason.of({
@@ -217,14 +297,28 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const now = this.clock.now();
 
     await this.saved(
-      'opened' in opened
-        ? pullRequest.open(opened.opened, now, opened.canaryRoute)
-        : 'liveMovedOn' in opened
-          ? pullRequest.liveMovedOn(now)
-          : opened.gone
-            ? pullRequest.failed(opened.reason, now)
-            : pullRequest.blocked(opened.reason, now),
+      'settled' in opened
+        ? await this.settledOn(opened, now)
+        : 'opened' in opened
+          ? openedOn(pullRequest, opened, now)
+          : 'liveMovedOn' in opened
+            ? pullRequest.liveMovedOn(now)
+            : opened.gone
+              ? pullRequest.failed(opened.reason, now)
+              : pullRequest.blocked(opened.reason, now),
     );
+  }
+
+  // The change of a merged one may be live already.
+  private async settledOn(
+    { settled, close, held }: Extract<Opened, { settled: unknown }>,
+    now: Date,
+  ): Promise<ConfigPullRequest> {
+    const next = held.openedAndSettled(settled, close, now);
+
+    return next.current === 'merged'
+      ? seenLiveOrLater(this.following, this.logger, next)
+      : next;
   }
 
   private saved(pullRequest: ConfigPullRequest): Promise<void> {
@@ -235,24 +329,58 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
   private async opening(
     pullRequest: ConfigPullRequest,
-    committed: (commit: string) => Promise<void>,
+    committed: Committed,
   ): Promise<Opened> {
-    const { repository: named, path, searchId, judgeProposalId } = pullRequest;
+    const { repository, path, judgeProposalId } = pullRequest;
 
+    if (!repository || path === null) {
+      return goneAs(
+        'no-source',
+        'The config pull request has no target repository.',
+      );
+    }
+
+    const source = { repository, path };
+    // Before anything that can stop a change: what is on the code host already is known, whatever came of the change since.
+    const earlier = await this.earlierOf(pullRequest, repository);
+
+    if (earlier) {
+      return this.takenUp(pullRequest, repository, earlier);
+    }
     if (judgeProposalId) {
-      return this.openingJudge(pullRequest, judgeProposalId, committed);
+      return this.openingJudge(pullRequest, judgeProposalId, source, committed);
     }
     if (pullRequest.ceilingRaise) {
       return this.openingCeiling(
         pullRequest,
         pullRequest.ceilingRaise,
+        source,
         committed,
       );
     }
     if (pullRequest.reverts) {
-      return this.openingRevert(pullRequest, pullRequest.reverts, committed);
+      return this.openingRevert(
+        pullRequest,
+        pullRequest.reverts,
+        source,
+        committed,
+      );
     }
 
+    return this.openingPick(pullRequest, source, committed);
+  }
+
+  private async pickedOf(pullRequest: ConfigPullRequest): Promise<
+    | {
+        readonly search: Search;
+        readonly station: StationView;
+        readonly teamKey: string;
+        readonly candidate: Candidate;
+        readonly seed: Candidate;
+      }
+    | Extract<Opened, { reason: unknown }>
+  > {
+    const { searchId, candidateId } = pullRequest;
     const [search, station, teamKey] = await Promise.all([
       searchId ? this.searches.find(searchId) : null,
       this.lines.station(
@@ -262,12 +390,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!named || path === null) {
-      return goneAs(
-        'no-source',
-        'The config pull request has no target repository.',
-      );
-    }
     if (!search || !station || !nonEmpty(teamKey)) {
       return goneAs(
         'block-not-found',
@@ -275,22 +397,47 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
-    const repository = named;
-    const candidateId = pullRequest.candidateId;
+    const { candidate, seed } = await this.candidatesOf(search, candidateId);
+
+    return candidate && seed
+      ? { search, station, teamKey, candidate, seed }
+      : goneAs(
+          'block-not-found',
+          'The picked candidate or the seed of the search no longer exists.',
+        );
+  }
+
+  private async candidatesOf(
+    search: Search,
+    candidateId: CandidateId | null,
+  ): Promise<{
+    readonly candidate: Candidate | undefined;
+    readonly seed: Candidate | undefined;
+  }> {
     const found = candidateId
       ? await this.candidates.findMany([candidateId, search.seed.candidateId])
       : [];
-    const candidate = found.find(
-      (each) => candidateId !== null && each.id.equals(candidateId),
-    );
-    const seed = found.find((each) => each.id.equals(search.seed.candidateId));
 
-    if (!candidate || !seed) {
-      return goneAs(
-        'block-not-found',
-        'The picked candidate or the seed of the search no longer exists.',
-      );
+    return {
+      candidate: found.find(
+        (each) => candidateId !== null && each.id.equals(candidateId),
+      ),
+      seed: found.find((each) => each.id.equals(search.seed.candidateId)),
+    };
+  }
+
+  private async openingPick(
+    pullRequest: ConfigPullRequest,
+    { repository, path }: ConfigSourceOf,
+    committed: Committed,
+  ): Promise<Opened> {
+    const picked = await this.pickedOf(pullRequest);
+
+    if ('reason' in picked) {
+      return picked;
     }
+
+    const { search, station, teamKey, candidate, seed } = picked;
 
     if (pullRequest.current === 'blocked') {
       const { fingerprint } = await this.healths.standardAt(search.station);
@@ -324,63 +471,319 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       station.key,
       edited,
     );
-    const canaryRoute = search.goesToCanary
-      ? canaryRouteOf(await this.canaries.outlook(pullRequest), {
-          aim: search.aim,
-          changes: facts.changes,
-          proof: facts.proof,
-          needsAPerson: leftToAPerson(
-            facts.checks.hiding,
-            facts.checks.observability,
-          ),
-        })
-      : null;
+    const canaryRoute = await this.canaryRouteFor(pullRequest, search, facts);
     const title = ConfigPullRequestBody.titleOf(facts);
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
-        base: file.commit,
-        replacing: pullRequest.lastCommit,
-        message: `${title}\n\nPicked from a Spotlight search of the ${station.key} station.`,
-        files: edited.files,
-      }),
-    );
-
-    const {
-      url,
-      number,
-      hostId,
-      repository: canonical,
-    } = await this.configs.opened(pullRequest.workspaceId, repository, {
-      branch: pullRequest.branch,
+    const opened = await this.onHost(pullRequest, repository, committed, {
+      base: file.commit,
+      message: `${title}\n\nPicked from a Spotlight search of the ${station.key} station.`,
+      edited,
       title,
-      body: ConfigPullRequestBody.of({
-        ...facts,
-        forCanary: canaryRoute
-          ? {
-              shows: search.controlUntold ? null : (search.aim?.shows ?? null),
-              route: canaryRoute,
-              seeded: search.aim ? seededForCanary(search.aim) : null,
-              replaysUntrusted: search.aim?.replaysUntrusted === true,
-            }
-          : null,
-        judgedClaim: search.aim?.judgedClaim ?? null,
-        claimMarks: search.aim?.claimMarks ?? null,
-      }),
+      body: withSourceCautions(
+        ConfigPullRequestBody.of({
+          ...facts,
+          forCanary: canaryRoute
+            ? {
+                shows: search.controlUntold
+                  ? null
+                  : (search.aim?.shows ?? null),
+                route: canaryRoute,
+                seeded: search.aim ? seededForCanary(search.aim) : null,
+                replaysUntrusted: search.aim?.replaysUntrusted === true,
+              }
+            : null,
+          judgedClaim: search.aim?.judgedClaim ?? null,
+          claimMarks: search.aim?.claimMarks ?? null,
+        }),
+        {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: edited.cautions,
+          leftFiles: edited.leftFiles,
+          movedComments: edited.movedComments,
+        },
+      ),
     });
 
     return {
-      opened: {
-        url: PullRequestUrl.of(url),
-        number,
-        hostId,
-        repository: Repository.of(canonical),
-        basedOn: seed.fingerprint,
-        proposing: candidate.fingerprint,
-      },
+      opened: hostedAs(opened, seed.fingerprint, candidate.fingerprint),
       canaryRoute,
     };
+  }
+
+  // What else an edit of the file can reach: the other files under its folder, and where the repository has more.
+  private async around(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    { path, commit }: ConfigFile,
+  ): Promise<Pick<StationSourceEdit, 'configFiles' | 'repositoryPaths'>> {
+    const { workspaceId } = pullRequest;
+    const configFiles = await this.configs.filesUnder(
+      workspaceId,
+      repository,
+      path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+      commit,
+    );
+
+    return {
+      configFiles: configFiles.filter((each) => each.path !== path),
+      repositoryPaths: await this.configs.pathsAt(
+        workspaceId,
+        repository,
+        commit,
+      ),
+    };
+  }
+
+  // The one that an earlier try opened, when its server or GitHub's answer was lost: another would ask people the same again. Only a try that kept its commit can have opened one, so no other asks GitHub.
+  private async earlierOf(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+  ): Promise<EarlierConfigPullRequest | null> {
+    return pullRequest.lastCommit === null
+      ? null
+      : this.configs.newestFrom(
+          pullRequest.workspaceId,
+          repository,
+          pullRequest.branch,
+        );
+  }
+
+  // What people wrote on its branch since stays, and so does its text.
+  private async takenUp(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    earlier: EarlierConfigPullRequest,
+  ): Promise<Opened> {
+    const change = await this.changeOf(pullRequest);
+
+    if (!change) {
+      return goneAs(
+        'block-not-found',
+        'What its pull request changes is gone from Spotlight.',
+      );
+    }
+
+    const opened = hostedAs(earlier, change.basedOn, change.proposing);
+    const held = await this.heldBy(pullRequest, earlier);
+
+    if (earlier.state !== 'open') {
+      return {
+        settled: opened,
+        close: {
+          merged: earlier.state === 'merged',
+          at: earlier.closedAt ?? this.clock.now(),
+        },
+        held,
+      };
+    }
+
+    const route = await this.canaryRouteOfTakenUp(pullRequest);
+
+    if (!route || route.kind === 'person') {
+      return { opened, canaryRoute: route, held };
+    }
+
+    const head = await this.configs.ownHead(
+      pullRequest.workspaceId,
+      repository,
+      pullRequest.branch,
+      { mark: configCommitMark(pullRequest.id), kept: pullRequest.lastCommit },
+    );
+
+    return {
+      opened,
+      canaryRoute: testingWhatItHolds(route, head !== null),
+      held:
+        head === null
+          ? held
+          : held.holding(CommitSha.of(head), this.clock.now()),
+    };
+  }
+
+  // Only the commit that was kept is known to have made its files. Whoever made none need not ask GitHub.
+  private async heldBy(
+    pullRequest: ConfigPullRequest,
+    { repository, number }: EarlierConfigPullRequest,
+  ): Promise<ConfigPullRequest> {
+    if (pullRequest.madeFiles.length === 0) {
+      return pullRequest;
+    }
+
+    const { head } = await this.configs.statusOf(pullRequest.workspaceId, {
+      repository: Repository.of(repository),
+      number,
+    });
+
+    return head === pullRequest.lastCommit
+      ? pullRequest
+      : pullRequest.withoutMadeFiles();
+  }
+
+  private async canaryRouteOfTakenUp(
+    pullRequest: ConfigPullRequest,
+  ): Promise<CanaryRoute | null> {
+    const picked = pullRequest.candidateId
+      ? await this.pickedOf(pullRequest)
+      : null;
+
+    if (!picked || 'reason' in picked || !picked.search.goesToCanary) {
+      return null;
+    }
+
+    const { search, candidate, station } = picked;
+
+    return this.canaryRouteFor(
+      pullRequest,
+      search,
+      await this.factsOf(
+        pullRequest,
+        search,
+        candidate,
+        station.lineKey,
+        station.key,
+        { unchecked: [], drifted: [] },
+      ),
+    );
+  }
+
+  private async canaryRouteFor(
+    pullRequest: ConfigPullRequest,
+    search: Search,
+    { changes, proof, checks }: Omit<ConfigPullRequestFacts, 'forCanary'>,
+  ): Promise<CanaryRoute | null> {
+    return search.goesToCanary
+      ? canaryRouteOf(await this.canaries.outlook(pullRequest), {
+          aim: search.aim,
+          changes,
+          proof,
+          needsAPerson: leftToAPerson(checks.hiding, checks.observability),
+        })
+      : null;
+  }
+
+  // The configs before and after a change that is on the code host, also when the live config moved on or has it already. Null when they are gone.
+  private async changeOf(
+    pullRequest: ConfigPullRequest,
+  ): Promise<ProposedConfigs | null> {
+    const { searchId, candidateId, reverts, judgeProposalId } = pullRequest;
+
+    if (judgeProposalId) {
+      return this.changeOfJudge(pullRequest, judgeProposalId);
+    }
+    if (reverts) {
+      const pick = await this.pullRequests.find(reverts);
+
+      return pick?.proposing && pick.basedOn
+        ? { basedOn: pick.proposing, proposing: pick.basedOn }
+        : null;
+    }
+    if (pullRequest.ceilingRaise) {
+      const live = await this.liveAt(pullRequest);
+
+      return live && { basedOn: live.fingerprint, proposing: live.fingerprint };
+    }
+
+    const search = searchId && (await this.searches.find(searchId));
+    const { candidate, seed } = search
+      ? await this.candidatesOf(search, candidateId)
+      : {};
+
+    return candidate && seed
+      ? { basedOn: seed.fingerprint, proposing: candidate.fingerprint }
+      : null;
+  }
+
+  // Its claims on the live config are what it proposes, and the live config itself once that has them. Where the station takes no such judge any more, only what it was based on is known.
+  private async changeOfJudge(
+    pullRequest: ConfigPullRequest,
+    proposalId: JudgeProposalId,
+  ): Promise<ProposedConfigs | null> {
+    const proposal = await this.proposals.find(proposalId);
+
+    if (!proposal) {
+      return null;
+    }
+
+    const live = await this.liveAt(pullRequest);
+    const validated =
+      live && (await this.judgedBy(pullRequest, proposal, live)).validated;
+
+    return {
+      basedOn: proposal.fingerprint,
+      proposing: validated?.ok ? validated.fingerprint : proposal.fingerprint,
+    };
+  }
+
+  private liveAt({ station }: ConfigPullRequest): Promise<LiveConfig | null> {
+    return this.stationConfigs.live(station.lineId, station.stationId);
+  }
+
+  private async judgedBy(
+    { station }: ConfigPullRequest,
+    proposal: JudgeProposal,
+    live: LiveConfig,
+  ) {
+    const candidate = withClaims(
+      live.block,
+      proposal.proposedClaims,
+      proposal.proposedMustHold,
+    );
+
+    return {
+      candidate,
+      validated: await this.stationConfigs.validate(
+        station.lineId,
+        station.stationId,
+        candidate.value,
+      ),
+    };
+  }
+
+  private async onHost(
+    pullRequest: ConfigPullRequest,
+    repository: Repository,
+    committed: Committed,
+    {
+      title,
+      body,
+      edited: { files, leftFiles },
+      ...commit
+    }: Omit<ConfigCommit, 'branch' | 'replacing' | 'mark' | 'files'> &
+      Omit<ConfigPullRequestOpening, 'branch'> & {
+        readonly edited: Pick<
+          Extract<StationSourceEdited, { ok: true }>,
+          'files' | 'leftFiles'
+        >;
+      },
+  ): Promise<OpenedConfigPullRequest> {
+    const { branch, workspaceId } = pullRequest;
+
+    // Kept before the branch moves, so that a server whose claim another took over moves nothing.
+    await this.configs.committed(
+      workspaceId,
+      repository,
+      {
+        ...commit,
+        files,
+        branch,
+        replacing: pullRequest.lastCommit,
+        mark: configCommitMark(pullRequest.id),
+      },
+      (sha) => committed(sha, leftFiles),
+    );
+
+    if (
+      !pullRequest.isStillClaimed(await this.pullRequests.find(pullRequest.id))
+    ) {
+      throw new ConfigPullRequestVersionConflictError(pullRequest.id.value);
+    }
+
+    return this.configs.opened(workspaceId, repository, {
+      branch,
+      title,
+      body,
+    });
   }
 
   private async written(
@@ -399,7 +802,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         readonly file: ConfigFile;
         readonly edited: Extract<StationSourceEdited, { ok: true }>;
       }
-    | Extract<Opened, { reason: ConfigPullRequestReason }>
+    | Extract<Opened, { reason: unknown }>
   > {
     const { repository, path } = edit;
     const file = await this.configs.fileAt(
@@ -418,22 +821,20 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.edited({
       file: { path, content: file.content },
+      teamId: pullRequest.teamId.value,
       teamKey: edit.teamKey,
       lineKey: edit.lineKey,
       stationKey: edit.stationKey,
       seed: edit.seed,
       candidate: edit.candidate,
-      configFiles,
+      madeFiles: await this.pullRequests.madeFilesAt(
+        pullRequest.station.stationId,
+        repository,
+      ),
+      ...around,
     });
 
     return edited.ok
@@ -445,9 +846,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
   private async openingRevert(
     pullRequest: ConfigPullRequest,
     revertsId: ConfigPullRequestId,
-    committed: (commit: string) => Promise<void>,
+    { repository, path }: ConfigSourceOf,
+    committed: Committed,
   ): Promise<Opened> {
-    const { repository, path } = pullRequest;
     const pick = await this.pullRequests.find(revertsId);
     const [search, station, teamKey] = await Promise.all([
       pick?.searchId ? this.searches.find(pick.searchId) : null,
@@ -458,12 +859,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || path === null) {
-      return goneAs(
-        'no-source',
-        'The config pull request has no target repository.',
-      );
-    }
     const picked = pick?.candidateId ?? null;
     const reverted = pick?.url ?? null;
 
@@ -487,12 +882,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
-    const found = await this.candidates.findMany([
-      picked,
-      search.seed.candidateId,
-    ]);
-    const candidate = found.find((each) => each.id.equals(picked));
-    const seed = found.find((each) => each.id.equals(search.seed.candidateId));
+    const { candidate, seed } = await this.candidatesOf(search, picked);
 
     if (!candidate || !seed) {
       return goneAs(
@@ -520,35 +910,26 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       station.key,
     );
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
-        base: written.file.commit,
-        replacing: pullRequest.lastCommit,
-        message: `${title}\n\nProposed by Spotlight after ${reverted.value} made the ${station.key} station worse.`,
-        files: written.edited.files,
-      }),
-    );
-
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      {
-        branch: pullRequest.branch,
-        title,
-        body: ConfigRevertBody.of(reverted.value, station.key),
-      },
-    );
+    const opened = await this.onHost(pullRequest, repository, committed, {
+      base: written.file.commit,
+      message: `${title}\n\nProposed by Spotlight after ${reverted.value} made the ${station.key} station worse.`,
+      edited: written.edited,
+      title,
+      body: withSourceCautions(
+        ConfigRevertBody.of(reverted.value, station.key),
+        {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: written.edited.cautions,
+          leftFiles: written.edited.leftFiles,
+          movedComments: written.edited.movedComments,
+          isRevert: true,
+        },
+      ),
+    });
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: candidate.fingerprint,
-        proposing: seed.fingerprint,
-      },
+      opened: hostedAs(opened, candidate.fingerprint, seed.fingerprint),
       canaryRoute: null,
     };
   }
@@ -557,27 +938,18 @@ export class OpenConfigPullRequests implements PendingJobsPort {
   private async openingCeiling(
     pullRequest: ConfigPullRequest,
     asked: CeilingRaise,
-    committed: (commit: string) => Promise<void>,
+    { repository, path }: ConfigSourceOf,
+    committed: Committed,
   ): Promise<Opened> {
-    const { repository, path } = pullRequest;
     const [station, teamKey, live] = await Promise.all([
       this.lines.station(
         pullRequest.station.lineId,
         pullRequest.station.stationId,
       ),
       this.people.teamKey(pullRequest.teamId),
-      this.stationConfigs.live(
-        pullRequest.station.lineId,
-        pullRequest.station.stationId,
-      ),
+      this.liveAt(pullRequest),
     ]);
 
-    if (!repository || path === null) {
-      return goneAs(
-        'no-source',
-        'The config pull request has no target repository.',
-      );
-    }
     if (!station || !nonEmpty(teamKey) || !live) {
       return goneAs('block-not-found', 'The station is gone from its line.');
     }
@@ -607,21 +979,15 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       };
     }
 
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
+    const around = await this.around(pullRequest, repository, file);
     const edited = await this.editor.raised({
       file: { path, content: file.content },
+      teamId: pullRequest.teamId.value,
       teamKey,
       lineKey: station.lineKey,
       stationKey: raise.onStation ? station.key : null,
       raise,
-      configFiles,
+      ...around,
     });
 
     if (!edited.ok) {
@@ -630,35 +996,25 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     const title = CeilingRaiseBody.titleOf(raise, station.lineKey, station.key);
 
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
-        base: file.commit,
-        replacing: pullRequest.lastCommit,
-        message: `${title}\n\nProposed by Spotlight after a start at the ${station.key} station was refused.`,
-        files: edited.files,
-      }),
-    );
-
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      {
-        branch: pullRequest.branch,
-        title,
-        body: CeilingRaiseBody.of(raise, station.lineKey, station.key),
-      },
-    );
+    const opened = await this.onHost(pullRequest, repository, committed, {
+      base: file.commit,
+      message: `${title}\n\nProposed by Spotlight after a start at the ${station.key} station was refused.`,
+      edited,
+      title,
+      body: withSourceCautions(
+        CeilingRaiseBody.of(raise, station.lineKey, station.key),
+        {
+          teamKey,
+          lineKey: station.lineKey,
+          cautions: edited.cautions,
+          leftFiles: edited.leftFiles,
+          movedComments: edited.movedComments,
+        },
+      ),
+    });
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: live.fingerprint,
-        proposing: live.fingerprint,
-      },
+      opened: hostedAs(opened, live.fingerprint, live.fingerprint),
       canaryRoute: null,
     };
   }
@@ -667,9 +1023,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
   private async openingJudge(
     pullRequest: ConfigPullRequest,
     proposalId: JudgeProposalId,
-    committed: (commit: string) => Promise<void>,
+    { repository, path }: ConfigSourceOf,
+    committed: Committed,
   ): Promise<Opened> {
-    const { repository, path } = pullRequest;
     const [proposal, station, teamKey] = await Promise.all([
       this.proposals.find(proposalId),
       this.lines.station(
@@ -679,12 +1035,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || path === null) {
-      return goneAs(
-        'no-source',
-        'The config pull request has no target repository.',
-      );
-    }
     // A person's draft has no reading after it; a proof always has one.
     if (
       !proposal ||
@@ -698,27 +1048,16 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       );
     }
 
-    const live = await this.stationConfigs.live(
-      pullRequest.station.lineId,
-      pullRequest.station.stationId,
-    );
+    const live = await this.liveAt(pullRequest);
 
-    if (
-      !live?.fingerprint.equals(proposal.fingerprint) ||
-      live.scoring.rubricVersion !== proposal.rubricVersion
-    ) {
+    if (!live || !proposal.isFor(live)) {
       return { liveMovedOn: true };
     }
 
-    const candidate = withClaims(
-      live.block,
-      proposal.proposedClaims,
-      proposal.proposedMustHold,
-    );
-    const validated = await this.stationConfigs.validate(
-      pullRequest.station.lineId,
-      pullRequest.station.stationId,
-      candidate.value,
+    const { candidate, validated } = await this.judgedBy(
+      pullRequest,
+      proposal,
+      live,
     );
 
     if (!validated?.ok) {
@@ -748,20 +1087,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
     const title = JudgeProposalBody.titleOf({ stationKey: station.key });
     const { after } = proposal;
-
-    await committed(
-      await this.configs.committed(pullRequest.workspaceId, repository, {
-        branch: pullRequest.branch,
-        base: written.file.commit,
-        replacing: pullRequest.lastCommit,
-        message: `${title}\n\n${
-          after
-            ? `Proposed by Spotlight from what people send the ${station.key} station's work back for.`
-            : `Drafted by Spotlight from its last calibration of the ${station.key} station.`
-        }`,
-        files: written.edited.files,
-      }),
-    );
 
     const body = after
       ? JudgeProposalBody.of({
@@ -794,21 +1119,26 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           loosened: proposal.takenLoosened,
           before: proposal.before,
         });
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      { branch: pullRequest.branch, title, body },
-    );
+    const opened = await this.onHost(pullRequest, repository, committed, {
+      base: written.file.commit,
+      message: `${title}\n\n${
+        after
+          ? `Proposed by Spotlight from what people send the ${station.key} station's work back for.`
+          : `Drafted by Spotlight from its last calibration of the ${station.key} station.`
+      }`,
+      edited: written.edited,
+      title,
+      body: withSourceCautions(body, {
+        teamKey,
+        lineKey: station.lineKey,
+        cautions: written.edited.cautions,
+        leftFiles: written.edited.leftFiles,
+        movedComments: written.edited.movedComments,
+      }),
+    });
 
     return {
-      opened: {
-        url: PullRequestUrl.of(opened.url),
-        number: opened.number,
-        hostId: opened.hostId,
-        repository: Repository.of(opened.repository),
-        basedOn: proposal.fingerprint,
-        proposing: validated.fingerprint,
-      },
+      opened: hostedAs(opened, proposal.fingerprint, validated.fingerprint),
       canaryRoute: null,
     };
   }

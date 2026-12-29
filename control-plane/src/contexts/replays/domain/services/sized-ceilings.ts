@@ -248,7 +248,7 @@ export type CalibrationMonthShare =
 
 /**
  * What of a sized calibration the line's search month pays for. The month
- * counts its judging, not its runs (MonthSpending.calibrationJudging), so the
+ * counts its judging, not its runs (MonthSpending.replayJudging), so the
  * calibration takes up the share of its tasks whose judging what is left
  * holds, and pauses there until the month renews. It is refused only while
  * what is left holds no task's judging, or while even a whole month cannot
@@ -308,7 +308,7 @@ export const calibrationShareCeilingOf = (
 /**
  * Whether judging a calibration under a sized ceiling needs more than what is
  * left of the line's search month. The month counts a calibration's judging,
- * not its runs (MonthSpending.calibrationJudging), so only the judging it
+ * not its runs (MonthSpending.replayJudging), so only the judging it
  * plans is held against it (R11-P1-83). A ceiling the line writes is its own.
  */
 export const calibrationOverMonthOf = (

@@ -622,6 +622,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       teamId: team.teamId,
       lineId: team.line.id,
       title: task.title,
+      finishedAt: null,
       pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
     });
     await app.get(FollowThrough).closed({
@@ -873,7 +874,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await expect(
       digests.remove({ ...stored, version: stored.version + 1 }),
-    ).rejects.toThrow('The run digest changed since you loaded it');
+    ).rejects.toThrow('The run digest has changed. Reload and try again.');
     for (const each of await digests.ofTask(TaskId.of('task_gone'))) {
       await digests.remove(each);
     }

@@ -5,6 +5,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -15,11 +16,15 @@ import type {
 } from '@work/application/dto/pull-request.dto';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { PullRequestOpeningHoldsPort } from '@work/application/ports/pull-request-opening-holds.port';
-import type { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
+import type {
+  OpeningOver,
+  PullRequestOpeningHook,
+} from '@work/application/services/pull-request-opening-hook';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { OpeningReconciliation } from '@work/domain/value-objects/opening-reconciliation';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import type { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
@@ -79,13 +84,33 @@ export class OpenPullRequest {
       return { url: step.pullRequest.value };
     }
 
-    await this.openingHook.allows({
+    const over = await this.openingHook.allows({
       task,
       runId: target.runId,
       repository,
       title: input.title.value,
     });
 
+    try {
+      return await this.openedNow(target, input, { task, line, repository });
+    } finally {
+      await over();
+    }
+  }
+
+  private async openedNow(
+    target: PullRequestFor,
+    input: PullRequestInput,
+    {
+      task,
+      line,
+      repository,
+    }: {
+      readonly task: Task;
+      readonly line: LineMap;
+      readonly repository: Repository;
+    },
+  ): Promise<OpenedPullRequest | HeldPullRequest> {
     let opened: { readonly url: string };
 
     try {
@@ -225,15 +250,35 @@ export class OpenPullRequest {
       return;
     }
 
-    let opened: { readonly url: string };
+    let over: OpeningOver;
 
     try {
-      await this.openingHook.allows({
+      over = await this.openingHook.allows({
         task,
         runId: hold.runId,
         repository: hold.repository,
         title: hold.title.value,
       });
+    } catch (error) {
+      await this.heldAgain(hold, error);
+      return;
+    }
+
+    try {
+      await this.openHeldNow(hold, task, line);
+    } finally {
+      await over();
+    }
+  }
+
+  private async openHeldNow(
+    hold: PullRequestOpeningHold,
+    task: Task,
+    line: LineMap,
+  ): Promise<void> {
+    let opened: { readonly url: string };
+
+    try {
       opened = await this.pullRequests.open({
         workspaceId: task.workspaceId,
         repository: hold.repository,

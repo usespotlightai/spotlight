@@ -8,6 +8,7 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
+  agentsLeftSince,
   cancelledUnclaimed,
   runsToSee,
   type SeenRun,
@@ -34,7 +35,9 @@ export class AdvanceSearches implements PendingJobsPort {
   ) {}
 
   async processDue(): Promise<void> {
-    for (const search of await this.searches.advancing()) {
+    for (const search of await this.searches.advancing(
+      agentsLeftSince(this.clock.now()),
+    )) {
       await this.advance(search).catch((error: unknown) =>
         this.logger.warn(
           { err: error, searchId: search.id.value },
@@ -62,8 +65,8 @@ export class AdvanceSearches implements PendingJobsPort {
     await this.starting.held(fresh);
 
     if (!fresh.isActive) {
-      if (fresh.activeRun) {
-        await this.searchRuns.cancelSearchRun(fresh.activeRun);
+      if (fresh.runToCancel) {
+        await this.searchRuns.cancelSearchRun(fresh.runToCancel);
       }
       await this.cancellingSearches.leftOver(
         fresh,

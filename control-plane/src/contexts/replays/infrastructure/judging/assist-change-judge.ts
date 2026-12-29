@@ -1,6 +1,10 @@
-import type { AssistSessionsPort } from '@assist/application/ports/assist-sessions.port';
+import type {
+  AssistSessionsPort,
+  AssistWithdrawalsPort,
+} from '@assist/application/ports/assist-sessions.port';
 import { JsonSchema } from '@platform/json/json-schema';
 import type {
+  AskedRound,
   ChangeJudgeAnswer,
   ChangeJudgeRequest,
   ChangeJudgeSessionsPort,
@@ -229,7 +233,9 @@ const evidenceOf = (request: ChangeJudgeRequest): unknown => ({
 });
 
 export class AssistChangeJudge implements ChangeJudgeSessionsPort {
-  constructor(private readonly sessions: AssistSessionsPort) {}
+  constructor(
+    private readonly sessions: AssistSessionsPort & AssistWithdrawalsPort,
+  ) {}
 
   async judge(
     request: ChangeJudgeRequest,
@@ -262,6 +268,22 @@ export class AssistChangeJudge implements ChangeJudgeSessionsPort {
         : null,
       model: answer.model,
     };
+  }
+
+  async withdraw(asked: AskedRound): Promise<boolean> {
+    const { purpose, key } = changeSessionOf(
+      asked.round,
+      asked.judge,
+      asked.judgeProfile,
+    );
+
+    const withdrawal = await this.sessions.withdraw({
+      workspaceId: asked.workspaceId,
+      purpose,
+      key,
+    });
+
+    return withdrawal === 'withdrawn';
   }
 
   roundOf(session: SettledSession): ChangeJudgingRound | null {

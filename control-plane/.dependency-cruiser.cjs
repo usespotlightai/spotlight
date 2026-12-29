@@ -3,6 +3,45 @@
 module.exports = {
   "forbidden": [
     {
+      "name": "public-module-of-agents",
+      "comment": "Import agents only through its public module: its application/ports, application/contracts and agents.module.ts.",
+      "severity": "error",
+      "from": {
+        "path": "^src/",
+        "pathNot": [
+          "^src/contexts/agents/",
+          "^src/contexts/[^/]+/(infrastructure|testing)/|\\.(spec|fake-spec)\\.ts$"
+        ]
+      },
+      "to": {
+        "path": "^src/contexts/agents/",
+        "pathNot": [
+          "^src/contexts/agents/application/ports/",
+          "^src/contexts/agents/application/contracts/",
+          "^src/contexts/agents/agents\\.module\\.ts$"
+        ]
+      }
+    },
+    {
+      "name": "public-module-of-agents-for-adapters",
+      "comment": "An adapter or spec may also translate the application/dto and application/errors of agents, and nothing else of it.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/[^/]+/(infrastructure|testing)/|\\.(spec|fake-spec)\\.ts$",
+        "pathNot": "^src/contexts/agents/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/",
+        "pathNot": [
+          "^src/contexts/agents/application/ports/",
+          "^src/contexts/agents/application/contracts/",
+          "^src/contexts/agents/application/dto/",
+          "^src/contexts/agents/application/errors/",
+          "^src/contexts/agents/agents\\.module\\.ts$"
+        ]
+      }
+    },
+    {
       "name": "public-module-of-assist",
       "comment": "Import assist only through its public module: its application/ports, application/contracts and assist.module.ts.",
       "severity": "error",
@@ -666,8 +705,19 @@ module.exports = {
       }
     },
     {
+      "name": "upstream-only-agents",
+      "comment": "agents may depend only on what the context map puts upstream of it: catalog, identity, lines, runners, runs, secrets. Subscribe to an integration event or invert the dependency with a port.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/agents/"
+      },
+      "to": {
+        "path": "^src/contexts/(assist|change-review|configuration|github|insights|integrations|maintenance|memory|notifications|replays|work)/"
+      }
+    },
+    {
       "name": "upstream-only-assist",
-      "comment": "assist may depend only on what the context map puts upstream of it: catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "assist may depend only on what the context map puts upstream of it: agents, catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/assist/"
@@ -684,12 +734,12 @@ module.exports = {
         "path": "^src/contexts/catalog/"
       },
       "to": {
-        "path": "^src/contexts/(assist|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
+        "path": "^src/contexts/(agents|assist|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
       }
     },
     {
       "name": "upstream-only-change-review",
-      "comment": "change-review may depend only on what the context map puts upstream of it: assist, catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "change-review may depend only on what the context map puts upstream of it: agents, assist, catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/change-review/"
@@ -700,7 +750,7 @@ module.exports = {
     },
     {
       "name": "upstream-only-configuration",
-      "comment": "configuration may depend only on what the context map puts upstream of it: catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "configuration may depend only on what the context map puts upstream of it: agents, catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/configuration/"
@@ -717,7 +767,7 @@ module.exports = {
         "path": "^src/contexts/github/"
       },
       "to": {
-        "path": "^src/contexts/(assist|catalog|change-review|configuration|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
+        "path": "^src/contexts/(agents|assist|catalog|change-review|configuration|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
       }
     },
     {
@@ -728,12 +778,12 @@ module.exports = {
         "path": "^src/contexts/identity/"
       },
       "to": {
-        "path": "^src/contexts/(assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
+        "path": "^src/contexts/(agents|assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
       }
     },
     {
       "name": "upstream-only-insights",
-      "comment": "insights may depend only on what the context map puts upstream of it: assist, catalog, change-review, configuration, github, identity, lines, memory, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "insights may depend only on what the context map puts upstream of it: agents, assist, catalog, change-review, configuration, github, identity, lines, memory, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/insights/"
@@ -744,7 +794,7 @@ module.exports = {
     },
     {
       "name": "upstream-only-integrations",
-      "comment": "integrations may depend only on what the context map puts upstream of it: catalog, configuration, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "integrations may depend only on what the context map puts upstream of it: agents, catalog, configuration, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/integrations/"
@@ -761,12 +811,12 @@ module.exports = {
         "path": "^src/contexts/lines/"
       },
       "to": {
-        "path": "^src/contexts/(assist|change-review|configuration|github|insights|integrations|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
+        "path": "^src/contexts/(agents|assist|change-review|configuration|github|insights|integrations|maintenance|memory|notifications|replays|runners|runs|secrets|work)/"
       }
     },
     {
       "name": "upstream-only-maintenance",
-      "comment": "maintenance may depend only on what the context map puts upstream of it: assist, catalog, change-review, configuration, github, identity, insights, lines, memory, replays, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "maintenance may depend only on what the context map puts upstream of it: agents, assist, catalog, change-review, configuration, github, identity, insights, lines, memory, replays, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/maintenance/"
@@ -777,7 +827,7 @@ module.exports = {
     },
     {
       "name": "upstream-only-memory",
-      "comment": "memory may depend only on what the context map puts upstream of it: catalog, configuration, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "memory may depend only on what the context map puts upstream of it: agents, catalog, configuration, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/memory/"
@@ -788,7 +838,7 @@ module.exports = {
     },
     {
       "name": "upstream-only-notifications",
-      "comment": "notifications may depend only on what the context map puts upstream of it: catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "notifications may depend only on what the context map puts upstream of it: agents, catalog, github, identity, lines, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/notifications/"
@@ -799,7 +849,7 @@ module.exports = {
     },
     {
       "name": "upstream-only-replays",
-      "comment": "replays may depend only on what the context map puts upstream of it: assist, catalog, change-review, configuration, github, identity, insights, lines, memory, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "replays may depend only on what the context map puts upstream of it: agents, assist, catalog, change-review, configuration, github, identity, insights, lines, memory, runners, runs, secrets, work. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/replays/"
@@ -816,7 +866,7 @@ module.exports = {
         "path": "^src/contexts/runners/"
       },
       "to": {
-        "path": "^src/contexts/(assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runs|work)/"
+        "path": "^src/contexts/(agents|assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runs|work)/"
       }
     },
     {
@@ -827,7 +877,7 @@ module.exports = {
         "path": "^src/contexts/runs/"
       },
       "to": {
-        "path": "^src/contexts/(assist|change-review|configuration|github|insights|integrations|maintenance|memory|notifications|replays|work)/"
+        "path": "^src/contexts/(agents|assist|change-review|configuration|github|insights|integrations|maintenance|memory|notifications|replays|work)/"
       }
     },
     {
@@ -838,18 +888,282 @@ module.exports = {
         "path": "^src/contexts/secrets/"
       },
       "to": {
-        "path": "^src/contexts/(assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|work)/"
+        "path": "^src/contexts/(agents|assist|catalog|change-review|configuration|github|insights|integrations|lines|maintenance|memory|notifications|replays|runners|runs|work)/"
       }
     },
     {
       "name": "upstream-only-work",
-      "comment": "work may depend only on what the context map puts upstream of it: catalog, github, identity, lines, runners, runs, secrets. Subscribe to an integration event or invert the dependency with a port.",
+      "comment": "work may depend only on what the context map puts upstream of it: agents, catalog, github, identity, lines, runners, runs, secrets. Subscribe to an integration event or invert the dependency with a port.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/work/"
       },
       "to": {
         "path": "^src/contexts/(assist|change-review|configuration|insights|integrations|maintenance|memory|notifications|replays)/"
+      }
+    },
+    {
+      "name": "concept-named-agent-1",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; contexts/agents/application/ports/agents.port.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/agents\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-named-agent-2",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; contexts/agents/application/ports/agent-records.port.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/agent-records\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-named-agent-4",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-created.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-created\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-named-agent-5",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-changed.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-changed\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-named-agent-6",
+      "comment": "Who are the agents of a team, what may each use, and is one paused? is agents's to answer; shared-kernel/application/integration-events/agent-deleted.integration-event.ts is for agents, work, integrations, configuration. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations|configuration)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-deleted\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-1",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; contexts/agents/application/ports/wake-ups.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/wake-ups\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-2",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-admitted.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-admitted\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-3",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-refused.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-refused\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-4",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-lapsed.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-lapsed\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-wake-up-5",
+      "comment": "What woke an agent, may its run begin, and how did it end? is agents's to answer; shared-kernel/application/integration-events/wake-up-cancelled.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/wake-up-cancelled\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-1",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; contexts/agents/application/ports/routines.port.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/routines\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-2",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; contexts/agents/application/ports/happenings.port.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/happenings\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-3",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-paused.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-paused\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-4",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-idle.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-idle\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-routine-5",
+      "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; shared-kernel/application/integration-events/routine-cancelled.integration-event.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work|integrations)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/routine-cancelled\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-1",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; contexts/agents/application/ports/agent-spending.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/agent-spending\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-2",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/ceiling-reached.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/ceiling-reached\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-3",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-active-again.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-active-again\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-4",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-rest-began.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-rest-began\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-5",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-rest-ended.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-rest-ended\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-notebook-1",
+      "comment": "What did an agent note down for itself, and who wrote each revision? is agents's to answer; contexts/agents/application/ports/notebooks.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/notebooks\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-terraform-names-1",
+      "comment": "What does the exported Terraform call a resource? is configuration's to answer; contexts/configuration/application/contracts/terraform-names.contract.ts is for configuration, memory. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(configuration|memory)/"
+      },
+      "to": {
+        "path": "^src/contexts/configuration/application/contracts/terraform-names\\.contract\\.ts$"
       }
     },
     {
@@ -1259,9 +1573,6 @@ module.exports = {
         ".js",
         ".json"
       ]
-    },
-    "baseline": {
-      "staleEntriesSeverity": "error"
     }
   }
 };

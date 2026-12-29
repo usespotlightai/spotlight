@@ -1,3 +1,4 @@
+import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Button } from '@/components/ui/button';
 import { useUnlinkPattern } from '@/hooks/api/useMaintenance';
@@ -9,10 +10,16 @@ type PatternLinksProps = {
   slug: string;
   teamId: string;
   pattern: Pattern;
+  blocked: string | null;
 };
 
 // The patterns Spotlight files with this one because their evidence overlaps, where they go together and why, and the patterns it merged into it, each with why.
-export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
+export function PatternLinks({
+  slug,
+  teamId,
+  pattern,
+  blocked,
+}: PatternLinksProps) {
   const { pathOf } = useSelectedPattern(slug, teamId);
   const unlink = useUnlinkPattern();
 
@@ -21,7 +28,21 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
   }
 
   // On a linked pattern's page, it unlinks itself; on the lead's, each linked one.
-  const unlinked = (patternId: string) => unlink.mutate({ teamId, patternId });
+  const unlinkButton = (patternId: string) => (
+    <DisabledReasonTooltip reason={blocked}>
+      {(describedBy) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={unlink.isPending || blocked !== null}
+          aria-describedby={describedBy}
+          onClick={() => unlink.mutate({ teamId, patternId })}
+        >
+          {t('maintenance.patternLinks.unlink')}
+        </Button>
+      )}
+    </DisabledReasonTooltip>
+  );
 
   return (
     <section data-slot="pattern-links" className="flex flex-col gap-3">
@@ -31,16 +52,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
             <h4 className="font-medium text-foreground text-sm">
               {t('maintenance.patternLinks.filedTogetherWith')}
             </h4>
-            {pattern.link !== null && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={unlink.isPending}
-                onClick={() => unlinked(pattern.id)}
-              >
-                {t('maintenance.patternLinks.unlink')}
-              </Button>
-            )}
+            {pattern.link !== null && unlinkButton(pattern.id)}
           </div>
           {pattern.linkRoute !== null && (
             <p data-slot="link-route" className="text-muted-foreground text-xs">
@@ -72,16 +84,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
                     </span>
                   )}
                 </span>
-                {pattern.link === null && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={unlink.isPending}
-                    onClick={() => unlinked(each.id)}
-                  >
-                    {t('maintenance.patternLinks.unlink')}
-                  </Button>
-                )}
+                {pattern.link === null && unlinkButton(each.id)}
               </li>
             ))}
           </ul>

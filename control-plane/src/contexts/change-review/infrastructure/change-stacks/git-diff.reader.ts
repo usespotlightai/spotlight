@@ -7,7 +7,9 @@ import { InvalidDiffError } from '@change-review/domain/exceptions/invalid-diff.
 import {
   Diff,
   type DiffFileStatus,
+  type FileModes,
   HUNK_HEADER,
+  PLAIN_FILE_MODE,
   patchRowsOf,
   splitHunk,
   type UnnamedFile,
@@ -20,20 +22,55 @@ interface OpenFile {
   path: string | null;
   oldPath: string | null;
   newPath: string | null;
-  headerPaths: { old: string; new: string } | null;
+  headerPath: string | null;
+  oldMode: string | null;
+  newMode: string | null;
   added: boolean;
   deleted: boolean;
   renamed: boolean;
   binary: boolean;
+  indexLine: string;
+  binaryPatch: string[] | null;
   hunks: { header: string; lines: string[] }[];
 }
 
-const unquoted = (raw: string): string => {
-  const trimmed = raw.trim();
+const MODE_LENGTH = 6;
 
-  return trimmed.startsWith('"') && trimmed.endsWith('"')
-    ? trimmed.slice(1, -1).replace(/\\(.)/g, '$1')
-    : trimmed;
+const INDEX_WITH_MODE = /^index [0-9a-f]+\.\.[0-9a-f]+ \d{6}$/;
+
+const ESCAPED: Readonly<Record<string, number>> = {
+  a: 7,
+  b: 8,
+  t: 9,
+  n: 10,
+  v: 11,
+  f: 12,
+  r: 13,
+};
+
+const unquoted = (raw: string): string => {
+  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) {
+    return raw;
+  }
+
+  const parts = raw
+    .slice(1, -1)
+    .split(/(\\[0-3][0-7]{2}|\\.)/)
+    .map((part) => {
+      if (!part.startsWith('\\')) {
+        return Buffer.from(part);
+      }
+
+      const escape = part.slice(1);
+
+      return escape.length === 3
+        ? Buffer.from([Number.parseInt(escape, 8)])
+        : Buffer.from(
+            escape in ESCAPED ? [ESCAPED[escape] ?? 0] : Buffer.from(escape),
+          );
+    });
+
+  return Buffer.concat(parts).toString('utf8');
 };
 
 const sided = (raw: string): string | null => {
@@ -46,16 +83,16 @@ const sided = (raw: string): string | null => {
   return path.replace(/^[ab]\//, '');
 };
 
-const headerPaths = (line: string): { old: string; new: string } | null => {
+// Only a rename has two different paths here, and it names both on lines of their own.
+const headerPath = (line: string): string | null => {
   const rest = line.slice('diff --git '.length);
-  const split = rest.indexOf(' b/');
+  const half = (rest.length - 1) / 2;
+  const [before, after] = [
+    sided(rest.slice(0, half)),
+    sided(rest.slice(half + 1)),
+  ];
 
-  return rest.startsWith('a/') && split > 0
-    ? {
-        old: unquoted(rest.slice(2, split)),
-        new: unquoted(rest.slice(split + 3)),
-      }
-    : null;
+  return Number.isInteger(half) && before === after ? after : null;
 };
 
 const sourcesOf = (
@@ -67,52 +104,44 @@ const sourcesOf = (
     return [];
   }
 
-  const sides: [SourceSide, string | null, Map<number, string>][] = [
-    ['before', before, new Map()],
-    ['after', after, new Map()],
+  const sides: [SourceSide, string | null, string[]][] = [
+    ['before', before, []],
+    ['after', after, []],
   ];
 
   for (const hunk of file.hunks) {
     for (const row of patchRowsOf(hunk.header, hunk.lines)) {
-      const text = row.lines[0]?.slice(1) ?? '';
+      const text = (row.lines[0]?.slice(1) ?? '').replace(/\r$/, '');
 
       if (row.sign !== '+') {
-        sides[0][2].set(row.old + 1, text);
+        sides[0][2][row.old] = text;
       }
       if (row.sign !== '-') {
-        sides[1][2].set(row.new + 1, text);
+        sides[1][2][row.new] = text;
       }
     }
   }
 
-  return sides.flatMap(([side, path, lines]) => {
-    if (!nonEmpty(path) || lines.size === 0) {
-      return [];
-    }
-
-    const length = Math.max(...lines.keys());
-
-    return [
-      {
-        path,
-        side,
-        text: Array.from({ length }, (_, at) => lines.get(at + 1) ?? '').join(
-          '\n',
-        ),
-      },
-    ];
-  });
+  return sides.flatMap(([side, path, lines]) =>
+    nonEmpty(path) && lines.length > 0
+      ? [{ path, side, text: lines.join('\n') }]
+      : [],
+  );
 };
 
 const opened = (line: string): OpenFile => ({
   path: null,
   oldPath: null,
   newPath: null,
-  headerPaths: headerPaths(line),
+  headerPath: headerPath(line),
+  oldMode: null,
+  newMode: null,
   added: false,
   deleted: false,
   renamed: false,
   binary: false,
+  indexLine: '',
+  binaryPatch: null,
   hunks: [],
 });
 
@@ -120,7 +149,7 @@ const filesIn = (text: string): OpenFile[] => {
   const files: OpenFile[] = [];
   let current: OpenFile | null = null;
 
-  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+  for (const line of text.split('\n')) {
     if (line.startsWith('diff --git ')) {
       current = opened(line);
       files.push(current);
@@ -128,6 +157,17 @@ const filesIn = (text: string): OpenFile[] => {
     }
 
     if (!current) {
+      continue;
+    }
+
+    if (current.binaryPatch) {
+      current.binaryPatch.push(line);
+      continue;
+    }
+
+    if (line === 'GIT binary patch') {
+      current.binary = true;
+      current.binaryPatch = [current.indexLine, line];
       continue;
     }
 
@@ -144,10 +184,23 @@ const filesIn = (text: string): OpenFile[] => {
       current.oldPath = sided(line.slice(4));
     } else if (line.startsWith('+++ ')) {
       current.newPath = sided(line.slice(4));
-    } else if (line.startsWith('new file mode')) {
+    } else if (line.startsWith('new file mode ')) {
       current.added = true;
-    } else if (line.startsWith('deleted file mode')) {
+      current.newMode = line.slice('new file mode '.length);
+    } else if (line.startsWith('deleted file mode ')) {
       current.deleted = true;
+      current.oldMode = line.slice('deleted file mode '.length);
+    } else if (line.startsWith('old mode ')) {
+      current.oldMode = line.slice('old mode '.length);
+    } else if (line.startsWith('new mode ')) {
+      current.newMode = line.slice('new mode '.length);
+    } else if (line.startsWith('index ')) {
+      current.indexLine = line;
+
+      if (INDEX_WITH_MODE.test(line)) {
+        current.oldMode = line.slice(-MODE_LENGTH);
+        current.newMode = current.oldMode;
+      }
     } else if (line.startsWith('rename from ')) {
       current.renamed = true;
       current.oldPath = unquoted(line.slice('rename from '.length));
@@ -162,6 +215,13 @@ const filesIn = (text: string): OpenFile[] => {
   return files;
 };
 
+const modesOf = ({ oldMode, newMode }: OpenFile): FileModes | null =>
+  [oldMode, newMode].every(
+    (mode) => (mode ?? PLAIN_FILE_MODE) === PLAIN_FILE_MODE,
+  )
+    ? null
+    : { before: oldMode, after: newMode };
+
 export class GitDiffReader implements DiffReaderPort {
   read(text: string): ReadDiff {
     const files = filesIn(Diff.readable(text));
@@ -175,8 +235,8 @@ export class GitDiffReader implements DiffReaderPort {
     const sources: DiffSource[] = [];
 
     const parsed = files.map((file): UnnamedFile => {
-      const oldPath = file.oldPath ?? file.headerPaths?.old ?? null;
-      const newPath = file.newPath ?? file.headerPaths?.new ?? null;
+      const oldPath = file.oldPath ?? file.headerPath;
+      const newPath = file.newPath ?? file.headerPath;
       const path = file.deleted ? oldPath : (newPath ?? oldPath);
 
       if (!nonEmpty(path)) {
@@ -191,6 +251,7 @@ export class GitDiffReader implements DiffReaderPort {
             ? 'renamed'
             : 'modified';
 
+      const modes = modesOf(file);
       const cuts = file.hunks.flatMap((hunk) =>
         splitHunk(hunk.header, hunk.lines),
       );
@@ -212,6 +273,10 @@ export class GitDiffReader implements DiffReaderPort {
         previousPath: status === 'renamed' ? oldPath : null,
         status,
         binary: file.binary,
+        ...(modes && { modes }),
+        ...(file.binaryPatch && {
+          binaryPatch: `${file.binaryPatch.join('\n').trimEnd()}\n`,
+        }),
         hunks,
       };
     });

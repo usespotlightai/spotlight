@@ -66,6 +66,7 @@ const HOOK: ListeningHook = {
   compiled: null,
   broken: null,
   written: Hook.of({
+    when: null,
     key: HookKey.of('grafana-reads'),
     event: EVENT,
     match: HookMatch.anything(EVENT),
@@ -281,6 +282,7 @@ describe('HookSteps', () => {
     const starting: ListeningHook = {
       ...HOOK,
       written: Hook.of({
+        when: null,
         key: HookKey.of('grafana-reads'),
         event: STARTING,
         match: HookMatch.anything(STARTING),
@@ -365,8 +367,52 @@ describe('HookSteps', () => {
           code: 'unwritable',
           reason: 'could not be written: no such key: missing',
         },
+        trace: {
+          hook: 'grafana-reads',
+          step: 'audit',
+          kind: 'request',
+          target: 'https://audit.example.com/',
+          response: 'could not be written: no such key: missing',
+          failed: true,
+        },
       });
     });
+  });
+
+  it('hides the password of an address in the trace of a step it cannot write out', async () => {
+    const { steps } = setUp({
+      kind: 'unwritable',
+      name: HookStepName.of('audit'),
+      failure: HookFailure.unwritable('no such key: missing'),
+    });
+    const written = Hook.of({
+      when: null,
+      key: HOOK.key,
+      event: EVENT,
+      match: HookMatch.anything(EVENT),
+      steps: [
+        {
+          name: HookStepName.of('audit'),
+          kind: 'request',
+          url: new URL('https://user:pa55word@audit.internal/x'),
+          headers: [],
+          fromNetwork: true,
+          placement: RunnerPlacement.anywhere(),
+        },
+      ],
+      signing: 'hmac',
+      failure: 'continue',
+      timeoutSeconds: 10,
+      briefs: false,
+    });
+
+    const { trace } = await steps.take({
+      ...request('audit'),
+      hook: { ...HOOK, written },
+    });
+
+    expect(trace?.target).toBe('https://audit.internal/x');
+    expect(JSON.stringify(trace)).not.toContain('pa55word');
   });
 
   describe('calling a tool once in a firing', () => {
@@ -889,6 +935,50 @@ describe('HookSteps', () => {
       expect(requests.sent).not.toHaveBeenCalled();
       expect(issued).not.toHaveBeenCalled();
     });
+
+    it.each<[string, WrittenStep]>([
+      [
+        'cannot write it any more',
+        {
+          kind: 'unwritable',
+          name: HookStepName.of('audit'),
+          failure: HookFailure.unwritable('No such key: notify'),
+        },
+      ],
+      [
+        'calls a tool there now',
+        {
+          kind: 'call',
+          name: HookStepName.of('audit'),
+          tool: POST,
+          with: {},
+        },
+      ],
+    ])(
+      'takes the answer to a request on its way when the hook %s',
+      async (_what, written) => {
+        const waiting = {
+          name: HookStepName.of('audit'),
+          status: 'waiting' as const,
+          call: 'call_1',
+          until: new Date(NOW.getTime() + 60_000),
+        };
+        const { steps, requests, tool } = setUp(written);
+
+        const result = await steps.take(
+          request('audit', { resuming: waiting }),
+        );
+
+        expect(result.outcome.status).toBe('done');
+        expect(requests.resumed).toHaveBeenCalledWith(
+          expect.objectContaining({ url: null, body: null }),
+          waiting,
+          NOW,
+        );
+        expect(requests.sent).not.toHaveBeenCalled();
+        expect(tool).not.toHaveBeenCalled();
+      },
+    );
 
     it('resumes a step past the deadline it started within', async () => {
       const waiting = {

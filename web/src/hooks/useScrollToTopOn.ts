@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@pierre/diffs/react';
 import { useEffect } from 'react';
 
-export function useScrollToTopOn(change: string): void {
+export function useScrollToTopOn(change: number): void {
   const virtualizer = useVirtualizer();
 
   useEffect(() => {

@@ -6,6 +6,7 @@ import {
   type Type,
 } from '@nestjs/common';
 import { CommandHandler } from '@nestjs/cqrs';
+import { allInjected } from '@platform/cqrs/all-injected';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 
 export function bindCommandHandler<TCommand extends object, TResult>(
@@ -13,6 +14,8 @@ export function bindCommandHandler<TCommand extends object, TResult>(
   handler: Type<CommandHandlerPort<TCommand, TResult>>,
   inject: InjectionToken[] = [],
 ): Provider[] {
+  allInjected(handler, inject);
+
   @CommandHandler(command)
   @Injectable()
   class BoundCommandHandler {

@@ -21,6 +21,8 @@ export interface CorrectedTask {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly title: string;
+  // Null while it is not finished.
+  readonly finishedAt: Date | null;
   readonly pullRequests: readonly {
     readonly url: string;
     readonly merged: boolean;
@@ -67,7 +69,8 @@ export interface HandoverNote {
 
 export interface CorrectedRun {
   readonly runId: RunId;
-  readonly lineId: LineId;
+  // Null when nothing can count against it any more: the line it worked on is deleted, or is not known since its station is.
+  readonly lineId: LineId | null;
   readonly stationId: StationId;
 }
 

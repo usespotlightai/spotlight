@@ -7,6 +7,7 @@ import type { ReflectionResult } from '@replays/domain/value-objects/reflection-
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+// Chosen here, not the limits of a notice, which fits whatever it is given: a cause is clipped so that each task still has its place, also in the body of a pull request.
 const MAX_POINTS = 20;
 
 const MAX_POINT = 1_000;
@@ -29,9 +30,9 @@ const CAUSES: Readonly<Record<OutsideConfig, string>> = {
 
 const FIXES: Readonly<Record<OutsideConfig, string>> = {
   task: 'Spotlight takes the task out of the replay set.',
-  judge: 'Please fix the claims of the judge.',
-  check: 'Please fix the check of the station.',
-  infra: 'Please fix the setup that the run needs.',
+  judge: 'Update the judge’s claims.',
+  check: 'Fix the station’s check.',
+  infra: 'Fix the run’s environment.',
 };
 
 const tasksCounted = (count: number): string =>

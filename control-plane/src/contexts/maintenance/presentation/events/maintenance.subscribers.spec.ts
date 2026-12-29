@@ -12,7 +12,9 @@ import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-c
 import { CorrectionFoundNoFault } from '@maintenance/domain/events/correction-found-no-fault.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import {
   CONFIG_PULL_REQUEST_SETTLED,
@@ -36,6 +38,14 @@ import {
   SEARCH_TERMS_CHANGED,
   type SearchTermsChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
+import {
+  TASK_ACTED_ON,
+  type TaskActedOnIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
+import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -268,6 +278,8 @@ describe('maintenance erasing a deleted line', () => {
   });
 });
 
+const STOPPING = new AbortController().signal;
+
 const fillingLines = () => {
   const onLineChanged = vi.fn(async () => {});
   const subscriber = maintenanceSubscribers(
@@ -296,10 +308,11 @@ describe('maintenance filling the slots of a changed line', () => {
 
     const changed: LineChangedIntegrationEvent = { ...LINE, deleted: false };
 
-    await subscriber.handle(changed, anOutboxRecord());
+    await subscriber.handle(changed, anOutboxRecord(), STOPPING);
 
     expect(onLineChanged).toHaveBeenCalledWith(
       expect.objectContaining({ value: 'line_1' }),
+      STOPPING,
     );
   });
 
@@ -334,11 +347,12 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
       stationId: 'station_1',
     };
 
-    await subscriber?.handle(released, anOutboxRecord());
+    await subscriber?.handle(released, anOutboxRecord(), STOPPING);
 
     expect(onReplayLetGoOfSet).toHaveBeenCalledWith(
       LineId.of('line_1'),
       StationId.of('station_1'),
+      STOPPING,
     );
   });
 });
@@ -380,17 +394,17 @@ describe('maintenance after a search or its config pull request settles (R11 row
         (each) =>
           each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
-      ?.handle(settled, anOutboxRecord());
+      ?.handle(settled, anOutboxRecord(), STOPPING);
     await subscribers
       .find(
         (each) =>
           each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
-      ?.handle(pullRequest, anOutboxRecord());
+      ?.handle(pullRequest, anOutboxRecord(), STOPPING);
 
     expect(onSearchTermsChanged.mock.calls).toEqual([
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
     ]);
   });
 
@@ -410,15 +424,51 @@ describe('maintenance after a search or its config pull request settles (R11 row
       stationId,
     });
 
-    await changed?.handle(terms('line_1', 'station_1'), anOutboxRecord());
-    await changed?.handle(terms('line_1', null), anOutboxRecord());
-    await changed?.handle(terms(null, null), anOutboxRecord());
+    await changed?.handle(
+      terms('line_1', 'station_1'),
+      anOutboxRecord(),
+      STOPPING,
+    );
+    await changed?.handle(terms('line_1', null), anOutboxRecord(), STOPPING);
+    await changed?.handle(terms(null, null), anOutboxRecord(), STOPPING);
 
     expect(onSearchTermsChanged.mock.calls).toEqual([
-      [{ lineId: LineId.of('line_1'), stationId: StationId.of('station_1') }],
-      [{ lineId: LineId.of('line_1'), stationId: null }],
-      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [
+        { lineId: LineId.of('line_1'), stationId: StationId.of('station_1') },
+        STOPPING,
+      ],
+      [{ lineId: LineId.of('line_1'), stationId: null }, STOPPING],
+      [{ workspaceId: WorkspaceId.of('ws_1') }, STOPPING],
     ]);
+  });
+});
+
+describe('maintenance filling freed slots', () => {
+  it('fills the slots of the pattern’s line, and tells the filing of a stop', async () => {
+    const onSlotsMayFill = vi.fn(async () => {});
+    const subscriber = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({ onSlotsMayFill }),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    ).find(
+      (each) =>
+        each.name === 'maintenance.file-waiting-patterns-into-free-slots',
+    );
+    const freed = new PatternSlotFreed(
+      PatternId.of('pattern_1'),
+      LineId.of('line_1'),
+    );
+
+    await subscriber?.handle(freed, anOutboxRecord(), STOPPING);
+
+    expect(onSlotsMayFill).toHaveBeenCalledWith(freed, STOPPING);
   });
 });
 
@@ -546,12 +596,13 @@ describe('maintenance digesting runs', () => {
 const subscriberOf = (
   name: string,
   over: {
+    recording?: Partial<RecordCorrections>;
     following?: Partial<FollowThrough>;
     detecting?: Partial<UsageDetectionSchedules>;
   },
 ) => {
   const subscriber = maintenanceSubscribers(
-    partial<RecordCorrections>({}),
+    partial<RecordCorrections>(over.recording ?? {}),
     partial<GroupCorrections>({}),
     partial<FollowThrough>(over.following ?? {}),
     partial<PatternReactions>({}),
@@ -570,6 +621,43 @@ const subscriberOf = (
   return subscriber;
 };
 
+describe('maintenance when a person refuses a tool call of a task', () => {
+  it('moves no pattern when a person refuses a tool call of its task', async () => {
+    const actedOn = vi.fn(async () => {});
+    const refused: TaskActedOnIntegrationEvent = {
+      kind: TASK_ACTED_ON,
+      taskId: 'task_1',
+      workspaceId: 'ws_1',
+      stationId: 'station_build',
+      action: 'dismissed',
+      by: 'user_1',
+      afterRunId: 'run_1',
+      at: '2026-11-01T09:00:00.000Z',
+      tool: 'push',
+      server: 'git',
+    };
+    // Any service but the one that records corrections fails when it is called.
+    const hearing = maintenanceSubscribers(
+      partial<RecordCorrections>({ actedOn }),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({}),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    ).filter((each) => each.kinds.includes(TASK_ACTED_ON));
+
+    for (const each of hearing) {
+      await each.handle(refused, anOutboxRecord());
+    }
+
+    expect(actedOn).toHaveBeenCalledOnce();
+  });
+});
+
 describe('maintenance detecting usage patterns of digested runs', () => {
   it('has the digest detectors look at the line of a run whose usage is recorded', async () => {
     const digested = vi.fn(async () => {});
@@ -581,6 +669,28 @@ describe('maintenance detecting usage patterns of digested runs', () => {
     expect(digested).toHaveBeenCalledWith(
       expect.objectContaining({ value: 'run_1' }),
       RECORDED.attempt,
+    );
+  });
+});
+
+const FINISHED: TaskFinishedIntegrationEvent = {
+  kind: TASK_FINISHED,
+  taskId: 'task_1',
+  workspaceId: 'ws_1',
+  stationId: 'station_1',
+  at: '2026-12-03T15:20:00.000Z',
+};
+
+describe('maintenance sorting the corrections of a finished task', () => {
+  it('has them sorted when the task finishes', async () => {
+    const finished = vi.fn(async () => {});
+
+    await subscriberOf('maintenance.sort-corrections-of-finished-task', {
+      recording: { finished },
+    }).handle(FINISHED, anOutboxRecord());
+
+    expect(finished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ value: 'task_1' }),
     );
   });
 });

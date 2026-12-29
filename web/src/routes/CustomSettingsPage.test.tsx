@@ -172,7 +172,7 @@ describe('CustomSettingsPage', () => {
     show();
 
     expect(
-      await screen.findByText('The Handbook page could not be loaded.'),
+      await screen.findByText('Couldn’t load the Handbook page.'),
     ).toBeInTheDocument();
 
     load.mockResolvedValueOnce(undefined);
@@ -188,7 +188,7 @@ describe('CustomSettingsPage', () => {
     show();
 
     expect(
-      await screen.findByText('This page could not be loaded.'),
+      await screen.findByText('Couldn’t load this page.'),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -202,7 +202,7 @@ describe('CustomSettingsPage', () => {
     show();
 
     expect(
-      await screen.findByText('This page could not be loaded.'),
+      await screen.findByText('Couldn’t load this page.'),
     ).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
+import { LayerQuestions } from '@/components/features/changes/LayerQuestions';
 import { LayerQuestionThread } from '@/components/features/changes/LayerQuestionThread';
 import type { LayerQuestion } from '@/lib/change-stack';
 import { StackTeamContext, StackVisitorContext } from '@/lib/review-context';
@@ -53,8 +54,32 @@ describe('LayerQuestionThread', () => {
       teamId: 'team_1',
       stackId: INVITATIONS.id,
       questionId: 'c1.l2.q1',
+      asked: QUESTION.question,
       reply: 'It is refused.',
     });
+  });
+
+  it('drops what was typed once another question takes the place', async () => {
+    const [layer] = INVITATIONS.cohorts[0].layers;
+    const asking = (question: LayerQuestion) => (
+      <StackTeamContext value="team_1">
+        <LayerQuestions
+          stack={INVITATIONS}
+          layer={{ ...layer, questions: [question] }}
+          onReveal={vi.fn()}
+        />
+      </StackTeamContext>
+    );
+    const { rerender } = render(asking(QUESTION));
+
+    await userEvent.type(screen.getByRole('textbox'), 'It is refused.');
+    rerender(asking({ ...QUESTION, question: 'Who sends the invitation?' }));
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Answer “Who sends the invitation?”',
+      }),
+    ).toHaveValue('');
   });
 
   it('lets the reviewer say they do not know, and shows no answer before that', async () => {
@@ -122,7 +147,7 @@ describe('LayerQuestionThread', () => {
 
     expect(
       screen.getByText(
-        'The code changed after you answered. Please answer again.',
+        'The code has changed since you answered. Answer again.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Expected answer/)).toBeNull();
@@ -155,7 +180,7 @@ describe('LayerQuestionThread', () => {
       visiting(false);
 
       expect(screen.getByText(QUESTION.question)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
         'href',
         '/login',
       );

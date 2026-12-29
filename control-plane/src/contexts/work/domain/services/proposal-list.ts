@@ -55,14 +55,23 @@ export const ProposalList = {
     };
   },
 
+  // Also those that somebody decided on already.
+  named(
+    list: readonly NumberedProposal[],
+    numbers: readonly number[],
+  ): readonly TaskProposal[] {
+    return [...new Set(numbers)].map((number) =>
+      numbered(list, number, 'replace'),
+    );
+  },
+
   replacedBy(
     list: readonly NumberedProposal[],
     numbers: readonly number[],
     by: ProposalPosition,
     at: Date,
   ): readonly TaskProposal[] {
-    return [...new Set(numbers)]
-      .map((number) => numbered(list, number, 'replace'))
+    return ProposalList.named(list, numbers)
       .filter((proposal) => proposal.isOpen)
       .map((proposal) => proposal.replace(by, at));
   },
@@ -94,9 +103,7 @@ export const ProposalList = {
       );
 
       if (!earlier) {
-        throw new InvalidTaskProposalError(
-          'This proposal waits for a proposal that is not there.',
-        );
+        throw new InvalidTaskProposalError('A required proposal is missing.');
       }
 
       if (earlier.proposal.taskId) {
@@ -105,7 +112,7 @@ export const ProposalList = {
 
       if (earlier.proposal.blocks) {
         throw new InvalidTaskProposalError(
-          `This proposal waits for proposal ${earlier.number}. Create that task first.`,
+          `Create the task for proposal ${earlier.number} first.`,
         );
       }
 

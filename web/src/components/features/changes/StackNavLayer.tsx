@@ -52,7 +52,7 @@ export function StackNavLayer({
         <span className="flex min-w-0 flex-1 flex-col">
           <span
             className={cn(
-              'text-muted-foreground leading-5',
+              'break-words text-muted-foreground leading-5',
               active && 'font-medium text-foreground',
             )}
           >

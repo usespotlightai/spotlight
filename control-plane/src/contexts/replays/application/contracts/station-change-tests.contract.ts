@@ -27,11 +27,13 @@ export interface StationChangeTestRequest {
 
 export type StationChangeRefusal =
   | 'station-gone'
+  | 'may-not-spend'
   | 'not-replayable'
   | 'search-off'
   | 'no-replay-set'
   | 'search-running'
   | 'pattern-tasks-unreplayable'
+  | 'pattern-tasks-without-room'
   | 'replay-set-in-use'
   | 'pattern-unaffordable'
   | 'source-drifted'
@@ -41,12 +43,14 @@ export type StationChangeRefusal =
 
 export const STATION_CHANGE_REFUSALS = [
   'station-gone',
+  'may-not-spend',
   'not-replayable',
   'search-off',
   'no-replay-set',
   'result-pending',
   'search-running',
   'pattern-tasks-unreplayable',
+  'pattern-tasks-without-room',
   'replay-set-in-use',
   'pattern-unaffordable',
   'source-drifted',

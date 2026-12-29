@@ -9,12 +9,6 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 export const terraformTypeOf = (kind: string): string =>
   `${TERRAFORM_PROVIDER}_${TYPE_NAMES[kind] ?? kind.replaceAll('-', '_')}`;
 
-export const terraformNameOf = (...keys: readonly string[]): string => {
-  const joined = keys.join('_');
-
-  return /^[A-Za-z_]/.test(joined) ? joined : `_${joined}`;
-};
-
 export const terraformAttributeOf = (field: string): string =>
   field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
@@ -25,6 +19,9 @@ export const stationFileOf = (
   field = 'prompt',
 ): string =>
   `prompts/${teamKey}/${lineKey}/${stationKey}${field === 'prompt' ? '' : `.${field}`}.md`;
+
+export const agentPromptFileOf = (teamKey: string, agentKey: string): string =>
+  `agents/${teamKey}/${agentKey}.md`;
 
 export const TERRAFORM_FILE = 'terraform.tf';
 
@@ -58,6 +55,8 @@ export const terraformFileOf = (resource: ExportableResourceDto): string => {
       return `memories-${resource.teamKey}.tf`;
     case 'hook':
       return `hooks-${resource.teamKey}.tf`;
+    case 'agent':
+      return `agents-${resource.teamKey}.tf`;
     case 'harness-profile':
       return `profiles-${resource.teamKey}.tf`;
   }

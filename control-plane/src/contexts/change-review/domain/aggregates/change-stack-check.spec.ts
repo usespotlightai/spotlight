@@ -110,12 +110,14 @@ describe('ChangeStack, on the check it requests', () => {
     const stack = ready();
 
     expect(
-      stack.checkSteps(stack.entries()).map((step) => [step.id, step.hunks]),
+      stack
+        .checkSteps(stack.entries())
+        .map((step) => [step.id, step.startsOver, step.hunks]),
     ).toEqual([
-      ['whole', ['h1', 'h2', 'h3', 'h4', 'h5']],
-      ['c1.l1', ['h4', 'h1']],
-      ['c1.l2', ['h4', 'h1', 'h2', 'h3']],
-      ['c2.l1', ['h4', 'h5']],
+      ['whole', true, ['h1', 'h2', 'h3', 'h4', 'h5']],
+      ['c1.l1', true, ['h4', 'h1']],
+      ['c1.l2', false, ['h2', 'h3']],
+      ['c2.l1', true, ['h4', 'h5']],
     ]);
   });
 
@@ -195,7 +197,7 @@ describe('ChangeStack, on the check it requests', () => {
           cohort('Docs', [['h3', 'h5']]),
           cohort('Lockfile', [['h4']], 'incidental'),
         ]),
-      ).toThrow('h2 is code moved from h1, so they belong in the same layer');
+      ).toThrow('h2 moves code from h1, so they belong in the same layer');
     });
   });
 

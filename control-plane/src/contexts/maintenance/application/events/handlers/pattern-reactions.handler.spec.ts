@@ -10,9 +10,15 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { SEARCH_CLAIM_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  aFixingPattern,
+  aSearchedPattern,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
+import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
+import { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -22,6 +28,7 @@ import type {
   FixProofKind,
 } from '@maintenance/domain/services/fix-proof';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -172,7 +179,7 @@ describe('filing into a freed maintenance slot', () => {
       new PatternSlotFreed(PatternId.of('pattern_1'), LineId.of('line_lab')),
     );
 
-    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
   });
 
   it('asks again for refused searches and fills the slots of a line whose settings changed, once its outside changes hold the searches they made needless (R11-P2-82)', async () => {
@@ -197,8 +204,11 @@ describe('filing into a freed maintenance slot', () => {
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
-    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
-    expect(outsideChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
+    expect(outsideChanged).toHaveBeenCalledWith(
+      LineId.of('line_lab'),
+      undefined,
+    );
     expect(order).toEqual(['outside', 'filing']);
   });
 
@@ -223,7 +233,7 @@ describe('filing into a freed maintenance slot', () => {
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
-    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'), undefined);
     expect(warn).toHaveBeenCalledWith(
       expect.anything(),
       expect.stringContaining('next sweep'),
@@ -252,7 +262,130 @@ describe('filing into a freed maintenance slot', () => {
     expect(stationReleased).toHaveBeenCalledWith(
       LineId.of('line_lab'),
       StationId.of('station_build'),
+      undefined,
     );
+  });
+});
+
+describe('a stop while a reaction fills slots', () => {
+  const LINE = LineId.of('line_lab');
+  const STATION = StationId.of('station_build');
+
+  const filling = (during: () => void) => {
+    const asked = vi.fn(async (..._given: unknown[]) => during());
+    const warn = vi.fn();
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({
+        fillSlots: asked,
+        lineChanged: asked,
+        stationReleased: asked,
+        refusalsAskedAgain: asked,
+      }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({ lineChanged: async () => {} }),
+      partial<LoggerPort>({ warn }),
+    );
+
+    return { reactions, asked, warn };
+  };
+
+  const REACTIONS: readonly {
+    reaction: string;
+    react: (
+      reactions: PatternReactions,
+      stopping: AbortSignal,
+    ) => Promise<void>;
+  }[] = [
+    {
+      reaction: 'a freed slot',
+      react: (reactions, stopping) =>
+        reactions.onSlotsMayFill(
+          new PatternSlotFreed(PatternId.of('pattern_1'), LINE),
+          stopping,
+        ),
+    },
+    {
+      reaction: 'a changed line',
+      react: (reactions, stopping) => reactions.onLineChanged(LINE, stopping),
+    },
+    {
+      reaction: 'a released station',
+      react: (reactions, stopping) =>
+        reactions.onReplayLetGoOfSet(LINE, STATION, stopping),
+    },
+    {
+      reaction: 'changed search terms',
+      react: (reactions, stopping) =>
+        reactions.onSearchTermsChanged(
+          { lineId: LINE, stationId: null },
+          stopping,
+        ),
+    },
+  ];
+
+  it.each(REACTIONS)(
+    'tells the filing for $reaction of the stop, and says that it left its work',
+    async ({ react }) => {
+      const stopping = new AbortController();
+      const { reactions, asked } = filling(() => stopping.abort());
+
+      const left = await react(reactions, stopping.signal).catch(
+        (error: unknown) => error,
+      );
+
+      expect(stopping.signal.aborted).toBe(true);
+      expect(left).toEqual(new LeftAtStopError(SEARCH_CLAIM_MS));
+      expect(left).toHaveProperty('againAfterMs', SEARCH_CLAIM_MS);
+      expect(asked).toHaveBeenCalledOnce();
+      expect(asked.mock.calls.flat()).toContain(stopping.signal);
+    },
+  );
+
+  it.each(REACTIONS)(
+    'finishes the filing for $reaction where nothing stops',
+    async ({ react }) => {
+      const { reactions, asked } = filling(() => {});
+
+      await react(reactions, new AbortController().signal);
+
+      expect(asked).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('says that it left its work where the filing failed before the stop, and logs the failure', async () => {
+    const stopping = new AbortController();
+    const failure = new Error('station config unreadable');
+    const { reactions, warn } = filling(() => {
+      stopping.abort();
+      throw failure;
+    });
+
+    await expect(
+      reactions.onSearchTermsChanged(
+        { lineId: LINE, stationId: null },
+        stopping.signal,
+      ),
+    ).rejects.toBeInstanceOf(LeftAtStopError);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { err: failure },
+      expect.any(String),
+    );
+  });
+
+  it('fails where the filing fails and nothing stops', async () => {
+    const failure = new Error('station config unreadable');
+    const { reactions } = filling(() => {
+      throw failure;
+    });
+
+    await expect(
+      reactions.onLineChanged(LINE, new AbortController().signal),
+    ).rejects.toBe(failure);
   });
 });
 
@@ -429,5 +562,85 @@ describe('a worse change of a pattern’s search (R11-P3-45)', () => {
       }),
       expect.any(String),
     );
+  });
+});
+
+describe('the notice of a reverted fix', () => {
+  const REVERTED_AT = new Date('2026-12-02T03:34:50.000Z');
+  const revertedPattern = () =>
+    aFixingPattern('pattern_1', new Date('2026-12-01T00:00:00.000Z'));
+  const revert = {
+    by: PullRequestUrl.of(PR),
+    reason: null,
+    at: REVERTED_AT,
+  };
+  const noticesFor = async (
+    pattern: Pattern,
+    react: (reactions: PatternReactions) => Promise<void>,
+  ) => {
+    const calls: unknown[] = [];
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({
+        fixReverted: async ({ at }) => {
+          calls.push(['raised', at]);
+        },
+        revertPassed: async (_pattern, _team, at) => {
+          calls.push(['resolved', at]);
+        },
+      }),
+      partial<PatternFiling>({}),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({ find: async () => pattern }),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({}),
+      partial<LoggerPort>({}),
+    );
+
+    await react(reactions);
+    return calls;
+  };
+  const raised = new PatternFixReverted(
+    PatternId.of('pattern_1'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    revert.by,
+    null,
+    REVERTED_AT,
+  );
+
+  it('stays open while the pattern waits because of that revert', async () => {
+    const waiting = revertedPattern().fixReverted(revert, REVERTED_AT);
+
+    expect(
+      await noticesFor(waiting, (each) => each.onFixReverted(raised)),
+    ).toEqual([['raised', REVERTED_AT]]);
+  });
+
+  it('is resolved once the task landed a fix again, also when it is raised only after that', async () => {
+    const landed = aFixingPattern(
+      'pattern_1',
+      new Date(REVERTED_AT.getTime() + 60_000),
+    );
+
+    expect(
+      await noticesFor(landed, (each) => each.onFixReverted(raised)),
+    ).toEqual([
+      ['raised', REVERTED_AT],
+      ['resolved', REVERTED_AT],
+    ]);
+    expect(
+      await noticesFor(landed, (each) =>
+        each.onRevertOver(
+          new PatternRevertOver(
+            PatternId.of('pattern_1'),
+            TeamId.of('team_1'),
+            REVERTED_AT,
+            new Date(),
+          ),
+        ),
+      ),
+    ).toEqual([['resolved', REVERTED_AT]]);
   });
 });

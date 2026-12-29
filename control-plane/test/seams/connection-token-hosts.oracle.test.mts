@@ -18,6 +18,7 @@ import type { DefinedIntegrationsPort } from '@integrations/application/ports/de
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientRegistrarPort } from '@integrations/application/ports/oauth2-client-registrar.port';
 import type { OAuth2ClientSecretsPort } from '@integrations/application/ports/oauth2-client-secrets.port';
+import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
@@ -70,32 +71,39 @@ const LOGIN = 'https://login.example.com';
 // The token address in a wrong answer.
 const ODD = 'https://odd.example.com/token';
 
-// What the integration names: which server its two tools call, and which address gives and refreshes the token. The last one writes no address out: its server at API names it.
+// What the integration names: which server its two tools call, and which address gives and refreshes the token. The last two write no address out: a server names it, the one at API for the first of them.
 const NAMED = {
-  plain: { read: API, send: null, token: `${API}/token`, discovers: false },
+  plain: { read: API, send: null, token: `${API}/token`, discovers: null },
   'with files': {
     read: API,
     send: FILES,
     token: `${API}/token`,
-    discovers: false,
+    discovers: null,
   },
   'with files only': {
     read: null,
     send: FILES,
     token: `${API}/token`,
-    discovers: false,
+    discovers: null,
   },
   'with another token address': {
     read: API,
     send: null,
     token: `${FILES}/token`,
-    discovers: false,
+    discovers: null,
   },
   'with a discovered token address': {
     read: API,
     send: null,
     token: `${LOGIN}/token`,
-    discovers: true,
+    discovers: API,
+  },
+  // Here the server for files names it, and names another address.
+  'with an address that the files server names': {
+    read: null,
+    send: FILES,
+    token: `${LOGIN}/files/token`,
+    discovers: FILES,
   },
 } as const;
 
@@ -124,7 +132,7 @@ const STEPS = [
   'sends',
 ] as const;
 
-type Step = (typeof STEPS)[number] | (typeof ANSWERS)[number];
+type Step = (typeof STEPS)[number] | (typeof ANSWERS)[number] | Named;
 
 interface History {
   // How the integration was when the person connected, and whether a server connected them that did not store what they agreed to.
@@ -172,14 +180,15 @@ const owed = ({
   const renewedAt = (into: Named): string | null => {
     const { discovers } = NAMED[into];
     const token = discovers && odd ? ODD : NAMED[into].token;
-    const known = !registered || registeredForDiscovered === discovers;
+    const known =
+      !registered || registeredForDiscovered === (discovers !== null);
 
     // The answer of a server that they agreed to can be wrong. The address they agreed to still counts, and the person hears that the connection is lost only where that does not renew it.
     if (
-      discovers &&
+      discovers !== null &&
       agreed.token !== null &&
       agreed.token !== token &&
-      agreed.servers.includes(API)
+      agreed.servers.includes(discovers)
     ) {
       lost = !known;
       return known ? agreed.token : null;
@@ -191,7 +200,9 @@ const owed = ({
 
     if (
       token === agreed.token ||
-      (agreed.token === null && discovers && agreed.servers.includes(API))
+      (agreed.token === null &&
+        discovers !== null &&
+        agreed.servers.includes(discovers))
     ) {
       agreed = { ...agreed, token };
       return token;
@@ -228,7 +239,7 @@ const owed = ({
 
     if (step === 'connects') {
       agreed = { servers: serversOf(named), token };
-      registeredForDiscovered = discovers;
+      registeredForDiscovered = discovers !== null;
       over = false;
       lost = false;
       return NOTHING;
@@ -257,7 +268,7 @@ const owed = ({
       return { sent: [], asked: hostOf(server) };
     }
 
-    if (over && !discovers && token !== agreed.token) {
+    if (over && discovers === null && token !== agreed.token) {
       const at = token.replace('/token', '');
 
       return {
@@ -323,11 +334,11 @@ connection:
   actsAs: requester
   oauth2:
 ${
-  discovers
-    ? '    discover: true'
-    : `    authorize: https://example.com/authorize\n    token: ${token}`
+  discovers === null
+    ? `    authorize: https://example.com/authorize\n    token: ${token}`
+    : '    discover: true'
 }
-${discovers ? `mcp:\n  url: ${API}/mcp\n` : ''}actions:
+${discovers === null ? '' : `mcp:\n  url: ${discovers}/mcp\n`}actions:
 ${actionAt('read', read)}${actionAt('send', send)}tools:
 ${toolOf('read', read)}${toolOf('send', send)}`);
 
@@ -341,6 +352,9 @@ const DEFINITIONS = {
   'with another token address': definitionOf('with another token address'),
   'with a discovered token address': definitionOf(
     'with a discovered token address',
+  ),
+  'with an address that the files server names': definitionOf(
+    'with an address that the files server names',
   ),
 };
 
@@ -371,31 +385,43 @@ const DISCOVERED = AuthorizationServer.of({
   token: `${LOGIN}/token`,
 });
 
+const DISCOVERED_AT_FILES = AuthorizationServer.of({
+  issuer: LOGIN,
+  authorize: `${LOGIN}/authorize`,
+  token: `${LOGIN}/files/token`,
+});
+
+// What a server names as long as it is right.
+const rightAnswerOf = (discoverAt: string): AuthorizationServer =>
+  new URL(discoverAt).origin === FILES ? DISCOVERED_AT_FILES : DISCOVERED;
+
 const WRONG = AuthorizationServer.of({
   issuer: 'https://odd.example.com',
   authorize: 'https://odd.example.com/authorize',
   token: ODD,
 });
 
-const discoveryOf = (server: () => AuthorizationServer) =>
+const discoveryOf = (answers: (discoverAt: string) => AuthorizationServer) =>
   partial<OAuth2Discovery>({
     endpoints: async (oauth2) => {
-      const { issuer, authorize, token } = server();
+      if (oauth2.discoverAt === null) {
+        return discoveringNothing().endpoints(oauth2);
+      }
 
-      return oauth2.discoverAt === null
-        ? discoveringNothing().endpoints(oauth2)
-        : {
-            issuer,
-            authorize,
-            token,
-            scopes: [],
-            identity: null,
-            registration: null,
-            resource: null,
-            client: null,
-            scopeSeparator: ' ',
-            pkce: true,
-          };
+      const { issuer, authorize, token } = answers(oauth2.discoverAt);
+
+      return {
+        issuer,
+        authorize,
+        token,
+        scopes: [],
+        identity: null,
+        registration: null,
+        resource: null,
+        client: null,
+        scopeSeparator: ' ',
+        pkce: true,
+      };
     },
   });
 
@@ -454,12 +480,23 @@ class Service {
   };
 }
 
+// A deployment with a client for each address that the service has, and none for the one in a wrong answer. Which addresses one client serves is not the subject here.
+const clientAt = async (tokenUrl: string) =>
+  tokenUrl === ODD ? null : { id: 'c-1', secret: 's-1' };
+
+const OF_THE_DEPLOYMENT: OAuth2ClientsPort = {
+  existingFor: (_teamId, _integration, { token }) => clientAt(token),
+  existingAt: (_teamId, _integration, tokenUrl) => clientAt(tokenUrl),
+};
+
 const settingUp = (start: Named, registered: boolean) => {
   const service = new Service();
   let now = START;
   let named: Named | null = start;
-  let discovered = DISCOVERED;
-  const discovery = discoveryOf(() => discovered);
+  let isWrong = false;
+  const discovery = discoveryOf((discoverAt) =>
+    isWrong ? WRONG : rightAnswerOf(discoverAt),
+  );
   const clock = partial<ClockPort>({ now: () => new Date(now) });
   const definitions = partial<DefinedIntegrationsPort>({
     ofTeam: async () => (named === null ? [] : [DEFINITIONS[named]]),
@@ -487,20 +524,18 @@ const settingUp = (start: Named, registered: boolean) => {
   const registrations = partial<OAuth2ClientRegistrationRepository>({
     of: async () => registration,
   });
-  const clients = new OAuth2ClientResolution(
-    OAuth2Clients.from(
-      registered
-        ? '{}'
-        : `{"tracker":{"id":"c-1","secret":"s-1","issuer":"${LOGIN}"}}`,
-    ),
-    registrations,
-    partial<OAuth2ClientRegistrarPort>({}),
-    teams,
-    clock,
-    'https://app.example/callback',
-    quiet,
-    partial<OAuth2ClientSecretsPort>({}),
-  );
+  const clients = registered
+    ? new OAuth2ClientResolution(
+        OAuth2Clients.from('{}'),
+        registrations,
+        partial<OAuth2ClientRegistrarPort>({}),
+        teams,
+        clock,
+        'https://app.example/callback',
+        quiet,
+        partial<OAuth2ClientSecretsPort>({}),
+      )
+    : OF_THE_DEPLOYMENT;
   const exchange = new OAuth2Exchange(policy, clock, service.fetch);
   const runtime = new CompiledIntegrationRuntime(
     reader,
@@ -574,7 +609,7 @@ const settingUp = (start: Named, registered: boolean) => {
 
     if (registered) {
       registration = registrationFor(
-        offer.discoveredAt === null ? null : DISCOVERED,
+        offer.discoveredAt === null ? null : rightAnswerOf(offer.discoveredAt),
       );
     }
 
@@ -588,6 +623,7 @@ const settingUp = (start: Named, registered: boolean) => {
         agreed: offer.goesTo,
       },
       { id: 'c-1', secret: 's-1' },
+      offer.authorize,
     );
 
     if (begun === null || begun === 'offer-changed') {
@@ -696,8 +732,8 @@ const settingUp = (start: Named, registered: boolean) => {
       await destinations.settleBeforeChangeOf(TEAM, TRACKER);
       named = next;
     },
-    names: (server: AuthorizationServer) => {
-      discovered = server;
+    answersWrongly: (wrongly: boolean) => {
+      isWrong = wrongly;
     },
     runOut: async () => {
       now += TWO_HOURS;
@@ -781,6 +817,31 @@ const HISTORIES: readonly History[] = [
         steps,
       })),
   ),
+  // Another server names the address, one they agreed to only if they connect anew.
+  ...[
+    { before: false, registered: false },
+    { before: true, registered: false },
+    { before: true, registered: true },
+  ].flatMap((connected) =>
+    sequences<Step>(
+      [
+        'with an address that the files server names',
+        'with a discovered token address',
+        'connects',
+        'the token runs out',
+        'sends',
+      ],
+      3,
+    )
+      .filter((steps) =>
+        steps.includes('with an address that the files server names'),
+      )
+      .map((steps) => ({
+        start: 'with a discovered token address' as const,
+        ...connected,
+        steps,
+      })),
+  ),
 ];
 
 const labelOf = ({ start, before, registered, steps }: History): string =>
@@ -797,11 +858,11 @@ oracleProperty({
   id: 'connection-token-hosts',
   law: {
     statement:
-      'A token of a person reaches only the servers they agreed to when they connected last, and only while the integration names them. The refresh token reaches only the token address they agreed to. Where a server before did not store the address, it reaches the one that a server they agreed to names itself, and none that is written out. A server they agreed to goes on as before, also after it was away. For any other server nothing is sent, and the person is asked, with the host named, or with the full address of a token on a server they know. Where a server they agreed to names another token address itself, nothing goes there: the address they agreed to goes on, and they are asked to connect again only where it cannot. What an earlier server stored without an agreement counts as agreed to what the integration named before its first change.',
+      'A token of a person reaches only the servers they agreed to when they connected last, and only while the integration names them. The refresh token reaches only the token address they agreed to. Where a server before did not store the address, it reaches the one that a server they agreed to names itself, and none that another server names or that is written out. A server they agreed to goes on as before, also after it was away. For any other server nothing is sent, and the person is asked, with the host named, or with the full address of a token on a server they know. Where a server they agreed to names another token address itself, nothing goes there: the address they agreed to goes on, and they are asked to connect again only where it cannot. What an earlier server stored without an agreement counts as agreed to what the integration named before its first change.',
     authority:
       "integrations.token-hosts.spec.ts: 'sends the token of a person only to the hosts they connected for' and 'sends the refresh token of a person only where they connected, also when nobody makes a call'; integrations.connection-refresh.spec.ts: 'is refreshed at the address that was agreed to, and never at the new one' and 'keeps a connection that the agreed address refuses while its token is good, and refreshes it once the server answers as before'; connection-choice.spec.ts: 'asks the person to connect again for a server they did not agree to, and for no other one' and 'goes on after the token address changed until the token is over, and then asks'; agreed-destinations.service.ts: 'What is decided once stays, whatever the definition becomes'.",
     limits:
-      'Up to three steps from each start, or four where the integration first changes or where a server names another address for a while, with one person, two servers and one token address each. The change of a definition is the call that decides older connections, and then the new definition, without the handlers around them. Redirects, the variable with the token, reading API specs, MCP servers and the account of a team are in the specs of the integrations.',
+      'Up to three steps from each start, or four where the integration first changes or where a server names another address for a while, with one person, two servers and one token address each. That the server for files names the address of a token itself comes only after the server at api.example.com did, in up to three steps. The change of a definition is the call that decides older connections, and then the new definition, without the handlers around them. Redirects, the variable with the token, reading API specs, MCP servers, the account of a team and the addresses that a client of the deployment serves are in the specs of the integrations.',
   },
   owns: [
     'src/contexts/integrations/domain/value-objects/token-destinations.vo.ts#TokenDestinations.agreedInsteadOf',
@@ -835,9 +896,9 @@ oracleProperty({
       } else if (step === 'deleted') {
         await world.change(null);
       } else if (step === 'the server names another address') {
-        world.names(WRONG);
+        world.answersWrongly(true);
       } else if (step === 'the server answers as before') {
-        world.names(DISCOVERED);
+        world.answersWrongly(false);
       } else if (step === 'connects') {
         await world.connect();
       } else if (step === 'the token runs out') {

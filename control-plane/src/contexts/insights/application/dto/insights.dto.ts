@@ -22,6 +22,7 @@ import type {
   HumanLoadDeltas,
 } from '@insights/domain/services/human-load';
 import type { Spread } from '@insights/domain/services/measures';
+import type { AgentAnswers } from '@insights/domain/services/people-counts';
 import type {
   RunTally,
   TallyCounted,
@@ -181,10 +182,16 @@ export interface AdoptionDto {
   readonly people: readonly PersonUseDto[];
 }
 
+export interface AgentAnswersDto extends AgentAnswers {
+  // Null while there is no question that counts for or against agents.
+  readonly handledShare: number | null;
+}
+
 export interface InsightsPeopleDto {
   readonly period: PeriodDto;
   readonly load: HumanLoadDto;
   readonly loadChanges: HumanLoadDeltasDto;
+  readonly agentAnswers: AgentAnswersDto;
   readonly adoption: AdoptionDto;
 }
 

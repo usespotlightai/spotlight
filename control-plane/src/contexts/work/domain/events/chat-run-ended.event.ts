@@ -10,8 +10,11 @@ export class ChatRunEnded implements DomainEvent {
   constructor(
     readonly chatId: ChatId,
     readonly workspaceId: WorkspaceId,
-    readonly startedBy: UserId,
+    // The one person who can read the chat. Null when its team can.
+    readonly reader: UserId | null,
     readonly runId: RunId,
     readonly keptSession: boolean,
+    // By a person. Missing from an event of an older server.
+    readonly stopped = false,
   ) {}
 }

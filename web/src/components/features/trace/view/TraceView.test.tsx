@@ -438,7 +438,7 @@ describe('TraceView', () => {
 
       expect(screen.getByText('Cause')).toBeInTheDocument();
       expect(
-        screen.getByText(/did not accept the request\. Status: 401/),
+        screen.getByText(/rejected the request \(401\)/),
       ).toBeInTheDocument();
     });
   });

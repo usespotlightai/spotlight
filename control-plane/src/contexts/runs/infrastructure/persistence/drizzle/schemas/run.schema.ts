@@ -177,7 +177,10 @@ export const run = pgTable(
     startedFromAttempt: integer('started_from_attempt'),
     startedFromAt: timestamptz('started_from_at'),
     endHeads: jsonb('end_heads')
-      .$type<readonly CheckoutHeadParts[]>()
+      .$type<
+        // The attempt that reported it; none on a row an older server wrote.
+        readonly (CheckoutHeadParts & { readonly attempt?: number })[]
+      >()
       .notNull()
       .default([]),
     askedAPerson: boolean('asked_a_person').notNull().default(false),
@@ -367,6 +370,23 @@ export const runUsage = pgTable(
       'run_usage_measured_or_unknown',
       sql`(${table.unknownBecause} is null and ${table.steps} is not null and ${table.errors} is not null and ${table.changedLines} is not null and ${table.tools} is not null and ${table.metered} is not null) or (${table.unknownBecause} is not null and ${table.ms} is null and ${table.steps} is null and ${table.errors} is null and ${table.changedLines} is null and ${table.contextTokens} is null and ${table.contextWindow} is null and ${table.harnessCost} is null and ${table.harnessCurrency} is null and ${table.inputTokens} is null and ${table.outputTokens} is null and ${table.cacheReadTokens} is null and ${table.cacheWriteTokens} is null and ${table.tools} is null and ${table.metered} is null and ${table.spent} is null)`,
     ),
+  ],
+);
+
+// The running total of each harness session at the end of a run, so that a run which continues the session counts only what it adds.
+export const runSessionTotal = pgTable(
+  'run_session_total',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => run.id, { onDelete: 'cascade' }),
+    session: text('session').notNull(),
+    amount: amount('amount').notNull(),
+    currency: text('currency').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.session] }),
+    check('run_session_total_currency_code', isCurrencyCode(table.currency)),
   ],
 );
 

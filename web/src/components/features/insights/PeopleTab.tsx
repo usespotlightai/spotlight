@@ -3,10 +3,7 @@ import { InsightsSection } from '@/components/features/insights/InsightsSection'
 import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import { NoRunsInPeriod } from '@/components/features/insights/NoRunsInPeriod';
-import {
-  OVERVIEW_LAYOUT,
-  TILE_ROW,
-} from '@/components/features/insights/overview-layout';
+import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { PeopleSkeleton } from '@/components/features/insights/PeopleSkeleton';
 import { PeopleTable } from '@/components/features/insights/PeopleTable';
 import { useInsightsPeople } from '@/hooks/api/useInsightsPeople';
@@ -44,6 +41,62 @@ const adoptionNote = (adoption: InsightsPeople['adoption']): TooltipNote => ({
   ],
 });
 
+type AgentAnswers = NonNullable<InsightsPeople['agentAnswers']>;
+
+const handledNote = (
+  corrected: number,
+  reasons: NonNullable<AgentAnswers['reasons']>,
+): TooltipNote => ({
+  body: t('insights.peopleTab.handledTooltip'),
+  rows: (
+    [
+      [t('insights.peopleTab.corrected'), corrected],
+      [t('insights.peopleTab.tooLate'), reasons.tooLate],
+      [t('insights.peopleTab.runFailed'), reasons.runFailed],
+      [t('insights.peopleTab.saidNothing'), reasons.saidNothing],
+      [t('insights.peopleTab.atCeiling'), reasons.atCeiling],
+      [t('insights.peopleTab.agentPaused'), reasons.paused],
+      [t('insights.peopleTab.agentDeleted'), reasons.agentGone],
+      [t('insights.peopleTab.runStopped'), reasons.stopped],
+      [t('insights.peopleTab.neededAPerson'), reasons.needsAPerson],
+      [t('insights.peopleTab.reasonNotKnown'), reasons.notKnown],
+    ] as const
+  ).flatMap(([label, count]) =>
+    count > 0 ? [[label, formatCount(count)] as const] : [],
+  ),
+});
+
+function AgentAnswersTile({ answers }: { answers: AgentAnswers }) {
+  const { answered, passedOn, corrected, reasons } = answers;
+
+  // An old server does not say why people got a question, and counts every one of them as passed on.
+  if (!reasons) {
+    return (
+      <InsightsTile
+        label={t('insights.peopleTab.answeredByAgents')}
+        value={formatCount(answered)}
+        detail={t('insights.peopleTab.agentAnswersDetail', {
+          passedOn: formatCount(passedOn),
+          corrected: formatCount(corrected),
+        })}
+        tooltip={t('insights.peopleTab.agentAnswersTooltip')}
+      />
+    );
+  }
+
+  return (
+    <InsightsTile
+      label={t('insights.peopleTab.handledByAgents')}
+      value={formatShare(answers.handledShare)}
+      detail={t('insights.peopleTab.handledDetail', {
+        answered: formatCount(answered),
+        passedOn: formatCount(passedOn),
+      })}
+      tooltip={handledNote(corrected, reasons)}
+    />
+  );
+}
+
 type PeopleTabProps = {
   slug: string;
   teamId: string;
@@ -66,7 +119,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
     );
   }
 
-  const { load, loadChanges, adoption } = people.data;
+  const { load, loadChanges, agentAnswers, adoption } = people.data;
 
   if (load.tasks === 0 && adoption.activeCount === 0) {
     return (
@@ -79,10 +132,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
   return (
     <div className={OVERVIEW_LAYOUT}>
       <InsightsSection title={t('insights.peopleTab.loadTitle')}>
-        <InsightsTiles
-          label={t('insights.peopleTab.humanLoad')}
-          className={TILE_ROW}
-        >
+        <InsightsTiles label={t('insights.peopleTab.humanLoad')}>
           <InsightsTile
             label={t('insights.peopleTab.conversationsPerTask')}
             value={formatPer(load.asksPerTask)}
@@ -113,6 +163,8 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
             delta={shownDeltaOf(loadChanges.toAnswer)}
             drill={{ tab: 'traces', filter: { asked: 'true' } }}
           />
+          {/* An old server does not send it. */}
+          {agentAnswers && <AgentAnswersTile answers={agentAnswers} />}
           <InsightsTile
             label={t('insights.peopleTab.sentBackRate')}
             value={formatShare(load.sentBackRate)}

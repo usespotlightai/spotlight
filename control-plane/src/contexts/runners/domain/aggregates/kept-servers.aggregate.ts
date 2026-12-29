@@ -106,7 +106,7 @@ export class KeptServers extends EventRecorder {
     }
 
     const next = merged(
-      servers,
+      servers.map((each) => each.withCommandOf(this.serverOn(each.port))),
       this.state.servers.filter((each) => each.keptIn(sandboxId)),
     );
 

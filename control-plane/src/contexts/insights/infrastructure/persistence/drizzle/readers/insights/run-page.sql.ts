@@ -12,7 +12,9 @@ import type { Window } from '@insights/domain/value-objects/insights-period.vo';
 import type { RunHumanAction } from '@insights/domain/value-objects/person-action.vo';
 import type { RunEnding } from '@insights/domain/value-objects/run-ending';
 import { usageOf } from '@insights/infrastructure/persistence/drizzle/mappers/run-parts.mapper';
+import { questionReachedPeopleAt } from '@insights/infrastructure/persistence/drizzle/readers/insights/inbox.sql';
 import {
+  atWithin,
   failed,
   withResolution,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
@@ -154,7 +156,7 @@ const askedWithin = (window: TeamWindow, asked: Window | null) =>
     ? undefined
     : inArray(
         runFact.taskId,
-        sql`(select ${taskAction.taskId} from ${taskAction} where ${taskAction.workspaceId} = ${window.workspaceId.value} and exists (select 1 from jsonb_array_elements(${taskAction.asks}) as ask where (ask->>'at')::timestamptz >= ${asked.from.toISOString()}::timestamptz and (ask->>'at')::timestamptz < ${asked.to.toISOString()}::timestamptz))`,
+        sql`(select ${taskAction.taskId} from ${taskAction} where ${taskAction.workspaceId} = ${window.workspaceId.value} and exists (select 1 from jsonb_array_elements(${taskAction.asks}) as ask(value) where ${atWithin(questionReachedPeopleAt(sql`ask.value`), asked)}))`,
       );
 
 const filtered = (window: TeamWindow, filter: RunFilter): SQL | undefined =>

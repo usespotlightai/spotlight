@@ -140,6 +140,25 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says that no canary runs beside a commit that Spotlight did not write, whatever else would decide', () => {
+    for (const over of [
+      {},
+      { replaysUntrusted: true },
+      { controlUntold: true },
+    ]) {
+      expect(
+        SearchResultWording.opened({
+          ...PICKED,
+          objective: 'pattern',
+          forCanary: { kind: 'person', because: 'other-commit', days: 9 },
+          ...over,
+        }).points[1],
+      ).toBe(
+        'The latest commit of its pull request is not the one Spotlight wrote, so no canary runs. Judge the change yourself.',
+      );
+    }
+  });
+
   it('says in one sentence that replays here can’t be trusted, so a low-risk change tries on live work (R11-P2-61)', () => {
     const second = (forCanary: PickedResult['forCanary']) =>
       SearchResultWording.opened({
@@ -276,6 +295,28 @@ describe('SearchResultWording', () => {
       'Live config: 25% success on 6 searched tasks.',
       'Spotlight did not finish the replay of asked: the search used all its iterations first. So far: 100% success on 1 of 6 searched tasks.',
     ]);
+  });
+
+  it('says that the result of checks was lost, never that they did not run', () => {
+    const pointsOf = (skipped: SearchSummary['checks']['skipped']) =>
+      SearchResultWording.declined(
+        'Build',
+        'no-candidate',
+        [{ ...REQUESTED, replayed: null }],
+        { ...SUMMARY, checks: { ran: 7, skipped } },
+      ).points;
+
+    expect(pointsOf([{ skip: 'result-lost', runs: 1 }])).toContain(
+      'Spotlight lost the result of the checks in 1 of 8 replayed runs. A run without a check result counts only when the judge fails it.',
+    );
+    expect(
+      pointsOf([
+        { skip: 'checkout-failed', runs: 2 },
+        { skip: 'result-lost', runs: 1 },
+      ]),
+    ).toContain(
+      'Checks did not run in 2 of 10 replayed runs: the checkout failed. Spotlight lost the result of the checks in 1 of 10 replayed runs. A run without a check result counts only when the judge fails it.',
+    );
   });
 
   it('tells each reason checks did not run, and what the search spent of its ceiling when another iteration did not fit', () => {
@@ -424,7 +465,7 @@ describe('SearchResultWording', () => {
         set: { lack: 'sides' },
       }),
     ).toBe(
-      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',
+      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Review more first runs at this station and accept them or send them back.',
     );
     expect(
       uncalibrated({
@@ -432,7 +473,7 @@ describe('SearchResultWording', () => {
         misses: [{ figure: 'sent-back', count: 5, of: 8, bar: 0.3 }],
       }),
     ).toBe(
-      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(
       uncalibrated({
@@ -448,7 +489,7 @@ describe('SearchResultWording', () => {
         ],
       }),
     ).toBe(
-      'The judge passed every sent-back task it saw: 2 of 2 runs. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'The judge passed every sent-back task it saw: 2 of 2 runs. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(uncalibrated(null)).toMatch(
       /^Replays of the live config did not track/,
@@ -473,7 +514,7 @@ describe('SearchResultWording', () => {
         gateShort: { needed: 6, found: 2, days: 21 },
       }),
     ).toBe(
-      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came. It is not known whether a candidate fixes the pattern.',
+      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came that it could replay. It is not known whether a candidate fixes the pattern.',
     );
   });
 
@@ -497,8 +538,7 @@ describe('SearchResultWording', () => {
       'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
     ]);
     expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
-      headline:
-        'A candidate for the Build station needs a person before it becomes a config change',
+      headline: 'Review the proposed configuration for the Build station',
       points: [
         'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
         expect.stringContaining(

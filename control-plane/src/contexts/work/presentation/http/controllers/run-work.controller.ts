@@ -35,10 +35,12 @@ import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
 import { ReceivedJsonPipe } from '@platform/http/pipes/received-json.pipe';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
+import { PublishArtifactCommand } from '@work/application/commands/artifact.commands';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
 import { GrantRunAttachmentUploadCommand } from '@work/application/commands/grant-run-attachment-upload.command';
 import { ReplyToReviewCommentCommand } from '@work/application/commands/reply-to-review-comment.command';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
+import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
 import type { AttachmentUploadDto } from '@work/application/dto/attachment.dto';
 import type { PendingMessageDto } from '@work/application/dto/pending-message.dto';
 import type { PermissionAnswerDto } from '@work/application/dto/permission-answer.dto';
@@ -51,6 +53,8 @@ import { PendingMessagesQuery } from '@work/application/queries/pending-messages
 import { ReadRunAttachmentQuery } from '@work/application/queries/read-run-attachment.query';
 import { ReadRunnerHistoryQuery } from '@work/application/queries/read-runner-history.query';
 import { ReadRunnerTraceQuery } from '@work/application/queries/read-runner-trace.query';
+import { PublishArtifactRequestDto } from '@work/presentation/http/dto/artifact.request.dto';
+import { PublishedArtifactResponseDto } from '@work/presentation/http/dto/artifact.response.dto';
 import { GrantRunAttachmentUploadRequestDto } from '@work/presentation/http/dto/attachment.request.dto';
 import { AttachmentUploadResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import {
@@ -190,6 +194,45 @@ export class RunWorkController {
       granted.url,
       granted.headers,
     );
+  }
+
+  @Post('runs/:runId/artifacts')
+  @ApiOperation({
+    operationId: 'publishRunArtifact',
+    summary: 'Publish an uploaded file as an artifact of the run’s agent',
+    description:
+      'The same title in the same chat makes a new version. The same file again makes none.',
+  })
+  @ApiCreatedResponse({ type: PublishedArtifactResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such run, or not this runner’s run to publish from',
+  })
+  @ApiConflictResponse({ description: 'This run can’t publish' })
+  @ApiUnprocessableEntityResponse({
+    description: 'No such file, or no usable title',
+  })
+  async publishArtifact(
+    @Param('runId') runId: string,
+    @CurrentMachine() runnerId: string,
+    @Body() body: PublishArtifactRequestDto,
+  ): Promise<PublishedArtifactResponseDto> {
+    const published = await this.commandBus.execute<
+      PublishArtifactCommand,
+      PublishedArtifactDto | null
+    >(
+      new PublishArtifactCommand(
+        runId,
+        runnerId,
+        nonEmpty(body.title) ? body.title : null,
+        body.file ?? '',
+      ),
+    );
+
+    if (!published) {
+      throw new NotFoundException();
+    }
+
+    return new PublishedArtifactResponseDto(published);
   }
 
   @Get('runs/:runId/trace/:taskId')

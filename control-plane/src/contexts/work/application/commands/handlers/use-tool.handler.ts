@@ -9,7 +9,8 @@ import type {
 } from '@shared-kernel/application/ports/effects.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import {
-  performOnce,
+  isSameEffect,
+  performOnceAs,
   type Settling,
 } from '@shared-kernel/application/services/perform-once';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -50,6 +51,13 @@ import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import type { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { ToolOutput } from '@work/domain/value-objects/tool-output.vo';
+
+interface Using {
+  readonly run: LeasedRunFacts;
+  readonly runnerId: string;
+  readonly tool: Tool;
+  readonly resolved: ResolvedTool;
+}
 
 const settlingOf = (result: ToolCallResultDto): Settling => {
   if (result.outcome === 'answered') {
@@ -140,24 +148,17 @@ export class UseToolHandler implements CommandHandlerPort<
       const accepted = declared.accept(rest, (input) =>
         resolved.defaultFor(input),
       );
-      const effect = declared.readOnly
-        ? null
-        : {
-            scope: RunEffectScopes.ofTool(run.runId, tool),
-            key: resolved.effectKey(accepted),
-            request: accepted.values,
-          };
-      const found = effect
-        ? await this.effects.find(effect)
-        : ({ state: 'none' } as const);
-      const earlier =
-        effect && found.state === 'started'
-          ? await this.reconciled(
-              { run, runnerId: command.runnerId, tool, resolved },
-              { effect, startedAt: found.startedAt },
-              accepted,
-            )
-          : found;
+      const using = { run, runnerId: command.runnerId, tool, resolved };
+      const effectOf = (each: ToolInputs): Effect | null =>
+        declared.readOnly
+          ? null
+          : {
+              scope: RunEffectScopes.ofTool(run.runId, tool),
+              key: resolved.effectKey(each),
+              request: each.values,
+            };
+      const asked = effectOf(accepted);
+      const earlier = await this.earlierOf(using, asked, accepted);
 
       if (earlier.state !== 'none') {
         return this.answeredBefore(tool, earlier, resolved.actingAs);
@@ -178,14 +179,33 @@ export class UseToolHandler implements CommandHandlerPort<
       }
 
       let inputs = accepted;
+      let sent = asked;
+      let sentEarlier: EffectRecord = { state: 'none' };
 
       try {
         if (cleared.edited) {
           inputs = declared.accept(cleared.edited.values, (input) =>
             resolved.defaultFor(input),
           );
-        }
+          sent = effectOf(inputs);
 
+          // The run may have made the changed call itself before.
+          if (asked && sent && !isSameEffect(asked, sent)) {
+            sentEarlier = await this.earlierOf(using, sent, inputs);
+          }
+        }
+      } catch (error) {
+        await cleared.returned();
+        throw error;
+      }
+
+      if (sentEarlier.state !== 'none') {
+        await cleared.returned();
+
+        return this.answeredBefore(tool, sentEarlier, resolved.actingAs);
+      }
+
+      try {
         const taskView = await this.taskViewOf(run);
         const decision: HookDecision = taskView
           ? await this.hooks.before(taskView, {
@@ -208,17 +228,18 @@ export class UseToolHandler implements CommandHandlerPort<
       let result: ToolCallResultDto;
 
       try {
-        const performed = effect
-          ? await performOnce(
-              this.effects,
-              effect,
-              () => resolved.call(inputs),
-              settlingOf,
-            )
-          : ({
-              kind: 'performed',
-              result: await resolved.call(inputs),
-            } as const);
+        const performed =
+          asked && sent
+            ? await performOnceAs(
+                this.effects,
+                { asked, sent },
+                () => resolved.call(inputs),
+                settlingOf,
+              )
+            : ({
+                kind: 'performed',
+                result: await resolved.call(inputs),
+              } as const);
 
         if (performed.kind !== 'performed') {
           await cleared.returned();
@@ -290,14 +311,25 @@ export class UseToolHandler implements CommandHandlerPort<
     }
   }
 
+  private async earlierOf(
+    using: Using,
+    effect: Effect | null,
+    inputs: ToolInputs,
+  ): Promise<EffectRecord> {
+    if (!effect) {
+      return { state: 'none' };
+    }
+
+    const found = await this.effects.find(effect);
+
+    return found.state === 'started'
+      ? this.reconciled(using, { effect, startedAt: found.startedAt }, inputs)
+      : found;
+  }
+
   // The tool looks up what the earlier call did, once that call has ended: what took effect is the answer, and what took none may be called again.
   private async reconciled(
-    using: {
-      readonly run: LeasedRunFacts;
-      readonly runnerId: string;
-      readonly tool: Tool;
-      readonly resolved: ResolvedTool;
-    },
+    using: Using,
     claim: { readonly effect: Effect; readonly startedAt: Date },
     inputs: ToolInputs,
   ): Promise<EffectRecord> {
@@ -321,7 +353,8 @@ export class UseToolHandler implements CommandHandlerPort<
     const reconciliation = await resolved.reconcile(inputs, claim.startedAt);
 
     if (reconciliation.kind === 'no-effect') {
-      await this.effects.release(claim.effect);
+      // Another call may have looked it up too, and be under way since.
+      await this.effects.release(claim.effect, claim.startedAt);
 
       return { state: 'none' };
     }

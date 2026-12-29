@@ -2,6 +2,7 @@ import {
   type CanaryOutlook,
   canaryRouteOf,
   type ProposedChange,
+  testingWhatItHolds,
 } from '@replays/domain/services/canary-route';
 import {
   catastropheBoundOf,
@@ -182,5 +183,24 @@ describe('canaryRouteOf (DOP-16)', () => {
       because: 'canary-off',
       days: null,
     });
+  });
+});
+
+describe('testingWhatItHolds', () => {
+  const CANARY = { kind: 'canary', days: 9 } as const;
+
+  it('leaves a change to a person whose pull request holds another commit, as the canary would not test what merges', () => {
+    expect(testingWhatItHolds(CANARY, true)).toEqual(CANARY);
+    expect(testingWhatItHolds(CANARY, false)).toEqual({
+      kind: 'person',
+      because: 'other-commit',
+      days: 9,
+    });
+  });
+
+  it('leaves a change that runs no canary as it is', () => {
+    const person = canaryRouteOf(UNDECIDABLE, { ...REMOVAL, aim: null });
+
+    expect(testingWhatItHolds(person, false)).toEqual(person);
   });
 });

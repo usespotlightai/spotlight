@@ -5,6 +5,7 @@ import { SecretAwaitingValueError } from '@secrets/domain/exceptions/secret-awai
 import { SecretInUseError } from '@secrets/domain/exceptions/secret-in-use.error';
 import { SecretNotBoundError } from '@secrets/domain/exceptions/secret-not-bound.error';
 import { SecretNotInjectableError } from '@secrets/domain/exceptions/secret-not-injectable.error';
+import { SecretPortNotServedError } from '@secrets/domain/exceptions/secret-port-not-served.error';
 import { SecretSandboxNotAllowedError } from '@secrets/domain/exceptions/secret-sandbox-not-allowed.error';
 import { SecretValueFromTerraformError } from '@secrets/domain/exceptions/secret-value-from-terraform.error';
 import { SecretVersionConflictError } from '@secrets/domain/exceptions/secret-version-conflict.error';
@@ -730,6 +731,43 @@ describe('Secret', () => {
         stored().injectedFor('http://api.linear.app/graphql', value),
       ).toThrow(SecretNotBoundError);
     });
+
+    it('is injected over https with port 443 written out', () => {
+      expect(
+        revealedOf(
+          stored().injectedFor('https://api.linear.app:443/graphql', value),
+        ).bare,
+      ).toBe('lin_api_1');
+    });
+
+    it('is never injected on another port of its host, and says what to do', () => {
+      expect(() =>
+        stored().injectedFor('https://api.linear.app:8443/graphql', value),
+      ).toThrow(
+        new SecretPortNotServedError(
+          'LINEAR_API_KEY',
+          'api.linear.app',
+          '8443',
+        ),
+      );
+      expect(() =>
+        stored().injectedFor('https://api.linear.app:8443/graphql', value),
+      ).toThrow(
+        'Secret LINEAR_API_KEY is bound to api.linear.app, but only on port 443. Spotlight did not send it to port 8443. Serve the address on port 443, and remove the port from the URL.',
+      );
+    });
+
+    it.each([
+      ['https://sentry.io:8443/', 'https://sentry.io:8443'],
+      ['http://api.linear.app:8080/', 'http://api.linear.app:8080'],
+    ])(
+      'names the address where the port is not all that is wrong: %s',
+      (url, named) => {
+        expect(() => stored().injectedFor(url, value)).toThrow(
+          `Secret LINEAR_API_KEY is not bound to ${named}.`,
+        );
+      },
+    );
 
     it('is never injected where its value would break the header', () => {
       expect(() =>

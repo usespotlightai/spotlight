@@ -458,4 +458,29 @@ describe('the notice of a surfaced pattern', () => {
       }),
     ]);
   });
+
+  it('resolves the notice of the revert that a pattern no longer waits because of, and no other', async () => {
+    const resolved: unknown[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        resolve: async (each) => {
+          resolved.push(each);
+        },
+      }),
+    ).revertPassed(
+      PLACE.patternId,
+      PLACE.teamId,
+      new Date('2026-12-02T03:34:50.000Z'),
+    );
+
+    expect(resolved).toEqual([
+      {
+        teamId: PLACE.teamId,
+        form: 'pattern',
+        subject: 'pattern pattern_1 fix reverted 2026-12-02T03:34:50.000Z',
+        endedAt: null,
+      },
+    ]);
+  });
 });

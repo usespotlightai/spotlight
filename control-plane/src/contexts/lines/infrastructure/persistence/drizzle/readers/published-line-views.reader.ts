@@ -1,5 +1,6 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { StoredLine } from '@lines/application/contracts/stored-line.contract';
+import { LinesKeepChangingError } from '@lines/application/errors/lines-keep-changing.error';
 import { LineViewMapper } from '@lines/application/mappers/line-view.mapper';
 import {
   type ContentHashPort,
@@ -8,8 +9,8 @@ import {
 import type { PublishedLineViewsPort } from '@lines/application/ports/published-line-views.port';
 import {
   hydratedLines,
-  lineAssemblerFor,
   type LineRow,
+  linesToAssemble,
 } from '@lines/infrastructure/persistence/drizzle/line-hydration';
 import {
   line,
@@ -35,7 +36,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { eq, gt, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, gt, inArray, type SQL } from 'drizzle-orm';
 
 const TOLD_EVERY_MS = 60 * 60_000;
 
@@ -114,13 +115,14 @@ export class DrizzlePublishedLineViews implements PublishedLineViewsPort {
   private async readableWhere(
     where: SQL | undefined,
   ): Promise<readonly LineView[]> {
-    const rows = await this.rowsWhere(where);
+    const { rows, changing, lineOf } = await linesToAssemble(
+      this.context,
+      (among) => this.rowsWhere(and(where, among)),
+    );
 
-    if (rows.length === 0) {
-      return [];
+    for (const row of changing) {
+      this.tell(row, new LinesKeepChangingError([row.id]));
     }
-
-    const lineOf = await lineAssemblerFor(this.context, rows);
 
     return rows.flatMap((row) => {
       try {
@@ -147,9 +149,11 @@ export class DrizzlePublishedLineViews implements PublishedLineViewsPort {
   private async viewsWhere(
     where: SQL | undefined,
   ): Promise<readonly LineView[]> {
-    return (await hydratedLines(this.context, await this.rowsWhere(where))).map(
-      (each) => LineViewMapper.of(each, this.hash),
+    const lines = await hydratedLines(this.context, (among) =>
+      this.rowsWhere(and(where, among)),
     );
+
+    return lines.map((each) => LineViewMapper.of(each, this.hash));
   }
 
   private rowsWhere(where: SQL | undefined): Promise<LineRow[]> {

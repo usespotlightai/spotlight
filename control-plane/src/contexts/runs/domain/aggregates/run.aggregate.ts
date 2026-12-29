@@ -237,6 +237,8 @@ export class Run extends EventRecorder {
     readonly queuedAt: Date,
     readonly createdAt: Date,
     readonly endHeads: readonly CheckoutHead[],
+    // The attempt that reported them: a later attempt that reports none keeps them.
+    readonly endHeadsAttempt: number | null,
     readonly spent: TimeSpent,
     // The pool or trust of the runner that claimed the run last.
     readonly ranOn: RunnerSource | null,
@@ -302,6 +304,7 @@ export class Run extends EventRecorder {
       input.now,
       input.now,
       [],
+      null,
       TimeSpent.none(),
       null,
     );
@@ -445,6 +448,7 @@ export class Run extends EventRecorder {
     queuedAt: Date;
     createdAt: Date;
     endHeads?: readonly CheckoutHead[];
+    endHeadsAttempt?: number | null;
     spent: TimeSpent;
     ranOn?: RunnerSource | null;
   }): Run {
@@ -485,6 +489,7 @@ export class Run extends EventRecorder {
       input.queuedAt,
       input.createdAt,
       input.endHeads ?? [],
+      input.endHeadsAttempt ?? null,
       input.spent,
       input.ranOn ?? null,
     );
@@ -1380,8 +1385,11 @@ export class Run extends EventRecorder {
 
   private headsIn(report: HandoverReport): {
     endHeads?: readonly CheckoutHead[];
+    endHeadsAttempt?: number;
   } {
-    return report.heads.length > 0 ? { endHeads: report.heads } : {};
+    return report.heads.length > 0
+      ? { endHeads: report.heads, endHeadsAttempt: this.attempt.number }
+      : {};
   }
 
   turnAt(attempt: RunAttempt): RunTurn | null {
@@ -1967,6 +1975,13 @@ export class Run extends EventRecorder {
     return this.isLeasedBy(by) && attempt.equals(this.attempt);
   }
 
+  // A runner holds this attempt or can still claim it, also after another one gave it back.
+  isOpenOn(attempt: RunAttempt): boolean {
+    return (
+      (this.isLeased || this.state === 'queued') && attempt.equals(this.attempt)
+    );
+  }
+
   // The platform pool takes it only with the permission of the operator.
   get usesSecrets(): boolean {
     return this.spec.usesSecrets;
@@ -2036,6 +2051,7 @@ export class Run extends EventRecorder {
     askedAPerson?: boolean;
     queuedAt?: Date;
     endHeads?: readonly CheckoutHead[];
+    endHeadsAttempt?: number;
     spent?: TimeSpent;
     ranOn?: RunnerSource | null;
   }): Run {
@@ -2063,6 +2079,7 @@ export class Run extends EventRecorder {
       part.queuedAt ?? this.queuedAt,
       this.createdAt,
       part.endHeads ?? this.endHeads,
+      part.endHeadsAttempt ?? this.endHeadsAttempt,
       part.spent ?? this.spent,
       part.ranOn !== undefined ? part.ranOn : this.ranOn,
     );

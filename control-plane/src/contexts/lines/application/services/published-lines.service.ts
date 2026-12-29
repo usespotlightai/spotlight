@@ -12,6 +12,8 @@ import type {
 } from '@lines/application/ports/lines.port';
 import type { PublishedLineViewsPort } from '@lines/application/ports/published-line-views.port';
 import type { CatalogDenials } from '@lines/application/services/catalog-denials.service';
+import { lineRejection } from '@lines/application/services/line-rejections';
+import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import { reconcileLine } from '@lines/domain/services/reconcile-line';
 import { TaskCounts } from '@lines/domain/value-objects/stranded-station';
@@ -140,13 +142,25 @@ export class PublishedLines implements LinesPort {
       return { ok: false, problems: denied.map(rerooted(place)) };
     }
 
-    const candidate = reconcileLine({
-      existing: line,
-      plan: compiled.line,
-      taskCounts: TaskCounts.NONE,
-      newId: () => this.ids.generate(),
-      by: ChangeActor.spotlight(line.workspaceId),
-    });
+    let candidate: Line;
+
+    try {
+      candidate = reconcileLine({
+        existing: line,
+        plan: compiled.line,
+        taskCounts: TaskCounts.NONE,
+        newId: () => this.ids.generate(),
+        by: ChangeActor.spotlight(line.workspaceId),
+      });
+    } catch (error) {
+      const rejected = lineRejection(line.key.value, error);
+
+      if (rejected?.outcome === 'invalid') {
+        return { ok: false, problems: rejected.problems };
+      }
+
+      throw error;
+    }
 
     return candidate.stationAt(station.id)
       ? {

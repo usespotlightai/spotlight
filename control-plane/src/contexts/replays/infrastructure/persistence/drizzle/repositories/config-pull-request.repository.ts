@@ -168,6 +168,7 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
     }),
     retries: row.retries,
     lastCommit,
+    madeFiles: row.madeFiles ?? [],
     canaryRoute: row.canaryRoute,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -210,6 +211,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   errorWanted: aggregate.reason?.wanted ?? null,
   retries: aggregate.retries,
   lastCommit: aggregate.lastCommit,
+  madeFiles: aggregate.madeFiles.length > 0 ? aggregate.madeFiles : null,
   canaryRoute: aggregate.canaryRoute,
   dueAt: aggregate.dueAt,
   blockedSince: aggregate.blockedSince,
@@ -451,6 +453,28 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
         isNull(configPullRequest.revertedAt),
       ),
     );
+  }
+
+  async madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]> {
+    const rows = await this.context.db
+      .select({ madeFiles: configPullRequest.madeFiles })
+      .from(configPullRequest)
+      .where(
+        and(
+          eq(configPullRequest.stationId, stationId.value),
+          eq(configPullRequest.state, 'merged'),
+          eq(
+            sql`lower(${configPullRequest.repository})`,
+            repository.value.toLowerCase(),
+          ),
+          isNotNull(configPullRequest.madeFiles),
+        ),
+      );
+
+    return rows.flatMap((each) => each.madeFiles ?? []);
   }
 
   mergedOnLine(

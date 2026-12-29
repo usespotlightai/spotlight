@@ -33,7 +33,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the pools' }),
+      await canvas.findByRole('status', { name: 'Loading pools' }),
     ).toBeVisible();
   },
 };

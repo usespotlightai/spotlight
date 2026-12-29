@@ -88,6 +88,8 @@ export interface JudgeConsistency {
   readonly pending: number;
   readonly agreement: number | null;
   readonly unstable: boolean;
+  // Every second judging is back and none has two verdicts to compare, as when the team's judge changed meanwhile: only another calibration reads it.
+  readonly unread: boolean;
   readonly readAt: Date;
   // A newer replay of the live config, of the kind a calibration reads, by when it ended, whose runs are not all judged twice yet: the reading above is older than the station's.
   readonly newer: { readonly replayId: ReplayId; readonly at: Date } | null;
@@ -273,15 +275,18 @@ const judgeConsistencyOf = (
   const compared = requested.filter((each) => each.judgeAgreed !== null);
   const agreed = compared.filter((each) => each.judgeAgreed === true).length;
   const agreement = compared.length > 0 ? agreed / compared.length : null;
+  const pending = requested.filter(
+    (each) => each.secondJudging?.pending === true,
+  ).length;
 
   return {
     replayId: calibration.id,
     compared: compared.length,
     agreed,
-    pending: requested.filter((each) => each.secondJudging?.pending === true)
-      .length,
+    pending,
     agreement,
     unstable: agreement !== null && agreement < JUDGE_UNSTABLE_BELOW,
+    unread: agreement === null && pending === 0,
     readAt: endedAt(calibration),
     newer:
       newest && !newest.id.equals(calibration.id)

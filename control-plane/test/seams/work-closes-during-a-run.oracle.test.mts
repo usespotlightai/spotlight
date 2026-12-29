@@ -221,7 +221,7 @@ oracleProperty({
     authority:
       "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note', 'completes the task at once when a person closes its pull request' and 'drops a completion that waited when the last pull request closes unmerged during a run and the line leads that to %s'.",
     limits:
-      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, and no person holds the task. A person makes each merge. The notes that the task keeps are not checked. What arrives after the run ends is not checked. A person who moves the task between the two messages of a close clears the hold, and the happening then acts from the new station.',
+      'Two pull requests in two repositories, up to four openings and closes, each told before the next; work-moves-on-close has those that are told late. So it is not reached, as it takes five, that a completion which waited is dropped for good once a pull request opens again, and that bots then close them all. Spotlight knows of each opening before the run ends. The run does not fail, and no person holds the task. A person makes each merge. The notes that the task keeps are not checked. What arrives after the run ends is not checked. A person who moves the task between the two messages of a close clears the hold, and the happening then acts from the new station.',
   },
   owns: [
     'src/contexts/work/domain/services/reaction-for.ts#happened',
@@ -357,6 +357,7 @@ oracleProperty({
               {
                 at,
                 voice: Voice.world(),
+                fromOutside: false,
                 attachments: [],
                 ranksAtDestination: [],
                 members: TeamMembers.of([]),

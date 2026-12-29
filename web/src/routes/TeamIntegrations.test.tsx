@@ -242,12 +242,32 @@ beforeEach(() => {
 });
 
 describe('TeamIntegrations', () => {
+  it('says how to define an integration while the team has none', () => {
+    showing();
+
+    expect(
+      screen.getByRole('link', { name: 'spotlight_integration' }),
+    ).toHaveAttribute(
+      'href',
+      expect.stringContaining('/docs/reference/terraform/integration'),
+    );
+  });
+
+  it('leaves that out once the team has an integration', () => {
+    configuration.mockReturnValue(read([integration()]));
+    showing();
+
+    expect(
+      screen.queryByRole('link', { name: 'spotlight_integration' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps the shape of the list while it loads', () => {
     configuration.mockReturnValue(undefined);
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the integrations' }),
+      screen.getByRole('status', { name: 'Loading integrations' }),
     ).toBeInTheDocument();
   });
 
@@ -257,7 +277,7 @@ describe('TeamIntegrations', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Integrations could not be loaded.',
+      'Couldn’t load integrations.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -311,7 +331,6 @@ describe('TeamIntegrations', () => {
   it('says which repositories the App can access, and keeps managing it in the opened row', async () => {
     showing();
 
-    expect(screen.getByText('Can access 2 repositories')).toBeInTheDocument();
     expect(
       head('GitHub').queryByRole('link', { name: 'Manage on GitHub' }),
     ).not.toBeInTheDocument();
@@ -363,10 +382,9 @@ describe('TeamIntegrations', () => {
     configuration.mockReturnValue(read([integration()]));
     showing();
 
-    expect(screen.getByText('Receives events')).toBeInTheDocument();
-
     const opened = await opening('PagerDuty');
 
+    expect(fact(opened, 'Account')).toHaveTextContent('Not needed');
     expect(
       within(opened).queryByText('Team account', { selector: 'dt' }),
     ).not.toBeInTheDocument();
@@ -443,12 +461,11 @@ describe('TeamIntegrations', () => {
     );
     showing();
 
-    expect(screen.getByText('Acts as the team · 24 tools')).toBeInTheDocument();
-
-    const team = fact(await opening('Honeycomb'), 'Team account');
+    const opened = await opening('Honeycomb');
+    const team = fact(opened, 'Team account');
 
     expect(team).toHaveTextContent('acme-production');
-    expect(team).toHaveTextContent('Agents’ tools act as this account.');
+    expect(team).toHaveTextContent('Agent tools use this account.');
   });
 
   it('says the team account was made through another OAuth app, and asks to connect again', async () => {
@@ -477,14 +494,14 @@ describe('TeamIntegrations', () => {
     configuration.mockReturnValue(read([integration()]));
     showing();
 
-    await userEvent.click(screen.getByText('Receives events'));
+    await userEvent.click(row('PagerDuty'));
 
     expect(screen.getByRole('button', { name: 'PagerDuty' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
 
-    await userEvent.click(screen.getByText('Receives events'));
+    await userEvent.click(row('PagerDuty'));
 
     expect(screen.getByRole('button', { name: 'PagerDuty' })).toHaveAttribute(
       'aria-expanded',
@@ -508,17 +525,15 @@ describe('TeamIntegrations', () => {
     showing();
 
     expect(
-      screen.getByRole('img', { name: 'Could not be read' }),
+      screen.getByRole('img', { name: 'Unavailable' }),
     ).toHaveAccessibleDescription(
-      'Its GraphQL schema could not be read: api.linear.app answered 401.',
+      'GraphQL schema could not be read: api.linear.app answered 401.',
     );
   });
 
   it('asks a person to connect their own account where tools act as each person', async () => {
     configuration.mockReturnValue(read([personal()]));
     showing();
-
-    expect(screen.getByText('Acts as each person')).toBeInTheDocument();
 
     await userEvent.click(
       head('Linear').getByRole('button', {
@@ -555,17 +570,17 @@ describe('TeamIntegrations', () => {
 
     expect(
       head('Linear').getByRole('button', {
-        name: 'Connect your account again for Linear',
+        name: 'Reconnect your Linear account',
       }),
     ).toBeEnabled();
     const account = fact(await opening('Linear'), 'Your account');
     expect(
       within(account).getByRole('button', {
-        name: 'Connect your account again for Linear',
+        name: 'Reconnect your Linear account',
       }),
     ).toBeEnabled();
     expect(account).toHaveTextContent(
-      'Linear was changed and now also uses files.example.com. Connect again to allow it. Until then, tools that need this host wait.',
+      'Linear now uses files.example.com. Reconnect to grant access and resume tools that need it.',
     );
   });
 
@@ -582,13 +597,13 @@ describe('TeamIntegrations', () => {
         }),
       ]),
     );
-    const again = { name: 'Connect team account again for Slack' };
+    const again = { name: 'Reconnect team account for Slack' };
     const { unmount } = showing();
 
     expect(head('Slack').getByRole('button', again)).toBeEnabled();
     const account = fact(await opening('Slack'), 'Team account');
     expect(account).toHaveTextContent(
-      'The team account is not allowed for files.example.com yet. Connect it again.',
+      'Reconnect the team account to allow access to files.example.com.',
     );
     expect(within(account).getByRole('button', again)).toBeEnabled();
 
@@ -598,7 +613,7 @@ describe('TeamIntegrations', () => {
 
     expect(head('Slack').queryByRole('button', again)).not.toBeInTheDocument();
     expect(fact(await opening('Slack'), 'Team account')).toHaveTextContent(
-      'The team account is not allowed for files.example.com yet. An admin must connect it again.',
+      'An admin needs to reconnect the team account to allow access to files.example.com.',
     );
   });
 
@@ -708,7 +723,7 @@ describe('TeamIntegrations', () => {
     const people = fact(await opening('Linear'), 'People');
 
     expect(people).toHaveTextContent('Sam Rivera');
-    expect(people).toHaveTextContent('Not connected: Maya Chen');
+    expect(people).not.toHaveTextContent('Maya Chen');
   });
 
   it('keeps Connect team account after a failed connect, with no inline error', async () => {

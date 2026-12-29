@@ -9,6 +9,7 @@ import { Tag } from '@/components/shared/Tag';
 import type { Decision } from '@/lib/decision';
 import type { Disputing } from '@/lib/decisions-context';
 import { t } from '@/lib/i18n';
+import { disputeText, useKeptTexts } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 
@@ -25,7 +26,9 @@ export function DecisionThread({
   reasoningAt,
   disputing,
 }: DecisionThreadProps) {
-  const [replying, setReplying] = useState(false);
+  const kept = useKeptTexts();
+  const keepAs = disputeText(decision.id, path);
+  const [replying, setReplying] = useState(() => kept?.has(keepAs) ?? false);
   const disputes = decision.disputes.filter((each) => each.path === path);
 
   return (
@@ -89,13 +92,17 @@ export function DecisionThread({
         label={t('decisions.decisionThread.replyTo', {
           title: decision.title,
         })}
+        keepAs={keepAs}
         open={replying}
         onOpenChange={setReplying}
         pending={disputing.pending}
         onSubmit={(reason) =>
           void disputing
             .dispute(decision.id, path, reason)
-            .then(() => setReplying(false))
+            .then(() => {
+              kept?.delete(keepAs);
+              setReplying(false);
+            })
             .catch(() => undefined)
         }
       />

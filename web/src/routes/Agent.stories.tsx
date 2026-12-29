@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -32,7 +32,7 @@ type ChatsArgs = {
 };
 
 const meta = {
-  title: 'Team/Agent/Chats',
+  title: 'Team/Agent/Without an agent',
   ...pageStory<ChatsArgs>({
     at: ({ arrival }) =>
       arrival === 'none' ? AT : { pathname: AT, state: ARRIVALS[arrival] },
@@ -57,14 +57,27 @@ export const Chats: Story = {
       await canvas.findByRole('link', { name: 'Why do retries pile up?' }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('textbox', { name: 'Plan with the agent' }),
+      canvas.getByRole('button', { name: 'Create agent' }),
     ).toBeVisible();
+    await expect(canvas.queryByRole('textbox')).toBeNull();
   },
+};
+
+const nameIt = async (
+  userEvent: Parameters<NonNullable<Story['play']>>[0]['userEvent'],
+) => {
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Name your team’s agent' }),
+  );
+  await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Wren');
+  await userEvent.click(dialog.getByRole('button', { name: 'Create agent' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 };
 
 export const SharingTraces: Story = {
   args: { arrival: 'traces' },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await nameIt(userEvent);
     await expect(
       await canvas.findByText('Drain the stuck retry queues'),
     ).toBeVisible();
@@ -76,53 +89,26 @@ export const SharingTraces: Story = {
 
 export const ImprovingAStation: Story = {
   args: { arrival: 'targetStation' },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await nameIt(userEvent);
     await expect(
       await canvas.findByText('Implementation on Delivery'),
     ).toBeVisible();
   },
 };
 
-export const StartingAChat: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(
-      await canvas.findByRole('textbox', { name: 'Plan with the agent' }),
-      'Plan the retries',
-    );
-    await userEvent.click(canvas.getByRole('button', { name: 'Send' }));
-    await expect(
-      await canvas.findByRole('link', { name: /^Plan the retries/ }),
-    ).toBeVisible();
-  },
-};
-
-export const StartFails: Story = {
-  args: { actions: 'fail' },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(
-      await canvas.findByRole('textbox', { name: 'Plan with the agent' }),
-      'Plan the retries',
-    );
-    await userEvent.click(canvas.getByRole('button', { name: 'Send' }));
-    await expect(
-      await screen.findByRole('heading', {
-        name: 'Sorry, that could not be saved. Please try again.',
-      }),
-    ).toBeVisible();
-  },
-};
-
-export const Empty: Story = {
+export const NoAgentYet: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No chats yet')).toBeVisible();
+    await expect(await canvas.findByText('No agents yet')).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: 'Chats' })).toBeNull();
   },
 };
 
 export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Loading the chats')).toBeVisible();
+    await expect(await canvas.findByText('Loading agent')).toBeVisible();
   },
 };
 

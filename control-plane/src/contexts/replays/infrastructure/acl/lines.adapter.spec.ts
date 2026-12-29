@@ -43,6 +43,7 @@ const SEARCH: SearchPolicyView = {
   catastropheMargin: 0.3,
   gateTasks: 6,
   gateWaitDays: 21,
+  keep: ['model'],
 };
 
 const lineWith = (search: SearchPolicyView | null): LineView =>
@@ -111,6 +112,7 @@ describe('Lines.stationSettings', () => {
       catastropheMargin: 0.3,
       gateTasks: 6,
       gateWaitDays: 21,
+      keep: ['model'],
     });
     expect(read?.search?.ceiling.amount).toBe(10);
     expect(read?.search?.monthlyCeiling?.amount).toBe(50);

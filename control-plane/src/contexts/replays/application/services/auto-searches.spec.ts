@@ -8,12 +8,14 @@ import {
   InMemoryReplays,
   liveFrom,
   QUIET,
+  refreshingAfterRefusedAsk,
   refreshingFor,
   withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -210,13 +212,13 @@ const readiness = () =>
     clock,
   );
 
-const auto = () =>
+const auto = (refreshing = refreshingFor(memory, suppliers)) =>
   new AutoSearches(
     memory.scheduleRepository,
     memory.setRepository,
     memory.searchRepository,
     pullRequests,
-    refreshingFor(memory, suppliers),
+    refreshing,
     readiness(),
     new StartSearch(
       snapshotsFor(memory, suppliers),
@@ -231,6 +233,7 @@ const auto = () =>
       clock,
       TRANSACTION,
       judgesReading(),
+      usageFor(memory),
     ),
     suppliers.configs,
     clock,
@@ -812,7 +815,7 @@ describe('AutoSearches', () => {
             judged: new Map(),
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
-            calibrationJudging: Money.none('USD'),
+            replayJudging: Money.none('USD'),
             secondJudgings: Money.none('USD'),
           },
         ),
@@ -920,7 +923,7 @@ describe('AutoSearches', () => {
             judged: new Map(),
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
-            calibrationJudging: Money.none('USD'),
+            replayJudging: Money.none('USD'),
             secondJudgings: Money.none('USD'),
           },
         ),
@@ -1186,6 +1189,19 @@ describe('AutoSearches', () => {
 
     expect(schedule().lastSkip).toBeNull();
     expect(searches()).toHaveLength(1);
+  });
+
+  it('starts on what the judge asks now, though a search was asked for and refused just before', async () => {
+    await auto(
+      await refreshingAfterRefusedAsk(memory, suppliers, 'original_0'),
+    ).processDue();
+
+    expect(searches()).toHaveLength(1);
+    expect(
+      memory.sets
+        .get(schedule().setId.value)
+        ?.referenceOf(RunId.of('original_0'))?.question,
+    ).toBe('handover');
   });
 
   it('looks again at a set too small once tasks accepted since fill it, without waiting out the skip', async () => {
@@ -1508,7 +1524,7 @@ describe('AutoSearches', () => {
         judged: new Map(),
         canaryExtra: Money.none('USD'),
         judgeProposals: Money.none('USD'),
-        calibrationJudging: Money.none('USD'),
+        replayJudging: Money.none('USD'),
         secondJudgings: Money.none('USD'),
       },
     );

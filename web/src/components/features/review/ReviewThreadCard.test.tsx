@@ -38,6 +38,7 @@ const within_ = (review: CodeReview, children: ReactNode) => (
         teamId: 'team_1',
         taskId: 'task_1',
         repository: null,
+        changeStack: null,
         review,
         threads: threadsOf(review.comments),
         composing: null,
@@ -124,7 +125,7 @@ describe('ReviewThreadCard', () => {
 
     expect(screen.getByText('Names no repository')).toHaveAttribute(
       'title',
-      'The task has more than one pull request. The comment names no repository.',
+      'This task has multiple pull requests. The comment doesn’t specify a repository.',
     );
   });
 

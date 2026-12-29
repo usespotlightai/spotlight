@@ -91,7 +91,7 @@ func TestBareSpotlightShowsWhatIsSetUpOnThisComputer(t *testing.T) {
 		t.Fatalf("exit %d, printed\n%s%s", code, out, errs)
 	}
 	for _, want := range []string{
-		"Logged in to https://app.dev.example.com as person@example.com.",
+		"Signed in to https://app.dev.example.com as person@example.com.",
 		"This computer has no host.",
 		"spotlight " + version + " is installed.",
 		"\n\nFor the commands: spotlight help\n",
@@ -110,7 +110,7 @@ func TestBareSpotlightOnAComputerWithNothingSetUp(t *testing.T) {
 	onAComputer(t)
 
 	code, out, errs := ran()
-	if code != 0 || !strings.Contains(out, "Not logged in.") || !strings.HasSuffix(out, "For the commands: spotlight help\n") {
+	if code != 0 || !strings.Contains(out, "Not signed in.") || !strings.HasSuffix(out, "For the commands: spotlight help\n") {
 		t.Fatalf("exit %d, printed\n%s%s", code, out, errs)
 	}
 }

@@ -42,7 +42,12 @@ export class ReadTaskMaintenanceHandler implements QueryHandlerPort<
 
       const pattern = await this.patterns.fixedIn(task.id);
 
-      return pattern ? await this.views.detail(pattern) : null;
+      return pattern
+        ? await this.views.detail(
+            pattern,
+            await this.access.mayAct(pattern.teamId, viewer.by),
+          )
+        : null;
     } catch (error) {
       rethrowAsApplicationError(error);
     }

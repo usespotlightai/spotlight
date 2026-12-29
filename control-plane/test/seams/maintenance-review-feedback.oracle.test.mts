@@ -190,6 +190,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
         teamId: TEAM,
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [
           { url: ON_IT.pullRequest, merged: false, closed: false },
         ],
@@ -221,7 +222,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
     }),
     partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (saved: TaskGrouping) => {
         grouping = saved;
       },
@@ -230,6 +231,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
     { inTransaction: async <T,>(work: () => Promise<T>) => work() },
     partial<LoggerPort>({ info: () => {}, warn: () => {} }),
     { now: () => NOW, sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
   const comment = {
     ...ON_IT,

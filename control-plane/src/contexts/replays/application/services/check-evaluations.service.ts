@@ -129,7 +129,7 @@ export class CheckEvaluations {
     const seed = check.seed ? await this.replays.find(check.seed) : null;
     const outcome = this.outcomeOf(check, replay, reused);
     const baseline = outcome
-      ? (seed ?? (await this.ownBaselineOf(check, outcome)))
+      ? (seed ?? (await this.ownBaselineOf(check, replay, outcome)))
       : null;
 
     return { replay, reused, seed, outcome, baseline };
@@ -235,6 +235,7 @@ export class CheckEvaluations {
 
   private async ownBaselineOf(
     check: ReplayCheck,
+    replay: Replay | null,
     outcome: ReplayOutcome,
   ): Promise<Replay | null> {
     if (!check.needsOwnBaseline) {
@@ -242,7 +243,7 @@ export class CheckEvaluations {
     }
 
     return baselineFor(
-      check.baselinesAmong(await this.replays.ofSet(check.setId)),
+      check.baselinesAmong(await this.replays.ofSet(check.setId), replay),
       check.liveHashes.scoring,
       outcome.originals,
       check.baselineRepeats,

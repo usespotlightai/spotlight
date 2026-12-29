@@ -10,6 +10,10 @@ import {
   type NoticeRaisedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/notice-raised.integration-event';
 import {
+  TASK_ASK_LEFT_TO_PEOPLE,
+  type TaskAskLeftToPeopleIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-ask-left-to-people.integration-event';
+import {
   TASK_ASKED,
   type TaskAskedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-asked.integration-event';
@@ -45,6 +49,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 
 type InboxChange =
   | TaskAskedIntegrationEvent
+  | TaskAskLeftToPeopleIntegrationEvent
   | TaskFailedIntegrationEvent
   | TaskMovedIntegrationEvent
   | TaskAssignedIntegrationEvent
@@ -58,9 +63,6 @@ const arrivedItemOf = (event: ItemArrived) => ({
   personId: event.person.value,
   itemId: event.itemId,
   itemKind: event.itemKind,
-  title: event.title,
-  summary: event.summary,
-  askedAt: event.askedAt.toISOString(),
 });
 
 export const notificationsSubscribers = (
@@ -71,6 +73,7 @@ export const notificationsSubscribers = (
     'notifications.recount-inbox-arrivals',
     [
       TASK_ASKED,
+      TASK_ASK_LEFT_TO_PEOPLE,
       TASK_FAILED,
       TASK_MOVED,
       TASK_ASSIGNED,

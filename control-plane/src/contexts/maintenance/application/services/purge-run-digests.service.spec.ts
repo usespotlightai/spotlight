@@ -84,4 +84,11 @@ describe('purging run digests', () => {
 
     expect(cutoffs).toHaveLength(1);
   });
+
+  it('removes no more digests once the process stops', async () => {
+    const { kept, purging } = world(1_000);
+
+    expect(await purging.purge(AbortSignal.abort())).toBe(0);
+    expect(kept).toHaveLength(1_000);
+  });
 });

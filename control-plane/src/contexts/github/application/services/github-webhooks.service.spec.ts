@@ -903,7 +903,9 @@ describe('GitHubWebhooks', () => {
         roleOf: async () => 'write',
       });
 
-      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(await service.activityIn(DELIVERY)).toMatchObject([
+        { speaker: { login: 'stranger', outside: false } },
+      ]);
       expect(collaborators.roleOf).toHaveBeenCalledWith(
         WORKSPACE,
         expect.objectContaining({ value: 'acme/api' }),

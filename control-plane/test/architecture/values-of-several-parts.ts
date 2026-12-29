@@ -1,3 +1,8 @@
+import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
+import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
@@ -12,6 +17,7 @@ import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunTurn } from '@runs/domain/value-objects/run-turn.vo';
 import { StartingPoint } from '@runs/domain/value-objects/starting-point.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -27,12 +33,16 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { HarnessPermission } from '@work/domain/value-objects/harness-permission.vo';
 import {
   byAPerson,
@@ -40,8 +50,11 @@ import {
   NoteMove,
 } from '@work/domain/value-objects/note-move.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { PullRequestBeingOpened } from '@work/domain/value-objects/pull-request-being-opened.vo';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { PushAnswer } from '@work/domain/value-objects/push-answer.vo';
+import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
@@ -72,6 +85,11 @@ const kept = <T>(
 
 const attachment = (raw: string): Attachment =>
   Attachment.of({ id: 'file_1', name: raw, contentType: raw, size: 1 });
+
+const outsideEvent = (raw: string) => ({
+  event: 'github.checks.failed',
+  match: { [raw]: raw },
+});
 
 const fileParts = (one: Attachment) => ({
   id: one.id.value,
@@ -126,6 +144,16 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         }),
         (one) => one.parts,
         (one) => BriefedTask.rehydrate(one.parts),
+      ),
+    ChatScope: (raw) =>
+      kept(
+        ChatScope.main(AgentId.of(raw)),
+        (one) => [one.kind, one.agent?.value ?? null],
+        (one) =>
+          ChatScope.rehydrate(
+            one.kind,
+            one.agent && AgentId.of(one.agent.value),
+          ),
       ),
     CheckoutHead: (raw) =>
       kept(
@@ -193,6 +221,53 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         (both) => both.map((one) => NoteMove.rehydrate(partsOf(one))),
       );
     },
+    PendingOwnEdits: (raw) =>
+      kept(
+        PendingOwnEdits.none().sending(raw).refused(),
+        ({ sent, lastRefused }) => ({ sent, lastRefused }),
+        ({ sent, lastRefused }) =>
+          PendingOwnEdits.rehydrate({ sent, lastRefused }),
+      ),
+    PullRequestBeingOpened: (raw) =>
+      kept(
+        PullRequestBeingOpened.begun({
+          id: ID,
+          workspaceId: WorkspaceId.of(raw),
+          repository: Repository.of('acme/api'),
+          branch: Branch.of('fix/queue'),
+          since: AT,
+        }),
+        (one) => [one.id, one.workspaceId.value, one.branch.value, one.since],
+        (one) =>
+          PullRequestBeingOpened.rehydrate({
+            id: one.id,
+            workspaceId: WorkspaceId.of(one.workspaceId.value),
+            repository: one.repository,
+            branch: Branch.of(one.branch.value),
+            since: one.since,
+          }),
+      ),
+    PushAnswer: (raw) =>
+      kept(
+        PushAnswer.given({
+          pushed: {
+            runId: RunId.of(ID),
+            repository: Repository.of('acme/api'),
+            update: RefUpdate.of({
+              ref: 'refs/heads/fix/queue',
+              from: COMMIT,
+              to: COMMIT,
+            }),
+          },
+          taskId: TaskId.of(ID),
+          denial: raw,
+          hooks: raw,
+          once: true,
+          at: AT,
+        }),
+        (one) => [one.denial, one.hooks, one.once, one.at],
+        (one) => PushAnswer.rehydrate(one),
+      ),
     PullRequestOpeningHold: (raw) =>
       kept(
         PullRequestOpeningHold.placed({
@@ -352,6 +427,39 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         ToolCall.of(Tool.of(TOOL), ToolInputs.of({ body: raw, [raw]: 1 })),
         (one) => one.parts,
         (one) => ToolCall.rehydrate(one.parts),
+      ),
+    RoutineSchedule: (raw) =>
+      kept(
+        RoutineSchedule.declared(RoutineTrigger.event(outsideEvent(raw))),
+        (one) => one.value,
+        (one) => RoutineSchedule.rehydrate(one.value),
+      ),
+    RoutineTrigger: (raw) =>
+      kept(
+        RoutineTrigger.event(outsideEvent(raw)),
+        (one) => one.value,
+        (one) => RoutineTrigger.rehydrate(one.value),
+      ),
+    SpendingMonth: () =>
+      kept(
+        SpendingMonth.at(AT),
+        (one) => one.value,
+        (one) => SpendingMonth.rehydrate(one.value),
+      ),
+    WakeUpPlace: (raw) =>
+      kept(
+        WakeUpPlace.privateChat(raw, UserId.of(ID)),
+        ({ kind, reference, person }) => ({
+          kind,
+          reference,
+          personId: person?.value ?? null,
+        }),
+        ({ kind, reference, person }) =>
+          WakeUpPlace.rehydrate({
+            kind,
+            reference,
+            personId: person?.value ?? null,
+          }),
       ),
     SpecOperation: (raw) =>
       kept(

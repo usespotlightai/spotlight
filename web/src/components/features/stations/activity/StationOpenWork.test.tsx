@@ -96,7 +96,9 @@ describe('StationOpenWork of a calibration that waits for a platform pool that i
     });
 
     expect(
-      screen.getByText(/No pool or host can take this judging run\./),
+      screen.getByText(
+        /Connect a compatible pool or host to start this judging run\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Cloud/)).toBeNull();
   });
@@ -104,9 +106,7 @@ describe('StationOpenWork of a calibration that waits for a platform pool that i
   it('sends people to the operator when a workspace cannot turn it on itself', () => {
     show();
 
-    expect(
-      screen.getByText(/Ask the operator of this deployment/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/ask the deployment operator/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

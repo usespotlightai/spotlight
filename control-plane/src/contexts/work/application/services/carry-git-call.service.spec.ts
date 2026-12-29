@@ -29,6 +29,7 @@ import type {
 import type { LeasedReviewWork } from '@work/application/ports/review-work-access.port';
 import { runLeasesOver } from '@work/application/ports/runs.fake-spec';
 import { CarryGitCall } from '@work/application/services/carry-git-call.service';
+import type { LaterPushHook } from '@work/application/services/later-push-hook';
 import {
   aChatDispatch,
   aTaskDispatch,
@@ -291,6 +292,9 @@ const carrying = (
       ? { kind: 'check', id: 'stack_1' }
       : { kind: 'diff', id: 'diff_1' }),
   receivePack: ReceivePackPort = pushing('refs/heads/fix/icons'),
+  laterPushes: LaterPushHook = partial<LaterPushHook>({
+    refusal: async () => null,
+  }),
 ) => {
   const git = {
     call: vi.fn(
@@ -346,6 +350,7 @@ const carrying = (
     checks,
     leases,
     receivePack,
+    laterPushes,
     clock,
     logger,
   );
@@ -380,6 +385,54 @@ describe('CarryGitCall', () => {
       Repository.of('acme/widgets'),
       call,
     );
+  });
+
+  describe('a push that adds files to an open pull request', () => {
+    const TASK = 'refs/heads/fix/fix-the-queue-task_1';
+
+    const pushingWith = async (headers: GitCall['headers']) => {
+      const refusal = vi.fn(async () => 'A hook blocked this push.');
+      const { service, git } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        undefined,
+        undefined,
+        pushing(TASK),
+        partial<LaterPushHook>({ refusal }),
+      );
+      const answer = await service.carry(
+        'run_1',
+        'runner_1',
+        'widgets',
+        'git-receive-pack',
+        { ...push, headers },
+      );
+
+      return { answer, git, refusal };
+    };
+
+    it('reaches nothing on GitHub when a hook blocks it', async () => {
+      const { answer, git, refusal } = await pushingWith({
+        'spotlight-lists-push-files': '1',
+      });
+
+      expect(answer?.headers).toEqual({ reason: 'A hook blocked this push.' });
+      expect(git.call).not.toHaveBeenCalled();
+      expect(refusal).toHaveBeenCalledWith({
+        runId: RunId.of('run_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        repository: Repository.of('acme/widgets'),
+        updates: [expect.objectContaining({ ref: TASK })],
+      });
+    });
+
+    it('goes on as before from an older runner, which does not say that it lists files', async () => {
+      const { git, refusal } = await pushingWith({});
+
+      expect(git.call).toHaveBeenCalled();
+      expect(refusal).not.toHaveBeenCalled();
+    });
   });
 
   it('tells git in plain text that Spotlight could not reach GitHub when GitHub sent no answer', async () => {

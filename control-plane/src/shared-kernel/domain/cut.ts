@@ -1,3 +1,4 @@
+/// <reference lib="es2022.intl" />
 const CUT_MARK = ' …';
 
 const LOOSE_END = /[\s,;:.]/u;
@@ -5,11 +6,27 @@ const LOOSE_END = /[\s,;:.]/u;
 const isHighSurrogate = (unit: number): boolean =>
   unit >= 0xd800 && unit <= 0xdbff;
 
-/** The start of a text, at most `most` characters long. A character of two units, such as an emoji, is kept whole or left out: Postgres takes no half of one. */
+// A real character is shorter; without a bound, a text of nothing but joined marks would lose almost all of itself.
+const LONGEST_CHARACTER = 64;
+
+const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+/** The start of a text, at most `most` characters long. What a person reads as one character, such as a family emoji or a letter with its accent, is kept whole or left out. One that does not fit on its own, or that would cost more than 64 units, is broken, but never within a surrogate pair: Postgres takes no half of one. */
 export const startOf = (text: string, most: number): string => {
   const end = Math.max(0, most);
 
-  return text.length > end && isHighSurrogate(text.charCodeAt(end - 1))
+  if (text.length <= end) {
+    return text;
+  }
+
+  // Whether a character goes on over the border shows in what stands before it and the next one, of at most two units.
+  const last = GRAPHEMES.segment(text.slice(0, end + 2)).containing(end);
+
+  if (last && last.index > 0 && end - last.index <= LONGEST_CHARACTER) {
+    return text.slice(0, last.index);
+  }
+
+  return isHighSurrogate(text.charCodeAt(end - 1))
     ? text.slice(0, end - 1)
     : text.slice(0, end);
 };

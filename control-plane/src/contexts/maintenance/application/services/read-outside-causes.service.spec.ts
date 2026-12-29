@@ -94,6 +94,7 @@ const memberOf = (correction: Correction) => ({
   stationId: correction.stationId,
   at: correction.at,
   by: 'agent' as const,
+  revert: false,
 });
 
 const patternOf = (lead: Correction, ...corrections: Correction[]) =>
@@ -118,6 +119,7 @@ const TASK_READ: CorrectedTask = {
   teamId: TeamId.of('team_1'),
   lineId: LINE,
   title: 'Add a team filter',
+  finishedAt: null,
   pullRequests: [
     { url: 'https://github.com/acme/api/pull/7', merged: true, closed: true },
   ],
@@ -233,12 +235,17 @@ const reading = (
       causeUnreadUntil: async (id, at) => {
         putOff.set(id.value, at);
       },
-      causeUnknownUntil: async (id, at) => {
-        putOff.set(id.value, at);
-        unknownReads.set(id.value, (unknownReads.get(id.value) ?? 0) + 1);
+      causeUnknownUntil: async (id, readsBefore, at) => {
+        if ((unknownReads.get(id.value) ?? 0) === readsBefore) {
+          putOff.set(id.value, at);
+          unknownReads.set(id.value, readsBefore + 1);
+        }
       },
-      causeUnknown: async (id) => {
-        unknown.add(id.value);
+      causeUnknown: async (id, readsBefore) => {
+        if ((unknownReads.get(id.value) ?? 0) === readsBefore) {
+          unknownReads.set(id.value, readsBefore + 1);
+          unknown.add(id.value);
+        }
       },
       causeRead: async (ids) => {
         ids.forEach((each) => unread.delete(each.value));
@@ -268,7 +275,7 @@ const reading = (
       },
     }),
     partial<TaskGroupingRepository>({
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (each) => {
         groupings.push(each);
       },
@@ -348,6 +355,7 @@ const reading = (
     now: () => now,
     putOff,
     unknown,
+    unknownReads,
     notices,
     stuckNotices,
     reported,
@@ -774,6 +782,27 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(asked.count).toBe(4);
   });
 
+  it('counts one day once when two passes ask GitHub at the same time', async () => {
+    let bothAsked = (): void => {};
+    const both = new Promise<void>((resolve) => {
+      bothAsked = resolve;
+    });
+    const { job, unknownReads, asked } = reading({
+      pushes: async () => {
+        if (asked.count === 2) {
+          bothAsked();
+        }
+        await both;
+        return 'unknown';
+      },
+    });
+
+    await Promise.all([job.processDue(), job.processDue()]);
+
+    expect(asked.count).toBe(2);
+    expect(unknownReads.get(conflict.id.value)).toBe(1);
+  });
+
   it('stops asking after a week of days GitHub could not say, and shows the cause as unknown while it still counts against its run', async () => {
     const { job, unread, unknown, saved, asked, later } = reading({
       pushes: async () => 'unknown',
@@ -937,5 +966,62 @@ describe('reading the outside cause of a message recorded earlier (R11-P3-18)', 
 
     expect(saved).toEqual([]);
     expect(unread.size).toBe(0);
+  });
+});
+
+describe('a pass that starts while another is on its way', () => {
+  it('reads a correction that comes before the place the other reached', async () => {
+    const due = ['z1', 'z2', 'z3'].map((id) => conflictOf(id));
+    let reachThird = (): void => {};
+    let goOn = (): void => {};
+    const third = new Promise<void>((resolve) => {
+      reachThird = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    let asked = 0;
+    const { job, unread } = reading({
+      due,
+      pushes: async () => {
+        asked += 1;
+
+        if (asked === 3) {
+          reachThird();
+          await held;
+        }
+
+        return [{ head: 'abc1234', baseMoved: false }];
+      },
+    });
+    const first = job.processDue();
+
+    await third;
+    due.unshift(conflictOf('a1'));
+    unread.set('a1', null);
+    await job.processDue();
+
+    expect(unread.has('a1')).toBe(false);
+
+    goOn();
+    await first;
+  });
+
+  it('reads no cause after the one it is at once the process stops, and leaves the others on the queue', async () => {
+    const stopping = new AbortController();
+    const { job, asked } = reading({
+      due: [conflict, conflictOf('corr_2')],
+      patterns: [],
+      pushes: async () => {
+        stopping.abort();
+        return MOVED;
+      },
+    });
+
+    await job.processDue(stopping.signal);
+    expect(asked.count).toBe(1);
+
+    await job.processDue();
+    expect(asked.count).toBe(2);
   });
 });

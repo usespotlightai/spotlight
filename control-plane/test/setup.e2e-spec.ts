@@ -4,6 +4,7 @@ import { TeamDirectory } from '@identity/application/services/team-directory.ser
 import { WorkspaceAccess } from '@identity/application/services/workspace-access.service';
 import { WorkspaceReader } from '@identity/application/services/workspace-reader.service';
 import { DrizzlePersonReader } from '@identity/infrastructure/persistence/drizzle/readers/person.reader';
+import { DrizzleTeamJoinDatesReader } from '@identity/infrastructure/persistence/drizzle/readers/team-join-dates.reader';
 import { DrizzleWorkspaceRecords } from '@identity/infrastructure/persistence/drizzle/readers/workspace-records.reader';
 import { DrizzleWorkspaceRoles } from '@identity/infrastructure/persistence/drizzle/readers/workspace-roles.reader';
 import { DrizzleTeamRepository } from '@identity/infrastructure/persistence/drizzle/repositories/team.repository';
@@ -143,6 +144,7 @@ describe('the open setup lists of a team', () => {
       {
         at: NOW,
         voice: Voice.station(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: [],
         members: TeamMembers.of([]),
@@ -199,6 +201,7 @@ describe('the inbox item of a setup list', () => {
             dispatch: async () => {},
           }),
         ),
+        new DrizzleTeamJoinDatesReader(db),
       ),
     )
       .execute(

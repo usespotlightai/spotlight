@@ -5,8 +5,29 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+/**
+ * Base UI marks an item at once, but gives a menu that opens the focus one frame
+ * later. Until then the button that opened it gets the keys: it takes an arrow
+ * for the way to the first item, and Enter runs that one.
+ */
+function focusHighlighted(item: HTMLElement | undefined) {
+  const menu = item?.closest('[role="menu"]')
+
+  if (menu && !menu.contains(document.activeElement)) {
+    item?.focus({ preventScroll: true })
+  }
+}
+
+function DropdownMenu({
+  ...props
+}: Omit<MenuPrimitive.Root.Props, "onItemHighlighted">) {
+  return (
+    <MenuPrimitive.Root
+      data-slot="dropdown-menu"
+      onItemHighlighted={focusHighlighted}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
@@ -96,8 +117,16 @@ function DropdownMenuItem({
   )
 }
 
-function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
-  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />
+function DropdownMenuSub({
+  ...props
+}: Omit<MenuPrimitive.SubmenuRoot.Props, "onItemHighlighted">) {
+  return (
+    <MenuPrimitive.SubmenuRoot
+      data-slot="dropdown-menu-sub"
+      onItemHighlighted={focusHighlighted}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuSubTrigger({

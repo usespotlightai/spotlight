@@ -1,3 +1,4 @@
+import type { TurnCommits } from '@change-review/domain/services/reviewed-commit';
 import type { CheckingPlan } from '@change-review/domain/value-objects/check-request.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -33,12 +34,15 @@ export interface ReviewedTask {
   readonly reviewedPullRequest: PullRequestUrl | null;
   readonly reviewing: boolean;
   readonly currentRunId: RunId | null;
+  readonly working: boolean;
 }
 
 export interface WorkPort {
   run(runId: RunId): Promise<RunForReview | null>;
 
   teamOfRun(runId: RunId): Promise<TeamId | null>;
+
+  commitsOfTurn(runId: RunId): Promise<TurnCommits | null>;
 
   repositoriesOfRun(runId: RunId): Promise<readonly Repository[]>;
 

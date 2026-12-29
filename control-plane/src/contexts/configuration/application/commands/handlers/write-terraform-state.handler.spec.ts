@@ -102,7 +102,7 @@ describe('WriteTerraformStateHandler', () => {
     });
 
     await expect(handler.execute(command)).rejects.toThrow(
-      'changed while this request ran',
+      'changed during this request',
     );
     expect(bodies.remove).toHaveBeenCalledWith([
       {
@@ -111,6 +111,24 @@ describe('WriteTerraformStateHandler', () => {
         versionId: StateVersionId.of('id_1'),
       },
     ]);
+  });
+
+  it('writes over the state that another request saved meanwhile', async () => {
+    let saves = 0;
+    const { handler, states, bodies } = writing({
+      latest: 1,
+      save: async () => {
+        saves += 1;
+
+        if (saves === 1) {
+          throw new TerraformStateVersionConflictError('default');
+        }
+      },
+    });
+
+    expect(await handler.execute(command)).toEqual({ outcome: 'done' });
+    expect(states.save).toHaveBeenCalledTimes(2);
+    expect(bodies.remove).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the body when the save breaks off, as the version may be saved', async () => {
