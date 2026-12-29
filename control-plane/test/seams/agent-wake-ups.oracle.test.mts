@@ -40,6 +40,7 @@ const WAITING: readonly TurnStep[] = [
   'another task completes',
   'a task asks it',
   'a task from a private chat asks it',
+  'a task from a thread asks it',
   'a task asks it aside',
   'another task asks it aside',
   'a person tags it',
@@ -66,7 +67,7 @@ oracleProperty({
     authority:
       "The glossary of CONTRIBUTING.md on wake-up ('waits until no other wake-up of the agent is in flight'), wake-up cause ('Its key names the occurrence, so the same one wakes the agent once. Causes that come while a wake-up waits join it.') and standing ('It answers people in every case'). WakeUp.queueFor: 'What waits in the same queue wakes the agent as one.' WakeUpPlace.question: 'Each question of a task has a place of its own, so that nothing about anything else joins what waits there.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.' WakeUpAdmission.nextOf: 'What a person asked for goes first, then a question of a task, then the rest, and a look back last.' WakeUp.join: 'cannot look back in the same run as other work'. WakeUpAdmission.turnsAway: 'A look back waits for its turn, so that whoever hears of its refusal hears why.' The specs: 'goes with its agent without telling anybody more', 'gives up after two hours on a wake-up that has no run, or whose run ended'.",
     limits:
-      'Eleven occurrences in four places, one server, the age of a wake-up as the time at which it began to wait and not that of a question that joined it later, a ceiling that is far away, and events that come at once. What a person tags after a wake-up went waits for the next one. Whether a run in progress takes it is the rule of the chat.',
+      'Twelve occurrences in five places, one server, the age of a wake-up as the time at which it began to wait and not that of a question that joined it later, a ceiling that is far away, and events that come at once. What a person tags after a wake-up went waits for the next one. Whether a run in progress takes it is the rule of the chat.',
   },
   owns: [
     'src/contexts/agents/domain/aggregates/wake-up.aggregate.ts#WakeUp.join',

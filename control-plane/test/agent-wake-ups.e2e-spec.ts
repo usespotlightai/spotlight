@@ -388,6 +388,30 @@ describe('what an agent starts by itself (e2e)', () => {
     );
   });
 
+  it.each(['thread', 'question'])(
+    'stores no routine with a %s as its place',
+    async (kind) => {
+      const planned = await routines.plan({
+        agentId,
+        place: { kind: 'main' },
+        title: 'Check the deploy',
+        instruction: 'Look again.',
+        schedule: { cron: YEARLY },
+        timezone: null,
+        by: { kind: 'person', userId: UserId.of(seat.member) },
+      });
+
+      await expect(
+        db
+          .update(schema.routine)
+          .set({ placeKind: sql`${kind}`, placeReference: 'chat_1' })
+          .where(eq(schema.routine.id, planned.id)),
+      ).rejects.toMatchObject({
+        cause: { constraint: 'routine_known_values' },
+      });
+    },
+  );
+
   it('plans at most 50 routines, also when several are planned at once', async () => {
     const plan = () =>
       routines.plan({

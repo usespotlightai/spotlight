@@ -14,6 +14,7 @@ const OCCURRENCES = {
   'another task completes': { place: 'main', by: 'a look back' },
   'a task asks it': { place: 'main', by: 'a question' },
   'a task from a private chat asks it': { place: 'private', by: 'a question' },
+  'a task from a thread asks it': { place: 'thread', by: 'a question' },
   'a task asks it aside': { place: 'question 1', by: 'a question' },
   'another task asks it aside': { place: 'question 2', by: 'a question' },
   'a person tags it': { place: 'main', by: 'a person' },
@@ -24,6 +25,7 @@ const OCCURRENCES = {
 const PLACES = {
   main: { kind: 'main' },
   private: { kind: 'private', chatId: 'chat_1', personId: 'user_1' },
+  thread: { kind: 'thread', chatId: 'chat_2' },
   'question 1': { kind: 'question', question: '1' },
   'question 2': { kind: 'question', question: '2' },
 } as const;
@@ -41,6 +43,7 @@ export const TURN_STEPS = [
   'another task completes',
   'a task asks it',
   'a task from a private chat asks it',
+  'a task from a thread asks it',
   'a task asks it aside',
   'another task asks it aside',
   'a person tags it',

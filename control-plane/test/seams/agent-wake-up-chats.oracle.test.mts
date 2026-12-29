@@ -4,7 +4,8 @@
 //   that of a routine for something outside goes    // → a new thread
 //   that of a question goes, and is heard of again    // → one new thread, which is for that question
 //   that of another question goes    // → a thread of its own
-//   that of a private chat that is gone goes    // → nowhere, so it is cancelled
+//   that of a thread that a person started goes    // → that thread
+//   that of a chat that is gone goes    // → nowhere, so it is cancelled
 //   that of a question goes, and lapses before it has a run    // → its thread stays, and nothing waits in it
 import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
 import { AGENTS_EVENT_MAPPERS } from '@agents/application/integration-events/agents.event-mappers';
@@ -28,11 +29,14 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 import { noting, saying, seen, sequences } from './histories';
 
 const WAKINGS = {
   'for the main chat': { kind: 'main' },
+  'for a thread that a person started': { kind: 'thread', chatId: 'talk' },
+  'for a thread that is gone': { kind: 'thread', chatId: 'gone' },
   'for a private chat': {
     kind: 'private',
     chatId: 'private',
@@ -86,6 +90,7 @@ interface World {
 const BEFORE: World = {
   chats: {
     main: { about: 'the team', wakings: [] },
+    talk: { about: 'a message', wakings: [] },
     private: { about: 'a person', wakings: [] },
   },
   cancelled: [],
@@ -97,6 +102,8 @@ const CHATS: Record<
   { readonly id: string; readonly opens: string | null } | null
 > = {
   'for the main chat': { id: 'main', opens: null },
+  'for a thread that a person started': { id: 'talk', opens: null },
+  'for a thread that is gone': null,
   'for a private chat': { id: 'private', opens: null },
   'for a private chat that is gone': null,
   'for something outside': {
@@ -197,9 +204,11 @@ const aboutOf = ({ scope }: Chat): string => {
     return scope.kind === 'main' ? 'the team' : 'a person';
   }
 
-  return scope.question
-    ? `question ${scope.question.ask.value} of ${scope.question.task.value}`
-    : 'something outside';
+  if (scope.question) {
+    return `question ${scope.question.ask.value} of ${scope.question.task.value}`;
+  }
+
+  return scope.startedFrom ? 'a message' : 'something outside';
 };
 
 const isWaking = (value: string | undefined): value is Waking =>
@@ -220,15 +229,22 @@ const lived = async (steps: readonly Step[]): Promise<World> => {
       newId: () => 'main',
     }),
   );
+
+  const said = {
+    ...PLACE,
+    agent: JUNO.id,
+    startedBy: UserId.of('ann'),
+    harness: HarnessId.of('claude-code'),
+    body: ChatMessageBody.of('Hi'),
+    lines: [],
+  };
+
+  await keep(Chat.start({ ...said, newId: () => 'private' }));
   await keep(
-    Chat.start({
-      ...PLACE,
-      agent: JUNO.id,
-      startedBy: UserId.of('ann'),
-      harness: HarnessId.of('claude-code'),
-      body: ChatMessageBody.of('Hi'),
-      lines: [],
-      newId: () => 'private',
+    Chat.startThread({
+      ...said,
+      startedFrom: MessagePosition.of(0),
+      newId: () => 'talk',
     }),
   );
 
@@ -296,11 +312,11 @@ oracleProperty({
   id: 'agent-wake-up-chats',
   law: {
     statement:
-      'A wake-up reaches people in its place, once, however often somebody says that it goes. The main chat and a private chat are there already. For something outside, and for a question of a task, it opens a thread of its own, which knows the question that it is for. A wake-up without a place is cancelled. One that is over waits in no chat for a run, and its thread stays.',
+      'A wake-up reaches people in its place, once, however often somebody says that it goes. The main chat, a private chat and a thread that a person started are there already. For something outside, and for a question of a task, it opens a thread of its own, which knows the question that it is for. A wake-up without a place is cancelled. One that is over waits in no chat for a run, and its thread stays.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up place ('Where a wake-up reaches people'). WakeUpPlace.question: 'Each question of a task has a place of its own'. AgentWakeUps: 'A thread for something outside or for a question is named by its wake-up, so that hearing of it again finds the same one.' and 'It waited too long, or its place is gone. Without this it would wait in the chat for a run that never starts.'",
     limits:
-      'Eight wake-ups, a server that hears of one thing at a time, and an agent that no host runs yet, so that every wake-up still waits when it is over. That the text of a question is trusted as the task is, is a matter of the specs.',
+      'Ten wake-ups, a server that hears of one thing at a time, and an agent that no host runs yet, so that every wake-up still waits when it is over. That the text of a question is trusted as the task is, is a matter of the specs.',
   },
   owns: [
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.onAdmitted',

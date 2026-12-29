@@ -27,6 +27,27 @@ describe('ChatScope', () => {
     }
   });
 
+  it.each([
+    ['a private chat', ChatScope.private(JUNO), true],
+    ['the main chat', ChatScope.main(JUNO), false],
+    [
+      'a thread that a person started',
+      ChatScope.thread(JUNO, MessagePosition.of(0)),
+      true,
+    ],
+    ['a thread about something outside', ChatScope.thread(JUNO), false],
+    [
+      'a thread for a question',
+      ChatScope.threadFor(JUNO, questionAt(1)),
+      false,
+    ],
+  ])(
+    'knows whether the agent hears of its tasks in %s',
+    (_name, scope, hears) => {
+      expect(scope.hearsOfItsTasks).toBe(hears);
+    },
+  );
+
   it.each(['private', 'main'] as const)(
     'refuses a question in a %s chat',
     (kind) => {
