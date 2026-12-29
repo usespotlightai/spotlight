@@ -32,6 +32,7 @@ export class MainChatStandIns {
     repository: Repository,
     { branch, replaced }: RefUpdate,
   ): Promise<PushedFrom | null> {
+    // For each other chat nothing is on record. Asking its scope first only saves the queries.
     return chat.scope.actsAsMain && branch && replaced
       ? this.mains.pushedFrom(
           chat.id,
@@ -90,10 +91,7 @@ export class MainChatStandIns {
         return taken;
       }
 
-      for (const { to, commit } of pushed) {
-        await this.mains.recordPush(runId, to);
-        await this.mains.recordCommit(id, to, commit);
-      }
+      await this.mains.recordPushes(id, runId, pushed);
 
       return null;
     });

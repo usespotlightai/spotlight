@@ -42,6 +42,13 @@ const under = (scopePrefix: string) =>
 const matching = (effect: Effect) =>
   and(eq(effectTable.scope, effect.scope), eq(effectTable.key, keyOf(effect)));
 
+const claimOf = (effect: Effect): typeof effectTable.$inferInsert => ({
+  scope: effect.scope,
+  key: keyOf(effect),
+  fingerprint: fingerprintOf(effect.request),
+  state: 'started',
+});
+
 @Injectable()
 export class DrizzleEffects implements EffectsPort {
   constructor(@Inject(DRIZZLE) private readonly root: DrizzleDatabase) {}
@@ -107,6 +114,16 @@ export class DrizzleEffects implements EffectsPort {
     return { state: 'started', startedAt: new Date() };
   }
 
+  // For claims that nobody else waits for: one that is there already stays, and nobody hears of it.
+  async claimAll(effects: readonly Effect[]): Promise<void> {
+    if (effects.length > 0) {
+      await this.root
+        .insert(effectTable)
+        .values(effects.map(claimOf))
+        .onConflictDoNothing();
+    }
+  }
+
   async settle(effect: Effect, result: unknown): Promise<void> {
     await this.root
       .update(effectTable)
@@ -170,12 +187,7 @@ export class DrizzleEffects implements EffectsPort {
   private async inserted(effect: Effect): Promise<boolean> {
     const claimed = await this.root
       .insert(effectTable)
-      .values({
-        scope: effect.scope,
-        key: keyOf(effect),
-        fingerprint: fingerprintOf(effect.request),
-        state: 'started',
-      })
+      .values(claimOf(effect))
       .onConflictDoNothing()
       .returning({ key: effectTable.key });
 

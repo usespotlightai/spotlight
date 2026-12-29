@@ -40,18 +40,18 @@ export const mainsAmong = (
       to.flatMap((each) =>
         runs.some((run) => pushes.has(keyOf(run, each))) ? [each.branch] : [],
       ),
-    recordPush: async (runId, to) => {
-      pushes.add(keyOf(runId, to));
-    },
     pushedFrom: async (chat, to, commit) => {
       const by = commits.get(keyOf(commit, to));
 
       return by ? (by.has(chat.value) ? 'this-chat' : 'another-chat') : null;
     },
-    recordCommit: async (chat, to, commit) => {
-      const key = keyOf(commit, to);
+    recordPushes: async (chat, runId, made) => {
+      for (const { to, commit } of made) {
+        const key = keyOf(commit, to);
 
-      commits.set(key, new Set(commits.get(key)).add(chat.value));
+        pushes.add(keyOf(runId, to));
+        commits.set(key, new Set(commits.get(key)).add(chat.value));
+      }
     },
   };
 };

@@ -15,6 +15,11 @@ export interface BranchOfMain {
   readonly branch: Branch;
 }
 
+export interface PushToBranch {
+  readonly to: BranchOfMain;
+  readonly commit: CommitSha;
+}
+
 // Works on the connection of the caller's transaction, so nothing here waits for a second one while it holds a lock.
 export interface MainChatsPort {
   mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
@@ -31,9 +36,6 @@ export interface MainChatsPort {
     to: readonly BranchOfMain[],
   ): Promise<readonly Branch[]>;
 
-  // The same run again changes nothing.
-  recordPush(runId: RunId, to: BranchOfMain): Promise<void>;
-
   // Null for a commit that none of these chats pushed to the branch in the last 30 days.
   pushedFrom(
     chat: ChatId,
@@ -41,10 +43,11 @@ export interface MainChatsPort {
     commit: CommitSha,
   ): Promise<PushedFrom | null>;
 
-  // Also when a hook or GitHub then refuses the push: such a commit never becomes the head, so no push replaces it.
-  recordCommit(
+  // The same again changes nothing. Also when a hook or GitHub then refuses the push: such a commit never becomes the head,
+  // so no push replaces it.
+  recordPushes(
     chat: ChatId,
-    to: BranchOfMain,
-    commit: CommitSha,
+    runId: RunId,
+    pushes: readonly PushToBranch[],
   ): Promise<void>;
 }

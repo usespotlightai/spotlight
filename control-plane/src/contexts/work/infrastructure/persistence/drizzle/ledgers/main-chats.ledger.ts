@@ -10,6 +10,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type {
   BranchOfMain,
   MainChatsPort,
+  PushToBranch,
 } from '@work/application/ports/main-chats.port';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -114,10 +115,6 @@ export class DrizzleMainChats implements MainChatsPort {
     );
   }
 
-  async recordPush(runId: RunId, to: BranchOfMain): Promise<void> {
-    await this.effects.claim(pushOf(runId, to));
-  }
-
   async pushedFrom(
     from: ChatId,
     to: BranchOfMain,
@@ -130,13 +127,18 @@ export class DrizzleMainChats implements MainChatsPort {
     return (await this.has(commitOn(to, commit))) ? 'another-chat' : null;
   }
 
-  async recordCommit(
+  async recordPushes(
     from: ChatId,
-    to: BranchOfMain,
-    commit: CommitSha,
+    runId: RunId,
+    pushes: readonly PushToBranch[],
   ): Promise<void> {
-    await this.effects.claim(commitOn(to, commit));
-    await this.effects.claim(commitFrom(from, to, commit));
+    await this.effects.claimAll(
+      pushes.flatMap(({ to, commit }) => [
+        pushOf(runId, to),
+        commitOn(to, commit),
+        commitFrom(from, to, commit),
+      ]),
+    );
   }
 
   private async has(effect: Effect): Promise<boolean> {
