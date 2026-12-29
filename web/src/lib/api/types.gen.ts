@@ -6346,6 +6346,10 @@ export type AgentSpendingResponseDto = {
    */
   atCeiling: boolean;
   /**
+   * It is close to its ceiling, so its routines and follow-ups rest until startsAgainAt, or until an admin raises the ceiling by enough. It still answers people and questions from tasks. Never true together with atCeiling
+   */
+  resting: boolean;
+  /**
    * When the next month begins
    */
   startsAgainAt: string;

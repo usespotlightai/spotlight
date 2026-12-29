@@ -145,6 +145,13 @@ export class AgentSpendingResponseDto {
   readonly atCeiling: boolean;
 
   @ApiProperty({
+    example: false,
+    description:
+      'It is close to its ceiling, so its routines and follow-ups rest until startsAgainAt, or until an admin raises the ceiling by enough. It still answers people and questions from tasks. Never true together with atCeiling',
+  })
+  readonly resting: boolean;
+
+  @ApiProperty({
     type: String,
     format: 'date-time',
     description: 'When the next month begins',
@@ -157,6 +164,7 @@ export class AgentSpendingResponseDto {
     this.estimated = spending.estimated;
     this.ceiling = spending.ceiling;
     this.atCeiling = spending.atCeiling;
+    this.resting = spending.resting;
     this.startsAgainAt = spending.startsAgainAt;
   }
 }

@@ -202,6 +202,7 @@
     "deleteConfirm": "Delete agent",
     "deleting": "Deleting…",
     "spentAbout": "About {{amount}} spent this month",
+    "resting": "Its routines and follow-ups rest until {{date}}. What’s left is for questions from tasks.",
     "spentUnknown": "Couldn’t load what it spent.",
     "modelLater": "Chosen when a host connects",
     "deleteError": "Couldn’t delete the agent. Try again.",

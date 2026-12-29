@@ -1,4 +1,5 @@
 // Juno's months: what wakes it, what its runs cost, and what its ceiling is meanwhile.
+import type { AgentSpendingDto } from '@agents/application/dto/agent-activity.dto';
 import type { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
 import type { RestBegan } from '@agents/domain/events/rest-began.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
@@ -260,7 +261,8 @@ const after = (juno: Juno, step: MoneyStep): Juno => {
 
 export interface Money {
   readonly said: readonly string[];
-  readonly holds: Juno['holds'];
+  /** What its page says. Null: the page does not show, or says both. */
+  readonly holds: Juno['holds'] | null;
   /** For each month: what it spent, what is reserved, and whether a part of it is an estimate. In cents. */
   readonly months: readonly (readonly [number, number, boolean])[];
 }
@@ -303,6 +305,16 @@ const cents = (dollars: number): number => Math.round(dollars * 100);
 const monthAt = (at: number): Date => new Date(Date.UTC(2027, 10 + at, 3));
 
 const keyOf = (month: Date): string => month.toISOString().slice(0, 7);
+
+// As its page says it.
+const heldOn = (page: AgentSpendingDto | null): Money['holds'] | null =>
+  page === null || (page.atCeiling && page.resting)
+    ? null
+    : page.atCeiling
+      ? 'questions too'
+      : page.resting
+        ? 'its own work'
+        : 'nothing';
 
 const WORDS: Partial<Record<string, (event: DomainEvent) => string>> = {
   'agent-spend.ceiling-reached': (event) =>
@@ -448,13 +460,11 @@ export const lived = async (steps: readonly MoneyStep[]): Promise<Money> => {
     work.spends.find((each) => each.month.value === keyOf(monthAt(at))),
   );
 
+  const page = await work.spending();
+
   return {
     said,
-    holds: spends[month]?.stopped
-      ? 'questions too'
-      : spends[month]?.resting
-        ? 'its own work'
-        : 'nothing',
+    holds: heldOn(page),
     months: spends.map((each) => [
       cents(each?.spent ?? 0),
       cents(

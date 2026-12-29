@@ -28,6 +28,8 @@ export interface AgentSpendingDto {
   readonly estimated: boolean;
   readonly ceiling: number;
   readonly atCeiling: boolean;
+  // Close to its ceiling: what is left is kept for questions of tasks. Never while it is at its ceiling.
+  readonly resting: boolean;
   // When the next month begins.
   readonly startsAgainAt: Date;
 }

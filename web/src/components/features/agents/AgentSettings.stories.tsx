@@ -84,6 +84,24 @@ export const FromTerraform: Story = {
   },
 };
 
+const RESTS =
+  /^Its routines and follow-ups rest until \S+ 1\. What’s left is for questions from tasks\.$/;
+
+export const NearItsCeiling: Story = {
+  beforeEach: () => {
+    agentPages().spent = { juno: 41.2 };
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(RESTS)).toBeVisible();
+    await expect(canvas.getByText('$41.20 spent this month')).toBeVisible();
+
+    const ceiling = canvas.getByLabelText('Monthly ceiling');
+    await userEvent.clear(ceiling);
+    await userEvent.type(ceiling, '80{Enter}');
+    await waitFor(() => expect(canvas.queryByText(RESTS)).toBeNull());
+  },
+};
+
 export const AtItsCeiling: Story = {
   beforeEach: () => {
     agentPages().spent = { juno: 50 };
@@ -96,6 +114,8 @@ export const AtItsCeiling: Story = {
     await expect(
       await canvas.findByRole('link', { name: /^Juno At its ceiling/ }),
     ).toBeVisible();
+    await expect(await canvas.findByText(/^\$50/)).toBeVisible();
+    await expect(canvas.queryByText(RESTS)).toBeNull();
   },
 };
 

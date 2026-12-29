@@ -1,7 +1,10 @@
 // An agent, what wakes it and what it spends, in memory. The services and their subscribers are the real ones. What
 // happens is delivered as the outbox does it: an event stays until its subscriber is done, and a server that dies loses
 // what its transaction had not stored.
+import type { AgentSpendingDto } from '@agents/application/dto/agent-activity.dto';
 import type { WakeUpRequest } from '@agents/application/ports/wake-ups.port';
+import { ReadAgentSpendingHandler } from '@agents/application/queries/handlers/read-agent-spending.handler';
+import { ReadAgentSpendingQuery } from '@agents/application/queries/read-agent-spending.query';
 import { AdmitWakeUps } from '@agents/application/services/admit-wake-ups.service';
 import { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import { AgentWakeUps } from '@agents/application/services/agent-wake-ups.service';
@@ -11,6 +14,7 @@ import { ForgetAgents } from '@agents/application/services/forget-agents.service
 import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
 import { RunCharges } from '@agents/application/services/run-charges.service';
+import { SeenAgents } from '@agents/application/services/seen-agents.service';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import {
   Agent,
@@ -355,6 +359,22 @@ export class AgentWork {
     this.clock,
   );
 
+  private readonly page = new ReadAgentSpendingHandler(
+    new SeenAgents(
+      {
+        standingOn: async () => ({
+          ...ADMIN,
+          teamId: TEAM,
+          workspaceId: WORKSPACE,
+        }),
+        standingsIn: async () => null,
+      },
+      this.agents,
+    ),
+    this.spendStore,
+    this.clock,
+  );
+
   // Routines have oracles of their own.
   private readonly subscribers = agentsWorkSubscribers(
     new AdmitWakeUps(
@@ -402,6 +422,11 @@ export class AgentWork {
 
     added.pullEvents();
     this.stored = { ...this.stored, agent: added };
+  }
+
+  /** What its page says about its month. */
+  spending(): Promise<AgentSpendingDto | null> {
+    return this.page.execute(new ReadAgentSpendingQuery(JUNO.value, 'ann'));
   }
 
   // ---- What happens to the agent ----

@@ -47100,6 +47100,11 @@
             "example": false,
             "description": "It starts nothing by itself until startsAgainAt, or until an admin raises the ceiling"
           },
+          "resting": {
+            "type": "boolean",
+            "example": false,
+            "description": "It is close to its ceiling, so its routines and follow-ups rest until startsAgainAt, or until an admin raises the ceiling by enough. It still answers people and questions from tasks. Never true together with atCeiling"
+          },
           "startsAgainAt": {
             "type": "string",
             "format": "date-time",
@@ -47112,6 +47117,7 @@
           "estimated",
           "ceiling",
           "atCeiling",
+          "resting",
           "startsAgainAt"
         ]
       },
