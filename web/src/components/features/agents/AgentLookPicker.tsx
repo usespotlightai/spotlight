@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import {
   AGENT_COLORS,
   AGENT_SHAPES,
   type AgentLook,
+  type AgentShape,
   COLOR_WORDS,
   SHAPE_WORDS,
 } from '@/lib/agent-avatar';
@@ -17,6 +18,7 @@ type LookChoiceProps = {
   checked: boolean;
   disabled: boolean;
   onChoose: () => void;
+  onPoint?: (pointed: boolean) => void;
   className?: string;
   children: ReactNode;
 };
@@ -27,12 +29,15 @@ function LookChoice({
   checked,
   disabled,
   onChoose,
+  onPoint,
   className,
   children,
 }: LookChoiceProps) {
   return (
     <label
       title={label}
+      onPointerEnter={() => onPoint?.(true)}
+      onPointerLeave={() => onPoint?.(false)}
       className={cn(
         'flex flex-1 cursor-pointer items-center justify-center rounded-md has-[:disabled]:cursor-default',
         className,
@@ -66,6 +71,8 @@ export function AgentLookPicker({
   disabled = false,
   onChange,
 }: AgentLookPickerProps) {
+  const [pointed, setPointed] = useState<AgentShape | null>(null);
+
   return (
     <div className="flex flex-col gap-1">
       <fieldset
@@ -80,11 +87,13 @@ export function AgentLookPicker({
             checked={shape === look.shape}
             disabled={disabled}
             onChoose={() => onChange({ ...look, shape })}
+            onPoint={(on) => setPointed(on ? shape : null)}
             className="h-11 transition-colors hover:bg-foreground/[0.04] has-[:checked]:bg-foreground/[0.08] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
           >
             <AgentAvatar
               look={{ shape, color: look.color }}
-              still
+              small
+              greeting={!disabled && shape === pointed}
               className="size-7"
             />
           </LookChoice>

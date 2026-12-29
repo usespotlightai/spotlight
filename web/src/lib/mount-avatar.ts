@@ -24,6 +24,13 @@ import {
   POKE_SECONDS,
   squashAfter,
 } from '@/lib/agent-avatar';
+import {
+  type AgentMove,
+  type Moves,
+  offsetAt,
+  startMove,
+  withMoves,
+} from '@/lib/agent-draft-avatar';
 
 type AvatarOptions = {
   readonly definition: AvatarDefinition;
@@ -40,6 +47,8 @@ type AvatarOptions = {
 
 export type MountedAvatar = {
   readonly update: (options: AvatarOptions) => void;
+  // Plays one movement on top of the state.
+  readonly play: (move: AgentMove) => void;
   readonly destroy: () => void;
 };
 
@@ -47,6 +56,8 @@ export type MountedAvatar = {
 const EYE_WIDTH = 1.22;
 
 const FRAME_SECONDS = 1 / 30;
+
+const NO_MOVES: Moves = new Map();
 
 // A frame is 100 units wide, and a hop or a turn reaches past it.
 const VIEW = 100;
@@ -178,6 +189,8 @@ export const mountAvatar = (
   let attention = NO_ATTENTION;
   let drawnAt: number | null = null;
   let pokedAt: number | null = null;
+  let moves = NO_MOVES;
+  let offset = offsetAt(NO_MOVES, 0);
   let releasePointer: (() => void) | null = null;
 
   host.style.position = 'relative';
@@ -270,7 +283,12 @@ export const mountAvatar = (
         );
     drawnAt = now;
 
-    const state = attentive(options.state, () => attention);
+    // Read when it is drawn, so the state it eases out of moves too.
+    offset = offsetAt(reducedMotion ? NO_MOVES : moves, now / 1000);
+    const state = withMoves(
+      attentive(options.state, () => attention),
+      () => offset,
+    );
     const { gaze, motionBlend, stateAge, moving } = animator.step({
       now,
       state,
@@ -321,6 +339,10 @@ export const mountAvatar = (
     update: (next) => {
       options = next;
       track();
+      redraw();
+    },
+    play: (move) => {
+      moves = startMove(moves, move, performance.now() / 1000);
       redraw();
     },
     destroy: () => {

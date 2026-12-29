@@ -87,6 +87,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
         <AgentDraftFields
           draft={draft}
           takenNames={takenNames}
+          creating={submitted}
           onChange={change}
         />
 

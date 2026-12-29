@@ -42,6 +42,7 @@ export function NameAgentStep({
         <AgentDraftFields
           draft={draft}
           takenNames={[]}
+          creating={pending}
           large
           onChange={onChange}
         />
