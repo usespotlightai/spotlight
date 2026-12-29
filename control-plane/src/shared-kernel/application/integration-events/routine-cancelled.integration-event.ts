@@ -1,4 +1,4 @@
-import type { WakeUpPlaceReference } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import type { RoutinePlaceReference } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 
 export const ROUTINE_CANCELLED = 'agents.routine-cancelled.v1';
 
@@ -8,7 +8,7 @@ export type RoutineCancelledIntegrationEvent = {
   readonly agentId: string;
   readonly workspaceId: string;
   readonly teamId: string;
-  readonly place: WakeUpPlaceReference;
+  readonly place: RoutinePlaceReference;
   readonly title: string;
   // The id is the run of the agent or the person, and null for Terraform.
   readonly by: {

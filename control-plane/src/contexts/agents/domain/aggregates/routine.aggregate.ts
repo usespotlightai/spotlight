@@ -16,7 +16,10 @@ import type { RoutineState } from '@agents/domain/value-objects/routine-state';
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
-import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import {
+  type RoutinePlace,
+  WakeUpPlace,
+} from '@agents/domain/value-objects/wake-up-place.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -40,7 +43,7 @@ interface Props {
   readonly declaredIn: number | null;
   readonly task: RoutineTask;
   readonly schedule: RoutineSchedule;
-  readonly place: WakeUpPlace;
+  readonly place: RoutinePlace;
   readonly state: RoutineState;
   readonly nextDueAt: Date | null;
   readonly turns: number;
@@ -72,7 +75,7 @@ export class Routine extends EventRecorder {
     by: RoutineAuthor;
     task: RoutineTask;
     schedule: RoutineSchedule;
-    place: WakeUpPlace;
+    place: RoutinePlace;
     at: Date;
     calendar: RoutineCalendar;
   }): Routine {
@@ -381,7 +384,7 @@ export class Routine extends EventRecorder {
     return this.props.schedule;
   }
 
-  get place(): WakeUpPlace {
+  get place(): RoutinePlace {
     return this.props.place;
   }
 

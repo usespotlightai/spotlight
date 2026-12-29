@@ -24,7 +24,7 @@ export const RoutineMapper = {
       instruction: routine.task.instruction,
       schedule: scheduleOf(routine),
       timezone: routine.schedule.timezone,
-      place: WakeUpPlaceMapper.toView(routine.place),
+      place: WakeUpPlaceMapper.toRoutineView(routine.place),
       state: routine.state,
       by: { kind: routine.by.kind, id: routine.by.id },
       definedIn: routine.isDeclared ? 'terraform' : 'app',

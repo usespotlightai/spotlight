@@ -388,6 +388,30 @@ describe('what an agent starts by itself (e2e)', () => {
     );
   });
 
+  it.each(['thread', 'question'])(
+    'stores no routine with a %s as its place',
+    async (kind) => {
+      const planned = await routines.plan({
+        agentId,
+        place: { kind: 'main' },
+        title: 'Check the deploy',
+        instruction: 'Look again.',
+        schedule: { cron: YEARLY },
+        timezone: null,
+        by: { kind: 'person', userId: UserId.of(seat.member) },
+      });
+
+      await expect(
+        db
+          .update(schema.routine)
+          .set({ placeKind: sql`${kind}`, placeReference: 'chat_1' })
+          .where(eq(schema.routine.id, planned.id)),
+      ).rejects.toMatchObject({
+        cause: { constraint: 'routine_known_values' },
+      });
+    },
+  );
+
   it('plans at most 50 routines, also when several are planned at once', async () => {
     const plan = () =>
       routines.plan({
@@ -661,6 +685,38 @@ describe('what an agent starts by itself (e2e)', () => {
     await eventually(async () => (await settings()).standing === 'active');
     expect(await wakeFor('again', chat)).toBe('waiting');
     await oneIn('admitted');
+  });
+
+  it('lets nothing else join what waits for a question, and shows where it is', async () => {
+    const at = (question: string) => ({ kind: 'question', question }) as const;
+
+    await wakeFor('working', { kind: 'main' });
+    await oneIn('admitted');
+
+    await wakeFor('first', at('task_1:3'), 'task-asked');
+    await wakeFor('second', at('task_1:7'), 'task-asked');
+    await wakeFor('meanwhile', { kind: 'main' }, 'task-asked');
+    await wakeFor('later', { kind: 'main' }, 'task-asked');
+    expect(await wakeFor('first', at('task_1:3'), 'task-asked')).toBe(
+      'waiting',
+    );
+
+    expect(
+      (await inState('waiting')).map((each) => each.placeKey).sort(),
+    ).toEqual(['main', 'question:task_1:3', 'question:task_1:7']);
+
+    const shown = bodyOf<
+      { place: { kind: string }; causes: { subject: string }[] }[]
+    >(
+      await http(seat.member, 'get', `agents/${agentId.value}/wake-ups`).expect(
+        200,
+      ),
+    ).filter((each) => each.place.kind === 'question');
+
+    expect(
+      shown.map(({ causes }) => causes.map((each) => each.subject)),
+    ).toEqual(expect.arrayContaining([['first'], ['second']]));
+    expect(shown).toHaveLength(2);
   });
 
   it('keeps the last part of the ceiling for questions, until an admin raises it', async () => {

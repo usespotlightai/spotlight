@@ -40,6 +40,16 @@ const wakeUpAt = (place: WakeUpPlace) =>
   });
 
 describe('AGENTS_EVENT_MAPPERS', () => {
+  it('names the question that a wake-up is for, and trusts its text as the task does', () => {
+    expect(
+      published(
+        wakeUpAt(WakeUpPlace.question('task_1:3')).admit(NOON).pullEvents(),
+      ),
+    ).toMatchObject([
+      { place: { kind: 'question', reference: 'task_1:3' }, trust: 'internal' },
+    ]);
+  });
+
   it('publishes an admitted wake-up with its place, its causes and what its text can be trusted with', () => {
     expect(
       published(wakeUpAt(WakeUpPlace.main).admit(NOON).pullEvents()),

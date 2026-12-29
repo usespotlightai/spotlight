@@ -25,30 +25,24 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
 export const LEAVE_QUESTIONS_EVERY_MS = 60_000;
 
 const SWEEPS_AT_MOST = 100;
 
-const ASKED = 'task-asked';
+const ASKED = 'task-asked:';
 
 const TAGGED = 'task-tagged';
 
 type Causes = readonly { readonly key?: string; readonly kind: string }[];
 
 const keyOf = (task: TaskId, ask: NotePosition): string =>
-  `${ASKED}:${task.value}:${ask.value}`;
+  `${ASKED}${TaskQuestion.of(task, ask).reference}`;
 
-const questionIn = (
-  key: string | undefined,
-): { readonly task: TaskId; readonly ask: NotePosition } | null => {
-  const [kind, task, ask] = (key ?? '').split(':');
-
-  return kind === ASKED && task && ask
-    ? { task: TaskId.of(task), ask: NotePosition.of(Number(ask)) }
-    : null;
-};
+const questionIn = (key = ''): TaskQuestion | null =>
+  key.startsWith(ASKED) ? TaskQuestion.parsed(key.slice(ASKED.length)) : null;
 
 const tagIn = (
   key: string | undefined,

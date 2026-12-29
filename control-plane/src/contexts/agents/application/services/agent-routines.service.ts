@@ -78,7 +78,7 @@ export class AgentRoutines implements RoutinesPort {
       by: authorOf(planned.by),
       task: RoutineTask.of(planned),
       schedule: this.scheduleOf(planned.schedule, planned.timezone),
-      place: WakeUpPlaceMapper.toPlace(planned.place),
+      place: WakeUpPlaceMapper.toRoutinePlace(planned.place),
       at: this.clock.now(),
       calendar: this.calendar,
     });

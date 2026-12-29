@@ -19,7 +19,10 @@ import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.v
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
-import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import {
+  type RoutinePlace,
+  WakeUpPlace,
+} from '@agents/domain/value-objects/wake-up-place.vo';
 import {
   EVERY_MINUTE,
   JUNO,
@@ -45,7 +48,7 @@ const FIRST_TURN = WakeUpCause.of({
   routine: RoutineId.of('routine_1'),
 });
 
-const begun = (place = WakeUpPlace.main) => {
+const begun = (place: RoutinePlace = WakeUpPlace.main) => {
   const agents = new OneAgent(juno());
   const routines = new RoutinesInMemory();
   const wakeUps = new WakeUpsInMemory();
