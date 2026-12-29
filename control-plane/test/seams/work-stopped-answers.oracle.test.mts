@@ -22,7 +22,10 @@ import {
   TEAM,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskAsked } from '@work/domain/events/task-asked.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { HandoverFor } from '@work/domain/services/handover-for';
@@ -34,6 +37,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
+import type { Told } from '../support/question-lives';
 import { noting, saying, seen } from './histories';
 
 type Agent = 'juno' | 'milo';
@@ -306,6 +310,8 @@ interface Seen {
   readonly first: string | null;
   readonly toldOfAStop: readonly string[];
   readonly asked: number;
+  // What the task tells of who has its question.
+  readonly heard: readonly Told[];
 }
 
 const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
@@ -318,7 +324,19 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       throw new Error(`${step} cannot come then`);
     }
 
+    const before = said;
+
     said = next === 'refused' ? said : next;
+
+    const had = before.first !== null && said.first === null;
+    const heard: readonly Told[] = [
+      ...(!before.waits && said.waits
+        ? [said.first ? ('asks its agent' as const) : ('asks people' as const)]
+        : []),
+      ...(had && said.waits ? ['left' as const] : []),
+      // Only a person takes it. An agent that answers does not.
+      ...(had && step === 'maya answers' ? ['taken' as const] : []),
+    ];
 
     return {
       taken: next !== 'refused',
@@ -327,6 +345,7 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       first: said.first,
       toldOfAStop: said.toldOfAStop,
       asked: said.asked,
+      heard,
     };
   });
 };
@@ -474,6 +493,7 @@ oracleProperty({
 
     for (const [index, step] of steps.entries()) {
       let taken = true;
+      const heard: Told[] = [];
 
       try {
         task = await changed(task, step, index);
@@ -491,6 +511,15 @@ oracleProperty({
         if (event instanceof TaskAskedAgent) {
           asked += 1;
         }
+        if (event instanceof TaskAsked) {
+          heard.push(event.agentFirst ? 'asks its agent' : 'asks people');
+        }
+        if (event instanceof TaskAskLeftToPeople) {
+          heard.push('left');
+        }
+        if (event instanceof TaskQuestionTaken) {
+          heard.push('taken');
+        }
       }
 
       shown.push({
@@ -500,6 +529,7 @@ oracleProperty({
         first: task.firstResponder?.agent.id.value ?? null,
         toldOfAStop: [...toldOfAStop],
         asked,
+        heard,
       });
     }
 
@@ -530,6 +560,7 @@ oracleProperty({
           first: null,
           toldOfAStop: ['juno'],
           asked: 0,
+          heard: ['asks people'],
         },
         {
           taken: true,
@@ -538,6 +569,7 @@ oracleProperty({
           first: null,
           toldOfAStop: ['juno'],
           asked: 0,
+          heard: [],
         },
       ]),
     },
