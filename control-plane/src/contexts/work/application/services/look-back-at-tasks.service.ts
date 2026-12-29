@@ -44,11 +44,16 @@ export class LookBackAtTasks {
   ): Promise<void> {
     const task = await this.tasks.find(event.taskId);
 
-    if (!task?.finishedAt || !task.callsForALookBack) {
+    if (!task?.finishedAt) {
       return;
     }
 
     const line = await this.lines.findByStation(task.stationId);
+
+    if (!task.callsForALookBack(line)) {
+      return;
+    }
+
     // The one that follows it can be gone.
     const agent =
       (task.follower && (await this.agents.find(task.follower.id))) ??

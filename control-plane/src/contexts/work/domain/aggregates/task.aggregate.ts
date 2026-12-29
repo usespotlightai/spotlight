@@ -2296,9 +2296,25 @@ export class Task extends EventRecorder {
   }
 
   // Whether an agent is to look what it left behind. A review changes nothing, and neither does work that was not merged.
-  get callsForALookBack(): boolean {
+  // One that waits at the end of its line for a merge to move it on is not completed until then.
+  callsForALookBack(line: LineMap | null): boolean {
     return (
-      this.finished && this.ownedPullRequests.some((each) => each.knownMerged)
+      this.finished &&
+      this.ownedPullRequests.some((each) => each.knownMerged) &&
+      !(line && this.awaitsMoveOnMerge(line))
+    );
+  }
+
+  private awaitsMoveOnMerge(line: LineMap): boolean {
+    const to = line.reactionTo(closeHappening(true), this.stationId)?.to;
+
+    return (
+      to !== undefined &&
+      !to.equals(this.stationId) &&
+      this.ownedPullRequests.some(
+        (each) =>
+          !each.settled || (each.knownMerged && each.lastClose?.told === false),
+      )
     );
   }
 

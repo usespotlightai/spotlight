@@ -31,9 +31,7 @@ const CLOCK: ClockPort = { now: () => START, sleep: async () => {} };
 const agent = (id: AgentId) => partial<TeamAgent>({ id, teamId: TEAM_ID });
 
 const finished = async (
-  over: Partial<
-    Pick<Task, 'callsForALookBack' | 'finishedAt' | 'follower'>
-  > = {},
+  over: Partial<Pick<Task, 'callsForALookBack' | 'follower'>> = {},
   agents = [agent(JUNO), agent(MILO)],
   event: TaskFinished | TaskPullRequestClosed = new TaskFinished(
     TaskId.of('task_1'),
@@ -49,7 +47,7 @@ const finished = async (
     title: TaskTitle.of('Remove the old login'),
     stationId: LINE.completed.id,
     follower: null,
-    callsForALookBack: true,
+    callsForALookBack: () => true,
     finishedAt: START,
     ...over,
   });
@@ -172,7 +170,7 @@ describe('LookBackAtTasks', () => {
   });
 
   it('wakes nobody for a task that calls for none', async () => {
-    expect(await finished({ callsForALookBack: false })).toEqual([]);
+    expect(await finished({ callsForALookBack: () => false })).toEqual([]);
   });
 
   it('says once in the team chat which tasks a stopped agent did not look at', async () => {

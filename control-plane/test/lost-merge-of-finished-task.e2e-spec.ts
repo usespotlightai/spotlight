@@ -265,6 +265,7 @@ describe('a merge whose webhook never came, of a task finished at the end of its
     expect(closes).toHaveLength(1);
     expect(closes[0]).toMatchObject({ merged: true, reconciled: true });
     expect(await outboxed(TASK_MOVED, 'taskId', task.id.value)).toHaveLength(1);
+    expect(completed.callsForALookBack(line)).toBe(true);
 
     // The completed task waits on nothing, so GitHub is not asked again.
     expect(await reconciling.reconcile()).toBe(0);

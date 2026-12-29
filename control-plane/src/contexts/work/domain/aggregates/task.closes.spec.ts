@@ -376,7 +376,7 @@ describe('Task, a close that decides and was told before the last one', () => {
     };
 
     expect(completedBy(true).finished).toBe(true);
-    expect(completedBy(true).callsForALookBack).toBe(true);
-    expect(completedBy(false).callsForALookBack).toBe(false);
+    expect(completedBy(true).callsForALookBack(LINE)).toBe(true);
+    expect(completedBy(false).callsForALookBack(LINE)).toBe(false);
   });
 });

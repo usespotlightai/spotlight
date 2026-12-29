@@ -14,6 +14,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { closeHappening } from '@work/domain/value-objects/close-happening';
 import {
   lineMapOf,
   routesOf,
@@ -21,21 +22,24 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
 const LATER = new Date('2026-12-27T10:00:00.000Z');
 const BUILD = StationId.of('station_build');
+const COMPLETED = StationId.of('station_completed');
 const RUN = RunId.of('run_1');
 const URL = PullRequestUrl.of('https://github.com/acme/web/pull/7');
 
-const LINE = lineMapOf({
+const DELIVERY = {
   id: LineId.of('line_1'),
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),
@@ -58,14 +62,15 @@ const LINE = lineMapOf({
       routes: routesOf({ stations: [], ends: true }),
     }),
     stationOf({
-      id: StationId.of('station_completed'),
+      id: COMPLETED,
       key: StationKey.of('completed'),
       name: StationName.of('Completed'),
       position: 2,
       kind: 'completed',
     }),
   ],
-});
+};
+const LINE = lineMapOf(DELIVERY);
 
 const IN_CHAT = ProposalOrigin.inChat({
   chatId: ChatId.of('chat_1'),
@@ -219,8 +224,48 @@ describe('whether an agent looks what a task left behind', () => {
     );
 
   it('does once it merged a change and is completed', () => {
-    expect(merged(opened()).callsForALookBack).toBe(false);
-    expect(merged(finished(opened())).callsForALookBack).toBe(true);
+    expect(merged(opened()).callsForALookBack(LINE)).toBe(false);
+    expect(merged(finished(opened())).callsForALookBack(LINE)).toBe(true);
+  });
+
+  it('does not while the merge still moves it on, and does once it is there', () => {
+    const line = lineMapOf({
+      ...DELIVERY,
+      reactions: [
+        Reaction.of({
+          happening: closeHappening(true),
+          from: BUILD,
+          to: COMPLETED,
+        }),
+      ],
+    });
+    const destination = line.completed;
+    const waiting = merged(finished(opened()));
+    const moved = waiting.reactTo(
+      {
+        kind: 'moves',
+        line,
+        to: destination,
+        body: TaskNoteBody.of('Merged.'),
+        anchor: null,
+        why: 'Merged.',
+        happening: closeHappening(true),
+        closed: { url: URL, merged: true, at: LATER },
+        asks: null,
+      },
+      {
+        at: LATER,
+        voice: Voice.world(),
+        fromOutside: false,
+        attachments: [],
+        ranksAtDestination: [],
+        members: TeamMembers.of([]),
+      },
+    );
+
+    expect(waiting.callsForALookBack(line)).toBe(false);
+    expect(moved?.stationId).toEqual(COMPLETED);
+    expect(moved?.callsForALookBack(line)).toBe(true);
   });
 
   it('does not when nothing was merged', () => {
@@ -231,13 +276,15 @@ describe('whether an agent looks what a task left behind', () => {
       false,
     );
 
-    expect(finished(opened()).callsForALookBack).toBe(false);
-    expect(closed.callsForALookBack).toBe(false);
+    expect(finished(opened()).callsForALookBack(LINE)).toBe(false);
+    expect(closed.callsForALookBack(LINE)).toBe(false);
   });
 
   it('does also when an agent follows it from a chat', () => {
     expect(
-      merged(finished(opened(IN_CHAT))).handedTo(JUNO, LATER).callsForALookBack,
+      merged(finished(opened(IN_CHAT)))
+        .handedTo(JUNO, LATER)
+        .callsForALookBack(LINE),
     ).toBe(true);
   });
 });
