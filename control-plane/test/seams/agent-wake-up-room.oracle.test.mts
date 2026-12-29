@@ -192,6 +192,18 @@ class Watched {
       }
     }
 
+    // No run will come that would give it back.
+    const over = wakeUps.filter(
+      ({ state, runId }) =>
+        state === 'refused' || (state === 'cancelled' && runId === null),
+    );
+
+    if (
+      over.some((each) => reserved.some(({ key }) => key === each.id.value))
+    ) {
+      this.wrong.add('money is reserved for one that is over');
+    }
+
     if (open.size === 0) {
       for (const each of waiting) {
         if (each.isAnswer || (!this.hasGrown && this.fits(each.id.value))) {
@@ -385,8 +397,6 @@ const wrongIn = async (history: History): Promise<readonly string[]> => {
       await juno.comesToRest();
     }
 
-    // What the other server refused may keep its reservation for three hours.
-    await juno.hoursPass();
     watched.ends();
 
     for (const occurrence of [
@@ -418,11 +428,11 @@ oracleProperty({
   id: 'agent-wake-up-room',
   law: {
     statement:
-      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month, and the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. One that went keeps its charge in the month in which it went, unless it lapses.',
+      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month, and the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. Nothing is reserved for one that another server refused, not even for a moment in which nobody works. One that went keeps its charge in the month in which it went, unless it lapses.',
     authority:
       "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
     limits:
-      'One change of the room at a time, and between two calls of the first server, never inside a transaction of it: agent-wake-up-races asks the database for that. When another server refuses a wake-up just before this one reserves money for it, that money stays reserved until the upkeep gives it back after three hours, so for that long the agent may start less than its ceiling allows.',
+      'One change of the room at a time, and between two calls of the first server, never inside a transaction of it: agent-wake-up-races asks the database for that.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',

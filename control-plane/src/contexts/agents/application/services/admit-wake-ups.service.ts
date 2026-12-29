@@ -62,6 +62,10 @@ export class AdmitWakeUps {
         return;
       case 'gone':
         return;
+      case 'over':
+        // Another server closed it or let it go meanwhile.
+        await this.next(agentId);
+        return;
       case 'not-yet':
         // The price of the run in flight brings it here again.
         return;
@@ -72,7 +76,7 @@ export class AdmitWakeUps {
   private async reserve(
     agentId: AgentId,
     waiting: WakeUp,
-  ): Promise<'yes' | 'not-yet' | 'no' | 'gone'> {
+  ): Promise<'yes' | 'not-yet' | 'no' | 'gone' | 'over'> {
     const agent = await this.agents.locked(agentId);
 
     if (!agent) {
@@ -83,14 +87,13 @@ export class AdmitWakeUps {
       return 'yes';
     }
 
-    const key = waiting.id.value;
-    const held = await this.spends.holding(key);
-
-    // Another server let it go with that reservation. The turn sees it.
-    if (held && !(await this.stillWaits(waiting))) {
-      return 'yes';
+    // Nobody would give back what is reserved for one that is closed: its end was heard before.
+    if (!(await this.stillWaits(waiting))) {
+      return 'over';
     }
 
+    const key = waiting.id.value;
+    const held = await this.spends.holding(key);
     const now = this.clock.now();
     const month = SpendingMonth.at(now);
 
@@ -124,17 +127,13 @@ export class AdmitWakeUps {
     return room;
   }
 
-  // One that still waits reserves anew when its turn comes.
+  // One that still waits reserves anew when its turn comes. The lock on the wake-ups is held.
   private async withoutOthersWaiting(
     waiting: WakeUp,
     spend: AgentSpend,
     at: Date,
   ): Promise<AgentSpend> {
-    const agentId = waiting.agent.id;
-
-    await this.wakeUps.lockOf(agentId);
-
-    return (await this.wakeUps.waitingOf(agentId))
+    return (await this.wakeUps.waitingOf(waiting.agent.id))
       .filter((each) => !each.id.equals(waiting.id))
       .reduce((left, each) => left.release(each.id.value, at), spend);
   }

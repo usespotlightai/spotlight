@@ -39,6 +39,7 @@ import type {
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -49,6 +50,7 @@ import fc from 'fast-check';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { eventually } from './support/eventually';
 import { judgedBy, racedPremises } from './support/laws.mjs';
 
 const NOW = new Date('2027-01-04T12:00:00.000Z');
@@ -258,6 +260,24 @@ const untilDone = async <Result,>(
   }
 };
 
+const junoOf = (tag: string): Agent => {
+  const workspaceId = WorkspaceId.of(`ws_${tag}`);
+  const made = { at: NOW, by: ChangeActor.spotlight(workspaceId) };
+
+  return Agent.add({
+    ...made,
+    id: AgentId.of(`agent_${tag}`),
+    workspaceId,
+    teamId: TeamId.of(`team_${tag}`),
+    name: AgentName.of('Juno'),
+    role: AgentRole.of(''),
+    look: null,
+    harnesses: [],
+    roster: AgentRoster.of([]),
+    standing: ADMIN,
+  }).change({ monthlyCeiling: MonthlyCeiling.of(CEILING) }, ADMIN, made);
+};
+
 interface Outcome {
   readonly history: History;
   readonly wakeUps: readonly WakeUp[];
@@ -408,20 +428,7 @@ const raced = async (history: History): Promise<Outcome> => {
     }
   };
 
-  const juno = Agent.add({
-    ...made,
-    id: agentId,
-    workspaceId,
-    teamId: TeamId.of(`team_${tag}`),
-    name: AgentName.of('Juno'),
-    role: AgentRole.of(''),
-    look: null,
-    harnesses: [],
-    roster: AgentRoster.of([]),
-    standing: ADMIN,
-  }).change({ monthlyCeiling: MonthlyCeiling.of(CEILING) }, ADMIN, made);
-
-  await one.agents.save(juno);
+  await one.agents.save(junoOf(tag));
 
   if (history.works) {
     await wakes(one, FIRST);
@@ -701,7 +708,7 @@ oracleProperty({
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
     limits:
-      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it.',
+      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it. That a server refuses one just as another reserves for it is forced in a test of its own below.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',
@@ -946,4 +953,95 @@ oracleProperty({
 
 it('comes to each premise of its laws', () => {
   expect(PREMISES.neverMet()).toEqual([]);
+});
+
+const waitsForALock = async (): Promise<boolean> => {
+  const { rows } = await database.db.execute(
+    `select 1 from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
+  );
+
+  return rows.length > 0;
+};
+
+// The other server refuses the wake-up at the one moment that matters: after this one saw that it waits, and before it
+// stores the reservation. It either gets through, or stands in line behind the lock, so nothing here goes by time.
+it('reserves nothing for good for one that another server refuses as it reserves', async () => {
+  const tag = randomUUID();
+  const agentId = AgentId.of(`agent_${tag}`);
+  const told: DomainEvent[] = [];
+  const tell = (events: readonly DomainEvent[]): void => {
+    told.push(...events);
+  };
+  const [one, other] = [serverOf(tell), serverOf(tell)];
+  const hears = async (server: Server, event: DomainEvent): Promise<void> => {
+    for (const each of server.subscribers) {
+      if (each.kinds.includes(event.kind)) {
+        const handles = () => each.handle(event, partial<OutboxRecord>({}));
+
+        await untilDone(() =>
+          each.callsOut ? handles() : server.context.inTransaction(handles),
+        );
+      }
+    }
+  };
+
+  await other.agents.save(junoOf(tag));
+  await other.port.request({
+    agentId,
+    place: { kind: 'main' },
+    cause: { kind: 'task-ended', key: tag, subject: tag, instruction: null },
+  });
+
+  const requested = present(
+    told.find((each) => each.kind === 'wake-up.requested'),
+  );
+  const withId = one.agents.withId.bind(one.agents);
+  const save = one.spends.save.bind(one.spends);
+  let isPaused = false;
+  let isThrough = false;
+  const refusing: Promise<void>[] = [];
+
+  one.agents.withId = async (id) => {
+    const asItWas = await withId(id);
+
+    if (!isPaused) {
+      isPaused = true;
+      await other.agents.save(
+        present(await other.agents.withId(id)).pause(ADMIN, {
+          at: NOW,
+          by: ChangeActor.spotlight(WorkspaceId.of(`ws_${tag}`)),
+        }),
+      );
+    }
+
+    return asItWas;
+  };
+
+  const refuses = async (): Promise<void> => {
+    await hears(other, requested);
+    await hears(
+      other,
+      present(told.find((each) => each.kind === 'wake-up.refused')),
+    );
+    isThrough = true;
+  };
+
+  one.spends.save = async (spend) => {
+    if (refusing.length === 0) {
+      refusing.push(refuses());
+      await eventually(async () => isThrough || (await waitsForALock()));
+    }
+
+    await save(spend);
+  };
+
+  await hears(one, requested);
+  await Promise.all(refusing);
+
+  const [wakeUp] = await one.wakeUps.someOf(agentId, 2);
+  const spends = await one.spends.allOf(agentId);
+
+  expect(isThrough).toBe(true);
+  expect(wakeUp.state).toBe('refused');
+  expect(spends.flatMap((each) => each.charges)).toEqual([]);
 });

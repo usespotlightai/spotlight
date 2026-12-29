@@ -371,13 +371,6 @@ export class Turning {
     }
   }
 
-  /** Long after, the upkeep looks at what nobody settled. */
-  async hoursPass(): Promise<void> {
-    this.work.now = new Date(this.work.now.getTime() + 3 * HOUR + MINUTE);
-    await this.repeated(() => this.work.looksAfter());
-    await this.comesToRest();
-  }
-
   get turns(): Turns {
     const { wakeUps, spends } = this.work;
 
