@@ -61,6 +61,11 @@ export class WakeUpCause {
     return this.kind === 'team-task-ended';
   }
 
+  /** A task waits for an answer. Its people get the question when the agent takes too long. */
+  get isQuestion(): boolean {
+    return this.kind === 'task-asked';
+  }
+
   equals(other: WakeUpCause): boolean {
     return (
       other instanceof WakeUpCause &&

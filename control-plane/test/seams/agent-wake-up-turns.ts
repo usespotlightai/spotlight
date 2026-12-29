@@ -2,17 +2,20 @@
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
-import { firstOf } from '@shared-kernel/domain/item-at';
 
 import { AgentWork, HOUR, JUNO, MINUTE } from './agent-work-in-memory';
 
 /** What wakes it: each name is one occurrence, however often somebody says it. */
 const OCCURRENCES = {
-  'task 1 ends': { place: 'main', person: false },
-  'task 2 ends': { place: 'main', person: false },
-  'its plan in a private chat comes due': { place: 'private', person: false },
-  'a person tags it': { place: 'main', person: true },
-  'a person tags it in a private chat': { place: 'private', person: true },
+  'task 1 ends': { place: 'main', by: 'itself' },
+  'task 2 ends': { place: 'main', by: 'itself' },
+  'its plan in a private chat comes due': { place: 'private', by: 'itself' },
+  'a task completes': { place: 'main', by: 'a look back' },
+  'another task completes': { place: 'main', by: 'a look back' },
+  'a task asks it': { place: 'main', by: 'a question' },
+  'a task from a private chat asks it': { place: 'private', by: 'a question' },
+  'a person tags it': { place: 'main', by: 'a person' },
+  'a person tags it in a private chat': { place: 'private', by: 'a person' },
 } as const;
 
 export type Occurrence = keyof typeof OCCURRENCES;
@@ -24,6 +27,10 @@ export const TURN_STEPS = [
   'task 1 ends',
   'task 2 ends',
   'its plan in a private chat comes due',
+  'a task completes',
+  'another task completes',
+  'a task asks it',
+  'a task from a private chat asks it',
   'a person tags it',
   'a person tags it in a private chat',
   'its run ends',
@@ -79,11 +86,30 @@ const saying = (
   ],
 });
 
-const forAPerson = ({ causes }: Waking): boolean =>
-  causes.some((each) => OCCURRENCES[each].person);
+// Who waits for it: a person before a task that asks, and that before nobody. A look at what completed tasks left behind can
+// wait longest.
+const TURN_OF = {
+  'a person': 0,
+  'a question': 1,
+  itself: 2,
+  'a look back': 3,
+} as const;
+
+const turnOf = ({ causes }: Waking): number =>
+  Math.min(...causes.map((each) => TURN_OF[OCCURRENCES[each].by]));
+
+const forAPerson = (waking: Waking): boolean =>
+  turnOf(waking) === TURN_OF['a person'];
+
+// Those that wait are in the order in which they came.
+const nextIn = (waiting: readonly Waking[]): Waking | null =>
+  waiting.reduce<Waking | null>(
+    (first, each) => (first && turnOf(first) <= turnOf(each) ? first : each),
+    null,
+  );
 
 const looked = (juno: Juno): Juno => {
-  const next = juno.waiting.find(forAPerson) ?? firstOf(juno.waiting);
+  const next = nextIn(juno.waiting);
 
   if (juno.working || !next) {
     return juno;
@@ -119,17 +145,29 @@ const woken = (juno: Juno, by: Occurrence): Juno => {
     answers: [...juno.answers, answer],
   });
   const before = juno.known[by];
-  const { place, person } = OCCURRENCES[by];
+  const { place, by: whom } = OCCURRENCES[by];
 
   if (before) {
     return answered(before === 'refused' ? 'refused' : 'waiting');
   }
 
-  if (juno.gone || (juno.paused && !person)) {
+  if (
+    juno.gone ||
+    (juno.paused && whom !== 'a person' && whom !== 'a look back')
+  ) {
     return answered('refused');
   }
 
-  const there = juno.waiting.find((each) => each.place === place);
+  // A look back may only read and propose, so it shares a run with no other work.
+  const there = juno.waiting.find(
+    (each) =>
+      each.place === place &&
+      each.causes.every(
+        (cause) =>
+          (OCCURRENCES[cause].by === 'a look back') ===
+          (whom === 'a look back'),
+      ),
+  );
 
   return looked({
     ...answered('waiting'),
@@ -199,13 +237,21 @@ export const turnsOf = (steps: readonly TurnStep[]): Turns => {
     working: working !== null,
     waiting: waiting.length,
     reserved:
-      working && working.causes.some((each) => !OCCURRENCES[each].person)
+      working &&
+      working.causes.some((each) => OCCURRENCES[each].by !== 'a person')
         ? 50
         : 0,
   };
 };
 
 // ---- What becomes of it ----
+
+const KINDS = {
+  'a person': 'task-tagged',
+  'a question': 'task-asked',
+  'a look back': 'team-task-ended',
+  itself: 'task-ended',
+} as const;
 
 const SAID: Partial<Record<string, string>> = {
   'wake-up.admitted': 'goes',
@@ -361,7 +407,7 @@ export class Turning {
   }
 
   private wakes(step: Occurrence) {
-    const { place, person } = OCCURRENCES[step];
+    const { place, by } = OCCURRENCES[step];
 
     return this.work.wakes({
       agentId: JUNO,
@@ -370,7 +416,7 @@ export class Turning {
           ? { kind: 'main' }
           : { kind: 'private', chatId: 'chat_1', personId: 'user_1' },
       cause: {
-        kind: person ? 'task-tagged' : 'task-ended',
+        kind: KINDS[by],
         key: step,
         subject: step,
         instruction: null,

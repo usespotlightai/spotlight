@@ -9,7 +9,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 
-/** Lets the wake-ups of an agent go one at a time, oldest first, as long as there is room under its ceiling. */
+/** Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling. */
 export class AdmitWakeUps {
   constructor(
     private readonly agents: AgentRepository,
