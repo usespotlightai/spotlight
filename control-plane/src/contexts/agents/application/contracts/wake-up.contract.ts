@@ -1,6 +1,7 @@
-/** Where a wake-up reaches people: the agent's main chat, somebody's private chat, or a thread that a routine opens. */
+/** Where a wake-up reaches people: the agent's main chat, a thread that somebody started there, somebody's private chat, or a thread that a routine opens. */
 export type WakeUpPlaceView =
   | { readonly kind: 'main' }
+  | { readonly kind: 'thread'; readonly chatId: string }
   | {
       readonly kind: 'private';
       readonly chatId: string;

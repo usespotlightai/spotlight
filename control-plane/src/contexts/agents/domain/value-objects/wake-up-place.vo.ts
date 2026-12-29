@@ -1,7 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-export const WAKE_UP_PLACES = ['main', 'private', 'outside'] as const;
+export const WAKE_UP_PLACES = ['main', 'thread', 'private', 'outside'] as const;
 
 export type WakeUpPlaceKind = (typeof WAKE_UP_PLACES)[number];
 
@@ -12,7 +12,7 @@ export type Trust = 'internal' | 'external';
 export class WakeUpPlace {
   private constructor(
     readonly kind: WakeUpPlaceKind,
-    // The chat of a private place, and the routine of an outside one.
+    // The chat of a thread or a private place, and the routine of an outside one.
     readonly reference: string | null,
     // Whose private chat it is.
     readonly person: UserId | null,
@@ -20,6 +20,10 @@ export class WakeUpPlace {
 
   static get main(): WakeUpPlace {
     return new WakeUpPlace('main', null, null);
+  }
+
+  static thread(chatId: string): WakeUpPlace {
+    return new WakeUpPlace('thread', chatId, null);
   }
 
   static privateChat(chatId: string, person: UserId): WakeUpPlace {
@@ -39,6 +43,13 @@ export class WakeUpPlace {
       throw new InconsistentStateError(
         'wake-up place',
         'names a chat or routine where it has none, or lacks the one it has',
+      );
+    }
+
+    if ((stored.kind === 'private') !== (stored.personId !== null)) {
+      throw new InconsistentStateError(
+        'wake-up place',
+        'names a person where it has none, or lacks the one it has',
       );
     }
 

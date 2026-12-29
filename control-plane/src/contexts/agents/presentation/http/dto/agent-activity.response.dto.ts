@@ -19,7 +19,7 @@ export class WakeUpPlaceResponseDto {
     enum: WAKE_UP_PLACES,
     example: 'main',
     description:
-      'The team chat, a private chat of the caller, or a thread for what happened outside',
+      'The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside',
   })
   readonly kind: WakeUpPlaceView['kind'];
 
@@ -27,13 +27,14 @@ export class WakeUpPlaceResponseDto {
     type: String,
     nullable: true,
     example: null,
-    description: 'The private chat',
+    description: 'The thread that somebody started, or the private chat',
   })
   readonly chatId: string | null;
 
   constructor(place: WakeUpPlaceView) {
     this.kind = place.kind;
-    this.chatId = place.kind === 'private' ? place.chatId : null;
+    this.chatId =
+      place.kind === 'thread' || place.kind === 'private' ? place.chatId : null;
   }
 }
 

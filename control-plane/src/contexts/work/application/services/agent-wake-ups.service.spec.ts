@@ -13,11 +13,14 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -37,6 +40,27 @@ const idle = () =>
     title: ChatTitle.of('Juno'),
     now: NOW,
     newId: () => 'chat_1',
+  })
+    .assignRun(RunId.of('run_1'), NOW, setup)
+    .runEnded(RunId.of('run_1'), {
+      session: HarnessSession.of('session_1'),
+      claimedBy: null,
+      lastWordsAt: null,
+      endedAt: NOW,
+    }).chat;
+
+const idleThread = () =>
+  Chat.startThread({
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    startedBy: UserId.of('user_ada'),
+    agent: AgentId.of('agent_juno'),
+    startedFrom: MessagePosition.of(3),
+    harness: HarnessId.of('claude-code'),
+    body: ChatMessageBody.of('Which test was it?'),
+    lines: [],
+    now: NOW,
+    newId: () => 'chat_2',
   })
     .assignRun(RunId.of('run_1'), NOW, setup)
     .runEnded(RunId.of('run_1'), {
@@ -101,6 +125,33 @@ const wakeUpsOf = (initial: Chat | null) => {
 };
 
 describe('AgentWakeUps', () => {
+  it.each([
+    ['task-ended', true],
+    ['resumed', true],
+    ['task-asked', false],
+    ['routine', false],
+  ] as const)(
+    'keeps in a thread that the agent missed a wake-up: %s, %s',
+    async (kind, missed) => {
+      const thread = idleThread();
+      const { waking, chat } = wakeUpsOf(thread);
+      const { trust: _, ...event } = admitted({
+        kind: 'thread',
+        reference: 'chat_2',
+      });
+
+      await waking.refused({
+        ...event,
+        kind: 'agents.wake-up-refused.v1',
+        because: 'at-ceiling',
+        causes: event.causes.map((cause) => ({ ...cause, kind })),
+      });
+
+      expect(chat()?.missedWakeUp).toBe(missed);
+      expect(chat()?.assignRun(RUN, NOW, setup).missedWakeUp).toBe(false);
+    },
+  );
+
   it('gives the wake-up a run in the main chat, once', async () => {
     const { waking, chat } = wakeUpsOf(idle());
     const event = admitted({ kind: 'main', reference: null });
@@ -153,12 +204,33 @@ describe('AgentWakeUps', () => {
     expect(chat()?.currentWakeUp?.fromOutside).toBe(true);
   });
 
-  it('cancels a wake-up whose chat is gone', async () => {
-    const { waking, wakeUps } = wakeUpsOf(null);
+  it.each(['private', 'thread'] as const)(
+    'cancels a wake-up whose %s chat is gone',
+    async (kind) => {
+      const { waking, wakeUps } = wakeUpsOf(null);
 
-    await waking.onAdmitted(admitted({ kind: 'private', reference: 'chat_9' }));
+      await waking.onAdmitted(admitted({ kind, reference: 'chat_9' }));
 
-    expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+      expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+    },
+  );
+
+  it('gives a wake-up for a thread its run in that thread', async () => {
+    const { waking, chat } = wakeUpsOf(
+      Chat.rehydrate({
+        ...idle(),
+        id: ChatId.of('chat_2'),
+        scope: ChatScope.thread(
+          AgentId.of('agent_juno'),
+          MessagePosition.of(3),
+        ),
+      }),
+    );
+
+    await waking.onAdmitted(admitted({ kind: 'thread', reference: 'chat_2' }));
+
+    expect(chat()?.id.value).toBe('chat_2');
+    expect(chat()?.currentWakeUp?.reference).toBe('wake_1');
   });
 
   it('says which run a wake-up has before that run is enqueued, and how it ended', async () => {

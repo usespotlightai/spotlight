@@ -129,6 +129,7 @@ export const chat = pgTable(
     sessionTokens: integer('session_tokens'),
     sessionWindow: integer('session_window'),
     lastRunEndedAt: timestamptz('last_run_ended_at'),
+    missedWakeUp: boolean('missed_wake_up').notNull().default(false),
     runnerId: text('runner_id'),
     workingCopyReleasedAt: timestamptz('working_copy_released_at'),
     resolvedAt: timestamptz('resolved_at'),

@@ -32,6 +32,7 @@ import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import { ProposalBecameTask } from '@work/domain/events/proposal-became-task.event';
@@ -154,6 +155,8 @@ export class Chat extends EventRecorder {
     readonly renewingFor: RenewalReason | null,
     readonly sessionSize: SessionSize | null,
     readonly lastRunEndedAt: Date | null,
+    // Its agent was to wake up here while it was paused, or near or at its ceiling. The main chat needs no such mark.
+    readonly missedWakeUp: boolean,
     readonly version: number,
   ) {
     super();
@@ -248,6 +251,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      false,
       0,
     );
 
@@ -327,6 +331,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      false,
       0,
     );
   }
@@ -390,6 +395,7 @@ export class Chat extends EventRecorder {
     renewingFor?: RenewalReason | null;
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
+    missedWakeUp?: boolean;
     version: number;
   }): Chat {
     const scope = input.scope ?? ChatScope.private();
@@ -444,6 +450,7 @@ export class Chat extends EventRecorder {
       input.renewingFor ?? null,
       input.sessionSize ?? null,
       input.lastRunEndedAt ?? null,
+      input.missedWakeUp ?? false,
       input.version,
     );
   }
@@ -523,6 +530,15 @@ export class Chat extends EventRecorder {
     return authors.filter(
       (each, at) => authors.findIndex((other) => other.equals(each)) === at,
     );
+  }
+
+  // Whoever else the run in progress works for when somebody writes to it.
+  othersWaitingBeside(message: ChatMessage): readonly UserId[] {
+    const { author } = message;
+
+    return author && this.currentRunId
+      ? this.askersOf(this.currentRunId).filter((each) => !each.equals(author))
+      : [];
   }
 
   // Whether a run only said hello to the team.
@@ -746,6 +762,18 @@ export class Chat extends EventRecorder {
   private get hasWokenFromOutside(): boolean {
     return this.messages.some(
       (message) => message.wakeUp?.fromOutside === true,
+    );
+  }
+
+  // Whether a run that starts here by itself would have only that text to go by. It would read what no run read yet.
+  get wouldFollowTextFromOutside(): boolean {
+    return (
+      this.toldFromOutsideSinceAPerson ||
+      this.messages.some(
+        (message) =>
+          message.wakeUp?.fromOutside ||
+          (message.tellsFromOutside && message.unacknowledged),
+      )
     );
   }
 
@@ -1276,6 +1304,18 @@ export class Chat extends EventRecorder {
     return told;
   }
 
+  /** Its agent could not start for what comes in here. That can arrive after this. */
+  missWakeUp(at: Date): Chat {
+    if (!this.scope.hearsOfItsTasks || this.missedWakeUp) {
+      return this;
+    }
+
+    const missed = this.with({ missedWakeUp: true });
+    missed.record(new ChatWakeUpMissed(this.id, this.workspaceId, at));
+
+    return missed;
+  }
+
   woken(wakeUp: ChatWakeUp, at: Date): Chat {
     if (this.messages.some((message) => message.wakeUp?.equals(wakeUp))) {
       return this;
@@ -1536,6 +1576,7 @@ export class Chat extends EventRecorder {
       }),
       currentRunId: runId,
       purpose,
+      missedWakeUp: false,
       messages: this.messages.map((message) =>
         taken.includes(message) ? message.acknowledge(runId, at) : message,
       ),
@@ -1742,7 +1783,12 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    const acknowledged = this.with({ messages });
+    const acknowledged = this.with({
+      messages,
+      missedWakeUp:
+        this.missedWakeUp &&
+        (!this.holdsNews || messages.some((message) => message.isNewsToAgent)),
+    });
 
     acknowledged.record(
       new ChatMessagesAcknowledged(
@@ -2108,6 +2154,7 @@ export class Chat extends EventRecorder {
     renewingFor?: RenewalReason | null;
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
+    missedWakeUp?: boolean;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -2148,6 +2195,7 @@ export class Chat extends EventRecorder {
       part.lastRunEndedAt !== undefined
         ? part.lastRunEndedAt
         : this.lastRunEndedAt,
+      part.missedWakeUp ?? this.missedWakeUp,
       this.version,
     );
 
