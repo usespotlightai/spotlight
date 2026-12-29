@@ -113,6 +113,7 @@ export class ChatRunWork implements RunWork {
         repository,
         followsTextFromOutside: this.chat.followsTextFromOutside,
         onlyLooksBack: this.chat.onlyLooksBack,
+        onlyAnswers: this.chat.limit === 'only-answers',
         replacedFrom: await this.standIns.replacedFrom(
           this.chat,
           repository,

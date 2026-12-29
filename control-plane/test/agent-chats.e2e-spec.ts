@@ -396,6 +396,47 @@ describe('the chats of an agent', () => {
     expect((await chats.find(own.id))?.scope.agent).toBeNull();
   });
 
+  it('keeps that a thread may only answer, and lets no other chat search it', async () => {
+    const agent = AgentId.of(randomUUID());
+    const threadFor = async (onlyAnswers: boolean): Promise<Chat> => {
+      const thread = Chat.openThread({
+        id: ChatId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        agent,
+        question: TaskQuestion.of(TaskId.of(randomUUID()), NotePosition.of(1)),
+        title: ChatTitle.of('Which file?'),
+        now: NOW,
+      }).woken(
+        ChatWakeUp.of({
+          reference: randomUUID(),
+          trust: 'external',
+          causes: [
+            {
+              kind: 'task-asked',
+              subject: 'Which file?',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+          onlyAnswers,
+        }),
+        NOW,
+      );
+
+      await chats.add(working(thread));
+
+      return present(await chats.find(thread.id));
+    };
+    const limited = await threadFor(false);
+    const answering = await threadFor(true);
+
+    expect(limited.limit).toBe('woken-from-outside');
+    expect(answering.limit).toBe('only-answers');
+    expect(await reader.questionThreadsOf(TEAM, agent)).toEqual([limited.id]);
+  });
+
   it('saves and loads a wake-up, a renewal and the size of a session', async () => {
     const wakeUp = ChatWakeUp.of({
       reference: randomUUID(),

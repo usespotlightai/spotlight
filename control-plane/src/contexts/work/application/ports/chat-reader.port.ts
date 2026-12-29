@@ -185,7 +185,8 @@ export interface ChatReaderPort {
 
   mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
 
-  // The threads in which the agent weighs a question of a task.
+  // The threads in which the agent weighs a question of a task. Without those for a task that text from outside led to:
+  // what it says there can repeat that text, so no other chat finds it, as with a thread about something outside.
   questionThreadsOf(
     teamId: TeamId,
     agentId: AgentId,

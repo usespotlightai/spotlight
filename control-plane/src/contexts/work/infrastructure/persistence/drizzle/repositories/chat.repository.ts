@@ -152,6 +152,7 @@ const wakeUpRowOf = (wakeUp: ChatWakeUp | null): WakeUpRow | null =>
     causes: wakeUp.causes,
     quiet: wakeUp.quiet,
     tookTooLong: wakeUp.tookTooLong,
+    ...(wakeUp.onlyAnswers && { onlyAnswers: true as const }),
   };
 
 const bodyOf = ({ body, notice }: MessageRow): ChatMessageBody => {

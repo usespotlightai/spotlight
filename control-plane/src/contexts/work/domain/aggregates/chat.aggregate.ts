@@ -70,6 +70,7 @@ import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import {
+  ANSWER_TASK,
   PROPOSE_TASK,
   START_TASK,
 } from '@work/domain/value-objects/built-in-tools';
@@ -841,7 +842,32 @@ export class Chat extends EventRecorder {
 
     const limit = this.limit;
 
+    if (limit === 'only-answers' && declared.tool.equals(ANSWER_TASK)) {
+      return null;
+    }
+
     return limit ? { kind: limit, tool: declared.tool } : null;
+  }
+
+  // The agent looks after a task that it proposed because of text from outside. Its thread for a question of that task
+  // is limited like the chat that proposed it, but it may answer.
+  private get onlyAnswers(): boolean {
+    return (
+      this.scope.standsInForMain &&
+      this.messages.some((message) => message.wakeUp?.onlyAnswers === true)
+    );
+  }
+
+  // Why the run in progress may not do this to the task. Taking a task over would make it the agent's to answer with all
+  // its tools, and only a person decides that.
+  answerRefusal(task: TaskId, takesOver: boolean): ChatRefusal | null {
+    const own = this.scope.question?.task;
+
+    return this.limit === 'only-answers' &&
+      own &&
+      (takesOver || !own.equals(task))
+      ? { kind: 'answers-one-task', task: own }
+      : null;
   }
 
   // Whether the run in progress gets the tool. A person can still join a run that looks back, and then it needs its tools for them. Until
@@ -855,7 +881,7 @@ export class Chat extends EventRecorder {
   // Why the run in progress may only read and propose.
   get limit(): UnattendedLimit | null {
     if (this.followsTextFromOutside) {
-      return 'woken-from-outside';
+      return this.onlyAnswers ? 'only-answers' : 'woken-from-outside';
     }
 
     return this.onlyLooksBack ? 'only-looks-back' : null;

@@ -16,6 +16,8 @@ export const ChatPush = {
     // Then it only goes on with a pull request that its chat opened.
     followsTextFromOutside: boolean;
     onlyLooksBack: boolean;
+    // It looks after one task, and changes nothing itself.
+    onlyAnswers: boolean;
     // Where the commit that it replaces was pushed.
     replacedFrom: PushedFrom | null;
   }): ChatRefusal | null {
@@ -30,6 +32,10 @@ export const ChatPush = {
 
     if (branch.equals(defaultBranch)) {
       return { kind: 'push-to-default-branch', branch };
+    }
+
+    if (input.onlyAnswers) {
+      return { kind: 'push-while-answering', branch };
     }
 
     const held = owner?.heldFor(chat) ?? false;

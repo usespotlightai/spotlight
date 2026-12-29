@@ -123,6 +123,7 @@ const refusal = (
   followsTextFromOutside = false,
   repository = Repository.of('acme/web'),
   onlyLooksBack = false,
+  onlyAnswers = false,
 ) =>
   ChatPush.refusal({
     chat: CHAT,
@@ -132,6 +133,7 @@ const refusal = (
     repository,
     followsTextFromOutside,
     onlyLooksBack,
+    onlyAnswers,
     replacedFrom: null,
   });
 
@@ -171,6 +173,34 @@ describe('ChatPush, which branches a chat may push', () => {
     ).toEqual({ kind: 'push-after-text-from-outside', branch: BRANCH });
   });
 
+  it('pushes nothing while it may only answer a task, also not to its own pull request', () => {
+    const opened = heldBy(CHAT).recordChatPullRequest(
+      CHAT,
+      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+      NOW,
+      line,
+    );
+    const answering = (branch: Branch, owner: Task | null) =>
+      refusal(
+        `refs/heads/${branch.value}`,
+        owner,
+        PUSHED,
+        true,
+        Repository.of('acme/web'),
+        false,
+        true,
+      );
+
+    expect(answering(BRANCH, opened)).toEqual({
+      kind: 'push-while-answering',
+      branch: BRANCH,
+    });
+    expect(answering(Branch.of('fix/icons'), null)).toEqual({
+      kind: 'push-while-answering',
+      branch: Branch.of('fix/icons'),
+    });
+  });
+
   it('replaces no commit that another chat of its agent pushed', () => {
     const replacing = (
       replacedFrom: PushedFrom | null,
@@ -190,6 +220,7 @@ describe('ChatPush, which branches a chat may push', () => {
         repository: Repository.of('acme/web'),
         followsTextFromOutside: false,
         onlyLooksBack: false,
+        onlyAnswers: false,
         replacedFrom,
       });
     const refused = {
