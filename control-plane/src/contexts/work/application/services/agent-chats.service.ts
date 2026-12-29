@@ -111,17 +111,10 @@ export class AgentChats {
       await this.readsNews(agentId, { kind: 'main' }, `resumed:${event.at}`);
     }
 
-    // An event from before Spotlight kept the time has none. Older news is not worth a run.
-    if (!nonEmpty(event.stoppedAt)) {
-      return;
-    }
-
-    const since = new Date(event.stoppedAt);
-
-    // It hears of a task where the task came from, so news can wait there too.
-    for (const id of await this.chats.idsWithUnreadBy(agentId, since)) {
+    // It hears of a task where the task came from, so it can have missed something there too.
+    for (const id of await this.chats.idsOwedWakeUpBy(agentId)) {
       const chat = await this.chats.find(id);
-      const place = chat?.holdsNewsSince(since) ? placeOfTasksFrom(chat) : null;
+      const place = chat?.isOwedWakeUp ? placeOfTasksFrom(chat) : null;
 
       if (place) {
         await this.readsNews(agentId, place, `resumed:${event.at}:${id.value}`);

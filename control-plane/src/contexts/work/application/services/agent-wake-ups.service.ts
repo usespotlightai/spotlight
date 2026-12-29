@@ -4,6 +4,7 @@ import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import type { WakeUpCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
 import type { WakeUpLapsedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
+import type { WakeUpRefusedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -17,6 +18,9 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+
+// What an agent reads later when it could not start for it.
+const NEWS: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
 
 // Gives each wake-up of an agent a run in the chat it belongs to, and tells the agent how it went.
 export class AgentWakeUps {
@@ -109,6 +113,22 @@ export class AgentWakeUps {
 
       if (left && left !== chat) {
         await this.chats.save(left);
+      }
+    });
+  }
+
+  // The agent stopped before its turn came. A question goes to people, and a look back or a routine is over: only news waits.
+  async refused(event: WakeUpRefusedIntegrationEvent): Promise<void> {
+    if (!event.causes.some(({ kind }) => NEWS.has(kind))) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const chat = await this.placeOf(event);
+      const owed = chat?.missWakeUp();
+
+      if (owed && owed !== chat) {
+        await this.chats.save(owed);
       }
     });
   }

@@ -91,7 +91,6 @@ describe('AGENTS_EVENT_MAPPERS', () => {
   });
 
   it('publishes a ceiling that is reached with its month, and one that is lifted as an agent that is active again', () => {
-    const LATER = new Date(NOON.getTime() + 60_000);
     const agent = (dollars: number) => ({
       name: AgentName.of('Juno'),
       managedBy: 'app' as const,
@@ -110,8 +109,7 @@ describe('AGENTS_EVENT_MAPPERS', () => {
         NOON,
       )
       .weigh(agent(5), NOON)
-      .weigh(agent(4), LATER)
-      .weigh(agent(9), LATER);
+      .weigh(agent(9), NOON);
 
     expect(published(spend.pullEvents())).toEqual([
       {
@@ -123,18 +121,9 @@ describe('AGENTS_EVENT_MAPPERS', () => {
         managedBy: 'app',
       },
       {
-        kind: 'agents.ceiling-reached.v1',
-        ...OF_JUNO,
-        name: 'Juno',
-        month: '2027-01',
-        ceiling: 4,
-        managedBy: 'app',
-      },
-      {
         kind: 'agents.agent-active-again.v1',
         ...OF_JUNO,
-        stoppedAt: NOON.toISOString(),
-        at: LATER.toISOString(),
+        at: NOON.toISOString(),
       },
     ]);
 
@@ -166,7 +155,6 @@ describe('AGENTS_EVENT_MAPPERS', () => {
       {
         kind: 'agents.agent-rest-ended.v1',
         ...OF_JUNO,
-        stoppedAt: NOON.toISOString(),
         at: NOON.toISOString(),
       },
     ]);

@@ -21,7 +21,6 @@ export const agentSpend = pgTable(
     stopped: boolean('stopped').notNull(),
     // Its own work rests, as it is close to its ceiling.
     resting: boolean('resting').notNull().default(false),
-    heldSince: timestamptz('held_since'),
     // The ceilings, in dollars, that the team heard the agent reached.
     announced: integer('announced').array().notNull(),
     // Those that the team heard it came close to.

@@ -292,6 +292,7 @@ const toChat = (
         ? null
         : SessionSize.of(row.sessionTokens, row.sessionWindow),
     lastRunEndedAt: row.lastRunEndedAt,
+    missedWakeUp: row.missedWakeUp,
     version: row.version,
   });
 
@@ -337,6 +338,7 @@ export class DrizzleChatRepository implements ChatRepository {
       currentRunId: added.currentRunId?.value ?? null,
       currentRunPurpose: added.purpose,
       renewingFor: added.renewingFor,
+      missedWakeUp: added.missedWakeUp,
       sessionId: added.session?.value ?? null,
       workingCopyReleasedAt: added.workingCopyRelease.releasedAt,
       runnerId: added.claimedBy?.value ?? null,
@@ -405,6 +407,7 @@ export class DrizzleChatRepository implements ChatRepository {
         sessionTokens: saved.sessionSize?.tokens ?? null,
         sessionWindow: saved.sessionSize?.window ?? null,
         lastRunEndedAt: saved.lastRunEndedAt,
+        missedWakeUp: saved.missedWakeUp,
         sessionId: saved.session?.value ?? null,
         workingCopyReleasedAt: saved.workingCopyRelease.releasedAt,
         runnerId: saved.claimedBy?.value ?? null,
@@ -520,20 +523,11 @@ export class DrizzleChatRepository implements ChatRepository {
     return found.map((each) => ChatId.of(each.id));
   }
 
-  async idsWithUnreadBy(
-    agentId: AgentId,
-    since: Date,
-  ): Promise<readonly ChatId[]> {
-    const unread = this.context.db
-      .select({ chatId: chatMessage.chatId })
-      .from(chatMessage)
-      .where(
-        and(isNull(chatMessage.acknowledgedAt), gte(chatMessage.at, since)),
-      );
+  async idsOwedWakeUpBy(agentId: AgentId): Promise<readonly ChatId[]> {
     const found = await this.context.db
       .select({ id: chat.id })
       .from(chat)
-      .where(and(eq(chat.agentId, agentId.value), inArray(chat.id, unread)))
+      .where(and(eq(chat.agentId, agentId.value), eq(chat.missedWakeUp, true)))
       .orderBy(asc(chat.createdAt), asc(chat.id));
 
     return found.map((each) => ChatId.of(each.id));

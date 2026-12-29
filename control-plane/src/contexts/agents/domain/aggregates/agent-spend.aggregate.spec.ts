@@ -215,17 +215,6 @@ describe('AgentSpend', () => {
     expect(spentOn(40).weigh(under(50), NOON).lift(NOON).resting).toBe(false);
   });
 
-  it('keeps when it first rested until it neither rests nor stops', () => {
-    const later = new Date(NOON.getTime() + 60_000);
-    const resting = spentOn(40).weigh(under(50), NOON);
-    const reached = resting.weigh(under(40), later);
-
-    expect(resting.heldSince).toEqual(NOON);
-    expect(reached.heldSince).toEqual(NOON);
-    expect(reached.weigh(under(50), later).heldSince).toEqual(NOON);
-    expect(reached.lift(later).heldSince).toBeNull();
-  });
-
   it('lets the agent go on when the month is over', () => {
     const spend = spentOn(50).weigh(under(50), NOON);
 

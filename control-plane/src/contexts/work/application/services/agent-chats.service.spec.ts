@@ -32,7 +32,6 @@ const AGAIN = {
   agentId: 'agent_juno',
   workspaceId: 'ws_1',
   teamId: 'team_1',
-  stoppedAt: NOW.toISOString(),
   at: NOW.toISOString(),
 };
 const setup = ChatSetup.of({
@@ -53,7 +52,7 @@ const chatsOf = (paused = false, others: readonly Chat[] = []) => {
   const chats = new AgentChats(
     partial<ChatRepository>({
       mainOf: async () => stored,
-      idsWithUnreadBy: async () => others.map((each) => each.id),
+      idsOwedWakeUpBy: async () => others.map((each) => each.id),
       find: async (id) => others.find((each) => each.id.equals(id)) ?? null,
       add: keep,
       save: keep,
@@ -183,9 +182,9 @@ describe('AgentChats', () => {
       ChatScope.private(JUNO.id),
       { kind: 'private', chatId: 'chat_2', personId: 'user_ada' },
     ],
-  ])('wakes up in %s where news came in', async (_, scope, place) => {
+  ])('wakes up in %s where it missed a wake-up', async (_, scope, place) => {
     const { chats, answer, request } = chatsOf(false, [
-      chatIn(scope).noted(ChatMessageBody.of('Ada stopped the run'), NOW),
+      chatIn(scope).missWakeUp(),
     ]);
     await chats.follow(JUNO);
     await answer();
@@ -198,10 +197,7 @@ describe('AgentChats', () => {
     ]);
   });
 
-  it.each([
-    ['came in before it stopped', '2026-12-27T09:00:01.000Z'],
-    ['came in at a time that nobody knows', null],
-  ])('leaves news in a thread that %s', async (_, stoppedAt) => {
+  it('leaves news in a thread that it was not to wake up for', async () => {
     const { chats, answer, request } = chatsOf(false, [
       chatIn(ChatScope.thread(JUNO.id, MessagePosition.of(3))).noted(
         ChatMessageBody.of('Ada stopped the run'),
@@ -211,7 +207,7 @@ describe('AgentChats', () => {
     await chats.follow(JUNO);
     await answer();
 
-    await chats.activeAgain({ ...AGAIN, stoppedAt });
+    await chats.activeAgain(AGAIN);
 
     expect(request).not.toHaveBeenCalled();
   });

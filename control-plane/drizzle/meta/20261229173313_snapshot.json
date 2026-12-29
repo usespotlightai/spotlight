@@ -1,5 +1,5 @@
 {
-  "id": "cd73e67a-51f4-4926-8561-503ac0581704",
+  "id": "1e0828e1-3daf-4c19-848f-d27431a53e52",
   "prevId": "b0d57f61-283c-4ce9-9c31-91e79599ad06",
   "version": "7",
   "dialect": "postgresql",
@@ -685,12 +685,6 @@
           "notNull": true,
           "default": false
         },
-        "held_since": {
-          "name": "held_since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "announced": {
           "name": "announced",
           "type": "integer[]",
@@ -868,12 +862,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
-        },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "managed_by": {
           "name": "managed_by",
@@ -25337,6 +25325,13 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "missed_wake_up": {
+          "name": "missed_wake_up",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "runner_id": {
           "name": "runner_id",

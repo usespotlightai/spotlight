@@ -226,7 +226,7 @@ export class TaskQuestions {
     const task = await this.tasks.find(event.taskId);
 
     if (task?.follower) {
-      await this.wakeUps.request({
+      const answer = await this.wakeUps.request({
         agentId: task.follower.id,
         place: await this.placeOf(task, task.follower.id),
         cause: {
@@ -236,7 +236,23 @@ export class TaskQuestions {
           instruction: null,
         },
       });
+
+      if (answer === 'refused') {
+        await this.missed(task, task.follower.id);
+      }
     }
+  }
+
+  // The chat that the task came from wakes the agent once it may start work again. Its main chat does so for any news.
+  private async missed(task: Task, agent: AgentId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const origin = await this.originOf(task, agent);
+      const owed = origin?.missWakeUp();
+
+      if (owed && owed !== origin) {
+        await this.chats.save(owed);
+      }
+    });
   }
 
   // A wake-up of this agent is over. A question that it still has goes to people.

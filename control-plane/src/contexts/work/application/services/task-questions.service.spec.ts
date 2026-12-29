@@ -252,6 +252,30 @@ describe('TaskQuestions', () => {
     },
   );
 
+  it.each([
+    ['waiting', false],
+    ['refused', true],
+  ] as const)(
+    'keeps in the thread whether the agent missed the end of the task: %s, %s',
+    async (answer, missed) => {
+      const { questions, stored, origin } = questionsOf(
+        answer,
+        TEAM_ID,
+        chatIn(THREAD),
+      );
+
+      await questions.onEnded(
+        partial<TaskEndingReported>({
+          taskId: stored().id,
+          ending: partial<TaskEnding>({ state: 'completed' }),
+          at: START,
+        }),
+      );
+
+      expect(origin()?.missedWakeUp).toBe(missed);
+    },
+  );
+
   it('tells the thread of a task, not the team chat, what a person answered', async () => {
     const { changes, chat, origin } = questionsOf(
       'waiting',

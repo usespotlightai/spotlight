@@ -30,8 +30,8 @@ export interface ChatRepository {
 
   idsOfAgent(agentId: AgentId): Promise<readonly ChatId[]>;
 
-  // Its chats with a message that it has not read yet. Oldest first.
-  idsWithUnreadBy(agentId: AgentId, since: Date): Promise<readonly ChatId[]>;
+  // The threads and private chats of an agent that it was to wake up in and could not, oldest first.
+  idsOwedWakeUpBy(agentId: AgentId): Promise<readonly ChatId[]>;
 
   // The idle chats with an agent whose large session last worked before then. Oldest first.
   // After: the last one of the page before.

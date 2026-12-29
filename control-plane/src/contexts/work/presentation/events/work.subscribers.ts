@@ -420,6 +420,11 @@ export const workSubscribers = (reactions: {
     [WAKE_UP_REFUSED],
     (event) => reactions.lookBack.onRefused(event),
   ),
+  subscribing<WakeUpRefusedIntegrationEvent>(
+    'work.keep-wake-up-that-was-missed',
+    [WAKE_UP_REFUSED],
+    (event) => reactions.agentWakeUps.refused(event),
+  ),
   subscribing<WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent>(
     'work.drop-wake-up-that-is-over',
     [WAKE_UP_LAPSED, WAKE_UP_CANCELLED],

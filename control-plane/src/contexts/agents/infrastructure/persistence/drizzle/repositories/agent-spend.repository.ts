@@ -220,7 +220,6 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
     const values = {
       stopped: saved.stopped,
       resting: saved.resting,
-      heldSince: saved.heldSince,
       announced: [...saved.announced],
       warned: [...saved.warned],
     };
@@ -350,7 +349,6 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
       })),
       stopped: row.stopped,
       resting: row.resting,
-      heldSince: row.heldSince,
       announced: row.announced,
       warned: row.warned,
       version: row.version,

@@ -6,7 +6,5 @@ export type AgentRestEndedIntegrationEvent = {
   readonly agentId: string;
   readonly workspaceId: string;
   readonly teamId: string;
-  // When it first stopped or rested. Null when Spotlight did not keep the time.
-  readonly stoppedAt: string | null;
   readonly at: string;
 };

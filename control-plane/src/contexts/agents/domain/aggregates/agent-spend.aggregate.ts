@@ -41,8 +41,6 @@ interface Props {
   readonly stopped: boolean;
   // It is close to its ceiling, so what is left is kept for questions of tasks. Never while it is stopped.
   readonly resting: boolean;
-  // Since when it stops or rests. Null when it does neither, or did before Spotlight kept the time.
-  readonly heldSince: Date | null;
   // The ceilings that the team heard it reached.
   readonly announced: readonly number[];
   // The ceilings that the team heard it came close to.
@@ -92,7 +90,6 @@ export class AgentSpend extends EventRecorder {
       charges: [],
       stopped: false,
       resting: false,
-      heldSince: null,
       announced: [],
       warned: [],
       version: 0,
@@ -264,48 +261,21 @@ export class AgentSpend extends EventRecorder {
       return this;
     }
 
-    const next = this.with({
-      ...holds,
-      heldSince: this.heldSinceOnce(holds, at),
-    });
+    const next = this.with(holds);
 
     if (this.stopped && !holds.stopped) {
       next.record(
-        new CeilingLifted(
-          this.agentId,
-          this.workspaceId,
-          this.teamId,
-          this.heldSince,
-          at,
-        ),
+        new CeilingLifted(this.agentId, this.workspaceId, this.teamId, at),
       );
     }
 
     if (this.resting && !holds.resting) {
       next.record(
-        new RestEnded(
-          this.agentId,
-          this.workspaceId,
-          this.teamId,
-          this.heldSince,
-          at,
-        ),
+        new RestEnded(this.agentId, this.workspaceId, this.teamId, at),
       );
     }
 
     return next;
-  }
-
-  // It rests before it stops, so the time stays until it does neither.
-  private heldSinceOnce(
-    { stopped, resting }: Pick<Props, 'stopped' | 'resting'>,
-    at: Date,
-  ): Date | null {
-    if (!stopped && !resting) {
-      return null;
-    }
-
-    return this.stopped || this.resting ? this.heldSince : at;
   }
 
   private telling(
@@ -366,10 +336,6 @@ export class AgentSpend extends EventRecorder {
 
   get charges(): readonly Charge[] {
     return this.props.charges;
-  }
-
-  get heldSince(): Date | null {
-    return this.props.heldSince;
   }
 
   get stopped(): boolean {

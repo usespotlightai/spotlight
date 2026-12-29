@@ -126,7 +126,6 @@ const storedSpend = (saved: AgentSpend, version: number): AgentSpend =>
     charges: saved.charges.map((each) => ({ ...each })),
     stopped: saved.stopped,
     resting: saved.resting,
-    heldSince: saved.heldSince,
     announced: [...saved.announced],
     warned: [...saved.warned],
     version,

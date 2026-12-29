@@ -546,24 +546,31 @@ describe('the chats of an agent', () => {
     expect(await replies.latest([chat.id], null, 1)).toHaveLength(1);
   });
 
-  it('finds the chats of an agent with something that it has not read', async () => {
-    const read = answered(working(main()));
-    await chats.add(read);
-    const agentId = present(read.scope.agent);
+  it('finds the threads that an agent missed a wake-up in, until it has a run there', async () => {
+    const agent = AgentId.of(randomUUID());
+    const thread = Chat.startThread({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent,
+      startedFrom: MessagePosition.of(3),
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('Which test was it?'),
+      lines: [],
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    await chats.add(thread);
 
-    expect(await chats.idsWithUnreadBy(agentId, NOW)).toEqual([]);
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([]);
 
-    await chats.save(
-      present(await chats.find(read.id)).noted(
-        ChatMessageBody.of('Ada stopped the run.'),
-        NOW,
-      ),
-    );
+    await chats.save(present(await chats.find(thread.id)).missWakeUp());
 
-    expect(await chats.idsWithUnreadBy(agentId, NOW)).toEqual([read.id]);
-    expect(
-      await chats.idsWithUnreadBy(agentId, new Date(NOW.getTime() + 1)),
-    ).toEqual([]);
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([thread.id]);
+
+    await chats.save(working(present(await chats.find(thread.id))));
+
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([]);
   });
 
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {

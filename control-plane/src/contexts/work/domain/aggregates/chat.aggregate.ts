@@ -154,6 +154,8 @@ export class Chat extends EventRecorder {
     readonly renewingFor: RenewalReason | null,
     readonly sessionSize: SessionSize | null,
     readonly lastRunEndedAt: Date | null,
+    // Its agent was to wake up here while it was paused, or near or at its ceiling. The main chat needs no such mark.
+    readonly missedWakeUp: boolean,
     readonly version: number,
   ) {
     super();
@@ -248,6 +250,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      false,
       0,
     );
 
@@ -327,6 +330,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       null,
+      false,
       0,
     );
   }
@@ -390,6 +394,7 @@ export class Chat extends EventRecorder {
     renewingFor?: RenewalReason | null;
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
+    missedWakeUp?: boolean;
     version: number;
   }): Chat {
     const scope = input.scope ?? ChatScope.private();
@@ -444,6 +449,7 @@ export class Chat extends EventRecorder {
       input.renewingFor ?? null,
       input.sessionSize ?? null,
       input.lastRunEndedAt ?? null,
+      input.missedWakeUp ?? false,
       input.version,
     );
   }
@@ -720,14 +726,9 @@ export class Chat extends EventRecorder {
     return this.messages.some((message) => message.isNewsToAgent);
   }
 
-  // The same, for what came in from then on. A run that a person waits for reads the news too.
-  holdsNewsSince(since: Date): boolean {
-    return (
-      !this.wantsFollowUp &&
-      this.messages.some(
-        (message) => message.isNewsToAgent && message.at >= since,
-      )
-    );
+  // Its agent was to read something here and could not start. It does once it may start work again, unless a person's run reads it first.
+  get isOwedWakeUp(): boolean {
+    return this.missedWakeUp && !this.wantsFollowUp;
   }
 
   // Nobody wrote what the run in progress works on.
@@ -1307,6 +1308,13 @@ export class Chat extends EventRecorder {
     return told;
   }
 
+  /** Its agent could not start for what came in here. */
+  missWakeUp(): Chat {
+    return this.scope.hearsOfItsTasks && !this.missedWakeUp
+      ? this.with({ missedWakeUp: true })
+      : this;
+  }
+
   woken(wakeUp: ChatWakeUp, at: Date): Chat {
     if (this.messages.some((message) => message.wakeUp?.equals(wakeUp))) {
       return this;
@@ -1567,6 +1575,7 @@ export class Chat extends EventRecorder {
       }),
       currentRunId: runId,
       purpose,
+      missedWakeUp: false,
       messages: this.messages.map((message) =>
         taken.includes(message) ? message.acknowledge(runId, at) : message,
       ),
@@ -2139,6 +2148,7 @@ export class Chat extends EventRecorder {
     renewingFor?: RenewalReason | null;
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
+    missedWakeUp?: boolean;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -2179,6 +2189,7 @@ export class Chat extends EventRecorder {
       part.lastRunEndedAt !== undefined
         ? part.lastRunEndedAt
         : this.lastRunEndedAt,
+      part.missedWakeUp ?? this.missedWakeUp,
       this.version,
     );
 

@@ -232,8 +232,6 @@ describe('Agent', () => {
     const agent = added();
 
     expect(agent.resume(ADMIN, MADE)).toBe(agent);
-    expect(agent.pause(ADMIN, MADE).pausedAt).toEqual(MADE.at);
-    expect(agent.pause(ADMIN, MADE).resume(ADMIN, MADE).pausedAt).toBeNull();
     expect(kinds(agent.pause(ADMIN, MADE).resume(ADMIN, MADE))).toContain(
       'agent.resumed',
     );

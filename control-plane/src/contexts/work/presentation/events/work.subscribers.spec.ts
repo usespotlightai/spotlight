@@ -180,13 +180,15 @@ describe('workSubscribers', () => {
       agentId: 'agent_juno',
       workspaceId: 'ws_1',
       teamId: 'team_1',
-      stoppedAt: null,
       at: at.toISOString(),
     };
     const hearing = workSubscribers(
       partial<Reactions>({
         agentChats: new AgentChats(
-          partial<ChatRepository>({ mainOf: async () => main }),
+          partial<ChatRepository>({
+            idsOwedWakeUpBy: async () => [],
+            mainOf: async () => main,
+          }),
           partial<ConstructorParameters<typeof AgentChats>[1]>({}),
           { generate: () => 'chat_2' },
           { now: () => at, sleep: async () => {} },

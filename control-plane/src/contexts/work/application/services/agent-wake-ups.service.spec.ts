@@ -104,6 +104,51 @@ const wakeUpsOf = (initial: Chat | null) => {
 };
 
 describe('AgentWakeUps', () => {
+  it.each([
+    ['task-ended', true],
+    ['resumed', true],
+    ['task-asked', false],
+    ['routine', false],
+  ] as const)(
+    'keeps in a thread that the agent missed a wake-up: %s, %s',
+    async (kind, missed) => {
+      const thread = Chat.startThread({
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        startedBy: UserId.of('user_ada'),
+        agent: AgentId.of('agent_juno'),
+        startedFrom: MessagePosition.of(3),
+        harness: HarnessId.of('claude-code'),
+        body: ChatMessageBody.of('Which test was it?'),
+        lines: [],
+        now: NOW,
+        newId: () => 'chat_2',
+      })
+        .assignRun(RunId.of('run_1'), NOW, setup)
+        .runEnded(RunId.of('run_1'), {
+          session: HarnessSession.of('session_1'),
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: NOW,
+        }).chat;
+      const { waking, chat } = wakeUpsOf(thread);
+      const { trust: _, ...event } = admitted({
+        kind: 'thread',
+        reference: 'chat_2',
+      });
+
+      await waking.refused({
+        ...event,
+        kind: 'agents.wake-up-refused.v1',
+        because: 'at-ceiling',
+        causes: event.causes.map((cause) => ({ ...cause, kind })),
+      });
+
+      expect(chat()?.isOwedWakeUp).toBe(missed);
+      expect(chat()?.assignRun(RUN, NOW, setup).missedWakeUp).toBe(false);
+    },
+  );
+
   it('gives the wake-up a run in the main chat, once', async () => {
     const { waking, chat } = wakeUpsOf(idle());
     const event = admitted({ kind: 'main', reference: null });
