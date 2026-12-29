@@ -26,6 +26,7 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -88,6 +89,7 @@ const questionsOf = (
     .pullEvents()
     .find((each) => each instanceof TaskAskedAgent);
   let stored: Task = asked;
+  let now = START;
   let chat = Chat.openMain({
     workspaceId: LINE.workspaceId,
     teamId: TEAM_ID,
@@ -119,7 +121,7 @@ const questionsOf = (
     partial<WakeUpsPort>({ request }),
     partial<TaskDispatching>({ runIdFor: async () => RunId.of('run_2') }),
     { inTransaction: (work) => work() },
-    { now: () => START, sleep: async () => {} },
+    { now: () => now, sleep: async () => {} },
     partial<PersonReaderPort>({
       find: async (id) =>
         id.equals(PEOPLE.maya) ? { id, name: 'Maya', image: null } : null,
@@ -130,6 +132,9 @@ const questionsOf = (
     questions,
     request,
     stored: () => stored,
+    at: (time: Date) => {
+      now = time;
+    },
     chat: () => chat,
     changes: async (change: (task: Task) => Task) => {
       stored = change(stored);
@@ -285,6 +290,34 @@ describe('TaskQuestions', () => {
     await expect(
       questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
     ).rejects.toThrow(/A person stopped its run/);
+  });
+
+  it('keeps a late answer as advice, says so, and starts no run', async () => {
+    const { questions, stored, at } = questionsOf();
+
+    at(new Date(+START + FIRST_RESPONSE_MS));
+
+    expect(
+      await questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+    ).toBe('late');
+    expect(stored().waitsOnAQuestion).toBe(true);
+    expect(stored().firstResponder).toBeNull();
+    expect(stored().running).toBe(false);
+    expect(lastOf(stored().notes)).toMatchObject({
+      form: 'agent-talk',
+      body: { value: 'The users table.' },
+    });
+  });
+
+  it('takes an answer in the last moment, though the timer has not run', async () => {
+    const { questions, stored, at } = questionsOf();
+
+    at(new Date(+START + FIRST_RESPONSE_MS - 1));
+
+    expect(
+      await questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+    ).toBe('answer');
+    expect(stored().waitsOnAQuestion).toBe(false);
   });
 
   it('keeps an agent away from the tasks of another team', async () => {

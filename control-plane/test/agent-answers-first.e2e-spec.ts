@@ -14,6 +14,7 @@ import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -303,6 +304,100 @@ describe('a question that an agent gets first', () => {
       'A person corrected the answer of Juno. Where the two differ, follow the person.\n\nNo, accounts.',
     );
   });
+
+  it('reaches the inbox at once when agents gave the last three answers', async () => {
+    const task = await asking();
+    const by = said('The users table.', Voice.agent(JUNO));
+
+    for (const last of [false, false, true]) {
+      await tasks.save(present(await tasks.find(task.id)).answeredByAgent(by));
+      await tasks.save(
+        present(await tasks.find(task.id)).askedAbout(
+          said('Which column?', Voice.station()),
+          null,
+        ),
+      );
+
+      expect(await inboxHas(task)).toBe(last);
+    }
+
+    const saved = present(await tasks.find(task.id));
+
+    expect(saved.firstResponder).toBeNull();
+    expect(() => saved.answeredByAgent(by)).toThrow(/last 3 answers/);
+  });
+
+  it('reaches the inbox at once after a person corrected an agent', async () => {
+    const task = await asking();
+
+    await tasks.save(
+      task.answeredByAgent(said('The users table.', Voice.agent(JUNO))),
+    );
+    await tasks.save(
+      present(await tasks.find(task.id)).corrected(
+        said('No, accounts.', Voice.person(member)),
+        asMember(),
+        TeamMembers.of([member]),
+      ),
+    );
+    await tasks.save(
+      present(await tasks.find(task.id)).askedAbout(
+        said('Which column?', Voice.station()),
+        null,
+      ),
+    );
+
+    expect(await inboxHas(task)).toBe(true);
+    expect(present(await tasks.find(task.id)).answerDenied(JUNO.id, NOW)).toBe(
+      'corrected',
+    );
+  });
+
+  it.each([
+    [
+      'failure',
+      { form: 'failure' as const, failure: TaskFailure.fromRun('exited') },
+      'failed-again',
+    ],
+    ['problem', { raisedFor: 'failing-checks' as const }, 'raised-again'],
+  ])(
+    'reaches the inbox at once when the same %s comes again',
+    async (_what, trouble, why) => {
+      const troubled = {
+        ...said('It went wrong.', Voice.station()),
+        ...trouble,
+      };
+      const task = Task.add({
+        line,
+        at: present(line.stationKeyed(StationKey.of('implementation'))).id,
+        title: TaskTitle.of('Fix the login'),
+        rank: TaskRank.of('i'),
+        startedByAgent: AgentStart.onItsOwn(JUNO),
+        now: NOW,
+        newId: () => randomUUID(),
+      }).askedAbout(troubled, null);
+
+      await tasks.add(task);
+      expect(await inboxHas(task)).toBe(false);
+
+      await tasks.save(
+        present(await tasks.find(task.id)).answeredByAgent(
+          said('Try again.', Voice.agent(JUNO)),
+        ),
+      );
+      await tasks.save(
+        present(await tasks.find(task.id)).askedAbout(troubled, null),
+      );
+
+      const saved = present(await tasks.find(task.id));
+
+      expect(await inboxHas(task)).toBe(true);
+      expect(saved.answerDenied(JUNO.id, NOW)).toBe(why);
+      expect(present(saved.pendingAsk).body.value).toMatch(
+        /The same \w+ came again\./,
+      );
+    },
+  );
 
   it('is found when its agent is overdue, and not before', async () => {
     const task = await asking();

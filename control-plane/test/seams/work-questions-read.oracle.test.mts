@@ -477,7 +477,12 @@ const changed = (before: Task, step: Step, number: number): Task => {
     case 'a rule of the line answers':
       return heard(Voice.station());
     case 'Juno answers':
-      return task.answeredByAgent(said('The main one.', Voice.agent(JUNO)));
+      // Where the question is for a person, leon tags Juno on it first.
+      return (
+        task.answerDenied(JUNO.id, at) === null
+          ? task
+          : task.tagAgents([JUNO], byLeon, leon, TEAM)
+      ).answeredByAgent(said('The main one.', Voice.agent(JUNO)));
     case 'leon corrects Juno':
       return task.corrected(byLeon, leon, TEAM);
     case 'leon closes it':

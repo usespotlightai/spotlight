@@ -13,6 +13,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import type { RunResult } from '@work/domain/value-objects/run-result.vo';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -30,6 +31,8 @@ const keptOpen = (
     'account' | 'attachments' | 'notice' | 'stopped'
   >,
   because: string,
+  // Null where a person stopped the run and nothing else is wrong.
+  raisedFor: SpotlightQuestion | null,
   suggestsClosing = false,
 ): ResolvedHandover => {
   const kept = ResolvedHandover.withNotice(
@@ -42,6 +45,7 @@ const keptOpen = (
       noted.account,
       noted.attachments,
       suggestsClosing,
+      raisedFor,
     ),
     noted.notice ?? null,
   );
@@ -69,6 +73,7 @@ const stayingWhereStopped = (
   return keptOpen(
     ownNote(handover),
     `The run handed over the task to ${next}. A person stopped the run, so the task did not move on. Move the task to ${next}, or answer it to have the station continue.`,
+    null,
   );
 };
 
@@ -182,6 +187,7 @@ export const HandoverFor = {
         : keptOpen(
             noted,
             'The run handed over the task as done. The task is not at the end of its line.',
+            'not-followed',
           );
     }
 
@@ -191,13 +197,14 @@ export const HandoverFor = {
       return keptOpen(
         noted,
         `The run requested station "${handover.next}". This line has no such station.`,
+        'not-followed',
       );
     }
 
     const denial = line.passDenial(currentStation, named);
 
     if (denial) {
-      return keptOpen(noted, DENIALS[denial](named.key.value));
+      return keptOpen(noted, DENIALS[denial](named.key.value), 'not-followed');
     }
 
     return ResolvedHandover.pass(
@@ -217,7 +224,13 @@ export const HandoverFor = {
         'The run ended without reporting an outcome.',
       );
 
-      return ResolvedHandover.review(unreported, unreported);
+      return ResolvedHandover.review(
+        unreported,
+        unreported,
+        [],
+        false,
+        'no-hand-over',
+      );
     }
 
     if (outcome.refused) {
@@ -279,10 +292,19 @@ export const HandoverFor = {
       return ResolvedHandover.review(
         TaskNoteBody.of(`${UNROUTED}\n\n${said.value}`),
         said,
+        [],
+        false,
+        'no-hand-over',
       );
     }
 
-    return ResolvedHandover.review(TaskNoteBody.of(UNROUTED));
+    return ResolvedHandover.review(
+      TaskNoteBody.of(UNROUTED),
+      null,
+      [],
+      false,
+      'no-hand-over',
+    );
   },
 
   /** A station that opens pull requests does not finish a task that has none: its run forgot to open it. A person driving the run decides for themselves. */
@@ -308,6 +330,7 @@ export const HandoverFor = {
     return keptOpen(
       handover,
       `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
+      'no-pull-request',
       true,
     );
   },
@@ -329,6 +352,7 @@ export const HandoverFor = {
         ? keptOpen(
             checked,
             'The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.',
+            null,
             true,
           )
         : checked;
@@ -343,6 +367,7 @@ export const HandoverFor = {
     return keptOpen(
       handover,
       `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
+      'closed-pull-request',
     );
   },
 
@@ -368,6 +393,7 @@ export const HandoverFor = {
       return keptOpen(
         handover,
         `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
+        'unread-checks',
         true,
       );
     }
@@ -391,6 +417,7 @@ export const HandoverFor = {
     return keptOpen(
       handover,
       `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
+      'failing-checks',
     );
   },
 

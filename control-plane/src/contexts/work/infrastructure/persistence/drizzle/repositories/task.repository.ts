@@ -248,6 +248,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     tagged: row.tagged.map((each) => SpeakingAgent.of(each)),
     stoppedAfter:
       row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
+    raisedFor: row.raisedFor,
   });
 
 const speakingAgentOf = (
@@ -1386,6 +1387,7 @@ export class DrizzleTaskRepository implements TaskRepository {
             : null,
           suggestsClosing: note.suggestsClosing,
           stoppedAfter: note.stoppedAfter?.value ?? null,
+          raisedFor: note.raisedFor,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )

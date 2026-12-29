@@ -88,10 +88,14 @@ interface Said {
   readonly follower: Agent | null;
   readonly run: 'works' | 'waits' | 'none';
   readonly waits: boolean;
-  // The question came with a stop, or its run was stopped while it waited.
+  // The question came with a stop, or its run was stopped while it waited, or the same failure came again.
   readonly isPeoples: boolean;
+  // It failed, which it had done before the work last went on. Then it is people's as well.
+  readonly fails: boolean;
+  readonly failedBefore: boolean;
   readonly tagged: readonly Agent[];
-  readonly taggedSinceTheStop: readonly Agent[];
+  // Since the question, or since the stop.
+  readonly taggedSince: readonly Agent[];
   readonly first: Agent | null;
   readonly toldOfAStop: readonly Agent[];
   // How often an agent was asked to answer first, which costs a turn of it.
@@ -103,8 +107,10 @@ const begun = (follower: Agent | null): Said => ({
   run: 'works',
   waits: false,
   isPeoples: false,
+  fails: false,
+  failedBefore: false,
   tagged: [],
-  taggedSinceTheStop: [],
+  taggedSince: [],
   first: null,
   toldOfAStop: [],
   asked: 0,
@@ -118,11 +124,17 @@ const goesOn = (said: Said): Said => ({
   run: 'works',
   waits: false,
   isPeoples: false,
+  fails: false,
+  failedBefore: said.failedBefore || said.fails,
+  taggedSince: [],
   first: null,
 });
 
 const mayAnswer = (said: Said, agent: Agent): boolean =>
-  said.waits && (!said.isPeoples || said.taggedSinceTheStop.includes(agent));
+  said.waits &&
+  (said.taggedSince.includes(agent) ||
+    // The agent that follows the task has its question first, and not once it left it to people.
+    (!said.isPeoples && (said.follower !== agent || said.first === agent)));
 
 // The agent's step, or null where it is refused.
 const byAgent = (
@@ -142,7 +154,12 @@ const byAgent = (
     case 'takes over': {
       const taken = { ...said, follower: agent };
 
-      return mayAnswer(taken, agent) ? askedFirst(taken, agent) : taken;
+      // Only a tag since the question gives it a turn of its own. Otherwise it has the turn of the agent before it.
+      if (said.waits && said.taggedSince.includes(agent)) {
+        return said.first === agent ? taken : askedFirst(taken, agent);
+      }
+
+      return said.first === null ? taken : { ...taken, first: agent };
     }
   }
 };
@@ -150,8 +167,8 @@ const byAgent = (
 const withTag = (said: Said, agent: Agent): Said => ({
   ...said,
   tagged: [...new Set([...said.tagged, agent])].sort(),
-  taggedSinceTheStop: said.isPeoples
-    ? [...new Set([...said.taggedSinceTheStop, agent])].sort()
+  taggedSince: said.waits
+    ? [...new Set([...said.taggedSince, agent])].sort()
     : [],
 });
 
@@ -165,7 +182,8 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
           run: 'none',
           waits: true,
           isPeoples: true,
-          taggedSinceTheStop: [],
+          taggedSince: [],
+          fails: said.fails || step === 'maya stops the run, which fails',
           first: null,
           toldOfAStop: said.follower
             ? [...said.toldOfAStop, said.follower]
@@ -176,17 +194,21 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
 
   switch (step) {
     case 'the run asks':
-    case 'the run fails':
+    case 'the run fails': {
+      const fails = step === 'the run fails';
+      const again = fails && said.failedBefore;
+      const waiting: Said = {
+        ...said,
+        run: fails ? 'none' : 'waits',
+        waits: true,
+        fails,
+        isPeoples: again,
+      };
+
       return said.run === 'works'
-        ? askedFirst(
-            {
-              ...said,
-              run: step === 'the run asks' ? 'waits' : 'none',
-              waits: true,
-            },
-            said.follower,
-          )
+        ? askedFirst(waiting, again ? null : said.follower)
         : null;
+    }
     // Nobody stopped it, so its question stays with whoever has it.
     case 'the run ends by itself':
       return said.run === 'waits' ? { ...said, run: 'none' } : null;
@@ -240,9 +262,10 @@ const HISTORIES: readonly History[] = [null, 'juno' as const].flatMap(
   (follower) =>
     walks(begun(follower), 4)
       .concat(
-        // Longer ones, about a task whose run was stopped at once.
+        // Longer ones, about a task whose run was stopped at once, also while it failed.
         walks(begun(follower), 5).filter(
-          ([first, ...rest]) => first === STOPS[0] && rest.length === 4,
+          ([first, ...rest]) =>
+            (first === STOPS[0] || first === STOPS[5]) && rest.length === 4,
         ),
       )
       .map((steps) => ({ follower, steps })),
@@ -389,14 +412,14 @@ oracleProperty({
   id: 'work-stopped-answers',
   law: {
     statement:
-      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that. A run that ends by itself while it waits leaves its question to whoever had it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
+      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
     authority:
       "The owner's decision that a person's Stop stays with people. task.first-responder.spec.ts: 'asks people at once, and tells its agent once without asking it', 'takes no answer of an agent, not even once it takes the task over', 'takes the answer of the very agent that a person tagged after the stop', 'takes the question that already waits away from its agent' and 'counts only a tag after the last stop'.",
     limits:
       'One task at one station with up to four steps, and five where its run is stopped first. That no agent answers a connection or a task on hold is in task.first-responder.spec.ts, and work-tool-approvals is about approvals, which only people give. After a person closes the question instead of answering it, a new one goes to the agent first again; that is in the spec too. An event that moves the task on by a rule of the line is left out. That the turn and the end of a run know of the stop is in work-taken-turns and hand-over.handler.spec.ts, and that the inbox shows the question is in agent-answers-first.e2e-spec.ts.',
   },
   owns: [
-    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takesAnswerOf',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answerDenied',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.runStoppedByAPerson',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answeredByAgent',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takenOver',

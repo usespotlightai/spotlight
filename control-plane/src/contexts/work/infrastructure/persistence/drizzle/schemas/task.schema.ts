@@ -8,6 +8,7 @@ import {
 import type { ApprovalStatus } from '@work/domain/lifecycles/approval.lifecycle';
 import { HOLD_ENDS, type HoldEnd } from '@work/domain/value-objects/hold-end';
 import { HOLD_VERDICTS } from '@work/domain/value-objects/hold-verdict';
+import { SPOTLIGHT_QUESTIONS } from '@work/domain/value-objects/spotlight-question';
 import { VOICE_KINDS } from '@work/domain/value-objects/voice.vo';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import { sql } from 'drizzle-orm';
@@ -277,6 +278,8 @@ export const taskNote = pgTable(
     suggestsClosing: boolean('suggests_closing').notNull().default(false),
     // The last note before a person stopped the run that asked it or waited with it.
     stoppedAfter: integer('stopped_after'),
+    // Why Spotlight asked it itself.
+    raisedFor: text('raised_for', { enum: SPOTLIGHT_QUESTIONS }),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
     readBy: text('read_by'),

@@ -1,12 +1,16 @@
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   actingAs,
+  askingApproval,
   LINE,
+  openFrom,
   PEOPLE,
   START,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
@@ -22,13 +26,19 @@ import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
-import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import {
+  FIRST_RESPONSE_MS,
+  FirstResponder,
+} from '@work/domain/value-objects/first-responder.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -698,6 +708,259 @@ describe('Task whose run a person stopped', () => {
 
     expect(next.firstResponder?.is(JUNO.id)).toBe(true);
     expect(next.answeredByAgent(answer(JUNO)).waitsOnAQuestion).toBe(false);
+  });
+});
+
+describe('Task that limits what agents answer', () => {
+  const MEMBERS = TeamMembers.of([PEOPLE.maya]);
+  const minute = (n: number) => new Date(+START + n * 60_000);
+  const by = (agent: SpeakingAgent, at = START) => ({
+    ...said('Go on.', Voice.agent(agent)),
+    at,
+  });
+  const byMaya = said('No, the other one.', Voice.person(PEOPLE.maya));
+  const maya = actingAs(PEOPLE.maya);
+  const answered = (task: Task, times = 1): Task =>
+    times === 0
+      ? task
+      : answered(asking(task).answeredByAgent(by(JUNO)), times - 1);
+  const failed = (task: Task, code: RunFailureCode = 'exited') =>
+    task.failed(
+      TaskFailure.fromRun(code),
+      said('The run failed.', Voice.station()),
+      null,
+      LINE,
+    );
+  const raised = (task: Task, cause: SpotlightQuestion = 'failing-checks') =>
+    task.askedAbout(
+      { ...said('Checks fail.', Voice.station()), raisedFor: cause },
+      null,
+    );
+  const tagged = (task: Task, agent = JUNO) =>
+    task.tagAgents([agent], byMaya, maya, MEMBERS);
+  const askWords = (task: Task) => task.pendingAsk?.body.value;
+
+  it('leaves a failure to people that came again after the work went on', () => {
+    const once = failed(taskOf(JUNO));
+    const again = failed(once.answeredByAgent(by(JUNO)));
+
+    expect(once.firstResponder?.is(JUNO.id)).toBe(true);
+    expect(again.firstResponder).toBeNull();
+    expect(askWords(again)).toBe(
+      'The run failed.\n\n**The same failure came again.**',
+    );
+    expect(() => again.answeredByAgent(by(JUNO))).toThrow(
+      /The same failure came again/,
+    );
+    expect(() => again.takenOver(by(JUNO)).answeredByAgent(by(JUNO))).toThrow(
+      /The same failure came again/,
+    );
+    expect(
+      failed(once.answeredByAgent(by(JUNO)), 'runner-lost').firstResponder,
+    ).not.toBeNull();
+  });
+
+  it('knows a failure again behind another one', () => {
+    const between = failed(
+      failed(taskOf(JUNO)).answeredByAgent(by(JUNO)),
+      'runner-lost',
+    ).answeredByAgent(by(JUNO));
+
+    expect(failed(between).firstResponder).toBeNull();
+  });
+
+  it('treats what Spotlight asks like a failure', () => {
+    const again = raised(raised(taskOf(JUNO)).answeredByAgent(by(JUNO)));
+
+    expect(raised(taskOf(JUNO)).firstResponder?.is(JUNO.id)).toBe(true);
+    expect(again.firstResponder).toBeNull();
+    expect(askWords(again)).toBe(
+      'Checks fail.\n\n**The same problem came again.**',
+    );
+    expect(
+      raised(raised(taskOf(JUNO)).answeredByAgent(by(JUNO)), 'no-pull-request')
+        .firstResponder,
+    ).not.toBeNull();
+  });
+
+  it('takes the question back when a failure comes again while the agent has it', () => {
+    const waiting = asking(failed(taskOf(JUNO)).answeredByAgent(by(JUNO)));
+
+    expect(waiting.firstResponder).not.toBeNull();
+    expect(failed(waiting).firstResponder).toBeNull();
+  });
+
+  it('gives the next question after a correction to a person, until one has answered', () => {
+    const corrected = answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS);
+    const next = asking(corrected);
+    const after = next.answerAs(maya, NotePosition.of(0), byMaya);
+
+    expect(next.firstResponder).toBeNull();
+    expect(askWords(next)).toBe(
+      'Which table?\n\n**A person corrected an agent’s last answer, so a person answers this one.**',
+    );
+    expect(() => next.answeredByAgent(by(JUNO))).toThrow(/corrected/);
+    expect(asking(after).firstResponder?.is(JUNO.id)).toBe(true);
+  });
+
+  it('takes the open question from the agent when a person who cannot answer it corrects the agent', () => {
+    const asked = asking(
+      answered(taskOf(JUNO)).assign(
+        PEOPLE.leon,
+        TeamMembers.of([PEOPLE.leon, PEOPLE.maya]),
+      ),
+    );
+    const corrected = asked.corrected(byMaya, maya, MEMBERS);
+
+    expect(asked.firstResponder).not.toBeNull();
+    expect(corrected.waitsOnAQuestion).toBe(true);
+    expect(corrected.firstResponder).toBeNull();
+  });
+
+  it('gives a person the question after three answers by agents', () => {
+    const two = answered(taskOf(JUNO), 2);
+    const three = answered(taskOf(JUNO), 3);
+
+    expect(asking(two).firstResponder).not.toBeNull();
+    expect(asking(three).firstResponder).toBeNull();
+    expect(askWords(asking(three))).toBe(
+      'Which table?\n\n**Agents gave the last 3 answers here, so a person answers this one.**',
+    );
+    expect(() => asking(three).answeredByAgent(by(JUNO))).toThrow(
+      /last 3 answers/,
+    );
+    expect(askWords(asking(two))).toBe('Which table?');
+  });
+
+  it('counts anew once a person moved the task by hand or wrote to it, not once they tagged an agent', () => {
+    const three = answered(taskOf(JUNO), 3);
+    const moved = three.moveTo(
+      LINE,
+      LINE.backlog.id,
+      TaskRank.of('m'),
+      byMaya,
+      { mover: PEOPLE.maya },
+    );
+
+    expect(asking(moved).firstResponder).not.toBeNull();
+    expect(asking(tagged(three)).firstResponder).toBeNull();
+  });
+
+  it('counts anew after words of a person from another tool, not after what only bears their name', () => {
+    const outside = (author: UserId | null, anchor: Anchor | null) => {
+      const task = asking(answered(taskOf(JUNO), 2));
+      const heard = task.reactTo(
+        {
+          kind: 'answers',
+          to: openFrom(task),
+          aside: null,
+          line: LINE,
+          body: TaskNoteBody.of('The main one.'),
+          anchor,
+        },
+        {
+          at: START,
+          voice: Voice.world(author),
+          fromOutside: false,
+          members: MEMBERS,
+          attachments: [],
+          ranksAtDestination: [],
+        },
+      );
+
+      return asking(answered(heard ?? task));
+    };
+    const comment = Anchor.of({ body: 'The main one.' });
+
+    expect(outside(PEOPLE.maya, comment).firstResponder).not.toBeNull();
+    expect(outside(PEOPLE.maya, null).firstResponder).toBeNull();
+    expect(outside(null, comment).firstResponder).toBeNull();
+  });
+
+  it('does not take the approval of a call for an answer', () => {
+    const approved = (task: Task) => {
+      const run = RunId.of('run_1');
+      const waiting = askingApproval(
+        task.assignRun(run, LINE),
+        run,
+        PEOPLE.maya,
+        START,
+      );
+
+      return waiting.answerAs(maya, openFrom(waiting), byMaya, 'approved');
+    };
+    const asks = (task: Task) =>
+      task.putToAPerson(
+        task.currentRunId ?? RunId.of('run_none'),
+        said('Which table?', Voice.station()),
+      );
+
+    expect(asks(approved(answered(taskOf(JUNO), 3))).firstResponder).toBeNull();
+    expect(
+      asks(
+        approved(answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS)),
+      ).answerDenied(JUNO.id, START),
+    ).toBe('corrected');
+    expect(asks(approved(taskOf(JUNO))).firstResponder).not.toBeNull();
+  });
+
+  it('lets the agent answer that a person tagged after the question, whatever else holds', () => {
+    const withheld = [
+      asking(answered(taskOf(JUNO), 3)),
+      asking(answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS)),
+      failed(failed(taskOf(JUNO)).answeredByAgent(by(JUNO))),
+      asking(taskOf(JUNO)).leftToPeople(null, minute(15)),
+    ];
+
+    for (const task of withheld) {
+      expect(
+        tagged(task).answeredByAgent(by(JUNO, minute(60))).waitsOnAQuestion,
+      ).toBe(false);
+      expect(() => tagged(task, MILO).answeredByAgent(by(JUNO))).toThrow(
+        InvalidTaskTransitionError,
+      );
+    }
+  });
+
+  it('takes an answer for 15 minutes, by the time it comes', () => {
+    const task = asking(taskOf(JUNO));
+    const last = new Date(+minute(15) - 1);
+
+    expect(task.answerDenied(JUNO.id, last)).toBeNull();
+    expect(task.answerDenied(JUNO.id, minute(15))).toBe('with-people');
+    expect(() => task.answeredByAgent(by(JUNO, minute(15)))).toThrow(
+      /15 minutes/,
+    );
+    expect(
+      task.leftToPeople(null, minute(1)).answerDenied(JUNO.id, minute(2)),
+    ).toBe('with-people');
+  });
+
+  it('gives an agent no new 15 minutes for taking the task over', () => {
+    const task = asking(tagged(taskOf(JUNO), MILO));
+    const taken = task.takenOver(by(MILO, minute(10)));
+
+    expect(taken.follower).toEqual(MILO);
+    expect(taken.firstResponder).toEqual(FirstResponder.of(MILO, minute(15)));
+    expect(task.takenOver(by(MILO, minute(15))).firstResponder).toBeNull();
+    expect(
+      task.leftToPeople(null, minute(15)).takenOver(by(JUNO, minute(16)))
+        .firstResponder,
+    ).toBeNull();
+    expect(
+      tagged(asking(taskOf(null)), MILO)
+        .takenOver(by(MILO, minute(20)))
+        .takenOver(by(MILO, minute(30))).firstResponder?.until,
+    ).toEqual(minute(35));
+  });
+
+  it('says nothing about agents where none follows the task', () => {
+    const milos = (task: Task) =>
+      asking(tagged(task, MILO)).answeredByAgent(by(MILO));
+    const four = asking(milos(milos(milos(taskOf(null)))));
+
+    expect(askWords(four)).toBe('Which table?');
+    expect(() => four.answeredByAgent(by(MILO))).toThrow(/last 3 answers/);
   });
 });
 

@@ -22,6 +22,19 @@ export class FirstResponder {
     return this.agent.id.equals(agent);
   }
 
+  isOver(at: Date): boolean {
+    return +at >= +this.until;
+  }
+
+  // By the time of the answer, whenever the timer runs.
+  mayAnswer(agent: AgentId, at: Date): boolean {
+    return this.is(agent) && !this.isOver(at);
+  }
+
+  followedBy(agent: SpeakingAgent): FirstResponder {
+    return new FirstResponder(agent, this.until);
+  }
+
   equals(other: FirstResponder): boolean {
     return this.agent.equals(other.agent) && +this.until === +other.until;
   }
