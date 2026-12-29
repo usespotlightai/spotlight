@@ -17,6 +17,8 @@ export interface InboxSighting {
   // When that was, where it is known.
   readonly openedAt: Date | null;
   readonly askedAt: Date;
+  // When there was last something to tell about it: when it asked, or when something new failed since.
+  readonly toldAt: Date;
   // When anything last happened to it, such as a message, which asks nothing.
   readonly movedAt: Date;
   // It asks this person only because who should answer it cannot act now.
@@ -28,6 +30,8 @@ export interface InboxAnnouncement {
   readonly itemId: string;
   // Null when a server of the last version counted it, which notes only when it last moved.
   readonly askedAt: Date | null;
+  // Null when a server counted it that did not note this yet.
+  readonly toldAt: Date | null;
   readonly movedAt: Date;
   // Somebody had opened it when it was counted last.
   readonly opened: boolean;

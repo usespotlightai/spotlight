@@ -75,6 +75,7 @@ import {
   failureIn,
   hasSeenLastAskIn,
   lastAskIn,
+  lastNewsIn,
   reopenable,
   openAskIn,
   stillOpen,
@@ -778,7 +779,7 @@ const conversationPiece = (
   conversation: MarkedConversation<ConversationMark>,
   resolutionKey: string | null,
   seenByViewer: boolean,
-  standsIn: boolean,
+  { standsIn, heldBy }: Pick<TaskRow, 'standsIn' | 'heldBy'>,
 ): Piece => {
   const firstUnread = item.unread
     ? conversation.notes.find(unreadNote)
@@ -799,6 +800,9 @@ const conversationPiece = (
         ConversationAudience.notifies(item.standing),
       seenByViewer,
       openedAt: lastAskIn(conversation.notes)?.readAt ?? null,
+      toldAt: (
+        lastNewsIn(conversation.notes, heldBy !== null) ?? conversation.from
+      ).at,
       standsIn,
       unread: item.unread,
       asks: 1,
@@ -1478,8 +1482,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
             ),
             conversation,
             closing === null ? null : (closingKeys.get(closing) ?? null),
-            hasSeenLastAskIn(conversation.notes, viewer),
-            row.standsIn,
+            hasSeenLastAskIn(conversation.notes, viewer, row.heldBy !== null),
+            row,
           );
         });
         const run =
@@ -1541,7 +1545,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           null,
           // Nobody is told of what opens only by its own link.
           false,
-          row.standsIn,
+          row,
         ),
       ],
       run: null,
@@ -1719,6 +1723,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           waitsForViewer: InboxRequest.waitsFor(visibility, row.resolvedAt),
           seenByViewer: !unread,
           openedAt: null,
+          toldAt: row.requestOpenedAt,
           standsIn: InboxRequest.standsIn(visibility),
           unread,
           asks: row.asks,

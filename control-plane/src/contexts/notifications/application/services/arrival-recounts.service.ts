@@ -33,6 +33,7 @@ const sightingsOf = (inbox: MemberInbox): InboxSighting[] =>
     opened: !item.unread,
     openedAt: item.openedAt,
     askedAt: item.askedAt,
+    toldAt: item.toldAt,
     movedAt: item.movedAt,
     standsIn: item.standsIn,
   }));

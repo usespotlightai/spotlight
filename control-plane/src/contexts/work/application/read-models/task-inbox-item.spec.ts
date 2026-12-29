@@ -71,6 +71,7 @@ const piece = (
     asks: 1,
     unreadSince: at(minute),
     arrivedAt: at(minute),
+    toldAt: at(minute),
     interactedAt: at(minute),
     resolvedAt: null,
     resolvable: true,

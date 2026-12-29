@@ -192,6 +192,8 @@ interface Shown {
   readonly reopens: string;
   // The parts that somebody still has to answer, where the viewer is one of those they ask.
   readonly waiting: string;
+  // When there was last something to tell of each of them: when it asked, or when it failed since.
+  readonly told: string;
   // Those of them that the viewer has opened, where that is known.
   readonly seen: string;
   readonly mayAnswer: boolean;
@@ -215,6 +217,7 @@ const plain = (
   resolves: '',
   reopens: '',
   waiting: '',
+  told: '',
   seen: '',
   mayAnswer: false,
   mayStop: false,
@@ -247,6 +250,11 @@ const shownBy = (entry: InboxEntrySummary): Shown => ({
         waiting: entry.parts
           .filter(({ waitsForViewer }) => waitsForViewer)
           .map(({ id }) => id)
+          .sort()
+          .join(),
+        told: entry.parts
+          .filter(({ waitsForViewer }) => waitsForViewer)
+          .map(({ id, toldAt }) => `${id} ${toldAt.getTime()}`)
           .sort()
           .join(),
         seen: entry.parts
@@ -480,7 +488,10 @@ const requestPartsOf = (
     });
 };
 
-type Allowed = Pick<Shown, 'waiting' | 'seen' | 'mayAnswer' | 'mayStop'>;
+type Allowed = Pick<
+  Shown,
+  'waiting' | 'told' | 'seen' | 'mayAnswer' | 'mayStop'
+>;
 
 // A question asks who has the task, or the whole team while nobody has it, and who it asks by name. Who only wrote in the task is not asked. A
 // request asks everybody who sees it and can act on the team.
@@ -531,6 +542,37 @@ const hasOpened = (id: string, task: PlacedTask, viewer: Viewer): boolean =>
     (each) => `${task.id}:${each.from}` === id && hasSeenTheAsk(each, viewer),
   );
 
+// A run always fails in the same way here, so only its first failure since the question, or since somebody opened the conversation again,
+// is something new.
+const toldAt = (id: string, task: PlacedTask): number => {
+  const conversation = conversationsIn(task.notes).find(
+    ({ from }) => `${task.id}:${from}` === id,
+  );
+
+  if (!conversation) {
+    return task.requests.find((each) => each.id === id)?.openedAt ?? 0;
+  }
+
+  const askedAt = newestAsk(conversation)?.at ?? 0;
+  const turns = [
+    askedAt,
+    ...conversation.notes.flatMap(({ kind, at }) =>
+      kind === 'reopened' && at > askedAt ? at : [],
+    ),
+  ];
+  const news = turns.flatMap(
+    (since, place) =>
+      task.told.find(
+        ({ at, what }) =>
+          what === 'failure' &&
+          at >= since &&
+          at < (itemAt(turns, place + 1) ?? Infinity),
+      )?.at ?? [],
+  );
+
+  return Math.max(askedAt, ...news);
+};
+
 // Who the question waits for may answer it, and who is on the team may stop the run that the item shows. An admin counts as on every team.
 const allowedOn = (
   item: ShownItem,
@@ -546,6 +588,7 @@ const allowedOn = (
 
   return {
     waiting: waiting.join(),
+    told: waiting.map((id) => `${id} ${toldAt(id, task)}`).join(),
     seen: waiting.filter((id) => hasOpened(id, task, viewer)).join(),
     mayAnswer: isOpen && acts && standingOf(task, viewer) !== 'following',
     mayStop: acts && task.run !== null && (isOpen || showsRun),
@@ -1037,6 +1080,7 @@ const inWords = (each: Shown): string =>
     `first unread ${each.firstUnread ?? 'none'}`,
     `parts ${each.parts}`,
     `waiting ${each.waiting}`,
+    `told ${each.told}`,
     `seen ${each.seen}`,
     `resolves ${each.resolves}`,
     `reopens ${each.reopens}`,
@@ -1153,7 +1197,7 @@ it('reads as many tasks, chats and notices as it says', () => {
     elsewhere: HISTORIES.length - ours.length,
     chats: CHATS.length,
     notices: NOTICES.length,
-  }).toEqual({ ours: 4106, elsewhere: 282, chats: 192, notices: 36 });
+  }).toEqual({ ours: 4107, elsewhere: 282, chats: 192, notices: 36 });
 });
 
 describe.each(Object.entries(VIEWERS))(

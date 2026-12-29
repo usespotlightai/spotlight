@@ -29,6 +29,7 @@ const sighting = (
   opened,
   openedAt: null,
   askedAt,
+  toldAt: askedAt,
   movedAt: askedAt,
   standsIn: false,
 });
@@ -136,7 +137,9 @@ describe('ArrivalLedger', () => {
 
     expect(arrivedIn(first)).toEqual(['user_1 a']);
     expect(
-      arrivedIn(read(first, at(3), [fallen, { ...old, askedAt: at(2) }])),
+      arrivedIn(
+        read(first, at(3), [fallen, { ...old, askedAt: at(2), toldAt: at(2) }]),
+      ),
     ).toEqual(['user_1 b']);
   });
 
@@ -206,6 +209,32 @@ describe('ArrivalLedger', () => {
     ]);
   });
 
+  it('announces such an item also after a count that noted only when it asked', () => {
+    const old = ArrivalLedger.rehydrate({
+      workspaceId: WorkspaceId.of('ws_1'),
+      watching: ['user_1/team_1'],
+      announced: [
+        {
+          person: 'user_1',
+          itemId: 'a',
+          askedAt: at(4),
+          toldAt: null,
+          movedAt: at(4),
+          opened: false,
+        },
+      ],
+      sightedAt: at(5),
+      sightedFrom: 6,
+      recount: null,
+      version: 7,
+    });
+
+    expect(arrivedIn(read(old, at(6), [sighting('a', at(3))]))).toEqual([
+      'user_1 a',
+    ]);
+    expect(arrivedIn(read(old, at(6), [sighting('a', at(4))]))).toEqual([]);
+  });
+
   it('announces only later questions on what a count without a version announced', () => {
     const old = ArrivalLedger.rehydrate({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -215,6 +244,7 @@ describe('ArrivalLedger', () => {
           person: 'user_1',
           itemId: 'a',
           askedAt: null,
+          toldAt: null,
           movedAt: at(4),
           opened: false,
         },
@@ -222,6 +252,7 @@ describe('ArrivalLedger', () => {
           person: 'user_1',
           itemId: 'b',
           askedAt: null,
+          toldAt: null,
           movedAt: at(4),
           opened: false,
         },
@@ -265,6 +296,67 @@ describe('ArrivalLedger', () => {
     ]);
   });
 
+  describe('of a failure below a question', () => {
+    const question = (over: Partial<InboxSighting> = {}): InboxSighting => ({
+      ...sighting('a', at(0)),
+      ...over,
+    });
+    const failed = question({ toldAt: at(3), movedAt: at(3) });
+
+    it.each([
+      ['nobody had opened', question()],
+      ['somebody had opened', question({ opened: true, openedAt: at(1) })],
+    ])('announces it once, below a question that %s', (_what, before) => {
+      const once = read(watched(), at(2), [before]);
+      once.pullEvents();
+      const next = read(once, at(4), [failed]);
+      const [arrival] = next.pullEvents();
+
+      expect(arrival).toMatchObject({ itemId: 'a', askedAt: at(3) });
+      expect(arrivedIn(read(next, at(5), [failed]))).toEqual([]);
+    });
+
+    it('announces it to the team that stands in for the assignee of an old question', () => {
+      const old = question({ askedAt: at(-120), standsIn: true });
+      const before = read(watched(), at(1), [{ ...old, toldAt: at(-120) }]);
+
+      expect(arrivedIn(before)).toEqual([]);
+      expect(
+        arrivedIn(read(before, at(4), [{ ...old, toldAt: at(3) }])),
+      ).toEqual(['user_1 a']);
+    });
+
+    // As a server of before this time was noted leaves it: it may have counted the failure or not.
+    it.each([
+      ['had moved by then', at(3), []],
+      ['had not moved since', at(0), ['user_1 a']],
+    ])(
+      'says after a count that did not note it only what is newer: the question %s',
+      (_what, movedAt, expected) => {
+        const old = ArrivalLedger.rehydrate({
+          workspaceId: WorkspaceId.of('ws_1'),
+          watching: ['user_1/team_1'],
+          announced: [
+            {
+              person: 'user_1',
+              itemId: 'a',
+              askedAt: at(0),
+              toldAt: null,
+              movedAt,
+              opened: false,
+            },
+          ],
+          sightedAt: at(3),
+          sightedFrom: 6,
+          recount: null,
+          version: 7,
+        });
+
+        expect(arrivedIn(read(old, at(4), [failed]))).toEqual(expected);
+      },
+    );
+  });
+
   it('stays silent about what was opened long before a count that noted no version', () => {
     const old = ArrivalLedger.rehydrate({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -289,6 +381,24 @@ describe('ArrivalLedger', () => {
     ).toEqual([]);
   });
 
+  it('announces a failure of just before a count that noted no version, though somebody opened it by then', () => {
+    const old = ArrivalLedger.rehydrate({
+      workspaceId: WorkspaceId.of('ws_1'),
+      watching: ['user_1/team_1'],
+      announced: [],
+      sightedAt: at(5),
+      sightedFrom: null,
+      recount: null,
+      version: 7,
+    });
+    const opened = { ...sighting('a', at(-20)), opened: true, openedAt: at(4) };
+
+    expect(arrivedIn(read(old, at(6), [{ ...opened, toldAt: at(3) }]))).toEqual(
+      ['user_1 a'],
+    );
+    expect(arrivedIn(read(old, at(6), [opened]))).toEqual([]);
+  });
+
   it('announces what was opened after a count that noted no version to whoever is given it', () => {
     const old = ArrivalLedger.rehydrate({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -298,6 +408,7 @@ describe('ArrivalLedger', () => {
           person: 'user_2',
           itemId: 'a',
           askedAt: null,
+          toldAt: null,
           movedAt: at(0),
           opened: false,
         },
@@ -462,6 +573,7 @@ describe('ArrivalLedger', () => {
             person: 'user_1',
             itemId: 'a',
             askedAt: NOW,
+            toldAt: NOW,
             movedAt: NOW,
             opened: false,
           },
@@ -469,6 +581,7 @@ describe('ArrivalLedger', () => {
             person: 'user_1',
             itemId: 'a',
             askedAt: NOW,
+            toldAt: NOW,
             movedAt: NOW,
             opened: false,
           },

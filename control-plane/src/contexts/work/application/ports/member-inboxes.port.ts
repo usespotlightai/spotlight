@@ -16,6 +16,8 @@ export interface MemberInboxItem {
   // Nobody has answered or settled it yet, and this person is one of those it asks.
   readonly waitsForThem: boolean;
   readonly askedAt: Date;
+  // When there was last something to tell about it: when it asked, or when something new failed since.
+  readonly toldAt: Date;
   // When anything last happened to it, such as a message, which asks nothing.
   readonly movedAt: Date;
   // It asks this person only because the assignee of the task cannot act on the team now.

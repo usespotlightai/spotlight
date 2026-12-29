@@ -1,11 +1,14 @@
-// Which questions of a task have been read, since when and by whom, whatever people and runs do.
+// Which questions of a task have been read, since when and by whom, and when there was last something to tell people, whatever people and runs do.
 //
 //   the run asks; leon answers in the inbox                  // → read by leon as they answer
 //   the run asks; Juno answers                               // → read, by nobody we know
 //   the run asks; leon answers on an old server; the run asks; leon answers in the inbox // → both read by leon with the second answer
 //   the run asks leon to approve; maya writes in another tool // → unread: a message decides nothing
 //   the run asks; leon closes it                             // → unread
-//   the run fails; leon answers; the run asks; leon opens it; the run fails // → the question is unread again
+//   the run fails; leon answers; the run asks; leon opens it; the run fails // → the question is unread again, and there is news
+//   the run asks; leon opens it; a hook fails                // → the question is unread again, and there is news
+//   a hook fails; another hook fails; leon opens it; a hook fails // → still read, and nothing new
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -24,6 +27,11 @@ import {
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import {
+  conversationsOf,
+  lastNewsIn,
+  notesIn,
+} from '@work/domain/services/conversations';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
@@ -62,6 +70,7 @@ const OTHERS = [
   'the run asks leon to connect',
   'the run fails',
   'a hook fails',
+  'another hook fails',
   'leon opens it',
   'maya opens it',
   'leon answers on a server of the last version',
@@ -87,6 +96,8 @@ interface Question {
 
 type Waiting = 'words' | 'approval' | 'connection';
 
+type Failing = 'run' | 'hook' | 'other hook';
+
 interface Said {
   readonly questions: readonly Question[];
   // The number of the newest conversation, and whether it is open.
@@ -96,8 +107,10 @@ interface Said {
   readonly asksFor: Waiting | null;
   readonly waits: boolean;
   readonly isRunning: boolean;
-  // What failed last in the newest conversation.
-  readonly failedLast: 'run' | 'hook' | null;
+  // What failed since the newest conversation last asked or was opened again, the last one last.
+  readonly failed: readonly Failing[];
+  // The number of the step that last had something to tell people.
+  readonly toldIn: number | null;
   readonly junoAnswered: boolean;
 }
 
@@ -108,7 +121,8 @@ const BEGUN: Said = {
   asksFor: null,
   waits: false,
   isRunning: true,
-  failedLast: null,
+  failed: [],
+  toldIn: null,
   junoAnswered: false,
 };
 
@@ -123,7 +137,7 @@ const readIn = (
       : each,
   );
 
-const askedFor = (said: Said, asksFor: Waiting): Said => {
+const askedFor = (said: Said, asksFor: Waiting, step: number): Said => {
   const conversation = said.isOpen ? said.conversation : said.conversation + 1;
 
   return {
@@ -137,28 +151,38 @@ const askedFor = (said: Said, asksFor: Waiting): Said => {
     asksFor,
     waits: true,
     isRunning: true,
-    failedLast: said.isOpen ? said.failedLast : null,
+    failed: [],
+    toldIn: step,
   };
 };
 
-const failed = (said: Said, what: 'run' | 'hook'): Said => {
+const failed = (said: Said, what: Failing, step: number): Said => {
   if (!said.waits) {
-    return { ...askedFor(said, 'words'), isRunning: false, failedLast: what };
+    return {
+      ...askedFor(said, 'words', step),
+      isRunning: false,
+      failed: [what],
+    };
   }
+
+  const isNew = !said.failed.includes(what);
+  // With another failure in between, people know of both.
+  const comesInTurn =
+    !isNew && itemAt(said.failed, said.failed.length - 1) !== what;
 
   const last = said.questions.length - 1;
 
   return {
     ...said,
-    // The failure is told below the question that waits. One that comes again is news, so that question is unread again.
-    questions:
-      said.failedLast === what
-        ? said.questions.map((each, index) =>
-            index === last ? { ...each, readIn: null, readBy: null } : each,
-          )
-        : said.questions,
+    // The failure is told below the question that waits, so that question is unread again.
+    questions: comesInTurn
+      ? said.questions
+      : said.questions.map((each, index) =>
+          index === last ? { ...each, readIn: null, readBy: null } : each,
+        ),
     isRunning: false,
-    failedLast: what,
+    failed: [...said.failed, what],
+    toldIn: isNew ? step : said.toldIn,
   };
 };
 
@@ -221,15 +245,17 @@ const after = (said: Said, step: Step, number: number): Said | null => {
 
   switch (step) {
     case 'the run asks':
-      return waits ? null : askedFor(said, 'words');
+      return waits ? null : askedFor(said, 'words', number);
     case 'the run asks leon to approve':
-      return waits ? null : askedFor(said, 'approval');
+      return waits ? null : askedFor(said, 'approval', number);
     case 'the run asks leon to connect':
-      return waits ? null : askedFor(said, 'connection');
+      return waits ? null : askedFor(said, 'connection', number);
     case 'the run fails':
-      return waits && !said.isRunning ? null : failed(said, 'run');
+      return waits && !said.isRunning ? null : failed(said, 'run', number);
     case 'a hook fails':
-      return failed(said, 'hook');
+      return failed(said, 'hook', number);
+    case 'another hook fails':
+      return failed(said, 'other hook', number);
     case 'leon opens it':
     case 'maya opens it':
       return said.conversation === 0
@@ -248,7 +274,7 @@ const after = (said: Said, step: Step, number: number): Said | null => {
         : null;
     case 'leon opens the conversation again':
       return said.conversation > 0 && !said.isOpen
-        ? { ...said, isOpen: true, waits: true, isRunning: false }
+        ? { ...said, isOpen: true, waits: true, isRunning: false, failed: [] }
         : null;
     // It takes the answer and does not say that the question is read.
     case 'leon answers on a server of the last version':
@@ -393,8 +419,12 @@ const changed = (before: Task, step: Step, number: number): Task => {
         LINE,
       );
     case 'a hook fails':
+    case 'another hook fails':
       return task.failed(
-        TaskFailure.fromHook('notify', 'loop'),
+        TaskFailure.fromHook(
+          step === 'a hook fails' ? 'notify' : 'audit',
+          'loop',
+        ),
         said('The hook ran in a loop.', Voice.station()),
         null,
         LINE,
@@ -458,33 +488,56 @@ const changed = (before: Task, step: Step, number: number): Task => {
 };
 
 const ALL_READ = 'each question is read since and by whom the steps say';
+const TOLD =
+  'there was last something to tell when it asked, or when something new failed';
 const KEPT = 'what is stored of it can be loaded again';
+
+interface Expected {
+  readonly read: readonly string[];
+  readonly told: string | null;
+}
+
+const newsOf = ({ notes }: Task): Date | null => {
+  const conversations = conversationsOf(notes.map(({ kind }) => kind));
+  const last = itemAt(conversations, conversations.length - 1);
+
+  return last ? (lastNewsIn(notesIn(last, notes), false)?.at ?? null) : null;
+};
 
 oracleProperty({
   id: 'work-questions-read',
   law: {
     statement:
-      'A question is unread until somebody opens its conversation or an answer to it is accepted, however the answer comes. Either reads all questions so far in the newest conversation, at that time and for everybody, and the one who opened or answered first is kept as who read it: nobody where an agent, a rule of the line or somebody without an account answers. Words mark nothing as read while an approval or an account is asked for, and neither does closing a conversation or opening it again. A failure that comes again before anybody answered is news: the last question is unread again, also where somebody opened the conversation again since. A server of the last version takes an answer and leaves the question unread; the next answer reads it too.',
+      'A question is unread until somebody opens its conversation or an answer to it is accepted, however the answer comes. Either reads all questions so far in the newest conversation, at that time and for everybody, and the one who opened or answered first is kept as who read it: nobody where an agent, a rule of the line or somebody without an account answers. Words mark nothing as read while an approval or an account is asked for, and neither does closing a conversation or opening it again. A failure before anybody answered makes the last question unread again, also where somebody opened the conversation again since. It is something new to tell people unless the same has failed since the question, or since the conversation was opened again. Failures that come in turn leave the question as it is once each of them was told; only one that repeats the failure right before it makes it unread. A server of the last version takes an answer and leaves the question unread; the next answer reads it too.',
     authority:
-      "task.asks.spec.ts: 'what an answer reads'. task.aggregate.spec.ts: 'that comes again after something else'. The comment on Task.askedNotesRead.",
+      "task.asks.spec.ts: 'what an answer reads'. task.aggregate.spec.ts: 'that comes again after something else' and 'below something that waits for an answer'. conversations.spec.ts: 'lastNewsIn'. The comment on Task.askedNotesRead.",
     limits:
-      'One task that stays at one station and belongs to leon, with up to five steps. A task on hold, whose messages are kept aside, is in task.asks.spec.ts, and so is an answer to a question in an earlier conversation. Two things fail, the run and one hook, each always in the same way. That the inbox shows what is stored here is in inbox-readings.e2e-spec.mts.',
+      'One task that stays at one station and belongs to leon, with up to five steps. A task on hold, whose messages are kept aside, is in task.asks.spec.ts, and so is an answer to a question in an earlier conversation. Three things fail, the run and two hooks, each always in the same way. How often a failure is said to have come is in task.aggregate.spec.ts. Whom it notifies, and when, is in notifications-arrivals.oracle.test.mts. That the inbox shows what is stored here is in inbox-readings.e2e-spec.mts.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.read',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.askedNotesRead',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.lastAskUnread',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.toldSinceTurned',
+    'src/contexts/work/domain/services/conversations.ts#failuresSinceTurnedIn',
+    'src/contexts/work/domain/services/conversations.ts#lastNewsIn',
     'src/contexts/work/domain/entities/task-note.entity.ts#TaskNote.read',
     'src/contexts/work/domain/entities/task-note.entity.ts#TaskNote.unreadAgain',
   ],
   histories: HISTORIES,
   label: (steps) => steps.join('; ') || 'nothing happens',
-  model: (steps): readonly string[] =>
-    allAfter(steps).questions.map(({ readIn: step, readBy }) =>
-      step === null
-        ? 'unread'
-        : `read at ${timeOf(step).toISOString()} by ${readBy ?? 'nobody known'}`,
-    ),
+  model: (steps): Expected => {
+    const { questions, toldIn } = allAfter(steps);
+
+    return {
+      read: questions.map(({ readIn: step, readBy }) =>
+        step === null
+          ? 'unread'
+          : `read at ${timeOf(step).toISOString()} by ${readBy ?? 'nobody known'}`,
+      ),
+      told: toldIn === null ? null : timeOf(toldIn).toISOString(),
+    };
+  },
   driver: noting((steps, observe) => {
     let task = begun();
 
@@ -502,11 +555,13 @@ oracleProperty({
             : 'unread',
         ),
     );
+    observe('told', newsOf(task)?.toISOString() ?? null);
     observe('loads', loadable(task));
   }),
-  check: (_steps, observations, expected: readonly string[]): Verdict =>
+  check: (_steps, observations, expected: Expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
-    differs('read', ALL_READ, seen(observations, 'read'), expected) ??
+    differs('read', ALL_READ, seen(observations, 'read'), expected.read) ??
+    differs('told', TOLD, seen(observations, 'told'), expected.told) ??
     differs('loads', KEPT, seen(observations, 'loads'), true) ??
     pass,
   calibrations: [
@@ -536,6 +591,17 @@ oracleProperty({
         ),
       },
       corrupt: saying('read', [`read at ${timeOf(2).toISOString()} by maya`]),
+    },
+    {
+      name: 'a failure that comes in turn is told again',
+      law: TOLD,
+      history: {
+        enumerated: HISTORIES.findIndex(
+          (steps) =>
+            steps.join() === 'a hook fails,another hook fails,a hook fails',
+        ),
+      },
+      corrupt: saying('told', timeOf(3).toISOString()),
     },
   ],
 });

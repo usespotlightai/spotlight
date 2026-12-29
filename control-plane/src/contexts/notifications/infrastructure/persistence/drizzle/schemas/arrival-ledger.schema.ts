@@ -9,6 +9,9 @@ export interface InboxAnnouncementRow {
   readonly askedAt: string;
   // Missing from what a server of the last version wrote.
   readonly lastAskedAt?: string;
+  // Apart from lastAskedAt, as a server that does not know it yet takes any other lastAskedAt for a new question, and would
+  // announce the same failure at each of its counts. Missing from what such a server wrote.
+  readonly lastToldAt?: string;
 }
 
 export const arrivalLedger = pgTable(

@@ -7,6 +7,10 @@ import type {
 } from '@work/domain/entities/task-note.entity';
 import { anyUnread, type ReadableNote } from '@work/domain/services/unread';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import {
+  isOfAHook,
+  isSameFailure,
+} from '@work/domain/value-objects/task-failure.vo';
 
 const OPENS_A_CONVERSATION = 'asked' satisfies TaskNoteKind;
 
@@ -85,16 +89,71 @@ export const failureIn = <F>(
     null,
   );
 
+// What failed since the conversation last turned to people, the oldest first.
+export const failuresSinceTurnedIn = <F>(
+  notes: readonly { readonly kind: TaskNoteKind; readonly failure: F | null }[],
+): readonly F[] => {
+  const turned = notes
+    .map((each) => turnsToPeople(each.kind))
+    .lastIndexOf(true);
+
+  return notes.slice(turned).flatMap(({ failure }) => failure ?? []);
+};
+
+interface Failure {
+  readonly source: string;
+  readonly code: string;
+}
+
+// What a hook reports while the task is on hold is kept aside: nobody is told of it.
+const isKeptAside = (failure: Failure, isOnHold: boolean): boolean =>
+  isOnHold && isOfAHook(failure);
+
+// The last note that people are to be told of: what was asked last, or a failure since that had not happened before. So
+// hooks that fail in turn are each told once.
+export const lastNewsIn = <
+  T extends { readonly kind: TaskNoteKind; readonly failure: Failure | null },
+>(
+  notes: readonly T[],
+  isOnHold: boolean,
+): T | null => {
+  let news: T | null = null;
+  let failures: Failure[] = [];
+
+  for (const note of notes) {
+    const { kind, failure } = note;
+
+    if (turnsToPeople(kind)) {
+      failures = [];
+    }
+
+    if (kind === OPENS_A_CONVERSATION) {
+      news = note;
+    }
+
+    if (failure && !failures.some((each) => isSameFailure(each, failure))) {
+      failures.push(failure);
+
+      if (news && !isKeptAside(failure, isOnHold)) {
+        news = note;
+      }
+    }
+  }
+
+  return news;
+};
+
 // Whoever opens a question first has seen it, and so has whoever last opened its conversation again, unless something failed
-// since. Of nobody else it is known.
+// since that is not kept aside. Of nobody else it is known.
 export const hasSeenLastAskIn = (
   notes: readonly {
     readonly kind: TaskNoteKind;
     readonly readBy: string | null;
     readonly authorId: string | null;
-    readonly failure: unknown;
+    readonly failure: Failure | null;
   }[],
   person: UserId,
+  isOnHold: boolean,
 ): boolean => {
   const asked = notes
     .map((each) => each.kind)
@@ -103,7 +162,9 @@ export const hasSeenLastAskIn = (
     .slice(asked + 1)
     .reverse()
     .find(
-      (each) => each.kind === REOPENS_A_CONVERSATION || each.failure !== null,
+      ({ kind, failure }) =>
+        kind === REOPENS_A_CONVERSATION ||
+        (failure !== null && !isKeptAside(failure, isOnHold)),
     );
 
   return (

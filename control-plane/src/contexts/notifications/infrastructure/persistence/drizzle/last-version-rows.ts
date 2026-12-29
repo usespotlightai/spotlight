@@ -9,9 +9,14 @@ import type {
 
 // How a row of a ledger is kept while servers of the last version read and write it too. Such a server knows of an announcement
 // only the person, the item and askedAt, for which it takes the time the item last moved, and drops the rest when it writes.
+// A server of the version between knows lastAskedAt too, and drops only lastToldAt.
 type Row = typeof arrivalLedger.$inferSelect;
 
-const laterOf = (one: Date, other: Date): Date => (one > other ? one : other);
+const latestOf = (first: Date, ...times: (Date | null)[]): Date =>
+  times.reduce<Date>(
+    (last, each) => (each && each > last ? each : last),
+    first,
+  );
 
 const toAnnouncement = (
   row: InboxAnnouncementRow,
@@ -20,6 +25,7 @@ const toAnnouncement = (
   person: row.person,
   itemId: row.itemId,
   askedAt: row.lastAskedAt === undefined ? null : new Date(row.lastAskedAt),
+  toldAt: row.lastToldAt === undefined ? null : new Date(row.lastToldAt),
   movedAt: new Date(row.askedAt),
   opened,
 });
@@ -27,11 +33,10 @@ const toAnnouncement = (
 const toAnnouncementRow = (each: InboxAnnouncement): InboxAnnouncementRow => ({
   person: each.person,
   itemId: each.itemId,
-  askedAt: (each.askedAt === null
-    ? each.movedAt
-    : laterOf(each.askedAt, each.movedAt)
-  ).toISOString(),
+  // The last note may be of a server whose clock is behind.
+  askedAt: latestOf(each.movedAt, each.askedAt, each.toldAt).toISOString(),
   ...(each.askedAt === null ? {} : { lastAskedAt: each.askedAt.toISOString() }),
+  ...(each.toldAt === null ? {} : { lastToldAt: each.toldAt.toISOString() }),
 });
 
 // It leaves the opened ones as they were, so what it announced since comes first.

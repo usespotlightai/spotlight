@@ -38,7 +38,8 @@ const INBOXED = {
   seenByThem: false,
   waitsForThem: true,
   openedAt: null,
-  askedAt: new Date('2026-11-08T10:00:00.000Z'),
+  askedAt: new Date('2026-11-08T09:00:00.000Z'),
+  toldAt: new Date('2026-11-08T10:00:00.000Z'),
   movedAt: new Date('2026-11-08T10:00:00.000Z'),
   standsIn: false,
 };
