@@ -164,7 +164,7 @@ describe('Routine', () => {
       repeating().takeTurn(true, minutesAfter(1), {
         nextAfter: (_cron, _timezone, from) => nextAfter(from),
       }).nextDueAt,
-    ).toEqual(new Date(minutesAfter(24 * 60 + 17).getTime() - 1));
+    ).toEqual(minutesAfter(24 * 60 + 2));
   });
 
   it('gives a follow-up its turn back when the agent was stopped first', () => {

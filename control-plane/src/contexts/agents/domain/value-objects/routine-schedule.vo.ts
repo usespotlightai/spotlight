@@ -156,11 +156,16 @@ export class RoutineSchedule {
       return null;
     }
 
-    return laterThan(
-      new Date(Math.max(turn.getTime() + MIN_GAP_MS - 1, now.getTime())),
-      this.value,
-      calendar,
-    );
+    let due = laterThan(turn, this.value, calendar);
+
+    // From one to the next, as a quarter of an hour after 2:50 may be 2:05 again when the clocks go back.
+    while (due.getTime() < turn.getTime() + MIN_GAP_MS) {
+      due = laterThan(due, this.value, calendar);
+    }
+
+    return due.getTime() > now.getTime()
+      ? due
+      : laterThan(now, this.value, calendar);
   }
 
   /** Whether the event is the one it waits for, with everything it must say. */

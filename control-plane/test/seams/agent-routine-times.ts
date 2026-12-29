@@ -135,6 +135,9 @@ const turnsOnDay = (
   );
 };
 
+const namesEveryHour = (cron: string): boolean =>
+  named(cron.split(' ')[1] ?? '', 0, 23).values.size === 24;
+
 // Whether the clocks have already gone back when it begins to wait.
 const wentBackBefore = (zone: string, from: number): boolean =>
   wallAt(zone, from) - from <
@@ -150,7 +153,7 @@ export const nextTurnAfter = (
   from: Date,
 ): Date | null => {
   const fields = cron.split(' ');
-  const everyHour = fields[1] === '*';
+  const everyHour = namesEveryHour(cron);
   const today = Math.floor(wallAt(zone, from.getTime()) / DAY) * DAY;
   const counts = ({ at, again }: Turn): boolean =>
     at > from.getTime() &&
@@ -170,4 +173,30 @@ export const nextTurnAfter = (
   }
 
   return null;
+};
+
+/** Every time it names after a moment and until another. One that names its hours leaves out the second time of each. */
+export const turnsBetween = (
+  cron: string,
+  zone: string,
+  from: number,
+  until: number,
+): readonly number[] => {
+  const turns: number[] = [];
+
+  for (
+    let day = Math.floor(wallAt(zone, from) / DAY) * DAY;
+    day <= until + DAY;
+    day += DAY
+  ) {
+    turns.push(
+      ...turnsOnDay(cron.split(' '), zone, day)
+        .filter(({ again }) => !again || namesEveryHour(cron))
+        .map(({ at }) => at),
+    );
+  }
+
+  return [...new Set(turns)]
+    .filter((at) => at > from && at <= until)
+    .sort((a, b) => a - b);
 };

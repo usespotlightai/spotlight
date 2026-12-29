@@ -8,6 +8,9 @@ const DAY = 24 * HOUR;
 // A quarter of an hour after a turn, as a routine asks.
 const QUARTER = 15 * MINUTE - 1;
 
+const WINTER = Date.parse('2027-01-04T12:00:00Z');
+const SUMMER = Date.parse('2027-07-05T12:00:00Z');
+
 const CRONS = [
   '*/15 * * * *',
   '50 * * * *',
@@ -87,32 +90,35 @@ describe('CronRoutineCalendar', () => {
   );
 
   it.each(ZONES)(
-    'never goes back in time when the clocks move, as in $zone',
+    'answers with a later time when the clocks move, whenever it is asked, as in $zone',
     ({ zone, moves }) => {
       const calendar = new CronRoutineCalendar();
-      const passed: string[] = [];
+      const askedAt = (now: number, cron: string, from: number): number => {
+        vi.setSystemTime(now);
 
-      for (const asked of ['2026-01-05T12:00:00Z', '2026-07-06T12:00:00Z']) {
-        vi.useFakeTimers({ now: Date.parse(asked), toFake: ['Date'] });
+        return calendar.nextAfter(cron, zone, new Date(from)).getTime();
+      };
+      const wrong: string[] = [];
 
-        for (const { at } of moves) {
-          for (
-            let from = at - 2 * HOUR;
-            from <= at + 2 * HOUR;
-            from += QUARTER
-          ) {
-            for (const cron of CRONS) {
-              const due = calendar.nextAfter(cron, zone, new Date(from));
+      vi.useFakeTimers({ toFake: ['Date'] });
 
-              if (due.getTime() <= from) {
-                passed.push(`${cron} after ${new Date(from).toISOString()}`);
-              }
+      for (const { at } of moves) {
+        for (let from = at - 2 * HOUR; from <= at + 2 * HOUR; from += QUARTER) {
+          for (const cron of CRONS) {
+            const due = askedAt(from, cron, from);
+
+            if (
+              due <= from ||
+              askedAt(WINTER, cron, from) !== due ||
+              askedAt(SUMMER, cron, from) !== due
+            ) {
+              wrong.push(`${cron} after ${new Date(from).toISOString()}`);
             }
           }
         }
       }
 
-      expect(passed).toEqual([]);
+      expect(wrong).toEqual([]);
     },
   );
 });

@@ -20,6 +20,9 @@ const SCHEDULES = [
   '*/15 * * * *',
   '7,52 * * * *',
   '50 * * * *',
+  '0 0-23 * * *',
+  '0 1-5 * * *',
+  '*/20 1-3 * * *',
   '30 1 * * *',
   '0 2 * * *',
   '30 2 * * *',
@@ -103,16 +106,20 @@ type Zone = keyof typeof ZONES;
 
 const SERVERS = ['UTC', 'America/New_York', 'Asia/Kathmandu'] as const;
 
-// The library reads an hour that comes twice by the offset of the moment at which it is asked.
-const SEASONS = {
-  winter: '2027-01-04T12:00:00Z',
-  summer: '2027-07-05T12:00:00Z',
+// When it is asked, on the real clock. Nothing may depend on it, but the library reads an hour that comes twice by the
+// offset of that moment.
+const ASKED = {
+  winter: () => Date.parse('2027-01-04T12:00:00Z'),
+  summer: () => Date.parse('2027-07-05T12:00:00Z'),
+  // As a server does: also within the hour that comes twice.
+  then: (from: string) => Date.parse(from),
 } as const;
 
-type Season = keyof typeof SEASONS;
+type Asked = keyof typeof ASKED;
+
+const EVERY_ASKED = ['winter', 'summer', 'then'] as const;
 
 interface History {
-  readonly asked: Season;
   readonly cron: string;
   readonly zone: Zone;
   readonly server: (typeof SERVERS)[number];
@@ -126,24 +133,21 @@ const HISTORIES: readonly History[] = Object.entries(ZONES).flatMap(
   ([zone, moments]) =>
     moments.flatMap((moment) =>
       AROUND.flatMap((around, place) =>
-        SCHEDULES.flatMap((cron, at) =>
-          (['winter', 'summer'] as const).map((asked) => ({
-            asked,
-            cron,
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-            zone: zone as Zone,
-            // Another server for each moment, so that each schedule meets them all.
-            server: itemAt(SERVERS, (place + at) % SERVERS.length) ?? 'UTC',
-            from: new Date(Date.parse(moment) + around).toISOString(),
-          })),
-        ),
+        SCHEDULES.map((cron, at) => ({
+          cron,
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+          zone: zone as Zone,
+          // Another server for each moment, so that each schedule meets them all.
+          server: itemAt(SERVERS, (place + at) % SERVERS.length) ?? 'UTC',
+          from: new Date(Date.parse(moment) + around).toISOString(),
+        })),
       ),
     ),
 );
 
-const onServerIn = <T,>(zone: string, season: Season, work: () => T): T => {
+const onServerIn = <T,>(zone: string, now: number, work: () => T): T => {
   vi.stubEnv('TZ', zone);
-  vi.useFakeTimers({ now: Date.parse(SEASONS[season]), toFake: ['Date'] });
+  vi.useFakeTimers({ now, toFake: ['Date'] });
 
   try {
     return work();
@@ -157,29 +161,35 @@ oracleProperty({
   id: 'agent-routine-times',
   law: {
     statement:
-      'A routine comes due at the next time its five fields name on the clock of its own time zone, and never at a moment that has passed, whatever the season in which it is asked. With a date and a weekday, either will do. A time that the clocks leap over counts as soon as they have leapt. When the clocks go back, a routine that names its hours comes due once, and one for every hour comes due in both.',
+      'A routine comes due at the next time its five fields name on the clock of its own time zone, and never at a moment that has passed, and nothing else counts: not the real clock when it is asked, and not the time zone of the server. With a date and a weekday, either will do. A time that the clocks leap over counts as soon as they have leapt. When the clocks go back, a routine that names its hours comes due once for each, and one for every hour comes due in both.',
     authority:
       '#1750: routines that started at the hour of the server’s time zone were a bug. The routine calendar spec: ‘takes the hours of the routine’s own time zone’. RoutineCalendar names it nextAfter. What happens to times that come twice or not at all is written down nowhere: the law says what the calendar does.',
     limits:
-      'Left out are schedules that name both the hour that comes twice and the one after it, which come twice there, the end of Ramadan in Morocco, when a time that the clocks leap over comes an hour after it was named instead, and names such as mon.',
+      'Left out, as nobody wrote down what must happen: at the end of Ramadan in Morocco, a time that the clocks leap over comes an hour after it was named; and on Antarctica/Troll, where they go back by two hours, a routine for every hour misses the repeated ones. That a routine that names its hours still comes in the repeated hour, when it is asked for only then, is the calendar’s own. Names such as mon are not asked for.',
   },
   owns: [
     'src/contexts/agents/infrastructure/calendar/cron-routine-calendar.ts#CronRoutineCalendar.nextAfter',
   ],
   histories: HISTORIES,
-  label: ({ cron, zone, server, from, asked }) =>
-    `${cron} in ${zone} after ${from}, asked in ${asked} on a server in ${server}`,
+  label: ({ cron, zone, server, from }) =>
+    `${cron} in ${zone} after ${from}, on a server in ${server}`,
   resolve: (history: History) => history,
-  model: ({ cron, zone, from }) =>
-    nextTurnAfter(cron, zone, new Date(from))?.toISOString() ?? null,
-  driver: noting(({ cron, zone, server, from, asked }, observe) => {
-    observe(
-      'due',
-      onServerIn(server, asked, () =>
+  model: ({ cron, zone, from }) => {
+    const due = nextTurnAfter(cron, zone, new Date(from))?.toISOString();
+
+    return { winter: due, summer: due, then: due };
+  },
+  driver: noting(({ cron, zone, server, from }, observe) => {
+    const dueWhen = (asked: Asked): string =>
+      onServerIn(server, ASKED[asked](from), () =>
         new CronRoutineCalendar()
           .nextAfter(cron, zone, new Date(from))
           .toISOString(),
-      ),
+      );
+
+    observe(
+      'due',
+      Object.fromEntries(EVERY_ASKED.map((asked) => [asked, dueWhen(asked)])),
     );
   }),
   check: (_history, observations, expected): Verdict =>
@@ -202,7 +212,11 @@ oracleProperty({
       name: 'an hour late',
       law: 'it comes due at the next time it names',
       history: { enumerated: 0 },
-      corrupt: saying('due', '2026-02-02T10:00:00.000Z'),
+      corrupt: saying('due', {
+        winter: '2026-02-02T10:00:00.000Z',
+        summer: '2026-02-02T10:00:00.000Z',
+        then: '2026-02-02T10:00:00.000Z',
+      }),
     },
   ],
 });
