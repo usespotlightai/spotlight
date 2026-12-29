@@ -94,6 +94,7 @@ import type { DismissalReason } from '@work/domain/value-objects/dismissal-reaso
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
@@ -858,15 +859,32 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Why the run in progress may not do this to the task. Taking a task over would make it the agent's to answer with all
-  // its tools, and only a person decides that.
-  answerRefusal(task: TaskId, takesOver: boolean): ChatRefusal | null {
-    const own = this.scope.question?.task;
+  // Why the run in progress may not do this to the task, which now asks that. Taking a task over would make it the
+  // agent's to answer with all its tools, and only a person decides that. An answer from a question's thread is for that
+  // question, so it must not land on a newer one of the same task.
+  answerRefusal(
+    task: TaskId,
+    how: 'answer' | 'pass-on' | 'take-over',
+    asked: NotePosition | null,
+  ): ChatRefusal | null {
+    const own = this.scope.question;
 
-    return this.limit === 'only-answers' &&
-      own &&
-      (takesOver || !own.equals(task))
-      ? { kind: 'answers-one-task', task: own }
+    if (!own) {
+      return null;
+    }
+
+    if (
+      this.limit === 'only-answers' &&
+      (how === 'take-over' || !own.task.equals(task))
+    ) {
+      return { kind: 'answers-one-task', task: own.task };
+    }
+
+    return how === 'answer' &&
+      asked &&
+      own.task.equals(task) &&
+      !own.ask.equals(asked)
+      ? { kind: 'asks-something-newer', task }
       : null;
   }
 
@@ -878,7 +896,8 @@ export class Chat extends EventRecorder {
     return refusal === null || refusal.kind === 'only-looks-back';
   }
 
-  // Why the run in progress may only read and propose.
+  // Why the run in progress may only read and propose. With 'only-answers' it may also answer the task that its thread is
+  // for, or pass it on.
   get limit(): UnattendedLimit | null {
     if (this.followsTextFromOutside) {
       return this.onlyAnswers ? 'only-answers' : 'woken-from-outside';
@@ -1370,6 +1389,13 @@ export class Chat extends EventRecorder {
   woken(wakeUp: ChatWakeUp, at: Date): Chat {
     if (this.messages.some((message) => message.wakeUp?.equals(wakeUp))) {
       return this;
+    }
+
+    if (wakeUp.onlyAnswers && !this.scope.question) {
+      throw new InconsistentStateError(
+        'chat',
+        'only answers a task, but is not for a question of one',
+      );
     }
 
     const woken = this.with({

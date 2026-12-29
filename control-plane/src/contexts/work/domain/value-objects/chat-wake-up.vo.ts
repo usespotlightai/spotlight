@@ -70,11 +70,15 @@ export class ChatWakeUp {
 
     if (
       wakeUp.onlyAnswers &&
-      !(wakeUp.fromOutside && wakeUp.answersAQuestion)
+      !(
+        wakeUp.fromOutside &&
+        wakeUp.answersAQuestion &&
+        wakeUp.causes.length === 1
+      )
     ) {
       throw new InconsistentStateError(
         'chat wake-up',
-        'only answers, but no task asks it because of text from outside',
+        'only answers, but it is not for one question that text from outside led to',
       );
     }
 

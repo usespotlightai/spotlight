@@ -438,6 +438,7 @@ class Working {
           'Ask.',
           'pass-on',
           RunId.of('run_2'),
+          this.chat,
         );
         return;
       case 'juno answers':
@@ -447,6 +448,7 @@ class Working {
           'Users.',
           'answer',
           RunId.of('run_2'),
+          this.chat,
         );
         return;
       case 'the timer runs':

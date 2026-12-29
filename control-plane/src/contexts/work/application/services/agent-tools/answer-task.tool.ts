@@ -3,7 +3,6 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { ChatToolDeclaration } from '@work/application/ports/chat-tool-extensions.port';
-import { ChatRefused } from '@work/application/rendering/chat-refused';
 import {
   AgentTool,
   type AgentToolContext,
@@ -14,6 +13,7 @@ import type {
   AnswerWay,
   TaskQuestions,
 } from '@work/application/services/task-questions.service';
+import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ANSWER_TASK } from '@work/domain/value-objects/built-in-tools';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -65,10 +65,9 @@ export class AnswerTaskTool extends AgentTool {
     const task = this.required(inputs, 'task');
 
     const chat = await this.chats.find(ChatId.of(context.chatId));
-    const refusal = chat?.answerRefusal(TaskId.of(task), how === 'take-over');
 
-    if (refusal) {
-      throw this.refused(ChatRefused.text(refusal));
+    if (!chat) {
+      throw new UnknownChatError(context.chatId);
     }
 
     const done = await this.questions.answer(
@@ -77,6 +76,7 @@ export class AnswerTaskTool extends AgentTool {
       this.required(inputs, 'words'),
       how,
       RunId.of(context.runId),
+      chat,
     );
 
     return { task, done: DONE[done] };

@@ -15,6 +15,8 @@ export type ChatRefusal =
   // Text from outside led the agent to propose the task that its thread is for.
   | { readonly kind: 'only-answers'; readonly tool: Tool }
   | { readonly kind: 'answers-one-task'; readonly task: TaskId }
+  // The thread is for a question that the task no longer asks. It asks a newer one.
+  | { readonly kind: 'asks-something-newer'; readonly task: TaskId }
   // Another person approved another call of the tool, which goes first.
   | { readonly kind: 'another-approval-first'; readonly tool: Tool }
   // Several people wrote to the run, or it started by itself.

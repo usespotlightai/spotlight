@@ -12,11 +12,13 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
 import type { DismissedProposalReaderPort } from '@work/application/ports/dismissed-proposal-reader.port';
+import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
@@ -342,5 +344,17 @@ describe('dismissed-proposals', () => {
       ],
     });
     expect(JSON.stringify(answer).length).toBeLessThan(600);
+  });
+});
+
+describe('answer-task', () => {
+  it('says nothing on a task from a chat that is gone', async () => {
+    const answer = vi.fn(async () => 'answer' as const);
+    const tool = new AnswerTaskTool({ find: async () => null }, { answer });
+
+    await expect(
+      tool.call(context(), { task: 'task_1', words: 'Users.' }),
+    ).rejects.toThrow(UnknownChatError);
+    expect(answer).not.toHaveBeenCalled();
   });
 });

@@ -260,6 +260,17 @@ describe('a wake-up', () => {
     expect(chat.requester).toBeNull();
   });
 
+  it('takes no wake-up that may only answer, unless it is the thread of a question', () => {
+    const answering = ChatWakeUp.of({
+      reference: 'wake_1',
+      trust: 'external',
+      causes: wakeUp('wake_1', 'external', 'task-asked').causes,
+      onlyAnswers: true,
+    });
+
+    expect(() => idle().woken(answering, SOON)).toThrow('only answers a task');
+  });
+
   it('is waited for by a question that it answers, or that waits behind a summary', () => {
     const asked = wakeUp('wake_2', 'internal', 'task-asked');
     const waiting = idle().woken(asked, SOON);
