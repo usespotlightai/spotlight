@@ -364,7 +364,7 @@ export class Task extends EventRecorder {
     readonly blockedBy: readonly TaskId[] = [],
     readonly completedBlockers: readonly TaskId[] = [],
     readonly agentCommands: readonly AgentCommand[] = [],
-    // The agent that takes care of its questions: it started the task, or a person handed it over.
+    // The agent that takes care of its questions: it started or proposed the task, or a person handed it over.
     readonly follower: SpeakingAgent | null = null,
     readonly firstResponder: FirstResponder | null = null,
   ) {
@@ -382,6 +382,8 @@ export class Task extends EventRecorder {
     receivedFrom?: Happening | null;
     filedByMaintenance?: boolean;
     startedByAgent?: AgentStart | null;
+    // The agent that proposed it, where a person accepted that. It answers for the task, which stays that person's.
+    proposedByAgent?: SpeakingAgent | null;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -458,7 +460,7 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
-      startedByAgent?.agent ?? null,
+      startedByAgent?.agent ?? input.proposedByAgent ?? null,
     );
 
     task.record(

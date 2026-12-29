@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { AgentsPort } from '@agents/application/ports/agents.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -100,6 +101,7 @@ const acceptances = (): CreateTaskFromProposal =>
     { defaultBranchNameOf: async () => 'main' },
     tasks,
     context,
+    partial<AgentsPort>({}),
   );
 
 const proposing = async (): Promise<Task> => {
