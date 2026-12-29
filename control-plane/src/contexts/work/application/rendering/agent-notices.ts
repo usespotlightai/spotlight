@@ -36,6 +36,16 @@ export const AgentNotices = {
     return `Approve or dismiss \`${tool}\`.`;
   },
 
+  approveGoal(title: string): string {
+    return `Approve or dismiss the goal “${title}”.`;
+  },
+
+  changeGoal(title: string): string {
+    return `Decide on the changes to “${title}”.`;
+  },
+
+  openGoal: 'Open goal',
+
   reply: 'Reply',
 
   openChat: 'Open chat',

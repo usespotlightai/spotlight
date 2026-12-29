@@ -109,7 +109,9 @@
     "artifactsLoadErrorSubject": "Couldn’t load artifacts.",
     "plansLoadErrorSubject": "Couldn’t load plans.",
     "loading": "Loading",
-    "newChat": "New chat"
+    "newChat": "New chat",
+    "goals": "Goals",
+    "goalsLoadErrorSubject": "Couldn’t load goals."
   },
   "loadErrorSubject": "Couldn’t load the agent.",
   "threadReplies": {
@@ -200,10 +202,10 @@
     "pause": "Pause",
     "pauseDescription": "A paused agent answers people but doesn’t start work.",
     "delete": "Delete agent",
-    "deleteDescription": "This also deletes its team chat, notebook and artifacts.",
+    "deleteDescription": "This also deletes its team chat, goals, notebook and artifacts.",
     "deleteNamed": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
-    "deleteBody": "This also deletes its team chat, notebook and artifacts. You can’t undo this.",
+    "deleteBody": "This also deletes its team chat, goals, notebook and artifacts. You can’t undo this.",
     "deleteConfirm": "Delete agent",
     "deleting": "Deleting…",
     "spentAbout": "About {{amount}} spent this month",
@@ -260,5 +262,59 @@
   "newChat": {
     "loading": "The agent is loading.",
     "loadError": "Couldn’t load the agent. Reload the page."
+  },
+  "goal": {
+    "waiting": "Waiting for approval",
+    "active": "In progress",
+    "achieved": "Done",
+    "stopped": "Stopped",
+    "dismissed": "Dismissed",
+    "doneWhen": "Done when",
+    "lines": "Lines",
+    "noLines": "No lines",
+    "budget": "Budget",
+    "budgetChange": "${{from}} → ${{to}}",
+    "progress_one": "{{done}} of {{count}} task done",
+    "progress_other": "{{done}} of {{count}} tasks done"
+  },
+  "goalCard": {
+    "readPlan": "Read plan"
+  },
+  "goalDecision": {
+    "changes": "Changes to {{title}}",
+    "consequence": "Once approved, {{name}} starts its tasks without asking.",
+    "dismiss": "Dismiss",
+    "approve": "Approve goal",
+    "approveChanges": "Approve changes",
+    "approveThis": "Approve this goal?",
+    "approveTheseChanges": "Approve these changes?"
+  },
+  "goalTasks": {
+    "done": "Done",
+    "waits": "Waits for another task"
+  },
+  "goalPane": {
+    "title": "Goal",
+    "more": "More actions",
+    "copyLink": "Copy link",
+    "stop": "Stop goal",
+    "reopen": "Reopen goal",
+    "report": "Report",
+    "tasks": "Tasks",
+    "noTasks": "No tasks yet",
+    "spending": "Spending",
+    "spent": "{{spent}} of ${{budget}}",
+    "unpriced_one": "{{count}} run has no known cost.",
+    "unpriced_other": "{{count}} runs have no known cost.",
+    "plan": "Plan",
+    "notFound": "Goal not found",
+    "notFoundDescription": "Its agent may have been deleted.",
+    "loadErrorSubject": "Couldn’t load the goal.",
+    "loading": "Loading goal"
+  },
+  "stopGoalDialog": {
+    "title": "Stop this goal?",
+    "description": "{{name}} starts nothing more for it. Open tasks go on.",
+    "stop": "Stop goal"
   }
 }

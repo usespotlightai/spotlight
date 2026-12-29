@@ -150,6 +150,7 @@ describe('useLiveStream', () => {
       [{ queryKey: ['inbox'] }],
       [{ queryKey: ['runs'] }],
       [{ queryKey: ['artifacts'] }],
+      [{ queryKey: ['goals'] }],
       [{ queryKey: ['agents'] }],
     ]);
   });
@@ -570,6 +571,7 @@ describe('queriesTouchedBy', () => {
       ['tasks'],
       ['inbox'],
       ['runs'],
+      ['goals'],
       ['agents', 'presence'],
       ['runs', 'task', 'task_1'],
       ['task-moves', 'task_1'],
@@ -587,6 +589,12 @@ describe('queriesTouchedBy', () => {
         ids: { artifactId: 'artifact_1' },
       }),
     ).toEqual([['artifacts']]);
+  });
+
+  it('refreshes the goals for a goal change', () => {
+    expect(
+      queriesTouchedBy({ topic: 'goal', ids: { goalId: 'goal_1' } }),
+    ).toEqual([['goals']]);
   });
 
   it('refreshes the agents for an agent change', () => {

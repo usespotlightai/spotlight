@@ -22,6 +22,7 @@ export const goal = pgTable(
     agentId: text('agent_id').notNull(),
     // Where people agreed on it.
     chatId: text('chat_id').notNull(),
+    proposedByRunId: text('proposed_by_run_id').notNull(),
     title: text('title').notNull(),
     doneWhen: text('done_when').notNull(),
     lineIds: text('line_ids').array().notNull(),

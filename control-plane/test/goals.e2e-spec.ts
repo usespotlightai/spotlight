@@ -5,6 +5,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import {
   GOAL_PROGRESS,
@@ -80,6 +81,7 @@ const proposed = async (): Promise<Goal> => {
     teamId: team.teamId,
     agent: AgentId.of(randomUUID()),
     chatId: ChatId.of(randomUUID()),
+    proposedBy: RunId.of('run_1'),
     title: GoalTitle.of('Fix sign-in'),
     terms: termsOf(50),
     plan: GoalText.of('a plan', 'First the login.'),
@@ -262,7 +264,7 @@ describe('the goals of a team', () => {
   it('goes with its agent', async () => {
     const goal = await proposed();
 
-    await goals.removeOfAgent(goal.agent);
+    await goals.remove(present(await goals.find(goal.id)));
 
     expect(await goals.find(goal.id)).toBeNull();
     expect(

@@ -2514,6 +2514,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TEAM_DIRECTORY,
       PERSON_READER,
       CLOCK,
+      GOAL_REPOSITORY,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2522,7 +2523,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       teams: TeamDirectoryPort,
       people: PersonReaderPort,
       clock: ClockPort,
-    ) => new AgentInbox(chats, agents, notices, teams, people, clock),
+      goals: GoalRepository,
+    ) => new AgentInbox(chats, agents, notices, teams, people, clock, goals),
   },
 
   {

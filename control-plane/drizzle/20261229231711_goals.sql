@@ -5,6 +5,7 @@ CREATE TABLE "goal" (
 	"team_id" text NOT NULL,
 	"agent_id" text NOT NULL,
 	"chat_id" text NOT NULL,
+	"proposed_by_run_id" text NOT NULL,
 	"title" text NOT NULL,
 	"done_when" text NOT NULL,
 	"line_ids" text[] NOT NULL,

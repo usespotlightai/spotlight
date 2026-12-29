@@ -4,6 +4,7 @@ import {
   MessagesSquare,
   NotebookText,
   Settings2,
+  Target,
 } from 'lucide-react';
 
 import { AgentActivity } from '@/components/features/agents/AgentActivity';
@@ -15,7 +16,9 @@ import { PrivateChats } from '@/components/features/agents/PrivateChats';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAgentThreads } from '@/hooks/api/useAgentChats';
 import { useArtifacts } from '@/hooks/api/useArtifacts';
+import { useGoals } from '@/hooks/api/useGoals';
 import { panelSearch } from '@/lib/agent-view';
+import { awaitsDecision, goalStatusOf } from '@/lib/goal';
 import { t } from '@/lib/i18n';
 import { failed } from '@/lib/query';
 import { since } from '@/lib/since';
@@ -46,6 +49,11 @@ export function AgentAside({
   const artifacts = useArtifacts(onTeam === true ? teamId : undefined, {
     agent: agent.id,
   });
+
+  const teamGoals = useGoals(onTeam === true ? teamId : undefined);
+  const goals = (teamGoals.data ?? []).filter(
+    (goal) => goal.agentId === agent.id && goal.state !== 'dismissed',
+  );
 
   return (
     <ScrollArea
@@ -106,6 +114,26 @@ export function AgentAside({
             chatId={chatId}
             enabled={onTeam === true}
           />
+
+          {(failed(teamGoals) || goals.length > 0) && (
+            <AsideList
+              title={t('agents.agentAside.goals')}
+              icon={Target}
+              what={t('agents.agentAside.goalsLoadErrorSubject')}
+              query={teamGoals}
+            >
+              {goals.map((goal) => (
+                <AsideLink
+                  key={goal.id}
+                  to={{ search: panelSearch({ about: over, goal: goal.id }) }}
+                  unread={goal.canDecide && awaitsDecision(goal)}
+                  trailing={goalStatusOf(goal)}
+                >
+                  {goal.title}
+                </AsideLink>
+              ))}
+            </AsideList>
+          )}
 
           <AsideList
             title={t('agents.agentAside.artifacts')}

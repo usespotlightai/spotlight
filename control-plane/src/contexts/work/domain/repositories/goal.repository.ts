@@ -25,7 +25,8 @@ export interface GoalRepository {
   // Safe to repeat.
   noteTask(goal: GoalId, task: TaskId): Promise<void>;
 
-  removeOfAgent(agent: AgentId): Promise<void>;
+  ofAgent(agent: AgentId): Promise<readonly Goal[]>;
 
-  removeOfTeam(team: TeamId): Promise<void>;
+  // Takes the note of its tasks with it.
+  remove(goal: Goal): Promise<void>;
 }

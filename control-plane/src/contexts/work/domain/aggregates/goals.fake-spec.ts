@@ -1,4 +1,5 @@
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import {
   LINE,
   PEOPLE,
@@ -26,6 +27,7 @@ export const proposedGoal = (agent = AgentId.of('agent_juno')): Goal => {
     teamId: TEAM_ID,
     agent,
     chatId: ChatId.of('chat_1'),
+    proposedBy: RunId.of('run_1'),
     title: GoalTitle.of('Fix sign-in'),
     terms: GOAL_TERMS,
     plan: GoalText.of('a plan', 'First the login.'),

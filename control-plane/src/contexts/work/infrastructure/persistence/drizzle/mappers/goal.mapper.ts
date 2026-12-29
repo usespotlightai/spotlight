@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -48,6 +49,7 @@ export const GoalRowMapper = {
       teamId: TeamId.of(row.teamId),
       agent: AgentId.of(row.agentId),
       chatId: ChatId.of(row.chatId),
+      proposedBy: RunId.of(row.proposedByRunId),
       title: GoalTitle.rehydrate(row.title),
       terms: termsOf(row.doneWhen, row.lineIds, row.budgetDollars),
       wantedTerms: wantedOf(row),
@@ -72,6 +74,7 @@ export const GoalRowMapper = {
     | 'teamId'
     | 'agentId'
     | 'chatId'
+    | 'proposedByRunId'
     | 'title'
     | 'proposedAt'
     | 'version'

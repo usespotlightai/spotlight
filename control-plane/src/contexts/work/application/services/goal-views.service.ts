@@ -57,6 +57,7 @@ export class GoalViews {
       id: goal.id.value,
       agentId: goal.agent.value,
       chatId: goal.chatId.value,
+      runId: goal.proposedBy.value,
       title: goal.title.value,
       state: goal.state,
       terms: termsDto(goal.terms),

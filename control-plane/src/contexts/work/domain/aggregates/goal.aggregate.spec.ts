@@ -1,5 +1,6 @@
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -36,6 +37,7 @@ const proposed = () =>
     teamId: TeamId.of('team_1'),
     agent: AgentId.of('agent_1'),
     chatId: ChatId.of('chat_1'),
+    proposedBy: RunId.of('run_1'),
     title: GoalTitle.of('Limit every endpoint'),
     terms: terms(),
     plan: text('First the gateway.'),
@@ -132,6 +134,7 @@ describe('Goal', () => {
       teamId: TeamId.of('team_1'),
       agent: AgentId.of('agent_1'),
       chatId: ChatId.of('chat_1'),
+      proposedBy: RunId.of('run_1'),
       title: GoalTitle.of('Limit every endpoint'),
       terms: terms(),
       wantedTerms: null,

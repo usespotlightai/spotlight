@@ -44,6 +44,8 @@ export type AgentEntry =
       readonly runId: string | null;
       readonly moments: readonly AgentMoment[];
       readonly published: readonly PublishedVersion[];
+      // Whether its run says nothing further down.
+      readonly endsRun: boolean;
     })
   | (Entry & { readonly kind: 'line'; readonly moment: LineMoment });
 
@@ -107,6 +109,7 @@ const entryOf = (moment: ChatMoment, { messages, scope }: Chat): AgentEntry => {
     runId,
     moments: [moment],
     published: [],
+    endsRun: false,
   };
 };
 
@@ -168,7 +171,11 @@ export const agentEntriesOf = ({
     !entries
       .slice(at + 1)
       .some((later) => later.kind === 'agent' && later.runId === entry.runId)
-      ? { ...entry, published: publishedBy(artifacts, entry.runId) }
+      ? {
+          ...entry,
+          published: publishedBy(artifacts, entry.runId),
+          endsRun: true,
+        }
       : entry,
   );
 };

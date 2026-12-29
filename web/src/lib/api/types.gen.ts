@@ -4539,6 +4539,10 @@ export type GoalResponseDto = {
    * The chat where its agent proposed it
    */
   chatId: string;
+  /**
+   * The run that proposed it
+   */
+  runId: string;
   title: string;
   state: GoalState;
   terms: GoalTermsResponseDto;

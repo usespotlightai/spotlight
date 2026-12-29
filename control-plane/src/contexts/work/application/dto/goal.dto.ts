@@ -24,6 +24,7 @@ export interface GoalDto {
   readonly id: string;
   readonly agentId: string;
   readonly chatId: string;
+  readonly runId: string;
   readonly title: string;
   readonly state: GoalState;
   readonly terms: GoalTermsDto;

@@ -68,6 +68,9 @@ export class GoalResponseDto {
   @ApiProperty({ description: 'The chat where its agent proposed it' })
   readonly chatId: string;
 
+  @ApiProperty({ description: 'The run that proposed it' })
+  readonly runId: string;
+
   @ApiProperty({ example: 'Limit every endpoint' })
   readonly title: string;
 
@@ -122,6 +125,7 @@ export class GoalResponseDto {
     this.id = goal.id;
     this.agentId = goal.agentId;
     this.chatId = goal.chatId;
+    this.runId = goal.runId;
     this.title = goal.title;
     this.state = goal.state;
     this.terms = new GoalTermsResponseDto(goal.terms);

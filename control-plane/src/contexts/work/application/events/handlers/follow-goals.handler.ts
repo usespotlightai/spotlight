@@ -60,12 +60,12 @@ export class FollowGoals {
     }
   }
 
-  ofAgent(agent: AgentId): Promise<void> {
-    return this.goals.removeOfAgent(agent);
+  async ofAgent(agent: AgentId): Promise<void> {
+    await this.removeEach(await this.goals.ofAgent(agent));
   }
 
-  ofTeam(team: TeamId): Promise<void> {
-    return this.goals.removeOfTeam(team);
+  async ofTeam(team: TeamId): Promise<void> {
+    await this.removeEach(await this.goals.ofTeam(team));
   }
 
   // The agent hears of a completed task as the one that follows it. A deleted one has nobody who follows it.
@@ -82,6 +82,12 @@ export class FollowGoals {
         `task-deleted:${ending.task.value}:${+at}`,
         `A person deleted its task ${JSON.stringify(ending.title.value)}. Do not start the same task again. Change the plan, and go on with what is left.`,
       );
+    }
+  }
+
+  private async removeEach(goals: readonly Goal[]): Promise<void> {
+    for (const goal of goals) {
+      await this.goals.remove(goal);
     }
   }
 

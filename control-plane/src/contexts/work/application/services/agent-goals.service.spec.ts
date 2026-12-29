@@ -1,5 +1,6 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type {
   GoalProgress,
   GoalProgressPort,
@@ -76,6 +77,7 @@ const proposal = (over: { lines?: string[]; budget?: number } = {}) => ({
   agentId: JUNO,
   teamId: TEAM_ID,
   chatId: CHAT,
+  runId: RunId.of('run_1'),
   title: 'Fix sign-in',
   plan: 'First the login.',
   terms: {

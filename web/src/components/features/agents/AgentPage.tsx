@@ -32,6 +32,8 @@ const labelOf = (
       return t('agents.agentPage.about', { name: agent.name });
     case 'notebook':
       return t('agents.notebook.title');
+    case 'goal':
+      return t('agents.goalPane.title');
     case 'thread':
       return t('agents.threadPane.title');
     case 'artifact':

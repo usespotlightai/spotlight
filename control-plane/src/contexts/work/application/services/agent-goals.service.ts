@@ -3,6 +3,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type {
   GoalProgress,
@@ -52,6 +53,7 @@ export class AgentGoals {
     readonly agentId: AgentId;
     readonly teamId: TeamId;
     readonly chatId: ChatId;
+    readonly runId: RunId;
     readonly title: string;
     readonly plan: string;
     readonly terms: GoalInput;
@@ -73,6 +75,7 @@ export class AgentGoals {
       teamId: input.teamId,
       agent: input.agentId,
       chatId: chat.id,
+      proposedBy: input.runId,
       title: GoalTitle.of(input.title),
       terms: await this.termsOf(input.teamId, input.terms),
       plan: GoalText.of('a plan', input.plan),

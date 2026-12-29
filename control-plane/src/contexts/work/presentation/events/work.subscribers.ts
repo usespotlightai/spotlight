@@ -710,6 +710,11 @@ export const workSubscribers = (reactions: {
     { callsOut: true },
   ),
   subscribing<GoalChanged>(
+    'work.show-goal-in-inbox',
+    ['goal.changed'],
+    (event) => reactions.agentInbox.goalChanged(event),
+  ),
+  subscribing<GoalChanged>(
     'work.tell-agent-of-goal-decision',
     ['goal.changed'],
     (event) => reactions.goals.onChanged(event),

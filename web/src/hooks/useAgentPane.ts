@@ -18,7 +18,7 @@ export const DETAILS_COLLAPSED_KEY = 'spotlight.agent-details-collapsed';
 
 const ABOUT = 'about';
 
-const OPENED = ['notebook', 'thread', 'artifact'] as const;
+const OPENED = ['notebook', 'thread', 'artifact', 'goal'] as const;
 
 const LEAVES_MS = 240;
 

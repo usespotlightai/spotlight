@@ -1,5 +1,5 @@
 {
-  "id": "497f1725-3359-4923-9b49-4d0cfef60671",
+  "id": "bf8bd5f9-1808-48b9-8759-027e0ac0012e",
   "prevId": "71033862-b5a5-4803-aecf-06f8ec3f0209",
   "version": "7",
   "dialect": "postgresql",
@@ -26497,6 +26497,12 @@
         },
         "chat_id": {
           "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposed_by_run_id": {
+          "name": "proposed_by_run_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true

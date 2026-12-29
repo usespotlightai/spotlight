@@ -35,6 +35,7 @@ export class DrizzleGoalRepository implements GoalRepository {
         teamId: added.teamId.value,
         agentId: added.agent.value,
         chatId: added.chatId.value,
+        proposedByRunId: added.proposedBy.value,
         title: added.title.value,
         proposedAt: added.proposedAt,
         version: added.version,
@@ -119,11 +120,25 @@ export class DrizzleGoalRepository implements GoalRepository {
       .onConflictDoNothing();
   }
 
-  async removeOfAgent(agent: AgentId): Promise<void> {
-    await this.context.db.delete(goal).where(eq(goal.agentId, agent.value));
+  async ofAgent(agent: AgentId): Promise<readonly Goal[]> {
+    const rows = await this.context.db
+      .select()
+      .from(goal)
+      .where(eq(goal.agentId, agent.value));
+
+    return rows.map((row) => GoalRowMapper.toDomain(row));
   }
 
-  async removeOfTeam(team: TeamId): Promise<void> {
-    await this.context.db.delete(goal).where(eq(goal.teamId, team.value));
+  async remove(removed: Goal): Promise<void> {
+    const gone = await this.context.db
+      .delete(goal)
+      .where(
+        and(eq(goal.id, removed.id.value), eq(goal.version, removed.version)),
+      )
+      .returning({ id: goal.id });
+
+    if (gone.length === 0) {
+      throw new GoalVersionConflictError(removed.id.value);
+    }
   }
 }

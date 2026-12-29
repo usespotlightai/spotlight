@@ -1,5 +1,6 @@
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type {
   ChatToolDeclaration,
@@ -76,6 +77,7 @@ export class ProposeGoalTool extends AgentTool {
       agentId: AgentId.of(context.agentId),
       teamId: TeamId.of(context.teamId),
       chatId: ChatId.of(context.chatId),
+      runId: RunId.of(context.runId),
       title: this.required(inputs, 'title'),
       plan: this.required(inputs, 'plan'),
       terms: {
@@ -168,6 +170,9 @@ export class FinishGoalTool extends AgentTool {
       this.required(inputs, 'report'),
     );
 
-    return { goal, next: 'People see the report, so do not repeat it.' };
+    return {
+      goal,
+      next: 'Say here in one sentence that it is done. People read the report on the goal.',
+    };
   }
 }

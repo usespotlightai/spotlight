@@ -2,6 +2,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -29,6 +30,8 @@ interface GoalData {
   readonly agent: AgentId;
   // Where people agreed on it. Its news goes there.
   readonly chatId: ChatId;
+  // The run of its agent that proposed it.
+  readonly proposedBy: RunId;
   readonly title: GoalTitle;
   // What a person approved, or is asked to approve while the goal is proposed.
   readonly terms: GoalTerms;
@@ -74,6 +77,7 @@ export class Goal extends EventRecorder {
       | 'teamId'
       | 'agent'
       | 'chatId'
+      | 'proposedBy'
       | 'title'
       | 'terms'
       | 'plan'
@@ -142,6 +146,10 @@ export class Goal extends EventRecorder {
     return this.data.chatId;
   }
 
+  get proposedBy(): RunId {
+    return this.data.proposedBy;
+  }
+
   get title(): GoalTitle {
     return this.data.title;
   }
@@ -180,6 +188,11 @@ export class Goal extends EventRecorder {
 
   get version(): number {
     return this.data.version;
+  }
+
+  // On whether to start, or on other terms.
+  get awaitsDecision(): boolean {
+    return this.state === 'proposed' || this.wantedTerms !== null;
   }
 
   get isActive(): boolean {

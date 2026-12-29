@@ -17,7 +17,9 @@ import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
+import type { GoalChanged } from '@work/domain/events/goal-changed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { GoalRepository } from '@work/domain/repositories/goal.repository';
 import { mentionedPeople } from '@work/domain/services/mentioned-people';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -57,6 +59,7 @@ export class AgentInbox {
     private readonly teams: TeamDirectoryPort,
     private readonly people: PersonReaderPort,
     private readonly clock: ClockPort,
+    private readonly goals: Pick<GoalRepository, 'find'>,
   ) {}
 
   async said(chat: Chat, words: string, at: Date): Promise<void> {
@@ -178,6 +181,46 @@ export class AgentInbox {
       teamId: chat.teamId,
       form: 'asked',
       over: (subject) => subjects.has(subject),
+    });
+  }
+
+  async goalChanged({ goalId }: Pick<GoalChanged, 'goalId'>): Promise<void> {
+    const goal = await this.goals.find(goalId);
+
+    if (!goal) {
+      return;
+    }
+
+    const subject = AgentQuestion.onGoal(goal.chatId, goal.id);
+    const agent = await this.agents.find(goal.agent);
+
+    if (!goal.awaitsDecision || !agent) {
+      await this.notices.resolveEach({
+        teamId: goal.teamId,
+        form: 'asked',
+        over: (each) => each === subject,
+      });
+
+      return;
+    }
+
+    await this.notices.create({
+      workspaceId: goal.workspaceId,
+      teamId: goal.teamId,
+      addressee: null,
+      form: 'asked',
+      subject,
+      link: `agents/${agent.id.value}?goal=${goal.id.value}`,
+      linkLabel: AgentNotices.openGoal,
+      externalLink: null,
+      headline: AgentNotices.asks(agent.name, 'team'),
+      points: [
+        goal.isActive
+          ? AgentNotices.changeGoal(goal.title.value)
+          : AgentNotices.approveGoal(goal.title.value),
+      ],
+      autoResolve: false,
+      cameBackAt: this.clock.now(),
     });
   }
 
