@@ -51,6 +51,9 @@ import { judgedBy, racedPremises } from './support/laws.mjs';
 
 const NOW = new Date('2027-01-04T12:00:00.000Z');
 
+// No price is waited for after three hours.
+const LONG_AGO = new Date(NOW.getTime() - 3 * 60 * 60_000);
+
 const ADMIN = { actsOnTeam: true, isAdmin: true, isMember: true };
 
 const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
@@ -73,6 +76,7 @@ type Action =
   | { readonly kind: 'wake'; readonly occurrence: number }
   | { readonly kind: 'settle'; readonly summary: number }
   | { readonly kind: 'summarize'; readonly summary: number }
+  | { readonly kind: 'give up'; readonly summary: number }
   | { readonly kind: 'end' };
 
 const action: fc.Arbitrary<Action> = fc.oneof(
@@ -97,17 +101,27 @@ const action: fc.Arbitrary<Action> = fc.oneof(
       summary: fc.integer({ min: 0, max: SUMMARIES.length - 1 }),
     }),
   },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('give up' as const),
+      summary: fc.integer({ min: 0, max: SUMMARIES.length - 1 }),
+    }),
+  },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant('end' as const) }) },
 );
 
 interface History {
   /** Whether a wake-up works as the race begins. */
   readonly works: boolean;
+  /** Whether the wait for the prices of the summaries was given up before. */
+  readonly givenUp: boolean;
   readonly race: readonly Action[];
 }
 
 const histories: fc.Arbitrary<History> = fc.record({
   works: fc.boolean(),
+  givenUp: fc.boolean(),
   race: fc.array(action, { minLength: 2, maxLength: 7 }),
 });
 
@@ -143,11 +157,16 @@ const serverOf = (tell: (events: readonly DomainEvent[]) => void): Server => {
   const wakeUps = new DrizzleWakeUps(context, events);
   const spends = new DrizzleAgentSpends(context, events);
   const ceiling = new AgentCeiling(agents, spends, clock);
-  // Every run in this file has begun.
+  // Every run in this file has begun, and ended long ago.
   const runs: RunFactsPort = {
     of: async (ids) =>
       ids.map((runId) =>
-        partial<RunFacts>({ runId, started: true, ended: true }),
+        partial<RunFacts>({
+          runId,
+          started: true,
+          ended: true,
+          endedAt: LONG_AGO,
+        }),
       ),
   };
   const charges = new RunCharges(agents, spends, wakeUps, runs, context, clock);
@@ -293,6 +312,9 @@ const raced = async (history: History): Promise<Outcome> => {
     }
   };
 
+  const givesUp = (server: Server, key: string): Promise<void> =>
+    untilDone(() => server.charges.settleForgotten({ key, at: NOW }));
+
   const performed = async (server: Server, each: Action): Promise<void> => {
     switch (each.kind) {
       case 'wake':
@@ -314,6 +336,8 @@ const raced = async (history: History): Promise<Outcome> => {
             runId: RunId.of(summaries[each.summary]),
           }),
         );
+      case 'give up':
+        return givesUp(server, summaries[each.summary]);
       case 'end':
         return untilDone(() =>
           server.port.ended(RunId.of(`run_${tag}_first`), 'spoke'),
@@ -351,6 +375,10 @@ const raced = async (history: History): Promise<Outcome> => {
 
   for (const runId of summaries) {
     await one.charges.charge({ agentId, runId: RunId.of(runId) });
+
+    if (history.givenUp) {
+      await givesUp(one, runId);
+    }
   }
 
   await Promise.all(
@@ -410,12 +438,25 @@ const keysOf = ({ causes }: Pick<WakeUp, 'causes'>): string =>
     .sort()
     .join();
 
-const settledSummaries = ({ history }: Outcome): ReadonlySet<number> =>
+const summariesOf = (
+  { history }: Outcome,
+  kind: 'settle' | 'give up',
+): ReadonlySet<number> =>
   new Set(
-    history.race.flatMap((each) =>
-      each.kind === 'settle' ? [each.summary] : [],
-    ),
+    history.race.flatMap((each) => (each.kind === kind ? [each.summary] : [])),
   );
+
+/** In cents. An estimate that came first stays when the price is lower. Null: its price is still waited for. */
+const mayCost = (outcome: Outcome, at: number): readonly number[] | null => {
+  const isGivenUp =
+    outcome.history.givenUp || summariesOf(outcome, 'give up').has(at);
+
+  return summariesOf(outcome, 'settle').has(at)
+    ? [SUMMARIES[at], ...(isGivenUp && SUMMARIES[at] < 50 ? [50] : [])]
+    : isGivenUp
+      ? [50]
+      : null;
+};
 
 const spentOf = ({ charges }: Outcome): number =>
   Math.round(
@@ -428,6 +469,7 @@ const TWO_WAKE = {
   name: 'two servers wake it for one task, and for a person',
   history: {
     works: false,
+    givenUp: false,
     race: [
       { kind: 'wake', occurrence: 0 },
       { kind: 'wake', occurrence: 0 },
@@ -440,6 +482,7 @@ const ALL_SETTLE = {
   name: 'all prices come at once',
   history: {
     works: false,
+    givenUp: false,
     race: [0, 1, 2, 3, 0, 1].map((summary) => ({
       kind: 'settle' as const,
       summary,
@@ -451,6 +494,7 @@ const FULL = {
   name: 'one waits for the prices of open runs, and they leave no room',
   history: {
     works: false,
+    givenUp: false,
     race: [
       { kind: 'wake', occurrence: 0 },
       { kind: 'settle', summary: 3 },
@@ -459,10 +503,29 @@ const FULL = {
   },
 } as const;
 
+const ALL_LATE = {
+  name: 'all prices come after they were given up',
+  history: { ...ALL_SETTLE.history, givenUp: true },
+} as const;
+
+const FULL_MEANWHILE = {
+  name: 'it reaches the ceiling while one waits behind another',
+  history: {
+    works: true,
+    givenUp: false,
+    race: [
+      { kind: 'wake', occurrence: 0 },
+      ...[3, 2, 1, 0].map((summary) => ({ kind: 'settle' as const, summary })),
+      { kind: 'end' },
+    ],
+  },
+} as const;
+
 const JOINED_AS_IT_GOES = {
   name: 'a person and two tasks wake it at once, in one place',
   history: {
     works: false,
+    givenUp: false,
     race: [3, 0, 1].map((occurrence) => ({
       kind: 'wake' as const,
       occurrence,
@@ -474,6 +537,7 @@ const TWO_END = {
   name: 'two servers hear at once that its run ended',
   history: {
     works: true,
+    givenUp: false,
     race: [{ kind: 'end' }, { kind: 'end' }, { kind: 'end' }, { kind: 'end' }],
   },
 } as const;
@@ -488,6 +552,8 @@ const PREMISES = racedPremises<Outcome>({
   'one waits behind another': (outcome) =>
     inFlight(outcome).length > 0 &&
     outcome.wakeUps.some((each) => each.state === 'waiting'),
+  'a price comes after it was given up': ({ history }) =>
+    history.givenUp && history.race.some((each) => each.kind === 'settle'),
   'the ceiling is reached': ({ told }) =>
     told.some((each) => each.kind === 'agent-spend.ceiling-reached'),
 });
@@ -496,7 +562,7 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one and settle prices at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, and the team hears once that the ceiling is reached.',
+      'While two servers wake an agent, let its wake-ups go, end one, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
     limits:
@@ -513,7 +579,15 @@ oracleProperty({
     arbitrary: histories,
     runs: 80,
     fixedSeeds: [],
-    fixed: [TWO_WAKE, ALL_SETTLE, FULL, JOINED_AS_IT_GOES, TWO_END],
+    fixed: [
+      TWO_WAKE,
+      ALL_SETTLE,
+      FULL,
+      JOINED_AS_IT_GOES,
+      TWO_END,
+      ALL_LATE,
+      FULL_MEANWHILE,
+    ],
   },
   timeout: 180_000,
   ...judgedBy<History, Outcome>(PREMISES.counted(raced), [
@@ -617,7 +691,6 @@ oracleProperty({
     {
       law: 'each run is charged once, and at its price',
       holds: (outcome) => {
-        const settled = settledSummaries(outcome);
         const { summaries } = outcome.runs;
         const keys = outcome.charges.map((each) => each.key);
 
@@ -626,9 +699,11 @@ oracleProperty({
           summaries.every((run, at) => {
             const charge = outcome.charges.find((each) => each.key === run);
 
-            return settled.has(at)
+            const may = mayCost(outcome, at);
+
+            return may
               ? charge?.state === 'settled' &&
-                  Math.round(charge.dollars * 100) === SUMMARIES[at]
+                  may.includes(Math.round(charge.dollars * 100))
               : charge?.state === 'reserved';
           })
         );

@@ -145,7 +145,10 @@ export class AgentWork {
 
   private ids = 0;
 
-  private readonly lives = new Map<string, RunLife>();
+  private readonly lives = new Map<
+    string,
+    RunLife & { readonly endedAt: Date | null }
+  >();
 
   /** Called before each step that another server or a crash could come between: a call outside a transaction, or one that begins. */
   between: () => Promise<void> = async () => {};
@@ -398,7 +401,10 @@ export class AgentWork {
   }
 
   runIs(runId: string, life: RunLife): void {
-    this.lives.set(runId, life);
+    this.lives.set(runId, {
+      ...life,
+      endedAt: life.ended ? (this.lives.get(runId)?.endedAt ?? this.now) : null,
+    });
   }
 
   /** The usage of a run is known. Null: it could not be read. */

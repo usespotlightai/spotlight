@@ -4,7 +4,7 @@ import { ChargeSettled } from '@agents/domain/events/charge-settled.event';
 import type { AgentManager } from '@agents/domain/value-objects/agent-manager.vo';
 import type { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import type { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
-import type { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import type { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -13,6 +13,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 // What one wake-up may cost, in US dollars, until its price is known.
 const RESERVED = 0.5;
+
+const HOUR_MS = 60 * 60_000;
 
 export interface Charge {
   // A wake-up, or a run that no wake-up started.
@@ -43,11 +45,18 @@ interface Spender {
   readonly monthlyCeiling: MonthlyCeiling;
 }
 
+// The same news again raises nothing.
+const isRaisedBy = (charge: Charge, price: RunPrice): boolean =>
+  charge.estimated && price.dollars > charge.dollars;
+
 const sumOf = (charges: readonly Charge[]): number =>
   charges.reduce((sum, each) => sum + each.dollars, 0);
 
 /** What an agent spent in a month on work that nobody asked for, and what its wake-ups in flight may still cost. */
 export class AgentSpend extends EventRecorder {
+  /** How long after the end of a run its price may still come before the reservation is charged instead. */
+  static readonly PRICE_COMES_WITHIN_MS = 3 * HOUR_MS;
+
   private constructor(
     private readonly props: Props,
     readonly isDeleted = false,
@@ -97,14 +106,23 @@ export class AgentSpend extends EventRecorder {
         });
   }
 
-  /** Puts the price in the place of the reservation. A part without a price costs at least what was reserved. */
+  /**
+   * Puts the price in the place of the reservation. A part without a price costs at least what was reserved. A price that
+   * comes after an estimate was charged takes its place too, unless it is lower: what was charged never falls.
+   */
   settle(key: string, price: RunPrice, at: Date): AgentSpend {
-    const settled = this.replacing(key, (reserved) => [
+    const charge = this.props.charges.find((each) => each.key === key);
+
+    if (!charge || (charge.state === 'settled' && !isRaisedBy(charge, price))) {
+      return this;
+    }
+
+    const settled = this.replacing(key, (before) => [
       {
-        ...reserved,
+        ...before,
         dollars: price.complete
           ? price.dollars
-          : Math.max(price.dollars, reserved.dollars),
+          : Math.max(price.dollars, before.dollars),
         state: 'settled',
         estimated: !price.complete,
       },
@@ -113,12 +131,22 @@ export class AgentSpend extends EventRecorder {
     return this.settledAs(settled, at);
   }
 
+  /** Charges the reservation once the price of a run that ended is long overdue. */
+  giveUpOnPrice(key: string, endedAt: Date, at: Date): AgentSpend {
+    return this.isReserved(key) &&
+      at.getTime() - endedAt.getTime() >= AgentSpend.PRICE_COMES_WITHIN_MS
+      ? this.settle(key, RunPrice.unknown, at)
+      : this;
+  }
+
   /** Gives the reservation back, because no run ever began. */
   release(key: string, at: Date): AgentSpend {
-    return this.settledAs(
-      this.replacing(key, () => []),
-      at,
-    );
+    return this.isReserved(key)
+      ? this.settledAs(
+          this.replacing(key, () => []),
+          at,
+        )
+      : this;
   }
 
   /** Stops the agent when it has no room left, and lets it go on when it has some again. */
@@ -234,26 +262,22 @@ export class AgentSpend extends EventRecorder {
     return this.props.charges.filter((each) => each.state === 'settled');
   }
 
-  private replacing(
-    key: string,
-    put: (reserved: Charge) => readonly Charge[],
-  ): readonly Charge[] | null {
-    const reserved = this.props.charges.find(
+  private isReserved(key: string): boolean {
+    return this.props.charges.some(
       (each) => each.key === key && each.state === 'reserved',
     );
-
-    return reserved
-      ? this.props.charges.flatMap((each) =>
-          each === reserved ? put(reserved) : [each],
-        )
-      : null;
   }
 
-  private settledAs(charges: readonly Charge[] | null, at: Date): AgentSpend {
-    if (!charges) {
-      return this;
-    }
+  private replacing(
+    key: string,
+    put: (before: Charge) => readonly Charge[],
+  ): readonly Charge[] {
+    return this.props.charges.flatMap((each) =>
+      each.key === key ? put(each) : [each],
+    );
+  }
 
+  private settledAs(charges: readonly Charge[], at: Date): AgentSpend {
     const next = this.with({ charges });
 
     next.record(

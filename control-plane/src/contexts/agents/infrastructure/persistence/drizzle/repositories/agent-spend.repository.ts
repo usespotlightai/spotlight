@@ -234,7 +234,7 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
         ),
       );
 
-    const settled = new Set(
+    const final = new Set(
       (
         await this.context.db
           .select({ key: agentCharge.key })
@@ -244,12 +244,13 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
               eq(agentCharge.agentId, agentId),
               eq(agentCharge.month, saved.month.value),
               ne(agentCharge.state, 'reserved'),
+              eq(agentCharge.estimated, false),
             ),
           )
       ).map((each) => each.key),
     );
-    // A settled price stays as it is.
-    const open = saved.charges.filter((each) => !settled.has(each.key));
+    // A settled price stays as it is. An estimate gives way to a price that comes late.
+    const open = saved.charges.filter((each) => !final.has(each.key));
 
     if (open.length === 0) {
       return;
@@ -275,7 +276,10 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
           state: sql`excluded.state`,
           estimated: sql`excluded.estimated`,
         },
-        setWhere: eq(agentCharge.state, 'reserved'),
+        setWhere: or(
+          eq(agentCharge.state, 'reserved'),
+          eq(agentCharge.estimated, true),
+        ),
       });
   }
 

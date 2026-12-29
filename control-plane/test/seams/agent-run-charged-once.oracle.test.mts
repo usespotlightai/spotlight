@@ -3,7 +3,10 @@
 //
 //   it costs $3: it ends, its price comes, its price comes    // → $3 in January
 //   its price comes, it ends    // → the same
-//   it ends, three hours pass, its price comes    // → $0.50, an estimate: nobody expects the price any more
+//   three hours pass, it ends, a minute passes, its price comes    // → the same: the wait begins at its end
+//   it ends, three hours pass    // → $0.50, an estimate
+//   it ends, three hours pass, its price comes    // → $3 after all. A price of $0.20 leaves it at $0.50
+//   its chat is gone, three hours pass    // → $0.50 stay reserved, as it still works
 //   it never began: its price comes, it ends    // → nothing
 //   it took the place of a run that a person overtook: that one’s price comes, its price comes    // → its own price
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
@@ -51,7 +54,15 @@ const NEWS = [
   'three hours pass',
 ] as const;
 
-type News = (typeof NEWS)[number] | 'the overtaken run’s price comes';
+// Only a wake-up can be over before its run is.
+const NEWS_OF = {
+  'a wake-up': [...NEWS, 'its chat is gone'],
+  'a chat': NEWS,
+} as const;
+
+type News =
+  | (typeof NEWS_OF)['a wake-up'][number]
+  | 'the overtaken run’s price comes';
 
 interface History {
   readonly of: 'a wake-up' | 'a chat';
@@ -84,40 +95,10 @@ const TIMES = [
 const isOver = (each: News): boolean =>
   each === 'it ends' || each === 'its price comes';
 
-// The upkeep looks between the end and the price of a run that was let go more than three hours ago, and that ended less
-// than three hours ago.
-const isGivenUpEarly = (news: readonly News[]): boolean => {
-  let now = 0;
-  let endedAt: number | null = null;
-
-  for (const each of news) {
-    if (each === 'its price comes') {
-      return false;
-    }
-
-    if (each === 'it ends') {
-      endedAt ??= now;
-    }
-
-    now += PASSES[each] ?? 0;
-
-    if (
-      each in PASSES &&
-      endedAt !== null &&
-      now > 3 * 60 &&
-      now - endedAt < 3 * 60
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const HISTORIES: readonly History[] = [
   ...(['a wake-up', 'a chat'] as const).flatMap((of) =>
-    sequences(NEWS, 4).flatMap((news) => [
-      ...(isGivenUpEarly(news) ? [] : PRICE_NAMES).map((price) => ({
+    sequences<News>(NEWS_OF[of], 4).flatMap((news) => [
+      ...PRICE_NAMES.map((price) => ({
         of,
         life: 'began' as const,
         price,
@@ -126,14 +107,14 @@ const HISTORIES: readonly History[] = [
       { of, life: 'never began' as const, price: '$3' as const, news },
     ]),
   ),
-  ...sequences([...NEWS, 'the overtaken run’s price comes'] as const, 4)
-    .filter((news) => !isGivenUpEarly(news))
-    .map((news) => ({
+  ...sequences<News>([...NEWS, 'the overtaken run’s price comes'], 4).map(
+    (news) => ({
       of: 'a wake-up' as const,
       life: 'began after an overtaken one' as const,
       price: '$3' as const,
       news,
-    })),
+    }),
+  ),
   ...sequences(TIMES, 4).map((news) => ({
     of: 'a wake-up' as const,
     life: 'was never started' as const,
@@ -160,8 +141,13 @@ const COSTS: Readonly<Record<Price, Charge>> = {
   'nobody knows what': { cents: 50, estimated: true },
 };
 
+// What the upkeep charges in the place of a price that did not come.
+const ESTIMATE: Charge = { cents: 50, estimated: true };
+
 interface Owed {
   readonly charges: readonly Charge[];
+  /** How often there may be room again, or less of it than before. */
+  readonly told: number;
   /** Whether a run had begun, as the wake-up says that lapses. Null: it does not lapse. */
   readonly lapsed: boolean | null;
 }
@@ -195,11 +181,16 @@ const mustCost = ({ of, life, price, news }: History): Owed => {
       lapsed = life === 'began' || life === 'began after an overtaken one';
     }
 
-    if (life !== 'was never started' && each === 'it ends') {
+    if (
+      each === 'its chat is gone' ||
+      (life !== 'was never started' && each === 'it ends')
+    ) {
       isOpen = false;
     }
 
-    const isOverdue = looks && now > 3 * 60;
+    // One that never began has no price to wait for.
+    const isLate = looks && now > 3 * 60;
+    const isOverdue = isLate && endedAt !== null && now - endedAt >= 3 * 60;
 
     const next = (): Charge => {
       if (life === 'was never started') {
@@ -208,26 +199,31 @@ const mustCost = ({ of, life, price, news }: History): Owed => {
 
       if (life === 'never began') {
         // While its wake-up is open, another run may still take its place.
-        const isHeard = each === 'its price comes' || wasOpen || isOverdue;
+        const isHeard = each === 'its price comes' || wasOpen || isLate;
 
         return isHeard && !isOpen && endedAt !== null ? 'none' : before;
       }
 
-      if (before !== 'reserved') {
-        return before;
+      if (each === 'its price comes') {
+        return before === 'reserved' ||
+          (before === ESTIMATE && price.startsWith('$3'))
+          ? COSTS[price]
+          : before;
       }
 
-      return each === 'its price comes'
-        ? COSTS[price]
-        : isOverdue && endedAt !== null
-          ? COSTS['nobody knows what']
-          : before;
+      return isOverdue && before === 'reserved' ? ESTIMATE : before;
     };
 
     charges.push(next());
   }
 
-  return { charges, lapsed };
+  return {
+    charges,
+    lapsed,
+    told: charges.filter(
+      (each, at) => each !== (at === 0 ? 'reserved' : charges[at - 1]),
+    ).length,
+  };
 };
 
 // ---- What it costs ----
@@ -266,6 +262,7 @@ const costOf = async (
         await work.ends('run_1');
       }
     },
+    'its chat is gone': () => work.drops(wakeUpId),
     'work starts it again': () => starts('run_1'),
     'a minute passes': async () => {
       work.now = new Date(work.now.getTime() + MINUTE);
@@ -354,15 +351,16 @@ oracleProperty({
   id: 'agent-run-charged-once',
   law: {
     statement:
-      'However often and in whatever order news of a run comes, its agent is charged for it once, in the month in which the run was let go. It is charged the price, or at least $0.50 when a part of the price is unknown, and that amount stays. When no price comes for three hours after its end, it is charged $0.50. A run that never began costs nothing once its wake-up is over. A wake-up lapses two hours after its run was started when that run ended unheard or never came, and says whether a run had begun. The run that it replaced changes nothing. That there is room again is told once.',
+      'However often and in whatever order news of a run comes, its agent is charged for it once, in the month in which the run was let go. It is charged the price, or at least $0.50 when a part of the price is unknown, and no charge ever falls. A run that still waits or works keeps its reservation. When no price comes for three hours after its end, it is charged $0.50, and a price that comes later still raises that to what it cost. A run that never began costs nothing once its wake-up is over. A wake-up lapses two hours after its run was started when that run ended unheard or never came, and says whether a run had begun. The run that it replaced changes nothing. Each change of what it is charged is told once.',
     authority:
-      "RunCharges: 'Charges an agent for what it does by itself: first a reservation, then the price of the run.' AgentSpend: 'The same one is reserved once', 'A part without a price costs at least what was reserved', 'Gives the reservation back, because no run ever began.' The agent-spend repository: 'A settled price stays as it is.' The specs: 'charges what was reserved when no price came for three hours'. The glossary of CONTRIBUTING.md on agent charge.",
+      "RunCharges: 'Charges an agent for what it does by itself: first a reservation, then the price of the run.' AgentSpend: 'The same one is reserved once', 'A part without a price costs at least what was reserved', 'Gives the reservation back, because no run ever began.' 'What was charged never falls.' The specs: 'charges what was reserved when no price came for three hours'. The glossary of CONTRIBUTING.md on agent charge.",
     limits:
-      'One run at a time. The upkeep looks each time that time passes. Left out, as it does not hold yet: a run that was let go more than three hours ago is charged $0.50 when the upkeep looks between its end and its price, however short that is, and the price is lost. Left out for the same reason: a run that had begun, went back to the queue and was overtaken there by a person. Its wake-up gets a second run, and only the first price counts.',
+      'One run at a time. The upkeep looks each time that time passes. A price below $0.50 that comes after the three hours changes nothing: the estimate stays. Left out, as it does not hold yet: a run that had begun, went back to the queue and was overtaken there by a person. Its wake-up gets a second run, and only the first price counts.',
   },
   owns: [
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.reserve',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.settle',
+    'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.giveUpOnPrice',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.release',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.charge',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settle',
@@ -398,9 +396,9 @@ oracleProperty({
     ) ??
     differs(
       'room told of',
-      'its price is told once',
+      'each change of its charge is told once',
       seen(observations, 'room told of'),
-      lastOf(expected.charges) === 'reserved' ? 0 : 1,
+      expected.told,
     ) ??
     pass,
   calibrations: [
@@ -427,9 +425,9 @@ oracleProperty({
     },
     {
       name: 'the room is told of twice',
-      law: 'its price is told once',
+      law: 'each change of its charge is told once',
       history: { enumerated: 0 },
-      corrupt: saying('room told of', 2),
+      corrupt: saying('room told of', 3),
     },
   ],
 });
