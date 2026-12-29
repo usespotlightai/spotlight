@@ -5,9 +5,10 @@ import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import type {
-  GoalProgress,
-  GoalProgressPort,
+import {
+  type GoalProgress,
+  type GoalProgressPort,
+  standingOf,
 } from '@work/application/ports/goal-progress.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { Goal } from '@work/domain/aggregates/goal.aggregate';
@@ -42,7 +43,7 @@ export class AgentGoals {
   constructor(
     private readonly goals: GoalRepository,
     private readonly progress: GoalProgressPort,
-    private readonly chats: Pick<ChatRepository, 'find'>,
+    private readonly chats: Pick<ChatRepository, 'findUnchanging'>,
     private readonly lines: Pick<LineMapsPort, 'ofTeam'>,
     private readonly transaction: TransactionPort,
     private readonly ids: IdGeneratorPort,
@@ -58,33 +59,36 @@ export class AgentGoals {
     readonly plan: string;
     readonly terms: GoalInput;
   }): Promise<Goal> {
-    const chat = await this.chats.find(input.chatId);
+    // Keeps the chat, so that no goal is left behind when its agent is deleted meanwhile.
+    return this.transaction.inTransaction(async () => {
+      const chat = await this.chats.findUnchanging(input.chatId);
 
-    if (!chat) {
-      throw new UnknownChatError(input.chatId.value);
-    }
+      if (!chat) {
+        throw new UnknownChatError(input.chatId.value);
+      }
 
-    // The whole team pays for it and sees its tasks.
-    if (!chat.scope.isShared || !chat.scope.staysInTeam) {
-      throw new InvalidGoalError('can only be proposed in the team chat');
-    }
+      // The whole team pays for it and sees its tasks.
+      if (!chat.scope.isShared || !chat.scope.staysInTeam) {
+        throw new InvalidGoalError('can only be proposed in the team chat');
+      }
 
-    const goal = Goal.propose({
-      id: GoalId.of(this.ids.generate()),
-      workspaceId: chat.workspaceId,
-      teamId: input.teamId,
-      agent: input.agentId,
-      chatId: chat.id,
-      proposedBy: input.runId,
-      title: GoalTitle.of(input.title),
-      terms: await this.termsOf(input.teamId, input.terms),
-      plan: GoalText.of('a plan', input.plan),
-      at: this.clock.now(),
+      const goal = Goal.propose({
+        id: GoalId.of(this.ids.generate()),
+        workspaceId: chat.workspaceId,
+        teamId: input.teamId,
+        agent: input.agentId,
+        chatId: chat.id,
+        proposedBy: input.runId,
+        title: GoalTitle.of(input.title),
+        terms: await this.termsOf(input.teamId, input.terms),
+        plan: GoalText.of('a plan', input.plan),
+        at: this.clock.now(),
+      });
+
+      await this.goals.add(goal);
+
+      return goal;
     });
-
-    await this.goals.add(goal);
-
-    return goal;
   }
 
   async change(
@@ -122,13 +126,12 @@ export class AgentGoals {
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const goal = await this.own(agentId, goalId);
-      const { tasks, starting } = await this.progress.of(goal.id);
-      const open = tasks.filter((each) => each.finishedAt === null).length;
+      const { openTasks } = standingOf(await this.progress.of(goal.id));
 
       await this.goals.save(
         goal.achieve(
           GoalText.of('a report', report),
-          open + starting,
+          openTasks,
           this.clock.now(),
         ),
       );
@@ -157,7 +160,7 @@ export class AgentGoals {
 
   // Another agent's goal is as unknown to it as one that does not exist.
   private async own(agentId: AgentId, goalId: string): Promise<Goal> {
-    const goal = await this.goals.find(GoalId.of(goalId));
+    const goal = await this.goals.findUnchanging(GoalId.of(goalId));
 
     if (!goal?.agent.equals(agentId)) {
       throw new UnknownGoalError(goalId);

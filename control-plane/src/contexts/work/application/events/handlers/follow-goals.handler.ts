@@ -9,10 +9,8 @@ import type {
   GoalChanged,
 } from '@work/domain/events/goal-changed.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
-import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
-import type { TaskRepository } from '@work/domain/repositories/task.repository';
 
 const TOLD: Partial<Record<GoalChange, string>> = {
   approved:
@@ -29,11 +27,10 @@ const TOLD: Partial<Record<GoalChange, string>> = {
     'A person reopened this goal. Check what is missing, change the plan and go on.',
 };
 
-// Tells an agent what people decided on its goals, and keeps which tasks are for which goal.
+// Tells an agent what people decided on its goals.
 export class FollowGoals {
   constructor(
     private readonly goals: GoalRepository,
-    private readonly tasks: Pick<TaskRepository, 'find'>,
     private readonly chats: Pick<ChatRepository, 'find'>,
     private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
   ) {}
@@ -49,14 +46,6 @@ export class FollowGoals {
 
     if (goal) {
       await this.tell(goal, `${event.change}:${+event.at}`, instruction);
-    }
-  }
-
-  async onTaskOpened(event: TaskOpened): Promise<void> {
-    const task = await this.tasks.find(event.taskId);
-
-    if (task?.goal) {
-      await this.goals.noteTask(task.goal, task.id);
     }
   }
 

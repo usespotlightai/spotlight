@@ -50,14 +50,14 @@ const goalsWith = (
       save: async (goal: Goal) => {
         stored = goal;
       },
-      find: async () => stored,
+      findUnchanging: async () => stored,
       openOf: async () => (stored ? [stored] : []),
     }),
     partial<GoalProgressPort>({
       of: async () => ({ ...NOTHING, ...over.progress }),
     }),
     partial<ChatRepository>({
-      find: async () =>
+      findUnchanging: async () =>
         partial<Chat>({
           id: CHAT,
           workspaceId: LINE.workspaceId,

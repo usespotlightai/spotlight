@@ -38,7 +38,7 @@ export class ProposeGoalTool extends AgentTool {
       textInput('title', 'The outcome, in a few words', { required: true }),
       textInput(
         'done-when',
-        'How anybody can check that it is done, as Markdown',
+        'How anybody can check that it is done, as a short Markdown list with one check on each line',
         { required: true },
       ),
       textInput('lines', 'The keys of the lines it needs, as in api,web', {
@@ -89,7 +89,7 @@ export class ProposeGoalTool extends AgentTool {
 
     return {
       goal: goal.id.value,
-      next: 'People see it in full and decide, so do not repeat it. You wake up once they did. Start nothing for it before that.',
+      next: 'People see it in full, and it is in the inbox of the team. So do not repeat it, and mention nobody with @ to ask for the approval. You wake up once they decided. Start nothing for it before that.',
     };
   }
 }

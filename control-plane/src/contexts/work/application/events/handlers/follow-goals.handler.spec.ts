@@ -18,7 +18,6 @@ import { GoalChanged } from '@work/domain/events/goal-changed.event';
 import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
-import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -34,7 +33,6 @@ const following = (goal: Goal) => {
         find: async () => goal,
         ofTask: async () => goal,
       }),
-      partial<TaskRepository>({}),
       partial<ChatRepository>({ find: async () => null }),
       partial<WakeUpsPort>({ request }),
     ),

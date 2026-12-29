@@ -36,7 +36,7 @@ function Written({ title, text }: { title: string; text: string }) {
 /** What a goal is, how far it is, and what a person must decide on it. */
 export function GoalBody({ slug, teamId, goal, name }: GoalBodyProps) {
   const started = goal.approvedById !== null;
-  const { data: lines = [] } = useLines(teamId);
+  const { data: lines } = useLines(teamId);
 
   return (
     <ScrollArea
@@ -74,7 +74,7 @@ export function GoalBody({ slug, teamId, goal, name }: GoalBodyProps) {
       {started && (
         <PaneSection title={t('agents.goal.lines')}>
           <p className="m-0 text-foreground text-sm">
-            {lineNamesOf(goal.terms, lines)}
+            {lines ? lineNamesOf(goal.terms, lines) : '\u00A0'}
           </p>
         </PaneSection>
       )}

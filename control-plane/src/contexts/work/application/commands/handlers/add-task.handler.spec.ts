@@ -212,7 +212,9 @@ const addTask = (
     new LineLoader(seen, board),
     ids,
     clock,
-    new CreateTask(stored, dispatch(), transaction, files),
+    new CreateTask(stored, dispatch(), transaction, files, {
+      noteTask: async () => undefined,
+    }),
     files,
     { defaultBranchNameOf: async () => 'main' },
     new SeenBlockers(stored, board, seen),

@@ -14,6 +14,7 @@ const GOAL_CHANGES = [
   'terms-proposed',
   'terms-approved',
   'terms-dismissed',
+  'terms-withdrawn',
   'achieved',
   'stopped',
   'reopened',

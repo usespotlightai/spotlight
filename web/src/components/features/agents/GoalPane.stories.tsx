@@ -75,9 +75,9 @@ export const InProgress: Story = {
 export const Proposed: Story = {
   beforeEach: () => withGoal(PROPOSED),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'Approve goal' }),
-    );
+    const approve = await canvas.findByRole('button', { name: 'Approve goal' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(approve);
     await expect(await canvas.findByText('No tasks yet')).toBeVisible();
     await expect(
       canvas.queryByRole('button', { name: 'Approve goal' }),
@@ -90,7 +90,7 @@ export const ProposedToAViewer: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Once approved, Juno starts its tasks without asking.',
+        'Once approved, Juno starts tasks without asking until the budget is spent.',
       ),
     ).toBeVisible();
     await expect(
@@ -103,9 +103,9 @@ export const AsksForOtherTerms: Story = {
   beforeEach: () => withGoal(WANTS_MORE),
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('$200 → $300')).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole('button', { name: 'Approve changes' }),
-    );
+    const approve = canvas.getByRole('button', { name: 'Approve changes' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(approve);
     await expect(await canvas.findByText('$196.40 of $300')).toBeVisible();
   },
 };

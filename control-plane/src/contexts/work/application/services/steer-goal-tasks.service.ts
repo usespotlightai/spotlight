@@ -21,7 +21,7 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 // How a named agent keeps the tasks of its goal on course.
 export class SteerGoalTasks {
   constructor(
-    private readonly goals: Pick<GoalRepository, 'find'>,
+    private readonly goals: Pick<GoalRepository, 'findUnchanging'>,
     private readonly progress: Pick<GoalProgressPort, 'of'>,
     private readonly tasks: Pick<TaskRepository, 'find' | 'save' | 'remove'>,
     private readonly lines: Pick<LineMapsPort, 'findByStation'>,
@@ -74,7 +74,9 @@ export class SteerGoalTasks {
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const task = await this.tasks.find(taskId);
-      const goal = task?.goal ? await this.goals.find(task.goal) : null;
+      const goal = task?.goal
+        ? await this.goals.findUnchanging(task.goal)
+        : null;
       const line = task ? await this.lines.findByStation(task.stationId) : null;
 
       if (!task || !line || !goal?.agent.equals(agentId)) {

@@ -2,9 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
   RUN_USAGES,
+  type RunUsageFacts,
   type RunUsageReaderPort,
 } from '@runs/application/ports/run-usage-reader.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type {
   GoalProgress,
@@ -22,9 +23,23 @@ import {
 } from '@work/infrastructure/persistence/drizzle/schemas/goal.schema';
 import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, asc, count, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 
 const DOLLARS = 'USD';
+
+const dollarsOf = (usage: RunUsageFacts | undefined): number | null =>
+  usage?.known === true && usage.totalCost?.currency === DOLLARS
+    ? usage.totalCost.amount
+    : null;
 
 @Injectable()
 export class DrizzleGoalProgress implements GoalProgressPort {
@@ -34,8 +49,58 @@ export class DrizzleGoalProgress implements GoalProgressPort {
   ) {}
 
   async of(goalId: GoalId): Promise<GoalProgress> {
-    const tasks = await this.context.db
+    const progress = (await this.ofEach([goalId])).get(goalId.value);
+
+    if (!progress) {
+      throw new InconsistentStateError('goal', 'has no progress');
+    }
+
+    return progress;
+  }
+
+  async ofEach(
+    goalIds: readonly GoalId[],
+  ): Promise<ReadonlyMap<string, GoalProgress>> {
+    if (goalIds.length === 0) {
+      return new Map();
+    }
+
+    const ids = goalIds.map((each) => each.value);
+    const [tasks, ended, starting] = await Promise.all([
+      this.tasksOf(ids),
+      this.endedRunsOf(ids),
+      this.startingFor(ids),
+    ]);
+    const usages = await this.usages.forRuns(
+      ended.map((each) => RunId.of(each.id)),
+    );
+
+    return new Map(
+      ids.map((id) => {
+        const costs = ended
+          .filter((each) => each.goalId === id)
+          .map((each) => dollarsOf(usages.get(each.id)));
+
+        return [
+          id,
+          {
+            tasks: tasks.filter((each) => each.goalId === id),
+            spentDollars: costs.reduce<number>(
+              (sum, each) => sum + (each ?? 0),
+              0,
+            ),
+            unpricedRuns: costs.filter((each) => each === null).length,
+            starting: starting.find((each) => each.goalId === id)?.tasks ?? 0,
+          },
+        ];
+      }),
+    );
+  }
+
+  private tasksOf(goalIds: string[]) {
+    return this.context.db
       .select({
+        goalId: task.goalId,
         id: task.id,
         title: task.title,
         lineId: workStation.lineId,
@@ -46,47 +111,38 @@ export class DrizzleGoalProgress implements GoalProgressPort {
       })
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
-      .where(eq(task.goalId, goalId.value))
+      .where(inArray(task.goalId, goalIds))
       .orderBy(asc(task.createdAt), asc(task.id));
-    const ended = await this.context.db
-      .select({ id: dispatch.id })
+  }
+
+  private endedRunsOf(goalIds: string[]) {
+    return this.context.db
+      .select({ goalId: goalTask.goalId, id: dispatch.id })
       .from(goalTask)
       .innerJoin(dispatch, eq(dispatch.taskId, goalTask.taskId))
       .where(
         and(
-          eq(goalTask.goalId, goalId.value),
+          inArray(goalTask.goalId, goalIds),
           eq(dispatch.kind, 'task'),
           isNull(dispatch.refused),
           isNotNull(dispatch.endedAt),
         ),
       );
-    const starting = await this.context.db
-      .select({ tasks: count() })
+  }
+
+  // A proposal does not say its goal. So each one of the agent that is about to become a task counts.
+  private startingFor(goalIds: string[]) {
+    return this.context.db
+      .select({ goalId: goal.id, tasks: count() })
       .from(goal)
       .innerJoin(chat, eq(chat.agentId, goal.agentId))
       .innerJoin(chatMessage, eq(chatMessage.chatId, chat.id))
       .where(
         and(
-          eq(goal.id, goalId.value),
+          inArray(goal.id, goalIds),
           sql`${chatMessage.proposal} ->> 'state' = 'accepted'`,
         ),
-      );
-    const usages = await this.usages.forRuns(
-      ended.map((each) => RunId.of(each.id)),
-    );
-    const costs = ended.map((each) => {
-      const usage = usages.get(each.id);
-
-      return usage?.known === true && usage.totalCost?.currency === DOLLARS
-        ? usage.totalCost.amount
-        : null;
-    });
-
-    return {
-      tasks,
-      spentDollars: costs.reduce<number>((sum, each) => sum + (each ?? 0), 0),
-      unpricedRuns: costs.filter((each) => each === null).length,
-      starting: firstOf(starting)?.tasks ?? 0,
-    };
+      )
+      .groupBy(goal.id);
   }
 }

@@ -47,12 +47,9 @@ export const lineNamesOf = (
   { lineIds }: GoalTermsResponseDto,
   lines: readonly LineResponseDto[],
 ): string => {
-  const ids = new Set(lineIds);
+  const names = new Map(lines.map((line) => [line.id, line.name]));
 
-  return (
-    lines
-      .filter((line) => ids.has(line.id))
-      .map((line) => line.name)
-      .join(', ') || t('agents.goal.noLines')
-  );
+  return lineIds
+    .map((id) => names.get(id) ?? t('agents.goal.deletedLine'))
+    .join(', ');
 };

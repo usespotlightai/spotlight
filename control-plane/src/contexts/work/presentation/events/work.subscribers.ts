@@ -724,9 +724,6 @@ export const workSubscribers = (reactions: {
     ['task.ending-reported'],
     (event) => reactions.goals.onTaskEnded(event),
   ),
-  subscribing<TaskOpened>('work.keep-task-of-goal', ['task.opened'], (event) =>
-    reactions.goals.onTaskOpened(event),
-  ),
   subscribing<TaskOpened>(
     'work.complete-accepted-proposal',
     ['task.opened'],

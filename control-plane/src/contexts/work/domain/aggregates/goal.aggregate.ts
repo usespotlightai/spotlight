@@ -51,7 +51,18 @@ interface GoalData {
 export type GoalStartRefusal =
   | 'goal-not-active'
   | 'line-outside-goal'
-  | 'budget-used-up';
+  | 'budget-used-up'
+  | 'too-many-open';
+
+// A budget is spent only once a run ends, and a waiting task starts by itself. So this bounds how far a goal can go beyond it.
+const MAX_OPEN_TASKS = 5;
+
+// What a goal did so far.
+export interface GoalStanding {
+  readonly spentDollars: number;
+  // Also those that wait or are about to start.
+  readonly openTasks: number;
+}
 
 const WHY_NOT: Readonly<Record<GoalStartRefusal, string>> = {
   'goal-not-active':
@@ -60,6 +71,7 @@ const WHY_NOT: Readonly<Record<GoalStartRefusal, string>> = {
     'Goal does not cover this line. Ask for it with change-goal, and a person decides.',
   'budget-used-up':
     'Goal has used up its budget. Ask for more with change-goal, and a person decides.',
+  'too-many-open': `Goal already has ${MAX_OPEN_TASKS} open tasks. Start the next one when one of them ends.`,
 };
 
 // An outcome that an agent answers for. A person approves its terms once, and within them the agent starts its tasks
@@ -200,7 +212,10 @@ export class Goal extends EventRecorder {
   }
 
   // Why the agent may not start a task for the goal now. Null when it may.
-  startRefusal(line: LineId, spentDollars: number): GoalStartRefusal | null {
+  startRefusal(
+    line: LineId,
+    { spentDollars, openTasks }: GoalStanding,
+  ): GoalStartRefusal | null {
     if (!this.isActive) {
       return 'goal-not-active';
     }
@@ -209,7 +224,11 @@ export class Goal extends EventRecorder {
       return 'line-outside-goal';
     }
 
-    return this.terms.budget.isUsedUpBy(spentDollars) ? 'budget-used-up' : null;
+    if (this.terms.budget.isUsedUpBy(spentDollars)) {
+      return 'budget-used-up';
+    }
+
+    return openTasks >= MAX_OPEN_TASKS ? 'too-many-open' : null;
   }
 
   assertGoesOn(): void {
@@ -227,8 +246,12 @@ export class Goal extends EventRecorder {
   }
 
   // Whoever approved the goal answers for its tasks.
-  start(agent: SpeakingAgent, line: LineId, spentDollars: number): AgentStart {
-    const refusal = this.startRefusal(line, spentDollars);
+  start(
+    agent: SpeakingAgent,
+    line: LineId,
+    standing: GoalStanding,
+  ): AgentStart {
+    const refusal = this.startRefusal(line, standing);
 
     if (refusal !== null || this.approvedBy === null) {
       throw new InvalidGoalTransitionError(
@@ -274,7 +297,14 @@ export class Goal extends EventRecorder {
         : this.changed({ terms }, 'proposed', null, at);
     }
 
-    if (terms.equals(this.terms) || this.wantedTerms?.equals(terms) === true) {
+    // It wants the approved ones after all.
+    if (terms.equals(this.terms)) {
+      return this.wantedTerms === null
+        ? this
+        : this.changed({ wantedTerms: null }, 'terms-withdrawn', null, at);
+    }
+
+    if (this.wantedTerms?.equals(terms) === true) {
       return this;
     }
 
@@ -304,7 +334,7 @@ export class Goal extends EventRecorder {
 
     if (openTasks > 0) {
       throw new InvalidGoalTransitionError(
-        `Goal still has ${openTasks} open ${openTasks === 1 ? 'task' : 'tasks'}. Finish or delete ${openTasks === 1 ? 'it' : 'them'} first.`,
+        `Goal still has ${openTasks} open ${openTasks === 1 ? 'task' : 'tasks'}, with any that you started a moment ago. Finish or delete ${openTasks === 1 ? 'it' : 'them'} first.`,
       );
     }
 

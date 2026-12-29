@@ -169,7 +169,9 @@ const acceptances = () =>
     partial<TaskProposalSetRepository>({}),
     lines(),
     { placementsAt: async () => [] },
-    new CreateTask(tasks, dispatch, context, new FilesLoader(noFiles)),
+    new CreateTask(tasks, dispatch, context, new FilesLoader(noFiles), {
+      noteTask: async () => undefined,
+    }),
     new AttachmentCopies(noFiles),
     { generate: () => randomUUID() },
     clock,

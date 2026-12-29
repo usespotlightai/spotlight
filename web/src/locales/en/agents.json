@@ -271,18 +271,19 @@
     "dismissed": "Dismissed",
     "doneWhen": "Done when",
     "lines": "Lines",
-    "noLines": "No lines",
     "budget": "Budget",
     "budgetChange": "${{from}} → ${{to}}",
     "progress_one": "{{done}} of {{count}} task done",
-    "progress_other": "{{done}} of {{count}} tasks done"
+    "progress_other": "{{done}} of {{count}} tasks done",
+    "deletedLine": "Deleted line",
+    "linesUnknown": "Couldn’t load the lines"
   },
   "goalCard": {
     "readPlan": "Read plan"
   },
   "goalDecision": {
     "changes": "Changes to {{title}}",
-    "consequence": "Once approved, {{name}} starts its tasks without asking.",
+    "consequence": "Once approved, {{name}} starts tasks without asking until the budget is spent.",
     "dismiss": "Dismiss",
     "approve": "Approve goal",
     "approveChanges": "Approve changes",

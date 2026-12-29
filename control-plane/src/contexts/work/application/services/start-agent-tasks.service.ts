@@ -5,7 +5,10 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AgentTasksReaderPort } from '@work/application/ports/agent-tasks-reader.port';
-import type { GoalProgressPort } from '@work/application/ports/goal-progress.port';
+import {
+  type GoalProgressPort,
+  standingOf,
+} from '@work/application/ports/goal-progress.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
@@ -47,7 +50,7 @@ export class StartAgentTasks {
     private readonly own: AgentTasksReaderPort,
     private readonly proposer: ChatTaskProposer,
     private readonly clock: ClockPort,
-    private readonly goals: Pick<GoalRepository, 'find'>,
+    private readonly goals: Pick<GoalRepository, 'findUnchanging'>,
     private readonly progress: Pick<GoalProgressPort, 'of'>,
   ) {}
 
@@ -66,6 +69,13 @@ export class StartAgentTasks {
     }
 
     const speaking = SpeakingAgent.of({ id: agent.id.value, name: agent.name });
+
+    if (chat.limit && forGoal) {
+      throw new InvalidToolInputError(
+        START_TASK.value,
+        'starts no task for a goal in this run, which may only propose. Leave out --goal to propose it',
+      );
+    }
 
     if (chat.limit) {
       return {
@@ -125,7 +135,7 @@ export class StartAgentTasks {
     return { answer, onlyProposed };
   }
 
-  // The goal is read in the transaction that starts the task, so that a person who stops it meanwhile stops this too.
+  // Keeps the goal, so that a person who stops it meanwhile stops this too, and two runs of the agent count each other's tasks.
   private startForGoal(
     context: ChatToolContext,
     agent: SpeakingAgent,
@@ -133,7 +143,7 @@ export class StartAgentTasks {
     goalId: GoalId,
   ): Promise<ProposalAnswer> {
     return this.proposer.propose(context, request, async () => {
-      const goal = await this.goals.find(goalId);
+      const goal = await this.goals.findUnchanging(goalId);
 
       if (!goal?.agent.equals(agent.id)) {
         throw new UnknownGoalError(goalId.value);
@@ -143,8 +153,11 @@ export class StartAgentTasks {
         await this.lines.ofTeam(context.teamId),
         request.named,
       );
-      const { spentDollars } = await this.progress.of(goal.id);
-      const start = goal.start(agent, lineId, spentDollars);
+      const start = goal.start(
+        agent,
+        lineId,
+        standingOf(await this.progress.of(goal.id)),
+      );
 
       return (next, at) => next.startedByAgent(at, start, this.clock.now());
     });

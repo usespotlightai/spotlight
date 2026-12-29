@@ -170,7 +170,7 @@ const startIn = async (
       { inTransaction: (work) => work() },
     ),
     clock,
-    { find: async () => over.goal ?? null },
+    { findUnchanging: async () => over.goal ?? null },
     {
       of: async () => ({
         tasks: [],
@@ -241,13 +241,10 @@ describe('StartAgentTasks for a goal', () => {
     ).rejects.toThrow('not found');
   });
 
-  it('only proposes when text from outside woke it, also for a goal', async () => {
-    const { accepted, onlyProposed } = await startIn(woken('external'), {
-      goal: approvedGoal(),
-    });
-
-    expect(accepted).toBeUndefined();
-    expect(onlyProposed).toBe('woken-from-outside');
+  it('starts none when text from outside woke it, and says how to propose it', async () => {
+    await expect(
+      startIn(woken('external'), { goal: approvedGoal() }),
+    ).rejects.toThrow('Leave out --goal');
   });
 });
 

@@ -7,6 +7,7 @@ import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { useDecideGoal } from '@/hooks/api/useDecideGoal';
+import { useLines } from '@/hooks/api/useLines';
 import type { GoalResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 
@@ -15,9 +16,9 @@ type GoalDecisionProps = {
   goal: GoalResponseDto;
   // The agent that owns it.
   name: string;
-  // The way to the plan, where it does not show beside this.
   // Whether the title already shows above it.
   titled?: boolean;
+  // The way to the plan, where it does not show beside this.
   children?: ReactNode;
 };
 
@@ -30,6 +31,8 @@ export function GoalDecision({
   children,
 }: GoalDecisionProps) {
   const decide = useDecideGoal();
+  // Nobody approves lines that they cannot see.
+  const { data: lines } = useLines(teamId);
   const { wantedTerms } = goal;
   const terms = wantedTerms ?? goal.terms;
   const asked = wantedTerms
@@ -80,7 +83,7 @@ export function GoalDecision({
           </DecisionButton>
           <DecisionButton
             variant="default"
-            disabled={decide.isPending}
+            disabled={decide.isPending || lines === undefined}
             onClick={() =>
               decide.mutate({
                 teamId,

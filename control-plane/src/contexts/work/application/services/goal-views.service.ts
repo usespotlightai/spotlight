@@ -1,7 +1,10 @@
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { GoalDto, GoalTermsDto } from '@work/application/dto/goal.dto';
-import type { GoalProgressPort } from '@work/application/ports/goal-progress.port';
+import type {
+  GoalProgress,
+  GoalProgressPort,
+} from '@work/application/ports/goal-progress.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
@@ -14,11 +17,42 @@ const termsDto = (terms: GoalTerms): GoalTermsDto => ({
   budgetDollars: terms.budget.dollars,
 });
 
+const shown = (
+  goal: Goal,
+  progress: GoalProgress,
+  canDecide: boolean,
+): GoalDto => ({
+  id: goal.id.value,
+  agentId: goal.agent.value,
+  chatId: goal.chatId.value,
+  runId: goal.proposedBy.value,
+  title: goal.title.value,
+  state: goal.state,
+  terms: termsDto(goal.terms),
+  wantedTerms: goal.wantedTerms && termsDto(goal.wantedTerms),
+  plan: goal.plan.value,
+  report: goal.report?.value ?? null,
+  approvedById: goal.approvedBy?.value ?? null,
+  proposedAt: goal.proposedAt,
+  endedAt: goal.endedAt,
+  spentDollars: progress.spentDollars,
+  unpricedRuns: progress.unpricedRuns,
+  tasks: progress.tasks.map((each) => ({
+    id: each.id,
+    title: each.title,
+    lineId: each.lineId,
+    stationId: each.stationId,
+    finished: each.finishedAt !== null,
+    waits: each.blockedBy.length > 0,
+  })),
+  canDecide,
+});
+
 // The goals of a team, for those who can see its tasks.
 export class GoalViews {
   constructor(
     private readonly goals: GoalRepository,
-    private readonly progress: Pick<GoalProgressPort, 'of'>,
+    private readonly progress: GoalProgressPort,
     private readonly access: WorkAccess,
   ) {}
 
@@ -26,13 +60,18 @@ export class GoalViews {
     const teamId = TeamId.of(team);
     const standing = await this.access.standingOn(teamId, UserId.of(viewer));
 
-    return standing.seesTasks
-      ? Promise.all(
-          (await this.goals.ofTeam(teamId)).map((each) =>
-            this.shown(each, standing.actsOnTasks),
-          ),
-        )
-      : [];
+    if (!standing.seesTasks) {
+      return [];
+    }
+
+    const goals = await this.goals.ofTeam(teamId);
+    const progress = await this.progress.ofEach(goals.map((each) => each.id));
+
+    return goals.flatMap((goal) => {
+      const made = progress.get(goal.id.value);
+
+      return made ? [shown(goal, made, standing.actsOnTasks)] : [];
+    });
   }
 
   async one(team: string, id: string, viewer: string): Promise<GoalDto | null> {
@@ -47,37 +86,8 @@ export class GoalViews {
       UserId.of(viewer),
     );
 
-    return standing.seesTasks ? this.shown(goal, standing.actsOnTasks) : null;
-  }
-
-  private async shown(goal: Goal, canDecide: boolean): Promise<GoalDto> {
-    const progress = await this.progress.of(goal.id);
-
-    return {
-      id: goal.id.value,
-      agentId: goal.agent.value,
-      chatId: goal.chatId.value,
-      runId: goal.proposedBy.value,
-      title: goal.title.value,
-      state: goal.state,
-      terms: termsDto(goal.terms),
-      wantedTerms: goal.wantedTerms && termsDto(goal.wantedTerms),
-      plan: goal.plan.value,
-      report: goal.report?.value ?? null,
-      approvedById: goal.approvedBy?.value ?? null,
-      proposedAt: goal.proposedAt,
-      endedAt: goal.endedAt,
-      spentDollars: progress.spentDollars,
-      unpricedRuns: progress.unpricedRuns,
-      tasks: progress.tasks.map((each) => ({
-        id: each.id,
-        title: each.title,
-        lineId: each.lineId,
-        stationId: each.stationId,
-        finished: each.finishedAt !== null,
-        waits: each.blockedBy.length > 0,
-      })),
-      canDecide,
-    };
+    return standing.seesTasks
+      ? shown(goal, await this.progress.of(goal.id), standing.actsOnTasks)
+      : null;
   }
 }

@@ -1,3 +1,4 @@
+import type { GoalStanding } from '@work/domain/aggregates/goal.aggregate';
 import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 
 export const GOAL_PROGRESS = Symbol('GOAL_PROGRESS');
@@ -23,6 +24,20 @@ export interface GoalProgress {
   readonly starting: number;
 }
 
+export const standingOf = ({
+  tasks,
+  starting,
+  spentDollars,
+}: GoalProgress): GoalStanding => ({
+  spentDollars,
+  openTasks: tasks.filter((each) => each.finishedAt === null).length + starting,
+});
+
 export interface GoalProgressPort {
   of(goalId: GoalId): Promise<GoalProgress>;
+
+  // By the id of the goal.
+  ofEach(
+    goalIds: readonly GoalId[],
+  ): Promise<ReadonlyMap<string, GoalProgress>>;
 }

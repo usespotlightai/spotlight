@@ -49,16 +49,35 @@ const active = () => proposed().approve(terms(), ADA, AT);
 const changes = (goal: Goal) =>
   goal.pullEvents().map((each) => ('change' in each ? each.change : each.kind));
 
+const spent = (spentDollars: number, openTasks = 0) => ({
+  spentDollars,
+  openTasks,
+});
+
 describe('Goal', () => {
   it('starts no task before a person approved it', () => {
-    expect(proposed().startRefusal(API, 0)).toBe('goal-not-active');
-    expect(active().startRefusal(API, 0)).toBeNull();
+    expect(proposed().startRefusal(API, spent(0))).toBe('goal-not-active');
+    expect(active().startRefusal(API, spent(0))).toBeNull();
   });
 
   it('starts tasks only on its lines and within its budget', () => {
-    expect(active().startRefusal(WEB, 0)).toBe('line-outside-goal');
-    expect(active().startRefusal(API, 99.99)).toBeNull();
-    expect(active().startRefusal(API, 100)).toBe('budget-used-up');
+    expect(active().startRefusal(WEB, spent(0))).toBe('line-outside-goal');
+    expect(active().startRefusal(API, spent(99.99))).toBeNull();
+    expect(active().startRefusal(API, spent(100))).toBe('budget-used-up');
+  });
+
+  it('has at most five open tasks, as they go on beyond its budget', () => {
+    expect(active().startRefusal(API, spent(0, 4))).toBeNull();
+    expect(active().startRefusal(API, spent(0, 5))).toBe('too-many-open');
+  });
+
+  it('takes back what it asked for when it wants the approved terms again', () => {
+    const goal = active()
+      .askFor(terms({ dollars: 200 }), AT)
+      .askFor(terms(), AT);
+
+    expect(goal.awaitsDecision).toBe(false);
+    expect(changes(goal)).toContain('terms-withdrawn');
   });
 
   it('is not approved when its terms changed since the person read them', () => {
@@ -84,12 +103,12 @@ describe('Goal', () => {
     const wanted = terms({ lines: [API, WEB], dollars: 200 });
     const asking = active().askFor(wanted, AT);
 
-    expect(asking.startRefusal(WEB, 0)).toBe('line-outside-goal');
-    expect(asking.startRefusal(API, 150)).toBe('budget-used-up');
+    expect(asking.startRefusal(WEB, spent(0))).toBe('line-outside-goal');
+    expect(asking.startRefusal(API, spent(150))).toBe('budget-used-up');
 
     const agreed = asking.approveTerms(wanted, BEA, AT);
 
-    expect(agreed.startRefusal(WEB, 150)).toBeNull();
+    expect(agreed.startRefusal(WEB, spent(150))).toBeNull();
     expect(agreed.approvedBy?.equals(BEA)).toBe(true);
     expect(agreed.wantedTerms).toBeNull();
   });
@@ -108,23 +127,23 @@ describe('Goal', () => {
 
   it('is not achieved while a task is open', () => {
     expect(() => active().achieve(text('Done.'), 1, AT)).toThrow(
-      'Goal still has 1 open task. Finish or delete it first.',
+      'Goal still has 1 open task, with any that you started a moment ago. Finish or delete it first.',
     );
 
     const goal = active().achieve(text('Done.'), 0, AT);
 
     expect(goal.state).toBe('achieved');
-    expect(goal.startRefusal(API, 0)).toBe('goal-not-active');
+    expect(goal.startRefusal(API, spent(0))).toBe('goal-not-active');
   });
 
   it('starts nothing more once a person stopped it, until one reopens it', () => {
     const stopped = active().stop(BEA, AT);
 
-    expect(stopped.startRefusal(API, 0)).toBe('goal-not-active');
+    expect(stopped.startRefusal(API, spent(0))).toBe('goal-not-active');
     expect(() => stopped.replan(text('Other.'), AT)).toThrow(
       InvalidGoalTransitionError,
     );
-    expect(stopped.reopen(ADA, AT).startRefusal(API, 0)).toBeNull();
+    expect(stopped.reopen(ADA, AT).startRefusal(API, spent(0))).toBeNull();
   });
 
   it('can be read back in every state', () => {

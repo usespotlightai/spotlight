@@ -28,7 +28,7 @@ export function GoalTermsFacts({
   terms,
   instead,
 }: GoalTermsFactsProps) {
-  const { data: lines = [] } = useLines(teamId);
+  const { data: lines, isError } = useLines(teamId);
   const shows = instead
     ? changedTerms(instead, terms)
     : { doneWhen: true, lines: true, budget: true };
@@ -48,7 +48,13 @@ export function GoalTermsFacts({
         </Fact>
       )}
       {shows.lines && (
-        <Fact label={t('agents.goal.lines')}>{lineNamesOf(terms, lines)}</Fact>
+        <Fact label={t('agents.goal.lines')}>
+          {lines
+            ? lineNamesOf(terms, lines)
+            : isError
+              ? t('agents.goal.linesUnknown')
+              : '\u00A0'}
+        </Fact>
       )}
       {shows.budget && (
         <Fact label={t('agents.goal.budget')}>

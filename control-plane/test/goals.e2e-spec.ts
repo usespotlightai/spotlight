@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -34,7 +38,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
-import { eventually } from './support/eventually';
 import { aDispatch } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
@@ -220,12 +223,12 @@ describe('the goals of a team', () => {
       newId: () => randomUUID(),
     });
     await tasks.add(task);
+    await goals.noteTask(goal.id, task.id);
 
     expect((await read(goal.id.value)).tasks.map((each) => each.id)).toEqual([
       task.id.value,
     ]);
-    const known = await eventually(() => goals.ofTask(task.id));
-    expect(known.id.value).toBe(goal.id.value);
+    expect((await goals.ofTask(task.id))?.id.value).toBe(goal.id.value);
 
     await db.insert(schema.dispatch).values(
       aDispatch({
@@ -244,6 +247,37 @@ describe('the goals of a team', () => {
     const after = await read(goal.id.value);
     expect(after.tasks).toEqual([]);
     expect(after.unpricedRuns).toBe(1);
+  });
+
+  it('lets nobody stop it while its agent starts a task', async () => {
+    const goal = await proposed();
+    await decide(
+      goal.id.value,
+      'approve',
+      (await read(goal.id.value)).terms,
+    ).expect(204);
+
+    const seen: string[] = [];
+    let stopping: Promise<unknown> = Promise.resolve();
+    await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
+      await goals.findUnchanging(goal.id);
+      stopping = decide(goal.id.value, 'stop').then(({ status }) => {
+        seen.push(`stopped ${status}`);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      seen.push('started');
+    });
+    await stopping;
+
+    expect(seen).toEqual(['started', 'stopped 204']);
+  });
+
+  it('notes no task for a goal that is gone', async () => {
+    const goal = await proposed();
+    await goals.remove(present(await goals.find(goal.id)));
+
+    await goals.noteTask(goal.id, TaskId.of(randomUUID()));
+    expect(await goals.find(goal.id)).toBeNull();
   });
 
   it('is unknown outside the team', async () => {

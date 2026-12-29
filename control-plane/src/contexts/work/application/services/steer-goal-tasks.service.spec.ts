@@ -48,7 +48,7 @@ const steeringWith = (goal: Goal, spentDollars = 0) => {
     save,
     remove,
     steer: new SteerGoalTasks(
-      { find: async () => goal },
+      { findUnchanging: async () => goal },
       partial<GoalProgressPort>({
         of: async () => ({
           tasks: [],

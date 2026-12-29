@@ -17,7 +17,7 @@ import {
   goal,
   goalTask,
 } from '@work/infrastructure/persistence/drizzle/schemas/goal.schema';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleGoalRepository implements GoalRepository {
@@ -75,6 +75,18 @@ export class DrizzleGoalRepository implements GoalRepository {
     return row ? GoalRowMapper.toDomain(row) : null;
   }
 
+  async findUnchanging(id: GoalId): Promise<Goal | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(goal)
+        .where(eq(goal.id, id.value))
+        .for('update'),
+    );
+
+    return row ? GoalRowMapper.toDomain(row) : null;
+  }
+
   async openOf(agent: AgentId): Promise<readonly Goal[]> {
     const rows = await this.context.db
       .select()
@@ -116,7 +128,15 @@ export class DrizzleGoalRepository implements GoalRepository {
   async noteTask(of: GoalId, task: TaskId): Promise<void> {
     await this.context.db
       .insert(goalTask)
-      .values({ goalId: of.value, taskId: task.value })
+      .select(
+        this.context.db
+          .select({
+            goalId: goal.id,
+            taskId: sql<string>`${task.value}`.as('task_id'),
+          })
+          .from(goal)
+          .where(eq(goal.id, of.value)),
+      )
       .onConflictDoNothing();
   }
 

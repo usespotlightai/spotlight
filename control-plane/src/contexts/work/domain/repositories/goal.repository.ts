@@ -13,6 +13,9 @@ export interface GoalRepository {
 
   find(id: GoalId): Promise<Goal | null>;
 
+  // Nobody else changes it, starts a task for it or finishes it until the transaction ends.
+  findUnchanging(id: GoalId): Promise<Goal | null>;
+
   // Those it still works on or waits for, oldest first.
   openOf(agent: AgentId): Promise<readonly Goal[]>;
 
@@ -22,7 +25,7 @@ export interface GoalRepository {
   // The goal that a task was started for. Also of a task that somebody deleted.
   ofTask(task: TaskId): Promise<Goal | null>;
 
-  // Safe to repeat.
+  // Safe to repeat. A goal that is gone notes nothing.
   noteTask(goal: GoalId, task: TaskId): Promise<void>;
 
   ofAgent(agent: AgentId): Promise<readonly Goal[]>;

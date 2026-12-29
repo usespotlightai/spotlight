@@ -1648,13 +1648,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: FollowGoals,
-    inject: [GOAL_REPOSITORY, TASK_REPOSITORY, CHAT_REPOSITORY, WAKE_UPS],
+    inject: [GOAL_REPOSITORY, CHAT_REPOSITORY, WAKE_UPS],
     useFactory: (
       goals: GoalRepository,
-      tasks: TaskRepository,
       chats: ChatRepository,
       wakeUps: WakeUpsPort,
-    ) => new FollowGoals(goals, tasks, chats, wakeUps),
+    ) => new FollowGoals(goals, chats, wakeUps),
   },
   DrizzleArtifactRepository,
   { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },
@@ -3263,13 +3262,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CreateTask,
-    inject: [TASK_REPOSITORY, DispatchTask, TRANSACTION, FilesLoader],
+    inject: [
+      TASK_REPOSITORY,
+      DispatchTask,
+      TRANSACTION,
+      FilesLoader,
+      GOAL_REPOSITORY,
+    ],
     useFactory: (
       tasks: TaskRepository,
       dispatch: DispatchTask,
       transaction: TransactionPort,
       files: FilesLoader,
-    ) => new CreateTask(tasks, dispatch, transaction, files),
+      goals: GoalRepository,
+    ) => new CreateTask(tasks, dispatch, transaction, files, goals),
   },
 
   {
