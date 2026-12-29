@@ -282,14 +282,19 @@ export class Routine extends EventRecorder {
    * again after a later turn, it changes nothing.
    */
   loseTurn(cause: WakeUpCause, now: Date): Routine {
-    return this.schedule.repeats ||
-      this.state !== 'finished' ||
-      cause.key !== this.keyOfTurn(this.turns)
-      ? this
-      : this.with({
+    return this.endedWith(cause)
+      ? this.with({
           state: ROUTINE_LIFECYCLE.next('retry', this.state),
           nextDueAt: new Date(now.getTime() + HELD_FOR_MS),
-        });
+        })
+      : this;
+  }
+
+  /** Whether it is a follow-up that ended with the turn that this cause names, and did not get it back since. */
+  endedWith(cause: WakeUpCause): boolean {
+    return (
+      this.state === 'finished' && cause.key === this.keyOfTurn(this.turns)
+    );
   }
 
   /**

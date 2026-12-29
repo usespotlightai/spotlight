@@ -4,6 +4,7 @@ import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 //   two servers look, the news arrives, the news arrives again    // → once
 //   she is paused, a server looks, she is resumed, two hours pass, a server looks    // → a routine: once, for the last turn
 //   the same with a follow-up    // → once, and late
+//   a follow-up finds her paused, she is resumed, and the same news arrives again    // → once, when its turn comes again
 import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
 import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
@@ -182,9 +183,13 @@ const mustBecome = (each: Case, so: Expected, step: Step): Expected => {
 const mustEnd = ({ steps, ...each }: History): Expected =>
   steps.reduce((so, step) => mustBecome(each, so, step), BEGUN);
 
-// The known fault that the limits name: she was stopped when the news came, and is not when it comes again.
+// The known fault of a routine that the limits name: she was stopped when the news came, and is not when it comes again.
 const wakesAfterRefusal = ({ steps, ...each }: History): boolean => {
   let so = BEGUN;
+
+  if (each.plan === 'a follow-up') {
+    return false;
+  }
 
   return steps.some((step) => {
     const again =
@@ -198,6 +203,19 @@ const wakesAfterRefusal = ({ steps, ...each }: History): boolean => {
     return again;
   });
 };
+
+// Its turn came, and its news found her stopped. What becomes of it takes more steps than four.
+const UNTIL_REFUSED = [
+  'a server looks',
+  'she is stopped',
+  'the news arrives',
+] as const;
+
+const REFUSED_ONCE: readonly Case[] = [
+  { plan: 'a follow-up', stoppedBy: 'a pause' },
+  { plan: 'a follow-up', stoppedBy: 'the ceiling' },
+  { plan: 'a routine', stoppedBy: 'a pause' },
+];
 
 // ---- What happens ----
 
@@ -263,11 +281,11 @@ oracleProperty({
   id: 'agent-routine-turns',
   law: {
     statement:
-      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn.',
+      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. News of a turn that a follow-up got back wakes nobody. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn.',
     authority:
       'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since, and leaves 15 minutes between two.’ RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
     limits:
-      'The 15 minutes count from when the turn was due, so a turn taken late can be followed by the next a minute later, as the routine spec has it. Known fault, left out: news that found the agent stopped, and is told again when it may go on, wakes it for a turn that was already given back or skipped. That a cancelled turn whose news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
+      'The 15 minutes count from when the turn was due, so a turn taken late can be followed by the next a minute later, as the routine spec has it. Known fault, left out: news of a routine that found the agent stopped, and is told again when it may go on, wakes it for the turn that it skipped. A follow-up is not left out. That a routine that is cancelled while its news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.processDue',
@@ -275,11 +293,23 @@ oracleProperty({
     'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.takeTurn',
     'src/contexts/agents/domain/value-objects/routine-schedule.vo.ts#RoutineSchedule.nextDueAt',
   ],
-  histories: CASES.flatMap((each) =>
-    upToFourSteps(STEPS, BEGUN, (so, step) => mustBecome(each, so, step)).map(
-      (steps): History => ({ ...each, steps }),
+  histories: [
+    ...CASES.flatMap((each) =>
+      upToFourSteps(STEPS, BEGUN, (so, step) => mustBecome(each, so, step)).map(
+        (steps): History => ({ ...each, steps }),
+      ),
     ),
-  ).filter((history) => !wakesAfterRefusal(history)),
+    ...REFUSED_ONCE.flatMap((each) =>
+      upToFourSteps(
+        STEPS,
+        mustEnd({ ...each, steps: UNTIL_REFUSED }),
+        (so, step) => mustBecome(each, so, step),
+      ).map((steps): History => ({
+        ...each,
+        steps: [...UNTIL_REFUSED, ...steps],
+      })),
+    ),
+  ].filter((history) => !wakesAfterRefusal(history)),
   label: ({ plan, stoppedBy, steps }) =>
     `${plan}, stopped by ${stoppedBy}: ${steps.join(', ') || 'nothing happens'}`,
   resolve: (history: History) => history,

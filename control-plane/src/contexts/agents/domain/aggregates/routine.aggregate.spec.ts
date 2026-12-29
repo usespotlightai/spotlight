@@ -178,6 +178,19 @@ describe('Routine', () => {
     );
   });
 
+  it('knows the turn that a follow-up ended with, and not one that it got back', () => {
+    const taken = followUp().takeTurn(true, minutesAfter(10), EVERY_MINUTE);
+    const back = taken.loseTurn(turn(1), minutesAfter(10));
+    const again = back.takeTurn(true, minutesAfter(11), EVERY_MINUTE);
+    const routine = repeating().takeTurn(true, minutesAfter(1), EVERY_MINUTE);
+
+    expect(taken.endedWith(turn(1))).toBe(true);
+    expect(back.endedWith(turn(1))).toBe(false);
+    expect(again.endedWith(turn(1))).toBe(false);
+    expect(again.endedWith(turn(2))).toBe(true);
+    expect(routine.endedWith(turn(1))).toBe(false);
+  });
+
   it('gives no turn back twice, or after a later one', () => {
     const again = followUp()
       .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
