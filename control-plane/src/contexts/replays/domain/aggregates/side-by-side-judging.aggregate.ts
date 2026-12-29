@@ -276,7 +276,7 @@ export class SideBySideJudging
     return this.roundOf(job.isWaiting(now) ? job.attempts + 1 : job.attempts);
   }
 
-  // Nobody reads its verdict any more, and no judge is left to give one.
+  // Nobody reads its verdict any more, and none can come.
   stoppedBeforeJudging(now: Date): SideBySideJudging {
     return this.ended(JudgingFailure.of('stopped-before-judging', now));
   }

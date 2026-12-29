@@ -5,7 +5,6 @@ import {
 } from '@assist/application/ports/assist-sessions.port';
 import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
-import { pairRoundOf } from '@replays/infrastructure/judging/assist-rounds';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import {
   ERROR_REPORTS,
@@ -138,26 +137,19 @@ it('cancels the judges no runner took of a finished replay’s comparisons when 
   expect(await searchState(id)).toBe('searching');
   await owner().post(`${teamPath()}/searches/${id}/stop`).expect(204);
 
-  const oneUnderWay = present(pairRoundOf(underWay)).runId.value;
-
   await eventually(async () => {
     await compared();
-    return (await comparisonsOf(runs))
-      .filter((each) => each.runId !== oneUnderWay)
-      .every((each) => !each.pending);
+    return (await comparisonsOf(runs)).every((each) => !each.pending);
   }, SOONER_THAN_A_LOOK);
 
-  // Its other judge is cancelled too, so what this one answers makes no verdict. It ends its work all the same.
+  // No verdict can come once its other judge is cancelled, so nothing waits for this one. It ends its work all the same.
   await bearing(judge.token)
     .post(`/api/runs/${judge.runId}/assist-result`, {
       result: { preferred: 'tie', reasons: [{ text: 'Both.', hunks: [] }] },
     })
     .expect(200);
   await finished(judge, 5, 0.15);
-  await eventually(async () => {
-    await compared();
-    return (await comparisonsOf(runs)).every((each) => !each.pending);
-  }, WITHIN);
+  await compared();
 
   const states = await db
     .select({ id: schema.run.id, state: schema.run.state })

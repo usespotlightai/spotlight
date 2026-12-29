@@ -126,7 +126,7 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
       return judging.holdJob(this.clock.now());
     }
 
-    // Where a runner has one of its judges, that one goes on. With the other taken back no verdict comes of it, and the next look asks for no judge again.
+    // With one of its judges taken back no verdict can come, so it ends, though a runner may have the other, which ends its work. While runners have both, it goes on to its verdict.
     if (
       !(await this.needs.comparisonNeeded(judging.runId)) &&
       (await this.withdrawn(judging, usable.judge, usable.profile))

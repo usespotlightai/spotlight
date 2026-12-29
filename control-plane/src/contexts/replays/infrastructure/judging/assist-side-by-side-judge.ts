@@ -1,6 +1,7 @@
 import type {
   AssistSessionsPort,
   AssistWithdrawalsPort,
+  Withdrawal,
 } from '@assist/application/ports/assist-sessions.port';
 import { JsonSchema } from '@platform/json/json-schema';
 import type {
@@ -220,7 +221,7 @@ export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
   }
 
   async withdraw(asked: AskedComparison): Promise<boolean> {
-    const withdrawn: boolean[] = [];
+    const withdrawals: Withdrawal[] = [];
 
     for (const pass of PAIR_ORDERS) {
       const { purpose, key } = pairSessionOf(
@@ -230,7 +231,7 @@ export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
         asked.judgeProfile,
       );
 
-      withdrawn.push(
+      withdrawals.push(
         await this.sessions.withdraw({
           workspaceId: asked.workspaceId,
           purpose,
@@ -239,7 +240,11 @@ export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
       );
     }
 
-    return withdrawn.every((each) => each);
+    // A verdict takes both. One still to be queued would start for nobody if it were not looked at again.
+    return (
+      withdrawals.includes('withdrawn') &&
+      !withdrawals.includes('not-queued-yet')
+    );
   }
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null {

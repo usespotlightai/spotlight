@@ -53,7 +53,10 @@ export interface SideBySideJudgeSessionsPort {
     SideBySideJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
   >;
 
-  /** Takes back each session of the round that no runner took; false when one may still answer. */
+  /**
+   * Takes back each session of the round that no runner took. True when no verdict can come any more, as one of them is
+   * gone, and none is still to be queued; one that a runner took ends its work all the same.
+   */
   withdraw(asked: AskedComparison): Promise<boolean>;
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null;

@@ -144,6 +144,20 @@ describe('WakeUnneededJudgings', () => {
     expect(await comparisonsDueAt()).toEqual([LOOKED_AT, LATER.getTime()]);
   });
 
+  it.each(['judgings', 'comparisons'] as const)(
+    'passes on any other error of saving its %s, so that the news comes again',
+    async (which) => {
+      const waited = await waking();
+      waited[which].save = async () => {
+        throw new Error('the database went away');
+      };
+
+      await expect(waited.wake.ofSearch(STOPPED.id)).rejects.toThrow(
+        'the database went away',
+      );
+    },
+  );
+
   it('loads no replays of a search that ended another way', async () => {
     const judgedAnew = aSearch().judgeChanged(NOW);
     const { wake, dueAt, loaded } = await waking(judgedAnew);

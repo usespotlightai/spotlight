@@ -95,7 +95,7 @@ export class FakePairJudge implements PairJudgePort {
     failure: 'unavailable',
   };
 
-  /** Whether a runner took one of its sessions, so that they are not all taken back. */
+  /** Whether runners took both of its sessions, so that a verdict may still come. */
   underWay = false;
   readonly withdrawn: AskedComparison[] = [];
 

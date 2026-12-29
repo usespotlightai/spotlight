@@ -71,7 +71,7 @@ const judging = (sessions: FakeAssistSessions) =>
   new AssistSideBySideJudge(sessions).judgePair(REQUEST);
 
 describe('taking back the sessions of a comparison', () => {
-  it('withdraws both of its round, as they were ordered, and says whether neither may still answer', async () => {
+  it('withdraws both of its round, as they were ordered, and says when no verdict comes any more and none is left to start', async () => {
     const sessions = new FakeAssistSessions();
     const judge = new AssistSideBySideJudge(sessions);
 
@@ -86,12 +86,33 @@ describe('taking back the sessions of a comparison', () => {
         key,
       })),
     );
-
-    sessions.underWay.add(firstOf(sessions.orders)?.key ?? '');
-
-    expect(await judge.withdraw(REQUEST)).toBe(false);
-    expect(sessions.withdrawn).toHaveLength(4);
   });
+
+  it.each([
+    ['withdrawn', 'withdrawn', true],
+    ['under-way', 'withdrawn', true],
+    ['withdrawn', 'under-way', true],
+    ['under-way', 'under-way', false],
+    ['not-queued-yet', 'withdrawn', false],
+    ['withdrawn', 'not-queued-yet', false],
+    ['not-queued-yet', 'under-way', false],
+    ['not-queued-yet', 'not-queued-yet', false],
+  ] as const)(
+    'where one is %s and the other %s, the comparison is over: %s',
+    async (one, other, over) => {
+      const sessions = new FakeAssistSessions();
+      const judge = new AssistSideBySideJudge(sessions);
+
+      await judge.judgePair(REQUEST);
+      await judge.judgePair({ ...REQUEST, pass: 'other-first' });
+      sessions.orders.forEach((each, at) =>
+        sessions.withdrawals.set(each.key, at === 0 ? one : other),
+      );
+
+      expect(await judge.withdraw(REQUEST)).toBe(over);
+      expect(sessions.withdrawn).toHaveLength(2);
+    },
+  );
 });
 
 describe('judging two changes side by side in an assist session', () => {

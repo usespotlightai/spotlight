@@ -223,7 +223,7 @@ describe('WorkSideBySideJudgings', () => {
       ).toBe('stopped-before-judging');
     });
 
-    it('goes on while a runner has one of its judges', async () => {
+    it('goes on while runners have both of its judges', async () => {
       const judge = new FakePairJudge();
       judge.underWay = true;
       judge.awaiting = true;

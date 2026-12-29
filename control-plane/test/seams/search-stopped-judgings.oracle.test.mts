@@ -291,6 +291,22 @@ const STANDINGS = {
     underWay: false,
     waits: true,
   },
+  'a runner has one of its two runs, and the other is ordered and not queued yet':
+    { starts: 1, underWay: false, waits: true },
+  'one of its two runs gave its answer, and the other is queued': {
+    starts: 1,
+    underWay: false,
+    waits: true,
+  },
+  'one of its two runs is queued, and the other is ordered and not queued yet':
+    { starts: 1, underWay: false, waits: true },
+  'a runner has the first of its two runs, and the server died before it ordered the second':
+    {
+      // The next look asks both again, in another round.
+      starts: 2,
+      underWay: false,
+      waits: false,
+    },
   'a runner lost its run, which is queued again': {
     starts: 0,
     underWay: true,
@@ -331,6 +347,8 @@ interface After {
   // Judges that a runner took for the first time after Spotlight looked.
   readonly started: number;
   readonly cancelled: number;
+  // Whether a judging nobody needs was over by the second look, while a runner may still have a judge of it.
+  readonly overAtOnce: boolean | null;
 }
 
 // Judges that still start where a judging others read asked for none it knows of when its replay reached its ceiling: only one asked for and forgotten. It ends unjudged, as it did before.
@@ -353,7 +371,21 @@ const isUnneeded = ({ asks, stop }: History): boolean => {
         ).includes(asks);
 };
 
-const ONE_OF_TWO: Standing = 'a runner has one of its two runs';
+// Where the two judges of a comparison stand apart, and how many of them a runner has not taken by the time of the second look.
+const APART: Partial<Readonly<Record<Standing, number>>> = {
+  'a runner has one of its two runs': 1,
+  'a runner has one of its two runs, and the other is ordered and not queued yet': 1,
+  'one of its two runs gave its answer, and the other is queued': 1,
+  'one of its two runs is queued, and the other is ordered and not queued yet': 2,
+  'a runner has the first of its two runs, and the server died before it ordered the second': 1,
+};
+
+// Every judge may still answer, or its answer waits for its run to end, so the judging waits for it.
+const WAITS_ON: readonly Standing[] = [
+  'it gave its answer and its run goes on',
+  'a runner has its run',
+  'a runner lost its run, which is queued again',
+];
 
 const WAKES: History['looks'] =
   'one server looks while the news of the stop wakes the judging';
@@ -376,7 +408,8 @@ const histories = ASKED.flatMap((asks) =>
 )
   .filter((each) => each.looks !== DIES || isUnneeded(each))
   .filter(
-    ({ asks, standing }) => standing !== ONE_OF_TWO || asks === COMPARISON,
+    ({ asks, standing }) =>
+      APART[standing] === undefined || asks === COMPARISON,
   );
 
 const MINUTE_MS = 60_000;
@@ -789,8 +822,8 @@ const oneJudging = async (asks: Asks) => {
       dies.forEach((each) => each(false));
     },
     // The orders queue their judges' runs, and the runs that were cancelled end their sessions.
-    newsComes: async () => {
-      for (const event of sessions.events.splice(0)) {
+    newsComes: async (atMost = sessions.events.length) => {
+      for (const event of sessions.events.splice(0, atMost)) {
         if (event instanceof AssistSessionOrdered) {
           await assist.enqueueRun({
             runId: event.run.value,
@@ -821,6 +854,13 @@ const oneJudging = async (asks: Asks) => {
         atMost,
       );
     },
+    // As if the server had died before it ordered the last one.
+    neverOrderedTheLast: () => {
+      const last = present([...sessions.stored.keys()].pop());
+
+      sessions.stored.delete(last);
+      sessions.events.pop();
+    },
     answers,
     ends,
     losesItsRunner: () => {
@@ -834,7 +874,7 @@ const oneJudging = async (asks: Asks) => {
       started = 0;
       stopped = STOPS[how].after();
     },
-    after: (): After => ({
+    after: (): Omit<After, 'overAtOnce'> => ({
       judging: row().hasPendingJob
         ? 'still waits'
         : (row().failure?.code ?? 'judged'),
@@ -888,6 +928,35 @@ const REACHED: Readonly<Record<Standing, (bench: Bench) => Promise<void>>> = {
     await asked(bench);
     bench.claims(1);
   },
+  'a runner has one of its two runs, and the other is ordered and not queued yet':
+    async (bench) => {
+      await bench.looks();
+      await bench.newsComes(1);
+      bench.claims();
+      bench.passes(MINUTE_MS);
+    },
+  'one of its two runs gave its answer, and the other is queued': async (
+    bench,
+  ) => {
+    await asked(bench);
+    bench.claims(1);
+    await bench.answers();
+    await bench.ends(false);
+  },
+  'one of its two runs is queued, and the other is ordered and not queued yet':
+    async (bench) => {
+      await bench.looks();
+      await bench.newsComes(1);
+      bench.passes(MINUTE_MS);
+    },
+  'a runner has the first of its two runs, and the server died before it ordered the second':
+    async (bench) => {
+      await bench.looks(DIES);
+      bench.neverOrderedTheLast();
+      await bench.newsComes();
+      bench.passes(LEASE_MS);
+      bench.claims();
+    },
   'a runner lost its run, which is queued again': async (bench) => {
     await asked(bench);
     bench.claims();
@@ -912,11 +981,11 @@ oracleProperty({
   id: 'search-stopped-judgings',
   law: {
     statement:
-      'Once nobody wants a search any more, as a person stopped it or the gate of a finished one, its searches were turned off, or the search of a pattern took its place, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. The comparison of the run with another one is read for its search alone, so it ends whenever that search is wanted no more, however its replay stands: neither of its two judges starts, and where a runner has just one of them, the other is cancelled, that one ends its work, and the comparison ends as stopped before judging. None waits for ever.',
+      'Once nobody wants a search any more, as a person stopped it or the gate of a finished one, its searches were turned off, or the search of a pattern took its place, no judge starts any more on a replay that the stop cut short, or on one at its ceiling: after the next look its queued run is cancelled, once, and the judging ends as stopped before judging, with no other try and no error reported. A judge that a runner took before goes on to its end, though its run may be queued again after a lost runner, and its verdict counts. A judging that others read too goes on: a second judging, a mark of a judge proposal, the work people sent back. So does each judging where the search ended another way, where the replay did not end by it, or where a seed at its ceiling stands as the calibration of its station, but for the marks of the pattern claim, which no calibration reads. The comparison of the run with another one is read for its search alone, so it ends whenever that search is wanted no more, however its replay stands: neither of its two judges starts, and where a runner has just one of them, the other is cancelled, the comparison ends right then as stopped before judging, as no verdict can come any more, and that one ends its work. While one of them is ordered and its run not queued yet, the comparison waits to cancel that one too. None waits for ever.',
     authority:
       "judging-needed.ts: 'Nobody reads a replay that the stop of its search cut short, or one at its ceiling once its search is wanted no more, so its judgings that have not started are not needed. One at its ceiling that measured the station still stands as its calibration, which reads its judgings but not its marks of the pattern claim.' And: 'a second judging also reads the judge, a proposal’s marks prove the proposal, and own work is read by the next calibration too.' runs.port.ts of assist, at cancelUnstarted: 'Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on.' work-change-judgings.service.ts, at withdrawn: 'a server that died after it asked for a session left that one behind.' And of comparisons: 'Two changes are compared side by side for the config pull request of their search alone: no page, check or other search reads the verdict.'",
     limits:
-      'One judging of one run, or one comparison of it, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. That the wake comes sooner than the next look is in its own spec and the database test. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts.',
+      'One judging of one run, or one comparison of it, and a runner that takes a judge only between two looks; one that takes it at the same moment is held off by the version of the run, as search-stops tries. A judge whose server dies while it looks has its answer lost, as before: here the judging then ends unjudged and asks no judge again. Two servers that both work one judging cannot be: the first leases it. That the wake comes sooner than the next look is in its own spec and the database test. The path through the database, the inbox and the money is in replay-stopped-judgings.e2e-spec.ts for judgings; for comparisons, the database and the inbox are in replay-stopped-comparisons.e2e-spec.ts, and no test checks their money.',
   },
   owns: [
     'src/contexts/replays/application/services/wake-unneeded-judgings.service.ts#WakeUnneededJudgings',
@@ -935,7 +1004,7 @@ oracleProperty({
     const { starts, underWay, waits } = STANDINGS[history.standing];
     // The two of a comparison, but for the one a runner has.
     const judges =
-      history.asks === COMPARISON && history.standing !== ONE_OF_TWO ? 2 : 1;
+      APART[history.standing] ?? (history.asks === COMPARISON ? 2 : 1);
     const forgotten =
       STOPS[history.stop].atCeiling &&
       history.asks !== COMPARISON &&
@@ -951,16 +1020,25 @@ oracleProperty({
               : 'stopped-before-judging',
           started: 0,
           cancelled: waits ? judges : 0,
+          overAtOnce:
+            history.looks === DIES || !WAITS_ON.includes(history.standing),
         }
       : forgotten === undefined
-        ? { judging: 'judged', started: starts * judges, cancelled: 0 }
+        ? {
+            judging: 'judged',
+            started: starts * judges,
+            cancelled: 0,
+            overAtOnce: null,
+          }
         : {
             judging: 'stopped-before-judging',
             started: forgotten,
             cancelled: 0,
+            overAtOnce: null,
           };
   },
-  driver: noting(async ({ asks, stop, standing, looks }: History, observe) => {
+  driver: noting(async (history: History, observe) => {
+    const { asks, stop, standing, looks } = history;
     const bench = await oneJudging(asks);
 
     await REACHED[standing](bench);
@@ -974,6 +1052,8 @@ oracleProperty({
     bench.passes(looks === DIES ? LEASE_MS : MINUTE_MS);
     await bench.looks();
 
+    const overAtOnce = isUnneeded(history) ? !bench.waits() : null;
+
     for (let round = 0; round < ENOUGH_ROUNDS; round += 1) {
       await bench.newsComes();
       bench.claims();
@@ -983,7 +1063,7 @@ oracleProperty({
       await bench.looks();
     }
 
-    observe('after', bench.after());
+    observe('after', { ...bench.after(), overAtOnce } satisfies After);
 
     if (bench.errors.length > 0) {
       throw new Error(bench.errors.join('; '));
@@ -1009,7 +1089,12 @@ oracleProperty({
       name: 'a judge starts all the same',
       law: 'only a judge that is still needed starts',
       history: { enumerated: 0 },
-      corrupt: saying('after', { judging: 'judged', started: 1, cancelled: 0 }),
+      corrupt: saying('after', {
+        judging: 'judged',
+        started: 1,
+        cancelled: 0,
+        overAtOnce: true,
+      }),
     },
   ],
 });
