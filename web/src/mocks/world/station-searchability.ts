@@ -110,7 +110,7 @@ export const stationSearchabilityOf = (
     judgeWait: null,
     paused: null,
     judge: {
-      judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+      judgedBy: 'claude-opus-5-5 (high) on profile careful',
       heldBecause: null,
     },
   };
@@ -144,7 +144,7 @@ export const calibrationPlanOf = (
   refusal: null,
   raise: null,
   judge: {
-    judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+    judgedBy: 'claude-opus-5-5 (high) on profile careful',
     heldBecause: null,
   },
 });
