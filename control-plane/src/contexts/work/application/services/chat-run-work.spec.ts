@@ -146,6 +146,7 @@ describe('the work of a chat run', () => {
       defaultBranchIs('main'),
       CLOCK,
       tracesOver(effects),
+      standInsAmong(),
     );
 
     await pushing.pushing();
@@ -232,6 +233,7 @@ describe('the work of a chat run', () => {
         }),
         defaultBranchIs('main'),
         CLOCK,
+        tracesOver(),
         partial<MainChatStandIns>({
           holderOf: async () => chat.id,
           replacedFrom: async () => null,

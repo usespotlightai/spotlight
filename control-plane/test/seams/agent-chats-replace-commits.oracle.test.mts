@@ -11,6 +11,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { defaultBranchIs } from '@work/application/services/run-works.fake-spec';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -154,6 +155,7 @@ const lived = async (steps: readonly Step[]): Promise<readonly string[]> => {
       partial<TaskRepository>({ onBranch: async () => null }),
       defaultBranchIs('main'),
       { now: () => NOW, sleep: async () => {} },
+      tracesOver(),
       standIns,
     ).pushRefusal(WEB, [
       RefUpdate.of({

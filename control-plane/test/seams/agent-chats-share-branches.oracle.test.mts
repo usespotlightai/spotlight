@@ -25,6 +25,7 @@ import { ChatRunWork } from '@work/application/services/chat-run-work';
 import type { CreateTask } from '@work/application/services/create-task';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import type { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { defaultBranchIs } from '@work/application/services/run-works.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -318,6 +319,7 @@ const lived = async (steps: readonly Step[]) => {
         tasks,
         settings,
         clock,
+        tracesOver(),
         standIns,
       ).pushRefusal(WEB, [PUSH]);
 

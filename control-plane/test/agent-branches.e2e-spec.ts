@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import { DrizzleEffects } from '@platform/effects/drizzle-effects';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -16,18 +17,27 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
+import { keyOf } from '@work/application/services/question-key';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
+import { RunTraces } from '@work/application/services/run-traces.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
+import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
@@ -343,6 +353,53 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
     expect(await pushOf(main, more)).toBeNull();
   });
 
+  it('frees the branch of a run that took too long for its question, once it has stopped', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const question = aQuestion();
+    const late = await working(
+      Chat.openThread({
+        id: ChatId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        agent,
+        question,
+        title: ChatTitle.of('Which region?'),
+        now: NOW,
+      }).woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'internal',
+          causes: [
+            {
+              key: keyOf(question.task, question.ask),
+              kind: 'task-asked',
+              subject: 'Which region?',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+        }),
+        NOW,
+      ),
+    );
+
+    // It pushed after Spotlight had decided to stop it.
+    expect(await pushOf(late)).toBeNull();
+    await chats.save(
+      late.tookTooLong('wake_1', ChatMessageBody.of('It took too long.'), NOW),
+    );
+    expect(await pushOf(main)).toBe('fix/retries');
+
+    const stopped = present(await chats.find(late.id));
+
+    expect(stopped.hasCurrentRun(present(late.currentRunId))).toBe(true);
+    await over(stopped);
+
+    expect(await pushOf(main)).toBeNull();
+  });
+
   it.each([1, 2])(
     'checks more pushes at once than a pool of %i has connections, and holds none while it asks GitHub',
     async (max) => {
@@ -370,6 +427,12 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
           context,
         );
         const events = { dispatch: async () => {} };
+        const traces = new RunTraces(
+          new DrizzleEffects(context.db),
+          partial<DispatchRepository>({}),
+          partial<ChatRepository>({}),
+          new DrizzleRunMarks(context),
+        );
         let asked = 0;
         let withTransaction = 0;
         const github = partial<RepositorySettingsPort>({
@@ -381,28 +444,81 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
           },
         });
         const answers = await Promise.all(
-          pushing.map((chat) =>
-            new ChatRunWork(
+          pushing.map(async (chat) => {
+            const work = new ChatRunWork(
               partial<LeasedRunFacts>({ runId: present(chat.currentRunId) }),
               chat,
               new DrizzleChatRepository(context, events),
               new DrizzleTaskRepository(context, events),
               github,
               { now: () => NOW, sleep: async () => {} },
+              traces,
               few,
-            ).pushRefusal(WEB, [
+            );
+            const refusal = await work.pushRefusal(WEB, [
               RefUpdate.of({
                 ref: 'refs/heads/fix/at-once',
                 from: 'a'.repeat(40),
                 to: 'c'.repeat(40),
               }),
-            ]),
-          ),
+            ]);
+
+            if (refusal === null) {
+              await work.pushing();
+            }
+
+            return refusal;
+          }),
         );
 
         expect([asked, withTransaction]).toEqual([pushing.length, 0]);
         // Nothing is still open when the pushes go on to GitHub.
         expect(pool.idleCount).toBe(pool.totalCount);
+
+        // The run whose push goes has a mark, its branch and its commit, and no other one has any of them.
+        const main = (chat: Chat) =>
+          present(
+            pushing.find(
+              ({ scope }) =>
+                scope.isMain && scope.agent?.value === chat.scope.agent?.value,
+            ),
+          ).id;
+        const effects = new DrizzleEffects(database.db);
+
+        expect(
+          await Promise.all(
+            pushing.map(async (chat) => {
+              const runId = present(chat.currentRunId);
+              const branch = {
+                main: main(chat),
+                repository: WEB,
+                branch: Branch.of('fix/at-once'),
+              };
+
+              return {
+                marked: await effects.scopesUnder(RunEffectScopes.ofRun(runId)),
+                branches: (await mains.pushedBy([runId], [branch])).length,
+                commit: await mains.pushedFrom(
+                  chat.id,
+                  branch,
+                  CommitSha.of('c'.repeat(40)),
+                ),
+              };
+            }),
+          ),
+        ).toEqual(
+          pushing.map((chat, at) =>
+            answers[at] === null
+              ? {
+                  marked: [
+                    RunEffectScopes.ofAct(present(chat.currentRunId), 'push'),
+                  ],
+                  branches: 1,
+                  commit: 'this-chat',
+                }
+              : { marked: [], branches: 0, commit: 'another-chat' },
+          ),
+        );
 
         for (const agent of agents) {
           const own = answers.filter((_, at) =>
