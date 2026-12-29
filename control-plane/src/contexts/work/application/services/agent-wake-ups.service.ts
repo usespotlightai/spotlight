@@ -113,8 +113,20 @@ export class AgentWakeUps {
     });
   }
 
-  async causesOf(chatId: ChatId, runId: RunId): Promise<ChatWakeUp['causes']> {
-    return (await this.chats.find(chatId))?.wakeUpOf(runId)?.causes ?? [];
+  // Whose wake-up a run was, and what for. Null where no wake-up started it.
+  async wakeUpOf(
+    chatId: ChatId,
+    runId: RunId,
+  ): Promise<{
+    readonly agent: AgentId;
+    readonly causes: ChatWakeUp['causes'];
+  } | null> {
+    const chat = await this.chats.find(chatId);
+    const wakeUp = chat?.wakeUpOf(runId);
+
+    return chat?.scope.agent && wakeUp
+      ? { agent: chat.scope.agent, causes: wakeUp.causes }
+      : null;
   }
 
   // A person does not wait behind a run that nobody asked for. One that a runner works on takes the message instead. One

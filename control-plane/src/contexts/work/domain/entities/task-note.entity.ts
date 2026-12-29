@@ -14,12 +14,14 @@ import type {
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
+import type { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import type { Resumption } from '@work/domain/value-objects/resumption.vo';
 import type { ReviewComment } from '@work/domain/value-objects/review-comment.vo';
 import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import type { Voice } from '@work/domain/value-objects/voice.vo';
@@ -94,6 +96,10 @@ export class TaskNote {
     readonly tagged: readonly SpeakingAgent[],
     // The last note before a person stopped the run that asked this or waited with it. Null when nobody did.
     readonly stoppedAfter: NotePosition | null,
+    // Why Spotlight asks this itself. Null where a run or a rule of the line asks, on a failure, and where Spotlight did not note it yet.
+    readonly raisedFor: SpotlightQuestion | null,
+    // The agent that had the question first. Null where people had it at once, and where Spotlight did not note it yet.
+    readonly askedFirst: FirstTurn | null,
   ) {}
 
   static of(input: {
@@ -121,6 +127,8 @@ export class TaskNote {
     notice?: string | null;
     tagged?: readonly SpeakingAgent[];
     stoppedAfter?: NotePosition | null;
+    raisedFor?: SpotlightQuestion | null;
+    askedFirst?: FirstTurn | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -208,6 +216,20 @@ export class TaskNote {
       );
     }
 
+    if (input.raisedFor && input.kind !== 'asked') {
+      throw new InconsistentStateError(
+        'task note',
+        `has a reason to ask on a ${input.kind} note`,
+      );
+    }
+
+    if (input.askedFirst && input.kind !== 'asked') {
+      throw new InconsistentStateError(
+        'task note',
+        `was put to an agent first on a ${input.kind} note`,
+      );
+    }
+
     if (input.deferredMove && input.kind !== 'message') {
       throw new InconsistentStateError(
         'task note',
@@ -268,6 +290,8 @@ export class TaskNote {
       notice,
       tagged,
       input.stoppedAfter ?? null,
+      input.raisedFor ?? null,
+      input.askedFirst ?? null,
     );
   }
 
@@ -367,6 +391,25 @@ export class TaskNote {
     return this.with({ stoppedAfter: after });
   }
 
+  // Only the first one counts, whoever has it later.
+  putTo(turn: FirstTurn): TaskNote {
+    return this.askedFirst ? this : this.with({ askedFirst: turn });
+  }
+
+  leftToPeople(at: Date): TaskNote {
+    return this.askedFirst
+      ? this.with({ askedFirst: this.askedFirst.endedAt(at) })
+      : this;
+  }
+
+  /** Adds what Spotlight says under the note, below what it already found there. */
+  withNotice(notice: string): TaskNote {
+    return this.with({
+      body: TaskNoteBody.of(`${this.body.value}\n\n${notice}`),
+      notice: this.notice === null ? notice : `${this.notice}\n\n${notice}`,
+    });
+  }
+
   recurred(as: TaskFailure): TaskNote {
     return this.failure
       ? new TaskNote(
@@ -394,6 +437,8 @@ export class TaskNote {
           this.notice,
           this.tagged,
           this.stoppedAfter,
+          this.raisedFor,
+          this.askedFirst,
         )
       : this;
   }
@@ -437,12 +482,15 @@ export class TaskNote {
     approval?: Approval;
     connectionAsk?: ConnectionAsk;
     stoppedAfter?: NotePosition;
+    askedFirst?: FirstTurn;
+    body?: TaskNoteBody;
+    notice?: string;
   }): TaskNote {
     return new TaskNote(
       this.position,
       this.station,
       this.stationId,
-      this.body,
+      part.body ?? this.body,
       this.at,
       this.voice,
       this.anchor,
@@ -462,9 +510,11 @@ export class TaskNote {
       this.resumption,
       this.suggestsClosing,
       this.move,
-      this.notice,
+      part.notice ?? this.notice,
       this.tagged,
       part.stoppedAfter ?? this.stoppedAfter,
+      this.raisedFor,
+      part.askedFirst ?? this.askedFirst,
     );
   }
 }

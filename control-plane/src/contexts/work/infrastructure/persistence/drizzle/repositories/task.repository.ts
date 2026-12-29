@@ -13,6 +13,7 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -47,6 +48,7 @@ import type { CorrelationKeys } from '@work/domain/value-objects/correlation-key
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
@@ -248,6 +250,11 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     tagged: row.tagged.map((each) => SpeakingAgent.of(each)),
     stoppedAfter:
       row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
+    raisedFor: row.raisedFor,
+    askedFirst:
+      row.askedFirst !== null && row.askedFirstUntil
+        ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
+        : null,
   });
 
 const speakingAgentOf = (
@@ -1386,6 +1393,9 @@ export class DrizzleTaskRepository implements TaskRepository {
             : null,
           suggestsClosing: note.suggestsClosing,
           stoppedAfter: note.stoppedAfter?.value ?? null,
+          raisedFor: note.raisedFor,
+          askedFirst: note.askedFirst?.agent.value ?? null,
+          askedFirstUntil: note.askedFirst?.until ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )
@@ -1402,6 +1412,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           connectionAsk: sql`excluded.connection_ask`,
           closesConversation: sql`excluded.closes_conversation`,
           stoppedAfter: sql`excluded.stopped_after`,
+          askedFirst: sql`excluded.asked_first`,
+          askedFirstUntil: sql`excluded.asked_first_until`,
         },
       });
   }

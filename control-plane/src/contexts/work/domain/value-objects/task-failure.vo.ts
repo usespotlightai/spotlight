@@ -60,6 +60,11 @@ export class TaskFailure {
     return new TaskFailure(source, code, 1);
   }
 
+  /** The hook that reported it. Null where a run failed. */
+  get hook(): string | null {
+    return isOfAHook(this) ? this.source.slice(HOOK.length) : null;
+  }
+
   static rehydrate(input: {
     source: string;
     code: string;

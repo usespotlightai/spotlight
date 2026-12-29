@@ -22,7 +22,10 @@ import {
   TEAM,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import { TaskAsked } from '@work/domain/events/task-asked.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { HandoverFor } from '@work/domain/services/handover-for';
@@ -34,6 +37,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
+import type { Told } from '../support/question-lives';
 import { noting, saying, seen } from './histories';
 
 type Agent = 'juno' | 'milo';
@@ -88,11 +92,18 @@ interface Said {
   readonly follower: Agent | null;
   readonly run: 'works' | 'waits' | 'none';
   readonly waits: boolean;
-  // The question came with a stop, or its run was stopped while it waited.
+  // The question came with a stop, or its run was stopped while it waited, or the station failed again.
   readonly isPeoples: boolean;
+  // It failed, which it had done before the work last went on. Then it is people's as well.
+  readonly fails: boolean;
+  readonly failedBefore: boolean;
   readonly tagged: readonly Agent[];
-  readonly taggedSinceTheStop: readonly Agent[];
+  // Since the question, or since the stop.
+  readonly taggedSince: readonly Agent[];
   readonly first: Agent | null;
+  // The agent that had this question first, and whether people had it since.
+  readonly bound: Agent | null;
+  readonly isBoundOver: boolean;
   readonly toldOfAStop: readonly Agent[];
   // How often an agent was asked to answer first, which costs a turn of it.
   readonly asked: number;
@@ -103,26 +114,45 @@ const begun = (follower: Agent | null): Said => ({
   run: 'works',
   waits: false,
   isPeoples: false,
+  fails: false,
+  failedBefore: false,
   tagged: [],
-  taggedSinceTheStop: [],
+  taggedSince: [],
   first: null,
+  bound: null,
+  isBoundOver: false,
   toldOfAStop: [],
   asked: 0,
 });
 
 const askedFirst = (said: Said, agent: Agent | null): Said =>
-  agent ? { ...said, first: agent, asked: said.asked + 1 } : said;
+  agent
+    ? {
+        ...said,
+        first: agent,
+        bound: said.bound ?? agent,
+        asked: said.asked + 1,
+      }
+    : said;
 
 const goesOn = (said: Said): Said => ({
   ...said,
   run: 'works',
   waits: false,
   isPeoples: false,
+  fails: false,
+  failedBefore: said.failedBefore || said.fails,
+  taggedSince: [],
   first: null,
+  bound: null,
+  isBoundOver: false,
 });
 
 const mayAnswer = (said: Said, agent: Agent): boolean =>
-  said.waits && (!said.isPeoples || said.taggedSinceTheStop.includes(agent));
+  said.waits &&
+  (said.taggedSince.includes(agent) ||
+    // The agent that had the question first cannot answer it any more once it is left to people.
+    (!said.isPeoples && (said.bound !== agent || !said.isBoundOver)));
 
 // The agent's step, or null where it is refused.
 const byAgent = (
@@ -142,7 +172,14 @@ const byAgent = (
     case 'takes over': {
       const taken = { ...said, follower: agent };
 
-      return mayAnswer(taken, agent) ? askedFirst(taken, agent) : taken;
+      // Only a tag since the question gives it a turn of its own. Otherwise it has the turn of the agent before it.
+      if (said.waits && said.taggedSince.includes(agent)) {
+        return said.first === agent ? taken : askedFirst(taken, agent);
+      }
+
+      return said.first === null || !(said.bound !== agent || !said.isBoundOver)
+        ? { ...taken, first: null }
+        : { ...taken, first: agent };
     }
   }
 };
@@ -150,13 +187,12 @@ const byAgent = (
 const withTag = (said: Said, agent: Agent): Said => ({
   ...said,
   tagged: [...new Set([...said.tagged, agent])].sort(),
-  taggedSinceTheStop: said.isPeoples
-    ? [...new Set([...said.taggedSinceTheStop, agent])].sort()
+  taggedSince: said.waits
+    ? [...new Set([...said.taggedSince, agent])].sort()
     : [],
 });
 
-// Null where the step cannot come then, and `refused` where the task does not take it.
-const after = (said: Said, step: Step): Said | 'refused' | null => {
+const stepped = (said: Said, step: Step): Said | 'refused' | null => {
   if (isStop(step)) {
     return said.run === 'works' ||
       (said.run === 'waits' && STOPS_WHILE_WAITING.includes(step))
@@ -165,7 +201,8 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
           run: 'none',
           waits: true,
           isPeoples: true,
-          taggedSinceTheStop: [],
+          taggedSince: [],
+          fails: said.fails || step === 'maya stops the run, which fails',
           first: null,
           toldOfAStop: said.follower
             ? [...said.toldOfAStop, said.follower]
@@ -176,17 +213,21 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
 
   switch (step) {
     case 'the run asks':
-    case 'the run fails':
+    case 'the run fails': {
+      const fails = step === 'the run fails';
+      const again = fails && said.failedBefore;
+      const waiting: Said = {
+        ...said,
+        run: fails ? 'none' : 'waits',
+        waits: true,
+        fails,
+        isPeoples: again,
+      };
+
       return said.run === 'works'
-        ? askedFirst(
-            {
-              ...said,
-              run: step === 'the run asks' ? 'waits' : 'none',
-              waits: true,
-            },
-            said.follower,
-          )
+        ? askedFirst(waiting, again ? null : said.follower)
         : null;
+    }
     // Nobody stopped it, so its question stays with whoever has it.
     case 'the run ends by itself':
       return said.run === 'waits' ? { ...said, run: 'none' } : null;
@@ -209,6 +250,19 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
     case 'milo takes over':
       return byAgent(said, 'milo', 'takes over') ?? 'refused';
   }
+};
+
+// Null where the step cannot come then, and `refused` where the task does not take it.
+const after = (said: Said, step: Step): Said | 'refused' | null => {
+  const next = stepped(said, step);
+
+  return next !== null &&
+    next !== 'refused' &&
+    said.first !== null &&
+    next.first === null &&
+    next.waits
+    ? { ...next, isBoundOver: true }
+    : next;
 };
 
 interface History {
@@ -240,9 +294,10 @@ const HISTORIES: readonly History[] = [null, 'juno' as const].flatMap(
   (follower) =>
     walks(begun(follower), 4)
       .concat(
-        // Longer ones, about a task whose run was stopped at once.
+        // Longer ones, about a task whose run was stopped at once, also while it failed.
         walks(begun(follower), 5).filter(
-          ([first, ...rest]) => first === STOPS[0] && rest.length === 4,
+          ([first, ...rest]) =>
+            (first === STOPS[0] || first === STOPS[5]) && rest.length === 4,
         ),
       )
       .map((steps) => ({ follower, steps })),
@@ -255,6 +310,8 @@ interface Seen {
   readonly first: string | null;
   readonly toldOfAStop: readonly string[];
   readonly asked: number;
+  // What the task tells of who has its question.
+  readonly heard: readonly Told[];
 }
 
 const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
@@ -267,7 +324,19 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       throw new Error(`${step} cannot come then`);
     }
 
+    const before = said;
+
     said = next === 'refused' ? said : next;
+
+    const had = before.first !== null && said.first === null;
+    const heard: readonly Told[] = [
+      ...(!before.waits && said.waits
+        ? [said.first ? ('asks its agent' as const) : ('asks people' as const)]
+        : []),
+      ...(had && said.waits ? ['left' as const] : []),
+      // Only a person takes it. An agent that answers does not.
+      ...(had && step === 'maya answers' ? ['taken' as const] : []),
+    ];
 
     return {
       taken: next !== 'refused',
@@ -276,6 +345,7 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       first: said.first,
       toldOfAStop: said.toldOfAStop,
       asked: said.asked,
+      heard,
     };
   });
 };
@@ -389,14 +459,14 @@ oracleProperty({
   id: 'work-stopped-answers',
   law: {
     statement:
-      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that. A run that ends by itself while it waits leaves its question to whoever had it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
+      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. One that fails where the station had failed before the work last went on leaves it to people too, as failed again, though nobody stopped it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
     authority:
       "The owner's decision that a person's Stop stays with people. task.first-responder.spec.ts: 'asks people at once, and tells its agent once without asking it', 'takes no answer of an agent, not even once it takes the task over', 'takes the answer of the very agent that a person tagged after the stop', 'takes the question that already waits away from its agent' and 'counts only a tag after the last stop'.",
     limits:
       'One task at one station with up to four steps, and five where its run is stopped first. That no agent answers a connection or a task on hold is in task.first-responder.spec.ts, and work-tool-approvals is about approvals, which only people give. After a person closes the question instead of answering it, a new one goes to the agent first again; that is in the spec too. An event that moves the task on by a rule of the line is left out. That the turn and the end of a run know of the stop is in work-taken-turns and hand-over.handler.spec.ts, and that the inbox shows the question is in agent-answers-first.e2e-spec.ts.',
   },
   owns: [
-    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takesAnswerOf',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answerDenied',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.runStoppedByAPerson',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answeredByAgent',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takenOver',
@@ -423,6 +493,7 @@ oracleProperty({
 
     for (const [index, step] of steps.entries()) {
       let taken = true;
+      const heard: Told[] = [];
 
       try {
         task = await changed(task, step, index);
@@ -440,6 +511,15 @@ oracleProperty({
         if (event instanceof TaskAskedAgent) {
           asked += 1;
         }
+        if (event instanceof TaskAsked) {
+          heard.push(event.agentFirst ? 'asks its agent' : 'asks people');
+        }
+        if (event instanceof TaskAskLeftToPeople) {
+          heard.push('left');
+        }
+        if (event instanceof TaskQuestionTaken) {
+          heard.push('taken');
+        }
       }
 
       shown.push({
@@ -449,6 +529,7 @@ oracleProperty({
         first: task.firstResponder?.agent.id.value ?? null,
         toldOfAStop: [...toldOfAStop],
         asked,
+        heard,
       });
     }
 
@@ -479,6 +560,7 @@ oracleProperty({
           first: null,
           toldOfAStop: ['juno'],
           asked: 0,
+          heard: ['asks people'],
         },
         {
           taken: true,
@@ -487,6 +569,7 @@ oracleProperty({
           first: null,
           toldOfAStop: ['juno'],
           asked: 0,
+          heard: [],
         },
       ]),
     },

@@ -177,6 +177,23 @@ describe('AgentWakeUps', () => {
     ]);
   });
 
+  it('says whose wake-up a run was, and what for', async () => {
+    const { causes } = admitted({ kind: 'main', reference: null });
+    const chat = idle()
+      .woken(
+        ChatWakeUp.of({ reference: 'wake_1', trust: 'internal', causes }),
+        NOW,
+      )
+      .assignRun(RUN, NOW, setup);
+    const { waking } = wakeUpsOf(chat);
+
+    expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({
+      agent: AgentId.of('agent_juno'),
+      causes: [{ kind: 'routine', key: 'routine:routine_1:1' }],
+    });
+    expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
+  });
+
   it('counts a summary against the ceiling of the agent', async () => {
     const chat = idle().summarize(RUN, 'quiet');
     const { waking, charge, wakeUps } = wakeUpsOf(chat);

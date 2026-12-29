@@ -1,5 +1,6 @@
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 
@@ -19,6 +20,8 @@ export type ResolvedHandover =
       readonly failure: TaskFailure | null;
       readonly suggestsClosing: boolean;
       readonly asked: boolean;
+      // Why Spotlight asks, where neither the run nor a failure does.
+      readonly raisedFor?: SpotlightQuestion;
     })
   | (HandoverNote & { readonly kind: 'done' })
   | (HandoverNote & { readonly kind: 'pass'; readonly stationId: StationId });
@@ -45,6 +48,9 @@ export const ResolvedHandover = {
     stopped: true,
   }),
 
+  raisedFor: (handover: ResolvedHandover): SpotlightQuestion | null =>
+    handover.kind === 'review' ? (handover.raisedFor ?? null) : null,
+
   suggestsClosing: (handover: ResolvedHandover): boolean =>
     handover.kind === 'review' && handover.suggestsClosing,
 
@@ -53,6 +59,7 @@ export const ResolvedHandover = {
     account: TaskNoteBody | null = null,
     attachments: readonly Attachment[] = [],
     suggestsClosing = false,
+    raisedFor: SpotlightQuestion | null = null,
   ): ResolvedHandover => ({
     kind: 'review',
     body,
@@ -61,6 +68,7 @@ export const ResolvedHandover = {
     failure: null,
     suggestsClosing,
     asked: false,
+    ...(raisedFor === null ? {} : { raisedFor }),
   }),
 
   asked: (

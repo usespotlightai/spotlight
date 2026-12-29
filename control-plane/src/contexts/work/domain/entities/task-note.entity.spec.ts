@@ -235,6 +235,18 @@ describe('a station’s note with what Spotlight found under it (R11-P3-59)', ()
     expect(aNote().ownWords).toBe('Reproduced on restart.');
   });
 
+  it('keeps its own words apart from each notice that is added', () => {
+    const note = aNote({
+      body: TaskNoteBody.of(`Rebase onto the base branch.\n\n${NOTICE}`),
+      notice: NOTICE,
+    }).withNotice('**The checks failed again.**');
+
+    expect(note.body.value).toBe(
+      `Rebase onto the base branch.\n\n${NOTICE}\n\n**The checks failed again.**`,
+    );
+    expect(note.ownWords).toBe('Rebase onto the base branch.');
+  });
+
   it('never carries a notice its body does not end with', () => {
     expect(() => aNote({ notice: NOTICE })).toThrow(InconsistentStateError);
   });

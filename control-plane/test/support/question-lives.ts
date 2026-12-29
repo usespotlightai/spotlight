@@ -74,7 +74,51 @@ export const QUESTION_LIVES: readonly QuestionLife[] = [
   [AGENT, LEAVES, TAKES_LATER, ANSWERS],
   [AGENT, LEAVES, LEAVES_AGAIN],
   [AGENT, LEAVES, LEAVES_AGAIN, PERSON],
+  // Each time a person tags an agent there, that one can have it, and leave it or answer it.
+  ...([PEOPLE, AGENT] as const).flatMap((had): readonly QuestionLife[] => [
+    [had, LEAVES, LEAVES_AGAIN, ANSWERS],
+    [had, LEAVES, LEAVES_AGAIN, TAKES_LATER],
+    [had, LEAVES, LEAVES_AGAIN, ANSWERS, CORRECTS],
+  ]),
+  [PEOPLE, LEAVES, TAKES_LATER],
+  [PEOPLE, LEAVES, LEAVES_AGAIN],
+  [PEOPLE, LEAVES, LEAVES_AGAIN, PERSON],
 ];
+
+// What a task told of one question, in its own order.
+export type Told =
+  | 'asks people'
+  | 'asks its agent'
+  | 'left'
+  | 'taken'
+  | 'answered'
+  | 'corrected';
+
+const WORDS: Readonly<Record<Told, readonly [Step, Step]>> = {
+  'asks people': [PEOPLE, PEOPLE],
+  'asks its agent': [AGENT, AGENT],
+  left: [LEAVES, LEAVES_AGAIN],
+  taken: [TAKES, TAKES_LATER],
+  answered: [ANSWERS, ANSWERS],
+  corrected: [CORRECTS, CORRECTS],
+};
+
+const KNOWN = new Set(QUESTION_LIVES.map((life) => life.join()));
+
+// The lives above have it, so what they check holds for it too. A step that comes again counts once.
+export const isKnownLife = (told: readonly Told[]): boolean => {
+  const life: Step[] = [];
+
+  for (const each of told) {
+    const step = WORDS[each][life.includes(LEAVES) ? 1 : 0];
+
+    if (!life.includes(step)) {
+      life.push(step);
+    }
+  }
+
+  return KNOWN.has(life.join());
+};
 
 export const MINUTE = 60_000;
 
@@ -84,8 +128,8 @@ const NEVER_BEFORE: Readonly<Record<Step, number>> = {
   [TAKES]: 4,
   [BY_ANSWERING]: 4,
   [LEAVES]: 15,
-  [TAKES_LATER]: 20,
-  [LEAVES_AGAIN]: 25,
+  [LEAVES_AGAIN]: 20,
+  [TAKES_LATER]: 25,
   [PERSON]: 30,
   [ANSWERS]: 40,
   [LEAVES_ANSWERED]: 45,
