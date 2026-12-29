@@ -128,6 +128,37 @@ describe('calibrationCaveatText', () => {
     );
   });
 
+  it('says that the calibration is paused instead of what it does next, or asking for one', () => {
+    expect(
+      calibrationCaveatText(
+        {
+          kind: 'replay-borderline',
+          borderlines: [{ figure: 'success', count: 13, of: 20 }],
+          minSuccess: 0.7,
+          maxSentBackSuccess: 0.5,
+          maxDiscordance: 0.2,
+        },
+        'paused',
+      ),
+    ).toMatch(
+      /needs at least 70%\)\. The calibration that reads it again is paused; its replay scores may track/,
+    );
+    expect(calibrationCaveatText({ kind: 'replay-unread' }, 'paused')).toMatch(
+      /^Not calibrated: .* The calibration that reads it is paused\.$/,
+    );
+    expect(
+      calibrationCaveatText(
+        {
+          kind: 'replay-previous-judge',
+          measuredAt: new Date('2027-01-03T12:00:00Z'),
+        },
+        'paused',
+      ),
+    ).toMatch(
+      /^Calibrated under the previous judge: .* The calibration that reads it is paused\.$/,
+    );
+  });
+
   it('asks for a calibration when none measures, whatever else waits (DOP-74)', () => {
     expect(calibrationCaveatText({ kind: 'replay-unread' }, 'growing')).toMatch(
       /Start a calibration of the station to read it\.$/,

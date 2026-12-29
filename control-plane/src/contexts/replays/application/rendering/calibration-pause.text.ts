@@ -24,8 +24,7 @@ export const calibrationPauseText = (pause: CalibrationPause): string => {
   }
 };
 
-// One sentence on when it resumes.
-export const calibrationPauseTodo = (pause: CalibrationPause): string => {
+const resumesOnce = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
       return 'It resumes once the line’s search month has room.';
@@ -35,3 +34,12 @@ export const calibrationPauseTodo = (pause: CalibrationPause): string => {
       return 'It resumes once a run of the live config is priced.';
   }
 };
+
+// When it resumes, after what it holds up: searches of the station, while they wait for it.
+export const calibrationPauseTodo = (
+  pause: CalibrationPause,
+  holdsSearches = false,
+): string =>
+  holdsSearches
+    ? `Searches at this station wait until this calibration finishes or someone stops it. ${resumesOnce(pause)}`
+    : resumesOnce(pause);
