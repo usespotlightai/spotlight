@@ -60,6 +60,7 @@ const begun = (place = WakeUpPlace.main) => {
     { standingOn: async () => ANN, standingsIn: async () => [ANN] },
     ceiling,
     routines.port,
+    { after: async () => [] },
     new RequestWakeUps(
       agents.port,
       ceiling,

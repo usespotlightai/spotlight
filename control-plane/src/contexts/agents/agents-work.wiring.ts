@@ -14,6 +14,10 @@ import { AGENT_SPENDING } from '@agents/application/ports/agent-spending.port';
 import { HAPPENINGS } from '@agents/application/ports/happenings.port';
 import { NOTEBOOKS } from '@agents/application/ports/notebooks.port';
 import { PEOPLE, type PeoplePort } from '@agents/application/ports/people.port';
+import {
+  ROUTINE_WAKE_UPS,
+  type RoutineWakeUpsPort,
+} from '@agents/application/ports/routine-wake-ups.port';
 import { ROUTINES } from '@agents/application/ports/routines.port';
 import { WAKE_UPS } from '@agents/application/ports/wake-ups.port';
 import { ListNotebookRevisionsHandler } from '@agents/application/queries/handlers/list-notebook-revisions.handler';
@@ -62,6 +66,7 @@ import {
   type WakeUpRepository,
 } from '@agents/domain/repositories/wake-up.repository';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
+import { DrizzleRoutineWakeUps } from '@agents/infrastructure/persistence/drizzle/readers/routine-wake-ups.reader';
 import { DrizzleAgentSpends } from '@agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository';
 import { DrizzleNotebooks } from '@agents/infrastructure/persistence/drizzle/repositories/notebook.repository';
 import { DrizzleRoutines } from '@agents/infrastructure/persistence/drizzle/repositories/routine.repository';
@@ -111,6 +116,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
   { provide: WAKE_UP_REPOSITORY, useClass: DrizzleWakeUps },
   { provide: AGENT_SPEND_REPOSITORY, useClass: DrizzleAgentSpends },
   { provide: ROUTINE_REPOSITORY, useClass: DrizzleRoutines },
+  { provide: ROUTINE_WAKE_UPS, useClass: DrizzleRoutineWakeUps },
   {
     provide: AgentCeiling,
     inject: [AGENT_REPOSITORY, AGENT_SPEND_REPOSITORY, CLOCK],
@@ -212,6 +218,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       AgentCeiling,
       ROUTINE_REPOSITORY,
+      ROUTINE_WAKE_UPS,
       RequestWakeUps,
       CLOCK,
     ],
@@ -220,6 +227,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       ceiling: AgentCeiling,
       routines: RoutineRepository,
+      wakeUps: RoutineWakeUpsPort,
       requests: RequestWakeUps,
       clock: ClockPort,
     ) =>
@@ -228,6 +236,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
         people,
         ceiling,
         routines,
+        wakeUps,
         requests,
         CALENDAR,
         clock,

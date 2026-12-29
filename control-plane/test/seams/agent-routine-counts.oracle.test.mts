@@ -2,7 +2,8 @@
 // ask whether to go on?
 //
 //   it fails, it fails, it fails    // → it pauses
-//   it fails, it fails, that is told again    // → it goes on
+//   it fails, it fails, the first of them is told again    // → it goes on
+//   it fails unheard, it speaks, it fails, it fails, the first is told    // → it goes on
 //   ten turns with nothing to say    // → she asks once, when she planned it herself
 import { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
@@ -11,6 +12,7 @@ import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -29,9 +31,18 @@ const ENDS = [
 
 type End = (typeof ENDS)[number];
 
+const UNHEARD = {
+  'fails, and the news is late': 'failed',
+  'speaks, and the news is late': 'spoke',
+} as const satisfies Record<string, End>;
+
 const STEPS = [
   ...ENDS,
-  'told again',
+  'fails, and the news is late',
+  'speaks, and the news is late',
+  // For the first time, or again.
+  'the last turn is told',
+  'the first turn is told',
   'Ann resumes it',
   'Ann changes it',
 ] as const;
@@ -42,6 +53,14 @@ const BEFORE = {
   'a new routine': [],
   'two failures': ['failed', 'failed'],
   'a paused one': ['failed', 'failed', 'failed'],
+  'one that failed twice while it was paused, and was resumed': [
+    'failed',
+    'failed',
+    'failed',
+    'failed',
+    'failed',
+    'Ann resumes it',
+  ],
   'eight quiet turns': Array.from({ length: 8 }, () => 'quiet' as const),
 } as const satisfies Record<string, readonly Step[]>;
 
@@ -59,8 +78,8 @@ interface Expected {
   readonly paused: boolean;
   readonly toldPaused: number;
   readonly asked: number;
-  // How the last turn ended, and whether it counted. A paused routine counts nothing.
-  readonly last: { readonly end: End; readonly counted: boolean } | null;
+  // How the turns ended that nobody heard of yet, oldest first.
+  readonly unheard: readonly End[];
 }
 
 const BEGUN: Expected = {
@@ -69,12 +88,13 @@ const BEGUN: Expected = {
   paused: false,
   toldPaused: 0,
   asked: 0,
-  last: null,
+  unheard: [],
 };
 
-const ended = (so: Expected, by: History['by'], end: End): Expected => {
+// A paused routine counts nothing.
+const counted = (so: Expected, by: History['by'], end: End): Expected => {
   if (so.paused) {
-    return { ...so, last: { end, counted: false } };
+    return so;
   }
 
   const failed = end !== 'quiet' && end !== 'spoke';
@@ -83,19 +103,29 @@ const ended = (so: Expected, by: History['by'], end: End): Expected => {
   const pauses = failures === 3;
 
   return {
+    ...so,
     failures,
     quiet,
     paused: pauses,
     toldPaused: so.toldPaused + (pauses ? 1 : 0),
     asked: so.asked + (by === 'Juno' && quiet === 10 ? 1 : 0),
-    last: { end, counted: true },
   };
 };
 
+const heard = (so: Expected, by: History['by']): Expected =>
+  so.unheard.reduce<Expected>((now, end) => counted(now, by, end), {
+    ...so,
+    unheard: [],
+  });
+
 const mustBecome = (so: Expected, by: History['by'], step: Step): Expected => {
   switch (step) {
-    case 'told again':
-      return !so.last || so.last.counted ? so : ended(so, by, so.last.end);
+    case 'fails, and the news is late':
+    case 'speaks, and the news is late':
+      return { ...so, unheard: [...so.unheard, UNHEARD[step]] };
+    case 'the last turn is told':
+    case 'the first turn is told':
+      return heard(so, by);
     case 'Ann resumes it':
       return so.paused ? { ...so, failures: 0, quiet: 0, paused: false } : so;
     case 'Ann changes it':
@@ -106,11 +136,21 @@ const mustBecome = (so: Expected, by: History['by'], step: Step): Expected => {
     case 'no run':
     case 'lost run':
     case 'lost chat':
-      return ended(so, by, step);
+      return heard({ ...so, unheard: [...so.unheard, step] }, by);
   }
 };
 
 // ---- What happens ----
+
+// What the wake-up of each is stored as.
+const STORED = {
+  quiet: 'quiet',
+  spoke: 'spoke',
+  failed: 'failed',
+  'no run': 'lapsed',
+  'lost run': 'lapsed',
+  'lost chat': 'cancelled',
+} as const satisfies Record<End, string>;
 
 const happens = async ({ by, before, steps }: History) => {
   const world = new RoutinesOfJuno('2027-01-04T12:00:00Z');
@@ -128,11 +168,21 @@ const happens = async ({ by, before, steps }: History) => {
         : { kind: 'person', userId: ANN_ID },
   });
   const itself = { agentId: JUNO.id, routineId: id, viewer: ANN_ID };
-  let turn = 0;
-  let last: End | null = null;
+  const turns: End[] = [];
 
-  const tell = async (end: End): Promise<void> => {
-    const wakeUp = WakeUpId.of(`wake_${turn}`);
+  const goes = (end: End): void => {
+    turns.push(end);
+    world.ends(id, `${turns.length}`, STORED[end]);
+  };
+
+  const tell = async (turn: number): Promise<void> => {
+    const end = itemAt(turns, turn - 1);
+
+    if (!end) {
+      return;
+    }
+
+    const wakeUp = WakeUpId.of(`wake_${id}_${turn}`);
     const causes = [
       // Something else woke her with it, which concerns no routine.
       WakeUpCause.of({
@@ -166,7 +216,7 @@ const happens = async ({ by, before, steps }: History) => {
         new WakeUpCancelled(wakeUp, JUNO, WakeUpPlace.main, causes, world.now),
       );
     } else {
-      await server.count(wakeUp, causes, end);
+      await server.count(causes);
     }
   };
 
@@ -174,8 +224,15 @@ const happens = async ({ by, before, steps }: History) => {
     world.after(60);
 
     switch (step) {
-      case 'told again':
-        await (last && tell(last));
+      case 'fails, and the news is late':
+      case 'speaks, and the news is late':
+        goes(UNHEARD[step]);
+        break;
+      case 'the last turn is told':
+        await tell(turns.length);
+        break;
+      case 'the first turn is told':
+        await tell(1);
         break;
       case 'Ann resumes it':
         await world.app.resume(itself);
@@ -193,9 +250,8 @@ const happens = async ({ by, before, steps }: History) => {
       case 'no run':
       case 'lost run':
       case 'lost chat':
-        turn += 1;
-        last = step;
-        await tell(step);
+        goes(step);
+        await tell(turns.length);
     }
   }
 
@@ -215,16 +271,16 @@ oracleProperty({
   id: 'agent-routine-counts',
   law: {
     statement:
-      'A routine pauses after three turns in a row that failed, and says so once. A turn without a run, or whose run or team chat got lost, failed too. After ten turns in a row with nothing to say, an agent asks once whether to go on with a routine that it planned itself, and never about one that a person planned. The end of a turn counts once, also when it is told again. A person who resumes or changes the routine lets it begin anew.',
+      'A routine pauses after three turns in a row that failed, and says so once. A turn without a run, or whose run or team chat got lost, failed too. After ten turns in a row with nothing to say, an agent asks once whether to go on with a routine that it planned itself, and never about one that a person planned. Each turn counts once, in the order in which the turns took place, whenever and however often its end is told: as soon as anything is told, all that ended by then counts. What ended while the routine was paused does not count, unless it is told only after a person resumed it. A person who resumes or changes the routine lets it begin anew.',
     authority:
-      'Routine.countTurn: ‘It pauses after three failures, and asks after ten turns with nothing to say.’ Its field: ‘The last wake-up whose end it counted, so that one told twice counts once.’ Routine.resume: ‘Lets it go on after it paused itself.’ The routine spec: ‘pauses after three failures in a row, and goes on when somebody resumes it’.',
+      'Routine.countTurns: ‘It pauses after three failures, and asks after ten turns with nothing to say.’ RoutineTurns.count: ‘The news of several can come late, twice or out of order, so it counts all that ended by now and were not counted yet, in the order in which they took place.’ Routine.resume: ‘Lets it go on after it paused itself.’ The routine spec: ‘pauses after three failures in a row, and goes on when somebody resumes it’.',
     limits:
-      'Known fault, left out: only the end of the last turn is known again, so the end of an older one that is told after it counts twice. A turn that ends while the routine is paused does not count then; told again after somebody resumed it, it counts. Whether a changed routine must forget its failures is written down nowhere.',
+      'The wake-ups that ended come from the oracle; that the database finds those after the last one that counted is a test on the database, and that a turn waits for an older one that is still open is a unit test. One wake-up has one turn. Whether a changed routine must forget its failures is written down nowhere.',
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.count',
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.loseConversation',
-    'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.countTurn',
+    'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.countTurns',
     'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.resume',
   ],
   histories: (['Juno', 'Ann'] as const).flatMap((by) =>
@@ -233,10 +289,11 @@ oracleProperty({
         'a new routine',
         'two failures',
         'a paused one',
+        'one that failed twice while it was paused, and was resumed',
         'eight quiet turns',
       ] as const
     ).flatMap((before) =>
-      sequences(STEPS, by === 'Juno' && before !== 'a new routine' ? 4 : 3).map(
+      sequences(STEPS, by === 'Juno' && before === 'two failures' ? 4 : 3).map(
         (steps): History => ({
           by,
           before,

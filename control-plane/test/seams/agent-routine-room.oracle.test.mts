@@ -6,10 +6,7 @@
 import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 import { TooManyRoutinesError } from '@agents/domain/exceptions/too-many-routines.error';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
-import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
-import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
-import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -110,20 +107,8 @@ const has = async (
       ? planned(world, { at: new Date('2028-01-04T13:00:00Z') }, true)
       : planned(world, YEARLY));
 
-    for (const time of kind === 'paused routines' ? ['1', '2', '3'] : []) {
-      await world.server().count(
-        WakeUpId.of(`${id}_${time}`),
-        [
-          WakeUpCause.of({
-            kind: 'routine',
-            key: `${id}_${time}`,
-            subject: 'Look',
-            instruction: null,
-            routine: RoutineId.of(id),
-          }),
-        ],
-        'failed',
-      );
+    if (kind === 'paused routines') {
+      await world.failsThreeTimes(id);
     }
   }
 };

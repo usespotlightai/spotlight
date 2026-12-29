@@ -25,6 +25,10 @@ import type { AgentRepository } from '@agents/domain/repositories/agent.reposito
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import type { RoutineWakeUp } from '@agents/domain/value-objects/ended-turn.vo';
+import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
+import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -214,11 +218,17 @@ class WakeUps {
   }
 }
 
+type Ended = 'quiet' | 'spoke' | 'failed' | 'lapsed' | 'cancelled';
+
 /** The part of Spotlight that knows the routines of Juno. */
 export class RoutinesOfJuno {
   readonly routines = new Routines();
 
   readonly wakeUps = new WakeUps();
+
+  // The wake-ups of routines that are over, oldest first.
+  private readonly over: (RoutineWakeUp & { readonly routineId: string })[] =
+    [];
 
   agent: Agent | null = juno();
 
@@ -296,6 +306,18 @@ export class RoutinesOfJuno {
       },
       ceiling,
       this.routines.port,
+      {
+        after: async ({ agentId, routineId }, last) => {
+          const all = this.over.filter(
+            (each) =>
+              agentId.equals(JUNO.id) && each.routineId === routineId.value,
+          );
+
+          return all.slice(
+            last ? all.findIndex(({ id }) => id.equals(last)) + 1 : 0,
+          );
+        },
+      },
       new RequestWakeUps(
         this.agents,
         ceiling,
@@ -307,6 +329,37 @@ export class RoutinesOfJuno {
       CALENDAR,
       this.clock,
     );
+  }
+
+  /** A turn of a routine is over. Nobody has heard of it yet. */
+  ends(routineId: string, turn: string, how: Ended): void {
+    const id = WakeUpId.of(`wake_${routineId}_${turn}`);
+    const isLost = how === 'lapsed' || how === 'cancelled';
+
+    this.over.push({
+      routineId,
+      id,
+      state: isLost ? how : 'ended',
+      outcome: isLost ? null : how,
+    });
+  }
+
+  /** Its next three turns fail, and each is told. */
+  async failsThreeTimes(routineId: string): Promise<void> {
+    for (let time = 0; time < 3; time += 1) {
+      const turn = `${this.over.length + 1}`;
+
+      this.ends(routineId, turn, 'failed');
+      await this.server().count([
+        WakeUpCause.of({
+          kind: 'routine',
+          key: `routine:${routineId}:${turn}`,
+          subject: 'Look',
+          instruction: null,
+          routine: RoutineId.of(routineId),
+        }),
+      ]);
+    }
   }
 
   after(minutes: number): void {

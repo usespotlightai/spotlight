@@ -7,10 +7,7 @@
 import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
-import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
-import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
-import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -263,7 +260,6 @@ const answerOf = async (
 
 const happens = async (steps: readonly Step[]) => {
   const world = new RoutinesOfJuno(new Date(BEGINS).toISOString());
-  const server = world.server();
   const by = { kind: 'person', userId: ANN_ID } as const;
   const own = await world.app.plan({
     agentId: JUNO.id,
@@ -279,7 +275,6 @@ const happens = async (steps: readonly Step[]) => {
   const answers: Answer[] = [];
   let version = 1;
   let before = world.agent;
-  let failed = 0;
 
   const declaredOne = () => {
     const found = [...world.routines.rows.values()].find(
@@ -330,21 +325,8 @@ const happens = async (steps: readonly Step[]) => {
       case 'it fails three times': {
         const routine = declaredOne();
 
-        for (let time = 0; routine && time < 3; time += 1) {
-          failed += 1;
-          await server.count(
-            WakeUpId.of(`wake_${failed}`),
-            [
-              WakeUpCause.of({
-                kind: 'routine',
-                key: `turn_${failed}`,
-                subject: 'Red main',
-                instruction: null,
-                routine: RoutineId.of(routine.id.value),
-              }),
-            ],
-            'failed',
-          );
+        if (routine) {
+          await world.failsThreeTimes(routine.id.value);
         }
         break;
       }

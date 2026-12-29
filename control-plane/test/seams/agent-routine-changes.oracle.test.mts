@@ -4,9 +4,6 @@
 //   Ann moves it to New York    // → due at nine there
 //   Ben changes what Ann planned in her private chat    // → no such routine
 import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
-import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
-import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
-import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -246,20 +243,8 @@ const planned = async ({ chat, begins }: History) => {
     by: { kind: 'person', userId: ANN_ID },
   });
 
-  for (const time of begins === 'paused' ? ['1', '2', '3'] : []) {
-    await world.server().count(
-      WakeUpId.of(`wake_${time}`),
-      [
-        WakeUpCause.of({
-          kind: 'routine',
-          key: time,
-          subject: 'Look',
-          instruction: null,
-          routine: RoutineId.of(id),
-        }),
-      ],
-      'failed',
-    );
+  if (begins === 'paused') {
+    await world.failsThreeTimes(id);
   }
 
   return { world, id };
