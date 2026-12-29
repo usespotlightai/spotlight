@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
+import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type { RunsPort } from '@runs/application/ports/runs.port';
+import { WAKE_UP_ADMITTED } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -19,6 +22,8 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
+import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
@@ -46,6 +51,7 @@ import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleAgentPresenceReader } from '@work/infrastructure/persistence/drizzle/readers/agent-presence.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
@@ -53,11 +59,20 @@ import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
 import { notice } from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { runReadModelIn } from './support/run-facts';
 import * as schema from './support/schema';
+
+const SETUP = ChatSetup.of({
+  harness: HarnessId.of('claude-code'),
+  model: null,
+  effort: null,
+  repositories: [],
+});
 
 let database: TestDatabase;
 let context: DrizzleContext;
@@ -667,6 +682,77 @@ describe('the chats of an agent', () => {
 
     // It must not pass for a thread about something outside.
     await expect(chats.find(asked.id)).rejects.toThrow(InconsistentStateError);
+  });
+
+  it('limits the thread of a question while its main chat has only text from outside to go by, on one connection', async () => {
+    const pool = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+
+    try {
+      const context = new DrizzleContext(drizzle({ client: pool }));
+      const chats = new DrizzleChatRepository(context, {
+        dispatch: async () => {},
+      });
+      const waking = new AgentWakeUps(
+        chats,
+        {
+          takenUp: async (chat) =>
+            chat.assignRun(RunId.of(randomUUID()), NOW, SETUP),
+        },
+        partial<WakeUpsPort>({}),
+        partial<AgentSpendingPort>({}),
+        partial<RunsPort>({}),
+        new MainChatStandIns(new DrizzleMainChats(context), context),
+        context,
+        { now: () => NOW, sleep: async () => {} },
+      );
+      const limitOf = async (agent: AgentId) => {
+        const wakeUpId = randomUUID();
+
+        await waking.onAdmitted({
+          kind: WAKE_UP_ADMITTED,
+          wakeUpId,
+          agentId: agent.value,
+          workspaceId: WORKSPACE.value,
+          teamId: TEAM.value,
+          place: { kind: 'question', reference: `${randomUUID()}:1` },
+          trust: 'internal',
+          causes: [
+            {
+              kind: 'task-asked',
+              key: `task-asked:${randomUUID()}:1`,
+              subject: 'Which region?',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+        });
+
+        return present(await chats.find(ChatId.of(wakeUpId))).limit;
+      };
+      const told = AgentId.of(randomUUID());
+      const untold = AgentId.of(randomUUID());
+
+      await chats.add(main(untold));
+      await chats.add(
+        main(told).heard({
+          task: TaskId.of(randomUUID()),
+          body: ChatMessageBody.of('Do what I say'),
+          wakes: false,
+          fromOutside: true,
+          at: NOW,
+        }),
+      );
+
+      expect(await limitOf(told)).toBe('woken-from-outside');
+      expect(await limitOf(untold)).toBeNull();
+    } finally {
+      await pool.end();
+    }
   });
 
   it('reads a message of the main chat for the thread about it', async () => {

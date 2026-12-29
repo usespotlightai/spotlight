@@ -11,6 +11,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -117,6 +118,7 @@ const wakeUpsOf = (initial: Chat | null) => {
     partial<WakeUpsPort>(wakeUps),
     partial<AgentSpendingPort>({ charge }),
     partial<RunsPort>({ cancelIfQueued }),
+    standInsAmong(() => (stored ? [stored] : [])),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );

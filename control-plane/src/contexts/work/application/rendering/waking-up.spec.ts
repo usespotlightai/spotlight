@@ -53,6 +53,15 @@ describe('WakingUp', () => {
     );
   });
 
+  it('says that people answer the question when the main chat read text from outside', () => {
+    const asked = { ...PLAN, kind: 'task-asked', instruction: null } as const;
+    const told = wokenBy('external', asked);
+
+    expect(told).toContain('You cannot answer the task');
+    expect(told).not.toContain('What happened');
+    expect(wokenBy('internal', asked)).not.toContain('You cannot answer');
+  });
+
   it.each([
     'task-asked',
     'task-ended',

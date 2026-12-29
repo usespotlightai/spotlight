@@ -25,6 +25,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -278,6 +279,7 @@ const lived = async (steps: readonly Step[]): Promise<World> => {
     }),
     partial<AgentSpendingPort>({}),
     partial<RunsPort>({}),
+    standInsAmong(() => chats.values()),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );
