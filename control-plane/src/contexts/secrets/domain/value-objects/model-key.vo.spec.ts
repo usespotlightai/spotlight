@@ -35,7 +35,7 @@ describe('ModelKey', () => {
   ])('refuses %s, without a word of what was given', (_what, raw) => {
     expect(() => ModelKey.of(raw)).toThrow(InvalidModelKeyError);
     expect(new InvalidModelKeyError().message).toBe(
-      'This is not an Anthropic API key (sk-ant-api…) or an OpenAI API key (sk-proj-…).',
+      'This isn’t an Anthropic API key (sk-ant-api…) or an OpenAI API key (sk-proj-…).',
     );
   });
 });

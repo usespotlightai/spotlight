@@ -6,8 +6,8 @@ export class ModelKeyRefusedError extends ApplicationError {
   constructor(provider: string, because: 'refused' | 'no-models') {
     super(
       because === 'refused'
-        ? `${provider} does not accept this key.`
-        : `${provider} does not let this key read its models.`,
+        ? `${provider} doesn’t accept this key.`
+        : `${provider} doesn’t let this key read its models.`,
     );
     this.name = 'ModelKeyRefusedError';
   }

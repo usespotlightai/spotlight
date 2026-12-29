@@ -256,7 +256,7 @@ const resourceHandlers = [
       const { key } = await request.json();
 
       if (key.includes('refused')) {
-        return problem(422, 'Anthropic does not accept this key.');
+        return problem(422, 'Anthropic doesn’t accept this key.');
       }
 
       const host = key.startsWith('sk-ant-')

@@ -1091,6 +1091,31 @@ describe('platform runner pool (e2e)', () => {
       );
     });
 
+    it('gives an agent that was added while nothing could run it a harness once the pool is enabled', async () => {
+      await setPlatformPool(app, false).expect(200);
+      const { id, harness } = bodyOf<{ id: string; harness: string | null }>(
+        await http()
+          .post(`/api/teams/${workspaceId}/agents`)
+          .set(TEST_USER_HEADER, owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ name: 'Juno' })
+          .expect(201),
+      );
+
+      expect(harness).toBeNull();
+
+      await setPlatformPool(app, true).expect(200);
+
+      await eventually(async () => {
+        const read = await http()
+          .get(`/api/agents/${id}`)
+          .set(TEST_USER_HEADER, owner)
+          .expect(200);
+
+        return bodyOf<{ harness: string | null }>(read).harness;
+      });
+    });
+
     it('allows the platform pool secrets and review work, leaving enabled as it is, and records the change', async () => {
       await served(app)
         .put(`/api/admin/workspaces/${workspaceId}/platform-pool`)

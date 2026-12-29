@@ -538,7 +538,7 @@ export const ModelKeyRefused: Story = {
   play: async ({ canvas, userEvent }) => {
     await giveKey({ canvas, userEvent }, 'sk-ant-api03-refused');
     await expect(await canvas.findByRole('alert')).toHaveTextContent(
-      'Anthropic does not accept this key.',
+      'Anthropic doesn’t accept this key.',
     );
     await expect(canvas.getByLabelText('API key')).toBeInvalid();
   },

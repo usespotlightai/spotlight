@@ -295,7 +295,7 @@ describe('the model key of a workspace on the platform pool (e2e)', () => {
 
     expect(refused.status).toBe(422);
     expect(bodyOf<{ message: string }>(refused).message).toBe(
-      'Anthropic does not accept this key.',
+      'Anthropic doesn’t accept this key.',
     );
     expect(unanswered.status).toBe(502);
     expect(`${refused.text}${unanswered.text}`).not.toContain(KEY);

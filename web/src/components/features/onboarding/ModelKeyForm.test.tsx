@@ -71,12 +71,12 @@ describe('ModelKeyForm', () => {
   it('says why the key was refused until the person changes it', async () => {
     Object.assign(setting, {
       isError: true,
-      error: new Error('OpenAI does not accept this key.'),
+      error: new Error('OpenAI doesn’t accept this key.'),
     });
     render(<ModelKeyForm slug="acme" />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'OpenAI does not accept this key.',
+      'OpenAI doesn’t accept this key.',
     );
     expect(field()).toBeInvalid();
     await userEvent.type(field(), 's');
