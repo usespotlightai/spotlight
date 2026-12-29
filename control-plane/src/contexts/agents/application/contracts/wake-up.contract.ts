@@ -1,7 +1,6 @@
-/** Where a wake-up reaches people: the agent's main chat, a thread that somebody started there, somebody's private chat, or a thread that a routine opens. */
-export type WakeUpPlaceView =
+/** Where what a routine starts reaches people: the agent's main chat, somebody's private chat, or a thread that it opens. */
+export type RoutinePlaceView =
   | { readonly kind: 'main' }
-  | { readonly kind: 'thread'; readonly chatId: string }
   | {
       readonly kind: 'private';
       readonly chatId: string;
@@ -9,6 +8,13 @@ export type WakeUpPlaceView =
       readonly personId: string;
     }
   | { readonly kind: 'outside'; readonly routineId: string };
+
+/** Where a wake-up reaches people: as for a routine, a thread that somebody started in the main chat, or a thread for one question of a task. */
+export type WakeUpPlaceView =
+  | RoutinePlaceView
+  | { readonly kind: 'thread'; readonly chatId: string }
+  // Names the question, in the words of whoever asks for the wake-up.
+  | { readonly kind: 'question'; readonly question: string };
 
 export type WakeUpCauseKind =
   | 'task-tagged'

@@ -1,4 +1,4 @@
-import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
+import type { RoutinePlaceView } from '@agents/application/contracts/wake-up.contract';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -21,7 +21,7 @@ export interface RoutineView {
     | RoutineSchedule
     | { readonly on: string; readonly match: Readonly<Record<string, string>> };
   readonly timezone: string;
-  readonly place: WakeUpPlaceView;
+  readonly place: RoutinePlaceView;
   // Paused: it stopped itself after three turns that failed.
   readonly state: 'active' | 'paused' | 'finished';
   readonly by: {
@@ -37,7 +37,7 @@ export interface RoutineView {
 export interface PlannedRoutine {
   readonly agentId: AgentId;
   // What is planned in a thread works in the main chat.
-  readonly place: Exclude<WakeUpPlaceView, { kind: 'thread' }>;
+  readonly place: RoutinePlaceView;
   readonly title: string;
   readonly instruction: string;
   readonly schedule: RoutineSchedule;

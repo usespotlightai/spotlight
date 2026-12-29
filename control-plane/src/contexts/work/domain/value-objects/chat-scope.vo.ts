@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import type { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 export const CHAT_SCOPES = ['private', 'main', 'thread'] as const;
 
@@ -14,6 +15,8 @@ export class ChatScope {
     readonly agent: AgentId | null,
     // The message of the main chat that a person started the thread from.
     readonly startedFrom: MessagePosition | null = null,
+    // The question of a task that the agent weighs in the thread. A thread with neither is about something outside.
+    readonly question: TaskQuestion | null = null,
   ) {}
 
   static private(agent: AgentId | null = null): ChatScope {
@@ -31,10 +34,15 @@ export class ChatScope {
     return new ChatScope('thread', agent, startedFrom);
   }
 
+  static threadFor(agent: AgentId, question: TaskQuestion): ChatScope {
+    return new ChatScope('thread', agent, null, question);
+  }
+
   static rehydrate(
     kind: ChatScopeKind,
     agent: AgentId | null,
     startedFrom: MessagePosition | null = null,
+    question: TaskQuestion | null = null,
   ): ChatScope {
     if (kind !== 'private' && agent === null) {
       throw new InconsistentStateError('chat scope', 'is shared by no agent');
@@ -47,7 +55,14 @@ export class ChatScope {
       );
     }
 
-    return new ChatScope(kind, agent, startedFrom);
+    if (question !== null && (kind !== 'thread' || startedFrom !== null)) {
+      throw new InconsistentStateError(
+        'chat scope',
+        'is for a question but is no thread of its own',
+      );
+    }
+
+    return new ChatScope(kind, agent, startedFrom, question);
   }
 
   get isShared(): boolean {
@@ -83,7 +98,10 @@ export class ChatScope {
       (this.startedFrom === null
         ? other.startedFrom === null
         : other.startedFrom !== null &&
-          this.startedFrom.equals(other.startedFrom))
+          this.startedFrom.equals(other.startedFrom)) &&
+      (this.question === null
+        ? other.question === null
+        : other.question !== null && this.question.equals(other.question))
     );
   }
 }

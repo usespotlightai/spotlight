@@ -18,6 +18,7 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 // What an agent reads later when it could not start for it.
 const NEWS: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
@@ -37,17 +38,11 @@ export class AgentWakeUps {
   async onAdmitted(event: WakeUpAdmittedIntegrationEvent): Promise<void> {
     const woken = await this.transaction.inTransaction(async () => {
       const known = await this.placeOf(event);
-      const place = known
-        ? { chat: known, isNew: false }
-        : event.place.kind === 'outside'
-          ? { chat: this.threadFor(event), isNew: true }
-          : null;
+      const chat = known ?? this.threadFor(event);
 
-      if (!place) {
+      if (!chat) {
         return false;
       }
-
-      const { chat } = place;
 
       const waking = chat.woken(
         ChatWakeUp.of({
@@ -61,7 +56,7 @@ export class AgentWakeUps {
       if (waking !== chat) {
         await this.stored(
           waking.wantsFollowUp ? await this.dispatch.takenUp(waking) : waking,
-          place.isNew,
+          known === null,
         );
       }
 
@@ -168,7 +163,7 @@ export class AgentWakeUps {
     return isNew ? this.chats.add(chat) : this.chats.save(chat);
   }
 
-  // A thread for something outside is named by its wake-up, so that hearing of it again finds the same one.
+  // A thread for something outside or for a question is named by its wake-up, so that hearing of it again finds the same one.
   private async placeOf({
     agentId,
     wakeUpId,
@@ -181,6 +176,7 @@ export class AgentWakeUps {
       case 'main':
         return this.chats.mainOf(AgentId.of(agentId));
       case 'outside':
+      case 'question':
         return this.chats.find(ChatId.of(wakeUpId));
       case 'thread':
       case 'private':
@@ -190,12 +186,24 @@ export class AgentWakeUps {
     }
   }
 
-  private threadFor(event: WakeUpAdmittedIntegrationEvent): Chat {
+  // Null where a wake-up opens none: its chat is gone, or nobody can tell which question it is for.
+  private threadFor(event: WakeUpAdmittedIntegrationEvent): Chat | null {
+    const { kind, reference } = event.place;
+    const question =
+      kind === 'question' && nonEmpty(reference)
+        ? TaskQuestion.parsed(reference)
+        : null;
+
+    if (kind !== 'outside' && !question) {
+      return null;
+    }
+
     return Chat.openThread({
       id: ChatId.of(event.wakeUpId),
       workspaceId: WorkspaceId.of(event.workspaceId),
       teamId: TeamId.of(event.teamId),
       agent: AgentId.of(event.agentId),
+      question,
       title: ChatTitle.openedWith(
         event.causes[0]?.subject ?? 'Something happened',
       ),

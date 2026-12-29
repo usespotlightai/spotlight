@@ -1,4 +1,4 @@
-import type { WakeUpPlaceReference } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
+import type { RoutinePlaceReference } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 
 export const ROUTINE_IDLE = 'agents.routine-idle.v1';
 
@@ -9,6 +9,6 @@ export type RoutineIdleIntegrationEvent = {
   readonly agentId: string;
   readonly workspaceId: string;
   readonly teamId: string;
-  readonly place: WakeUpPlaceReference;
+  readonly place: RoutinePlaceReference;
   readonly title: string;
 };

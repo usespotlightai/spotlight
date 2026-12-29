@@ -1,5 +1,5 @@
+import type { RoutinePlaceView } from '@agents/application/contracts/wake-up.contract';
 import type {
-  PlannedRoutine,
   RoutineSchedule,
   RoutinesPort,
   RoutineView,
@@ -211,7 +211,7 @@ const readerOf = (chat: Chat | null): UserId | null =>
   chat && !chat.scope.isShared ? chat.startedBy : null;
 
 // What a private chat plans stays in it. A thread plans for the main chat.
-const placeOf = (chat: Chat | null): PlannedRoutine['place'] =>
+const placeOf = (chat: Chat | null): RoutinePlaceView =>
   chat && !chat.scope.isShared && chat.startedBy
     ? {
         kind: 'private',

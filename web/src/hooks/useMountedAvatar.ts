@@ -12,6 +12,11 @@ import {
   SHAPE_DEFINITIONS,
   SMALL_MOOD_STATES,
 } from '@/lib/agent-avatar';
+import {
+  DRAFT_STATES,
+  type DraftStage,
+  moveInto,
+} from '@/lib/agent-draft-avatar';
 import { type MountedAvatar, mountAvatar } from '@/lib/mount-avatar';
 import { busy } from '@/lib/team-agent';
 
@@ -21,6 +26,7 @@ type MountedAvatarOptions = AgentLook & {
   readonly small: boolean;
   readonly greeting: boolean;
   readonly attentive: boolean;
+  readonly stage?: DraftStage;
 };
 
 export function useMountedAvatar<T extends HTMLElement>({
@@ -31,10 +37,12 @@ export function useMountedAvatar<T extends HTMLElement>({
   small,
   greeting,
   attentive,
+  stage,
 }: MountedAvatarOptions): RefObject<T | null> {
   const host = useRef<T>(null);
   const avatar = useRef<MountedAvatar>(null);
   const lastMood = useRef(mood);
+  const lastDraft = useRef({ shape, color, stage });
 
   // Updates the mounted avatar, so one mood eases into the next. An agent that
   // gets work nods first.
@@ -48,19 +56,50 @@ export function useMountedAvatar<T extends HTMLElement>({
       definition: SHAPE_DEFINITIONS[shape],
       color,
       eyeColor: EYE_COLOR,
-      state: greeting ? GREETING_STATE : moods[mood],
+      state: greeting
+        ? GREETING_STATE
+        : stage
+          ? DRAFT_STATES[stage]
+          : moods[mood],
       still,
       // A paused agent sleeps: it does not look, but a click still moves it.
-      follows: attentive && !still && mood !== 'asleep',
+      follows:
+        attentive &&
+        !still &&
+        mood !== 'asleep' &&
+        // It reads the name or refuses it, wherever the cursor is.
+        stage !== 'typing' &&
+        stage !== 'refused' &&
+        stage !== 'creating',
       pokeable: attentive && !still,
     };
 
     const getsWork = !busy(lastMood.current) && busy(mood);
     lastMood.current = mood;
 
+    const before = lastDraft.current;
+    lastDraft.current = { shape, color, stage };
+
     if (!avatar.current) {
       avatar.current = mountAvatar(host.current, options);
+
+      if (stage) {
+        avatar.current?.play('arrive');
+      }
+
       return;
+    }
+
+    if (stage) {
+      const move = moveInto(stage, before.stage ?? stage);
+
+      if (move) {
+        avatar.current.play(move);
+      }
+
+      if (before.shape !== shape || before.color !== color) {
+        avatar.current.play('turn');
+      }
     }
 
     if (!getsWork || greeting || still || prefersReducedMotion()) {
@@ -75,7 +114,7 @@ export function useMountedAvatar<T extends HTMLElement>({
     );
 
     return () => window.clearTimeout(nodded);
-  }, [shape, color, mood, still, small, greeting, attentive]);
+  }, [shape, color, mood, still, small, greeting, attentive, stage]);
 
   useEffect(
     () => () => {

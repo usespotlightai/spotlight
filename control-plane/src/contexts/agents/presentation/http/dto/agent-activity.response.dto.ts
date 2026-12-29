@@ -19,7 +19,7 @@ export class WakeUpPlaceResponseDto {
     enum: WAKE_UP_PLACES,
     example: 'main',
     description:
-      'The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside',
+      'The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task',
   })
   readonly kind: WakeUpPlaceView['kind'];
 

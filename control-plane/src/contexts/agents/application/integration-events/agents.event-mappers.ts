@@ -16,7 +16,10 @@ import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import type { WokenAgent } from '@agents/domain/events/wake-up-requested.event';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
-import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import type {
+  WakeUpPlace,
+  WakeUpPlaceKind,
+} from '@agents/domain/value-objects/wake-up-place.vo';
 import {
   AGENT_ACTIVE_AGAIN,
   type AgentActiveAgainIntegrationEvent,
@@ -60,7 +63,6 @@ import {
 import {
   WAKE_UP_ADMITTED,
   type WakeUpAdmittedIntegrationEvent,
-  type WakeUpPlaceReference,
   type WakeUpCause as WakeUpCausePublished,
 } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
@@ -100,7 +102,10 @@ const ofAgent = (agent: WokenAgent) => ({
   teamId: agent.teamId.value,
 });
 
-const placeOf = ({ kind, reference }: WakeUpPlace): WakeUpPlaceReference => ({
+const placeOf = <Kind extends WakeUpPlaceKind>({
+  kind,
+  reference,
+}: WakeUpPlace<Kind>): { kind: Kind; reference: string | null } => ({
   kind,
   reference,
 });

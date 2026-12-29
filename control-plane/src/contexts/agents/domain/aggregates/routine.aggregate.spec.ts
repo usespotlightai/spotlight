@@ -9,7 +9,10 @@ import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.v
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
-import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import {
+  type RoutinePlace,
+  WakeUpPlace,
+} from '@agents/domain/value-objects/wake-up-place.vo';
 import type { WakeUpResult } from '@agents/domain/value-objects/wake-up-state';
 import {
   causeOf,
@@ -51,7 +54,7 @@ const turn = (number: number) =>
 const planned = (
   schedule: RoutineSchedule,
   by = ANN,
-  place = WakeUpPlace.main,
+  place: RoutinePlace = WakeUpPlace.main,
 ) =>
   Routine.plan({
     id: RoutineId.of('routine_1'),
@@ -229,7 +232,7 @@ describe('Routine', () => {
   });
 
   it('ends with its private chat, and tries again in the team chat', () => {
-    const cancelled = (place: WakeUpPlace) =>
+    const cancelled = (place: RoutinePlace) =>
       planned(
         RoutineSchedule.repeating('* * * * *', null, EVERY_MINUTE),
         ANN,
@@ -252,7 +255,7 @@ describe('Routine', () => {
 
   it('opens what a private chat planned only to its person', () => {
     const { schedule } = repeating();
-    const seenBy = (place: WakeUpPlace) =>
+    const seenBy = (place: RoutinePlace) =>
       [UserId.of('ann'), UserId.of('ben'), null].map((viewer) =>
         planned(schedule, ANN, place).isOpenTo(viewer),
       );

@@ -1,5 +1,6 @@
 import { useMountedAvatar } from '@/hooks/useMountedAvatar';
 import type { AgentLook, AgentMood } from '@/lib/agent-avatar';
+import type { DraftStage } from '@/lib/agent-draft-avatar';
 import { cn } from '@/lib/utils';
 
 type AgentAvatarProps = {
@@ -13,6 +14,8 @@ type AgentAvatarProps = {
   greeting?: boolean;
   // Looks at the cursor when it is close, and gives way to a click.
   attentive?: boolean;
+  // Someone is making it: it reacts to that instead of showing a mood.
+  stage?: DraftStage;
   className?: string;
 };
 
@@ -23,6 +26,7 @@ export function AgentAvatar({
   small = false,
   greeting = false,
   attentive = false,
+  stage,
   className,
 }: AgentAvatarProps) {
   const host = useMountedAvatar<HTMLSpanElement>({
@@ -32,6 +36,7 @@ export function AgentAvatar({
     small,
     greeting,
     attentive,
+    stage,
   });
 
   return (

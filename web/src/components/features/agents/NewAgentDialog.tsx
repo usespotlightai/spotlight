@@ -83,10 +83,12 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
+      {/* The agent jumps past its box, so there is room above it. */}
+      <div className="-mx-1 -mt-6 -mb-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pt-6 pb-1">
         <AgentDraftFields
           draft={draft}
           takenNames={takenNames}
+          creating={submitted}
           onChange={change}
         />
 
