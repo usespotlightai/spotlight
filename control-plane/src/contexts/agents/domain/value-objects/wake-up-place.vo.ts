@@ -1,7 +1,22 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-export const WAKE_UP_PLACES = ['main', 'thread', 'private', 'outside'] as const;
+export const WAKE_UP_PLACES = [
+  'main',
+  'thread',
+  'private',
+  'outside',
+  'question',
+] as const;
+
+/** Where what a routine starts can go. */
+export const ROUTINE_PLACES = [
+  'main',
+  'private',
+  'outside',
+] as const satisfies readonly WakeUpPlaceKind[];
+
+type RoutinePlaceKind = (typeof ROUTINE_PLACES)[number];
 
 export type WakeUpPlaceKind = (typeof WAKE_UP_PLACES)[number];
 
@@ -9,40 +24,45 @@ export type WakeUpPlaceKind = (typeof WAKE_UP_PLACES)[number];
 export type Trust = 'internal' | 'external';
 
 /** Where a wake-up reaches people. */
-export class WakeUpPlace {
+export class WakeUpPlace<Kind extends WakeUpPlaceKind = WakeUpPlaceKind> {
   private constructor(
-    readonly kind: WakeUpPlaceKind,
-    // The chat of a thread or a private place, and the routine of an outside one.
+    readonly kind: Kind,
+    // The chat of a thread or a private place, the routine of an outside one, and which question of which task it is.
     readonly reference: string | null,
     // Whose private chat it is.
     readonly person: UserId | null,
   ) {}
 
-  static get main(): WakeUpPlace {
+  static get main(): WakeUpPlace<'main'> {
     return new WakeUpPlace('main', null, null);
   }
 
-  static thread(chatId: string): WakeUpPlace {
+  static thread(chatId: string): WakeUpPlace<'thread'> {
     return new WakeUpPlace('thread', chatId, null);
   }
 
-  static privateChat(chatId: string, person: UserId): WakeUpPlace {
+  static privateChat(chatId: string, person: UserId): WakeUpPlace<'private'> {
     return new WakeUpPlace('private', chatId, person);
   }
 
-  static outside(routineId: string): WakeUpPlace {
+  static outside(routineId: string): WakeUpPlace<'outside'> {
     return new WakeUpPlace('outside', routineId, null);
   }
 
-  static rehydrate(stored: {
-    kind: WakeUpPlaceKind;
+  /** Each question of a task has a place of its own, so that nothing about anything else joins what waits there. */
+  static question(question: string): WakeUpPlace<'question'> {
+    return new WakeUpPlace('question', question, null);
+  }
+
+  static rehydrate<Stored extends WakeUpPlaceKind>(stored: {
+    kind: Stored;
     reference: string | null;
     personId: string | null;
-  }): WakeUpPlace {
+  }): WakeUpPlace<Stored> {
     if ((stored.kind === 'main') !== (stored.reference === null)) {
       throw new InconsistentStateError(
         'wake-up place',
-        'names a chat or routine where it has none, or lacks the one it has',
+        'names a chat, routine or question where it has none, or lacks the one it has',
       );
     }
 
@@ -78,3 +98,6 @@ export class WakeUpPlace {
     return other instanceof WakeUpPlace && this.key === other.key;
   }
 }
+
+/** The place of a routine. What is planned in a thread works in the main chat, and only a task has questions. */
+export type RoutinePlace = WakeUpPlace<RoutinePlaceKind>;

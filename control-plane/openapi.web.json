@@ -18950,10 +18950,11 @@
               "main",
               "thread",
               "private",
-              "outside"
+              "outside",
+              "question"
             ],
             "example": "main",
-            "description": "The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside"
+            "description": "The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task"
           },
           "chatId": {
             "type": "string",
@@ -19228,6 +19229,31 @@
           "base"
         ]
       },
+      "RoutinePlaceResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "main",
+              "private",
+              "outside"
+            ],
+            "example": "main",
+            "description": "The team chat, a private chat of the caller, or a thread for what happened outside"
+          },
+          "chatId": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The private chat"
+          }
+        },
+        "required": [
+          "kind",
+          "chatId"
+        ]
+      },
       "RoutineAuthorResponseDto": {
         "type": "object",
         "properties": {
@@ -19290,7 +19316,7 @@
             "example": "Europe/Luxembourg"
           },
           "place": {
-            "$ref": "#/components/schemas/WakeUpPlaceResponseDto"
+            "$ref": "#/components/schemas/RoutinePlaceResponseDto"
           },
           "state": {
             "type": "string",

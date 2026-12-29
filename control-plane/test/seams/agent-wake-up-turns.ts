@@ -14,8 +14,20 @@ const OCCURRENCES = {
   'another task completes': { place: 'main', by: 'a look back' },
   'a task asks it': { place: 'main', by: 'a question' },
   'a task from a private chat asks it': { place: 'private', by: 'a question' },
+  'a task from a thread asks it': { place: 'thread', by: 'a question' },
+  'a task asks it aside': { place: 'question 1', by: 'a question' },
+  'another task asks it aside': { place: 'question 2', by: 'a question' },
   'a person tags it': { place: 'main', by: 'a person' },
   'a person tags it in a private chat': { place: 'private', by: 'a person' },
+} as const;
+
+/** Each question that a task asks aside has a place of its own. */
+const PLACES = {
+  main: { kind: 'main' },
+  private: { kind: 'private', chatId: 'chat_1', personId: 'user_1' },
+  thread: { kind: 'thread', chatId: 'chat_2' },
+  'question 1': { kind: 'question', question: '1' },
+  'question 2': { kind: 'question', question: '2' },
 } as const;
 
 export type Occurrence = keyof typeof OCCURRENCES;
@@ -31,6 +43,9 @@ export const TURN_STEPS = [
   'another task completes',
   'a task asks it',
   'a task from a private chat asks it',
+  'a task from a thread asks it',
+  'a task asks it aside',
+  'another task asks it aside',
   'a person tags it',
   'a person tags it in a private chat',
   'its run ends',
@@ -47,7 +62,7 @@ export type TurnStep = (typeof TURN_STEPS)[number];
 // ---- What must become of it ----
 
 interface Waking {
-  readonly place: 'main' | 'private';
+  readonly place: keyof typeof PLACES;
   readonly causes: readonly Occurrence[];
 }
 
@@ -275,7 +290,7 @@ const wordsOf = (work: AgentWork): readonly string[] =>
     const { place, causes } = event as WakeUpAdmitted;
 
     return [
-      `${how} in ${place.kind}: ${causes.map((each) => each.key).join(' + ')}`,
+      `${how} in ${place.kind === 'question' ? `question ${place.reference}` : place.kind}: ${causes.map((each) => each.key).join(' + ')}`,
     ];
   });
 
@@ -406,10 +421,7 @@ export class Turning {
 
     return this.work.wakes({
       agentId: JUNO,
-      place:
-        place === 'main'
-          ? { kind: 'main' }
-          : { kind: 'private', chatId: 'chat_1', personId: 'user_1' },
+      place: PLACES[place],
       cause: {
         kind: KINDS[by],
         key: step,
@@ -437,6 +449,6 @@ export const fatesOf = (
     const [how = '', causes = ''] = each.split(': ');
 
     return causes.split(' + ').includes(occurrence)
-      ? [how.replace(/ in \w+$/, '')]
+      ? [how.replace(/ in [\w ]+$/, '')]
       : [];
   });

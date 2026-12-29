@@ -1,7 +1,7 @@
 import { ROUTINE_AUTHORS } from '@agents/domain/value-objects/routine-author.vo';
 import type { StoredSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
 import { ROUTINE_STATES } from '@agents/domain/value-objects/routine-state';
-import { WAKE_UP_PLACES } from '@agents/domain/value-objects/wake-up-place.vo';
+import { ROUTINE_PLACES } from '@agents/domain/value-objects/wake-up-place.vo';
 import {
   jsonb,
   literals,
@@ -34,7 +34,7 @@ export const routine = pgTable(
     schedule: jsonb('schedule').$type<StoredSchedule>().notNull(),
     // The event that wakes the agent. Null for one with a time.
     event: text('event'),
-    placeKind: text('place_kind', { enum: WAKE_UP_PLACES }).notNull(),
+    placeKind: text('place_kind', { enum: ROUTINE_PLACES }).notNull(),
     placeReference: text('place_reference'),
     personId: text('person_id'),
     state: text('state', { enum: ROUTINE_STATES }).notNull(),
@@ -59,7 +59,7 @@ export const routine = pgTable(
       .where(sql`${table.event} is not null`),
     check(
       'routine_known_values',
-      sql`${table.state} in (${literals(ROUTINE_STATES)}) and ${table.authorKind} in (${literals(ROUTINE_AUTHORS)}) and ${table.placeKind} in (${literals(WAKE_UP_PLACES)})`,
+      sql`${table.state} in (${literals(ROUTINE_STATES)}) and ${table.authorKind} in (${literals(ROUTINE_AUTHORS)}) and ${table.placeKind} in (${literals(ROUTINE_PLACES)})`,
     ),
     check(
       'routine_declared_with_key',

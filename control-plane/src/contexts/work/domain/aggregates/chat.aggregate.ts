@@ -102,6 +102,7 @@ import type { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
+import type { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
@@ -273,16 +274,23 @@ export class Chat extends EventRecorder {
     return chat;
   }
 
-  // A side chat of the team about something that happened outside. Its text can come from anybody.
+  // A side chat of the team about one question of a task, or else about something that happened outside, whose text can come from anybody.
   static openThread(input: {
     id: ChatId;
     workspaceId: WorkspaceId;
     teamId: TeamId;
     agent: AgentId;
+    question?: TaskQuestion | null;
     title: ChatTitle;
     now: Date;
   }): Chat {
-    const chat = Chat.opened(input, ChatScope.thread(input.agent), []);
+    const chat = Chat.opened(
+      input,
+      input.question
+        ? ChatScope.threadFor(input.agent, input.question)
+        : ChatScope.thread(input.agent),
+      [],
+    );
 
     chat.record(
       new AgentChatOpened(
