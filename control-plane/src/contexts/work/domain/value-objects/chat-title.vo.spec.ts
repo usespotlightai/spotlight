@@ -91,6 +91,7 @@ describe('ChatTitle', () => {
     expect(titled('Fix `__init__` in ![the shot](a.png)')).toBe(
       'Fix __init__ in the shot',
     );
+    expect(titled('![](a.png)\nThe page is blank')).toBe('The page is blank');
     expect(titled('Is 3 * 4 in snake_case_name?')).toBe(
       'Is 3 * 4 in snake_case_name?',
     );

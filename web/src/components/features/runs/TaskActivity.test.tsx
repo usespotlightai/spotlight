@@ -77,6 +77,7 @@ vi.mock('@/hooks/api/useRestoreTaskProposal', () => ({
 vi.mock('@/hooks/api/useSendMessage', () => ({
   useMessagesInFlight: () => [],
 }));
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
 vi.mock('@/hooks/useInboxWrites', () => ({ useInboxWrites: () => [] }));
 
 vi.mock('@/hooks/api/useStopRun', () => ({
