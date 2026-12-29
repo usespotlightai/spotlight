@@ -13,6 +13,7 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -249,6 +250,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     stoppedAfter:
       row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
     raisedFor: row.raisedFor,
+    askedFirst: row.askedFirst === null ? null : AgentId.of(row.askedFirst),
   });
 
 const speakingAgentOf = (
@@ -1388,6 +1390,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           suggestsClosing: note.suggestsClosing,
           stoppedAfter: note.stoppedAfter?.value ?? null,
           raisedFor: note.raisedFor,
+          askedFirst: note.askedFirst?.value ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )
@@ -1404,6 +1407,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           connectionAsk: sql`excluded.connection_ask`,
           closesConversation: sql`excluded.closes_conversation`,
           stoppedAfter: sql`excluded.stopped_after`,
+          askedFirst: sql`excluded.asked_first`,
         },
       });
   }

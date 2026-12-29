@@ -88,7 +88,7 @@ interface Said {
   readonly follower: Agent | null;
   readonly run: 'works' | 'waits' | 'none';
   readonly waits: boolean;
-  // The question came with a stop, or its run was stopped while it waited, or the same failure came again.
+  // The question came with a stop, or its run was stopped while it waited, or the station failed again.
   readonly isPeoples: boolean;
   // It failed, which it had done before the work last went on. Then it is people's as well.
   readonly fails: boolean;
@@ -97,6 +97,8 @@ interface Said {
   // Since the question, or since the stop.
   readonly taggedSince: readonly Agent[];
   readonly first: Agent | null;
+  // The agent that had this question first.
+  readonly bound: Agent | null;
   readonly toldOfAStop: readonly Agent[];
   // How often an agent was asked to answer first, which costs a turn of it.
   readonly asked: number;
@@ -112,12 +114,20 @@ const begun = (follower: Agent | null): Said => ({
   tagged: [],
   taggedSince: [],
   first: null,
+  bound: null,
   toldOfAStop: [],
   asked: 0,
 });
 
 const askedFirst = (said: Said, agent: Agent | null): Said =>
-  agent ? { ...said, first: agent, asked: said.asked + 1 } : said;
+  agent
+    ? {
+        ...said,
+        first: agent,
+        bound: said.bound ?? agent,
+        asked: said.asked + 1,
+      }
+    : said;
 
 const goesOn = (said: Said): Said => ({
   ...said,
@@ -128,13 +138,14 @@ const goesOn = (said: Said): Said => ({
   failedBefore: said.failedBefore || said.fails,
   taggedSince: [],
   first: null,
+  bound: null,
 });
 
 const mayAnswer = (said: Said, agent: Agent): boolean =>
   said.waits &&
   (said.taggedSince.includes(agent) ||
-    // The agent that follows the task has its question first, and not once it left it to people.
-    (!said.isPeoples && (said.follower !== agent || said.first === agent)));
+    // The agent that had the question first cannot answer it any more once it is left to people.
+    (!said.isPeoples && (said.bound !== agent || said.first !== null)));
 
 // The agent's step, or null where it is refused.
 const byAgent = (
@@ -412,7 +423,7 @@ oracleProperty({
   id: 'work-stopped-answers',
   law: {
     statement:
-      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
+      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. One that fails where the station had failed before the work last went on leaves it to people too, as failed again, though nobody stopped it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
     authority:
       "The owner's decision that a person's Stop stays with people. task.first-responder.spec.ts: 'asks people at once, and tells its agent once without asking it', 'takes no answer of an agent, not even once it takes the task over', 'takes the answer of the very agent that a person tagged after the stop', 'takes the question that already waits away from its agent' and 'counts only a tag after the last stop'.",
     limits:

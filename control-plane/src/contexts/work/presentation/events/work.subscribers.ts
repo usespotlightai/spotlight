@@ -392,7 +392,11 @@ export const workSubscribers = (reactions: {
   >(
     'work.leave-question-of-lost-wake-up',
     [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
-    (event) => reactions.taskQuestions.wakeUpOver(event.causes),
+    (event) =>
+      reactions.taskQuestions.wakeUpOver(
+        AgentId.of(event.agentId),
+        event.causes,
+      ),
     { callsOut: true },
   ),
   subscribing<WakeUpRefusedIntegrationEvent>(
@@ -408,10 +412,16 @@ export const workSubscribers = (reactions: {
   subscribing<ChatRunEnded | ChatRunNotStarted>(
     'work.leave-unanswered-question',
     ['chat.run-ended', 'chat.run-not-started'],
-    async (event) =>
-      reactions.taskQuestions.wakeUpOver(
-        await reactions.agentWakeUps.causesOf(event.chatId, event.runId),
-      ),
+    async (event) => {
+      const wakeUp = await reactions.agentWakeUps.wakeUpOf(
+        event.chatId,
+        event.runId,
+      );
+
+      if (wakeUp) {
+        await reactions.taskQuestions.wakeUpOver(wakeUp.agent, wakeUp.causes);
+      }
+    },
     { callsOut: true },
   ),
   subscribing<ChatMessageSent>(

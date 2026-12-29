@@ -98,8 +98,8 @@ import { UnreviewablePullRequestError } from '@work/domain/exceptions/unreviewab
 import {
   AgentsAnswers,
   type AnswerDenied,
-  DENIED,
-  TOLD_PEOPLE,
+  deniedWords,
+  toldPeople,
   type Withheld,
 } from '@work/domain/services/agents-answers';
 import {
@@ -1009,15 +1009,29 @@ export class Task extends EventRecorder {
       : null;
   }
 
-  // The agent that follows the task has its questions first, and only then.
+  // What went wrong again since somebody last let the work go on here.
+  private get troubleAgain(): TaskNote | null {
+    const ask = this.pendingAsk;
+    const open = this.openConversation;
+
+    return ask && open
+      ? AgentsAnswers.troubleAgain(notesIn(open, this.notes), ask)
+      : null;
+  }
+
+  // The 15 minutes bind the agent that had the question first, also once another one follows the task. Whoever takes it
+  // over keeps what it could do before.
   private isLate(agent: AgentId, at: Date): boolean {
     const ask = this.pendingAsk;
 
+    // A question from before Spotlight noted that.
+    const first = ask?.askedFirst ?? this.firstResponder?.agent.id;
+
     return (
-      (this.follower?.id.equals(agent) ?? false) &&
       ask !== null &&
+      (first?.equals(agent) ?? false) &&
       !AgentsAnswers.wanted(this.notes, ask, agent) &&
-      !(this.firstResponder?.mayAnswer(agent, at) ?? false)
+      (this.firstResponder?.isOver(at) ?? true)
     );
   }
 
@@ -3934,7 +3948,7 @@ export class Task extends EventRecorder {
       this.follower && !this.onHold && this.waitsOnAQuestion
         ? this.answersWithheld
         : null;
-    const why = withheld && TOLD_PEOPLE[withheld];
+    const why = withheld && toldPeople(withheld, this.troubleAgain);
 
     return ask && why !== null
       ? this.with({
@@ -3991,8 +4005,13 @@ export class Task extends EventRecorder {
       return this;
     }
 
+    const agent = this.follower.id;
+
     const asked = this.with({
       firstResponder: FirstResponder.askedAt(this.follower, at),
+      notes: this.notes.map((note) =>
+        note.equals(ask) ? note.putTo(agent) : note,
+      ),
     });
 
     asked.record(
@@ -4045,6 +4064,13 @@ export class Task extends EventRecorder {
     );
 
     return left;
+  }
+
+  // A wake-up of that agent is over. Another one can have the question by now.
+  leftBy(agent: AgentId, question: NotePosition, at: Date): Task {
+    return this.firstResponder?.is(agent)
+      ? this.leftToPeople(question, at)
+      : this;
   }
 
   // Something new can take from the agent the question that it has.
@@ -4370,7 +4396,7 @@ export class Task extends EventRecorder {
 
     if (denied) {
       throw new InvalidTaskTransitionError(
-        `You cannot answer task ${this.id.value}. ${DENIED[denied]}`,
+        `You cannot answer task ${this.id.value}. ${deniedWords(denied, this.troubleAgain)}`,
       );
     }
   }

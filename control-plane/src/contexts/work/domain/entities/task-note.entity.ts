@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -97,6 +98,8 @@ export class TaskNote {
     readonly stoppedAfter: NotePosition | null,
     // Why Spotlight asks this itself. Null where a run or a rule of the line asks, on a failure, and where Spotlight did not note it yet.
     readonly raisedFor: SpotlightQuestion | null,
+    // The agent that had the question first. Null where people had it at once, and where Spotlight did not note it yet.
+    readonly askedFirst: AgentId | null,
   ) {}
 
   static of(input: {
@@ -125,6 +128,7 @@ export class TaskNote {
     tagged?: readonly SpeakingAgent[];
     stoppedAfter?: NotePosition | null;
     raisedFor?: SpotlightQuestion | null;
+    askedFirst?: AgentId | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -219,6 +223,13 @@ export class TaskNote {
       );
     }
 
+    if (input.askedFirst && input.kind !== 'asked') {
+      throw new InconsistentStateError(
+        'task note',
+        `was put to an agent first on a ${input.kind} note`,
+      );
+    }
+
     if (input.deferredMove && input.kind !== 'message') {
       throw new InconsistentStateError(
         'task note',
@@ -280,6 +291,7 @@ export class TaskNote {
       tagged,
       input.stoppedAfter ?? null,
       input.raisedFor ?? null,
+      input.askedFirst ?? null,
     );
   }
 
@@ -379,6 +391,11 @@ export class TaskNote {
     return this.with({ stoppedAfter: after });
   }
 
+  // Only the first one counts, whoever has it later.
+  putTo(agent: AgentId): TaskNote {
+    return this.askedFirst ? this : this.with({ askedFirst: agent });
+  }
+
   /** Adds what Spotlight says under the note, below what it already found there. */
   withNotice(notice: string): TaskNote {
     return this.with({
@@ -415,6 +432,7 @@ export class TaskNote {
           this.tagged,
           this.stoppedAfter,
           this.raisedFor,
+          this.askedFirst,
         )
       : this;
   }
@@ -458,6 +476,7 @@ export class TaskNote {
     approval?: Approval;
     connectionAsk?: ConnectionAsk;
     stoppedAfter?: NotePosition;
+    askedFirst?: AgentId;
     body?: TaskNoteBody;
     notice?: string;
   }): TaskNote {
@@ -489,6 +508,7 @@ export class TaskNote {
       this.tagged,
       part.stoppedAfter ?? this.stoppedAfter,
       this.raisedFor,
+      part.askedFirst ?? this.askedFirst,
     );
   }
 }

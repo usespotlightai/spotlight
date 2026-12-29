@@ -1,12 +1,14 @@
 // Which agent may answer what a task asks, and when a person has to.
 //
-//   juno's task; it fails; juno answers; it fails in the same way            // → people's: the same failure came again
+//   juno's task; it fails; juno answers; it fails in the same way            // → people's: the station failed again
 //   juno's task; it fails; juno answers; it fails in another way             // → juno's first
 //   juno's task; juno has answered; maya corrects; the run asks              // → people's, until maya has answered one
 //   juno's task; agents have answered 3 times; the run asks                  // → people's
 //   juno's task; the run asks; 15 minutes pass; juno answers                 // → too late, also where no timer has run
 //   any of them; maya tags milo; milo answers                                // → the run goes on. juno still cannot answer
-//   milo tagged; juno's task; the run asks; 14:59 pass; milo takes over      // → milo has one millisecond left
+//   milo tagged; juno's task; the run asks; 14:59 pass; milo takes over      // → people get it one millisecond later
+//   the same, and an hour passes; milo answers; juno answers                 // → milo's is taken, juno's is not
+//   the same; the wake-up of juno ends                                       // → milo still has the question
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { pullRequestChecks } from '@work/application/ports/pull-request-checks.fake-spec';
@@ -23,6 +25,7 @@ import {
   TEAM,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { HandoverFor } from '@work/domain/services/handover-for';
@@ -67,6 +70,7 @@ const STEPS = [
   'all but the last millisecond of the 15 minutes passes',
   'the 15 minutes pass',
   'the timer runs',
+  'the wake-up of juno for the question ends',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -112,6 +116,10 @@ interface Said {
   readonly wanted: readonly Agent[];
   readonly first: Agent | null;
   readonly until: number;
+  // The agent that had this question first. The 15 minutes hold for it, whoever follows the task by now.
+  readonly bound: Agent | null;
+  // How often people were told that they have a question now that an agent had.
+  readonly left: number;
   readonly moved: boolean;
   // How often an agent was asked to answer first, which costs a turn of it.
   readonly asked: number;
@@ -135,6 +143,8 @@ const begun = (follower: Agent | null): Said => ({
   wanted: [],
   first: null,
   until: 0,
+  bound: null,
+  left: 0,
   moved: false,
   asked: 0,
   told: null,
@@ -168,8 +178,7 @@ const deniedTo = (said: Said, agent: Agent): Denied | null => {
     return reason;
   }
 
-  return said.follower === agent &&
-    (said.first !== agent || said.now >= said.until)
+  return said.bound === agent && (said.first === null || said.now >= said.until)
     ? 'with-people'
     : null;
 };
@@ -177,6 +186,7 @@ const deniedTo = (said: Said, agent: Agent): Denied | null => {
 const askedFirst = (said: Said, agent: Agent): Said => ({
   ...said,
   first: agent,
+  bound: said.bound ?? agent,
   until: said.now + MINUTES_15,
   asked: said.asked + 1,
 });
@@ -201,6 +211,7 @@ const goesOn = (said: Said): Said => ({
   wanted: [],
   first: null,
   until: 0,
+  bound: null,
   told: null,
 });
 
@@ -273,8 +284,7 @@ const withTag = (said: Said, agent: Agent): Said => ({
   wanted: said.asks ? [...new Set([...said.wanted, agent])].sort() : [],
 });
 
-// Null where the step cannot come then, and `refused` where the task does not take it.
-const after = (said: Said, step: Step): Said | 'refused' | null => {
+const stepped = (said: Said, step: Step): Said | 'refused' | null => {
   const works = said.run === 'works';
 
   switch (step) {
@@ -338,7 +348,27 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
       return said.first && said.now >= said.until
         ? { ...said, first: null, until: 0 }
         : null;
+    // It leaves only what its own agent has.
+    case 'the wake-up of juno for the question ends':
+      return said.asks && said.bound === 'juno'
+        ? said.first === 'juno'
+          ? { ...said, first: null, until: 0 }
+          : said
+        : null;
   }
+};
+
+// Null where the step cannot come then, and `refused` where the task does not take it.
+const after = (said: Said, step: Step): Said | 'refused' | null => {
+  const next = stepped(said, step);
+
+  return next !== null &&
+    next !== 'refused' &&
+    said.first !== null &&
+    next.first === null &&
+    next.asks
+    ? { ...next, left: next.left + 1 }
+    : next;
 };
 
 interface History {
@@ -384,6 +414,17 @@ const walks = (said: Said, most: number): (readonly Step[])[] =>
 
 const ASKED_AND_ANSWERED: readonly Step[] = ['the run asks', 'juno answers'];
 
+const CORRECTED: readonly Step[] = [
+  ...ASKED_AND_ANSWERED,
+  'maya corrects the last answer of an agent',
+];
+
+const TAGGED_AND_ANSWERED: readonly Step[] = [
+  'the run asks',
+  'maya tags juno',
+  'juno answers',
+];
+
 // What has happened on juno's task before the steps that are gone through.
 const BEFORE: readonly (readonly Step[])[] = [
   ASKED_AND_ANSWERED,
@@ -396,12 +437,21 @@ const BEFORE: readonly (readonly Step[])[] = [
     'the run asks',
     'milo answers',
   ],
-  [...ASKED_AND_ANSWERED, 'maya corrects the last answer of an agent'],
+  CORRECTED,
+  [...CORRECTED, ...TAGGED_AND_ANSWERED],
+  [
+    ...CORRECTED,
+    ...TAGGED_AND_ANSWERED,
+    ...TAGGED_AND_ANSWERED,
+    ...TAGGED_AND_ANSWERED,
+  ],
   ['it fails', 'juno answers'],
   ['it fails', 'juno answers', 'it fails in another way', 'juno answers'],
   ['it fails', 'maya answers'],
   ['the run ends without a hand-over', 'juno answers'],
   ['maya tags milo', 'the run asks'],
+  ['maya tags milo', 'the run asks', 'the 15 minutes pass'],
+  ['maya tags juno', 'maya tags milo', 'the run asks', 'milo takes over'],
 ];
 
 const HISTORIES: readonly History[] = [
@@ -426,6 +476,7 @@ interface Seen {
   readonly first: string | null;
   readonly until: number;
   readonly asked: number;
+  readonly left: number;
   readonly told: Reason | null;
   readonly denied: readonly (string | null)[];
 }
@@ -450,6 +501,7 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       first: said.first,
       until: said.until,
       asked: said.asked,
+      left: said.left,
       told: said.told,
       denied: AGENTS.map((agent) => deniedTo(said, agent)),
     };
@@ -459,8 +511,8 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
 // ---- The task ----
 
 const TOLD: readonly (readonly [RegExp, Reason])[] = [
-  [/The same failure came again\./, 'failed-again'],
-  [/The same problem came again\./, 'raised-again'],
+  [/The station failed again\./, 'failed-again'],
+  [/The run ended without a hand-over again\./, 'raised-again'],
   [/A person corrected an agent’s last answer/, 'corrected'],
   [/Agents gave the last 3 answers here/, 'three-in-a-row'],
 ];
@@ -588,6 +640,13 @@ const changed = async (
       return task;
     case 'the timer runs':
       return task.leftToPeople(null, now);
+    case 'the wake-up of juno for the question ends': {
+      const { pendingAsk } = task;
+
+      return pendingAsk
+        ? task.leftBy(SPEAKING.juno.id, pendingAsk.position, now)
+        : task;
+    }
   }
 };
 
@@ -598,7 +657,7 @@ oracleProperty({
   id: 'work-agents-answers',
   law: {
     statement:
-      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the same failure or the same problem that Spotlight found comes again after the work went on at that station, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. Where an agent would have been first, people read why the question is theirs.',
+      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the station fails again in the same kind of way, or Spotlight finds the same problem again, after the work went on in the conversation that is open there, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. For an answer it must be known who the person is. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. The 15 minutes bind the agent that had the question first. One that could answer before it took the task over still can afterwards. When the wake-up of an agent ends, it leaves only a question that this agent has. Where an agent would have been first, people read why the question is theirs under it, and not under one that they get back from an agent.',
     authority:
       "The owner's decisions on the limits of what agents answer. task.first-responder.spec.ts, 'Task that limits what agents answer'.",
     limits:
@@ -609,7 +668,7 @@ oracleProperty({
     'src/contexts/work/domain/services/agents-answers.ts#AgentsAnswers.wanted',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answerDenied',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takenOver',
-    'src/contexts/work/domain/value-objects/first-responder.vo.ts#FirstResponder.mayAnswer',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftBy',
   ],
   histories: HISTORIES,
   label: ({ follower, steps }) =>
@@ -628,6 +687,7 @@ oracleProperty({
     const shown: Seen[] = [];
     let now = START;
     let asked = 0;
+    let left = 0;
 
     for (const [index, step] of steps.entries()) {
       let taken = true;
@@ -649,8 +709,11 @@ oracleProperty({
         taken = false;
       }
 
-      asked += (taken ? task.pullEvents() : []).filter(
-        (event) => event instanceof TaskAskedAgent,
+      const events = taken ? task.pullEvents() : [];
+
+      asked += events.filter((event) => event instanceof TaskAskedAgent).length;
+      left += events.filter(
+        (event) => event instanceof TaskAskLeftToPeople,
       ).length;
 
       const { firstResponder } = task;
@@ -663,6 +726,7 @@ oracleProperty({
         first: firstResponder?.agent.id.value ?? null,
         until: firstResponder ? +firstResponder.until - +START : 0,
         asked,
+        left,
         told: toldOn(task),
         denied: AGENTS.map((agent) =>
           task.answerDenied(SPEAKING[agent].id, now),

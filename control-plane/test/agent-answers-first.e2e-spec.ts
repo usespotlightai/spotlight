@@ -36,6 +36,7 @@ import { createTeam } from './support/team';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
 const JUNO = SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' });
+const MILO = SpeakingAgent.of({ id: 'agent_milo', name: 'Milo' });
 
 let database: TestDatabase;
 let tasks: DrizzleTaskRepository;
@@ -358,11 +359,17 @@ describe('a question that an agent gets first', () => {
       'failure',
       { form: 'failure' as const, failure: TaskFailure.fromRun('exited') },
       'failed-again',
+      '**The station failed again.**',
     ],
-    ['problem', { raisedFor: 'failing-checks' as const }, 'raised-again'],
+    [
+      'problem',
+      { raisedFor: 'failing-checks' as const },
+      'raised-again',
+      '**The checks failed again.**',
+    ],
   ])(
     'reaches the inbox at once when the same %s comes again',
-    async (_what, trouble, why) => {
+    async (_what, trouble, why, sentence) => {
       const troubled = {
         ...said('It went wrong.', Voice.station()),
         ...trouble,
@@ -393,11 +400,68 @@ describe('a question that an agent gets first', () => {
 
       expect(await inboxHas(task)).toBe(true);
       expect(saved.answerDenied(JUNO.id, NOW)).toBe(why);
-      expect(present(saved.pendingAsk).body.value).toMatch(
-        /The same \w+ came again\./,
-      );
+      expect(present(saved.pendingAsk).notice).toBe(sentence);
     },
   );
+
+  it('can still be answered by a tagged agent that took it over, and not by the one that was too late', async () => {
+    const task = await asking();
+    const late = new Date(+NOW + FIRST_RESPONSE_MS);
+    const changes = async (change: (stored: Task) => Task) =>
+      tasks.save(change(present(await tasks.find(task.id))));
+    const words = said('Go on.', Voice.person(member));
+    const tagging = (agent: SpeakingAgent) => (stored: Task) =>
+      stored.tagAgents([agent], words, asMember(), TeamMembers.of([member]));
+
+    await changes(tagging(JUNO));
+    await changes(tagging(MILO));
+    await changes((stored) =>
+      stored.answerAs(asMember(), present(stored.openConversation).from, words),
+    );
+    await changes((stored) =>
+      stored.askedAbout(said('Which column?', Voice.station()), null),
+    );
+    await changes((stored) =>
+      stored.takenOver({ ...said('Mine.', Voice.agent(MILO)), at: late }),
+    );
+
+    const saved = present(await tasks.find(task.id));
+
+    expect(await inboxHas(task)).toBe(true);
+    expect(saved.follower?.id).toEqual(MILO.id);
+    expect(saved.answerDenied(MILO.id, late)).toBeNull();
+    expect(saved.answerDenied(JUNO.id, late)).toBe('with-people');
+  });
+
+  it('keeps which agent had a question first that people had before', async () => {
+    const people = Task.add({
+      line,
+      at: present(line.stationKeyed(StationKey.of('implementation'))).id,
+      title: TaskTitle.of('Fix the logout'),
+      rank: TaskRank.of('j'),
+      now: NOW,
+      newId: () => randomUUID(),
+    }).askedAbout(said('Which table?', Voice.station()), null);
+
+    await tasks.add(people);
+
+    const stored = async () => present(await tasks.find(people.id));
+
+    await tasks.save(
+      (await stored()).tagAgents(
+        [MILO],
+        said('Take it.', Voice.person(member)),
+        asMember(),
+        TeamMembers.of([member]),
+      ),
+    );
+    await tasks.save(
+      (await stored()).takenOver(said('Mine.', Voice.agent(MILO))),
+    );
+
+    expect((await stored()).firstResponder?.is(MILO.id)).toBe(true);
+    expect((await stored()).pendingAsk?.askedFirst).toEqual(MILO.id);
+  });
 
   it('is found when its agent is overdue, and not before', async () => {
     const task = await asking();

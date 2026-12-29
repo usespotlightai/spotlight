@@ -186,7 +186,7 @@ describe('TaskQuestions', () => {
   it('leaves the question to people when its wake-up ends without an answer', async () => {
     const { questions, stored } = questionsOf();
 
-    await questions.wakeUpOver([
+    await questions.wakeUpOver(JUNO, [
       { kind: 'routine', key: 'routine:routine_1:1' },
       { kind: 'task-asked', key: 'task-asked:task_1:4' },
       { kind: 'task-asked' },
@@ -194,11 +194,44 @@ describe('TaskQuestions', () => {
 
     expect(stored().firstResponder).not.toBeNull();
 
-    await questions.wakeUpOver([
+    await questions.wakeUpOver(JUNO, [
       { kind: 'task-asked', key: 'task-asked:task_1:0' },
     ]);
 
     expect(stored().firstResponder).toBeNull();
+  });
+
+  it('leaves the question with the agent that took it over when the wake-up of the one before it ends', async () => {
+    const { changes, questions, stored } = questionsOf();
+    const causes = [{ kind: 'task-asked', key: 'task-asked:task_1:0' }];
+
+    await changes((task) =>
+      tagging(MILO)(task).takenOver({
+        ...by('I take it.'),
+        voice: Voice.agent(MILO),
+      }),
+    );
+    await questions.wakeUpOver(JUNO, causes);
+
+    expect(stored().firstResponder?.is(MILO.id)).toBe(true);
+
+    await questions.wakeUpOver(MILO.id, causes);
+
+    expect(stored().firstResponder).toBeNull();
+  });
+
+  it('leaves the question with the agent that took it over when the one before it cannot start', async () => {
+    const { asks, changes, stored } = questionsOf('refused');
+
+    await changes((task) =>
+      tagging(MILO)(task).takenOver({
+        ...by('I take it.'),
+        voice: Voice.agent(MILO),
+      }),
+    );
+    await asks();
+
+    expect(stored().firstResponder?.is(MILO.id)).toBe(true);
   });
 
   it('leaves a question that is overdue to people', async () => {
@@ -307,6 +340,18 @@ describe('TaskQuestions', () => {
       form: 'agent-talk',
       body: { value: 'The users table.' },
     });
+  });
+
+  it('takes a take-over that comes after the 15 minutes for one, not for a late answer', async () => {
+    const { questions, stored, at } = questionsOf();
+
+    at(new Date(+START + FIRST_RESPONSE_MS));
+
+    expect(
+      await questions.answer(JUNO, stored().id, 'I take it.', 'take-over'),
+    ).toBe('take-over');
+    expect(stored().waitsOnAQuestion).toBe(true);
+    expect(stored().firstResponder).toBeNull();
   });
 
   it('takes an answer in the last moment, though the timer has not run', async () => {

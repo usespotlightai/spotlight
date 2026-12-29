@@ -5,6 +5,7 @@ import {
   ANSWERS_A_QUESTION,
   lastAskIn,
 } from '@work/domain/services/conversations';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
 
 const IN_A_ROW = 3;
 
@@ -26,26 +27,68 @@ export type AnswerDenied =
 const INSTEAD =
   'You can still tell people what you found, or answer once somebody tags you there.';
 
+const RAISED_AGAIN: Readonly<Record<SpotlightQuestion, string>> = {
+  'no-hand-over': 'The run ended without a hand-over again.',
+  'not-followed': 'The hand-over failed again.',
+  'no-pull-request': 'The task still has no pull request.',
+  'closed-pull-request': 'The task still has no open or merged pull request.',
+  'failing-checks': 'The checks failed again.',
+  'unread-checks': 'Spotlight could not read the checks this time either.',
+};
+
+// Says no more than what is known: the same kind of failure can have another reason.
+const againOf = ({ failure, raisedFor }: TaskNote): string => {
+  if (raisedFor) {
+    return RAISED_AGAIN[raisedFor];
+  }
+
+  const hook = failure?.hook ?? null;
+
+  return hook !== null
+    ? `The hook ${hook} reported a failure again.`
+    : 'The station failed again.';
+};
+
 /** What an agent hears that cannot answer a task. */
-export const DENIED: Readonly<Record<AnswerDenied, string>> = {
-  'asks-nothing': 'It asks nothing now.',
-  'for-a-person': 'It waits for a person, who must decide it.',
-  'with-people': `People have the question now, as the 15 minutes for an agent’s answer are over, or an agent left it to them. ${INSTEAD}`,
-  stopped: `It waits for a person. A person stopped its run, so only a person can let it go on. ${INSTEAD}`,
-  'failed-again': `It waits for a person. The same failure came again after the work went on. ${INSTEAD}`,
-  'raised-again': `It waits for a person. The same problem came again after the work went on. ${INSTEAD}`,
-  corrected: `It waits for a person. A person corrected an agent’s last answer, so a person answers the next question. ${INSTEAD}`,
-  'three-in-a-row': `It waits for a person. Agents gave the last ${IN_A_ROW} answers, so a person answers this one. ${INSTEAD}`,
+export const deniedWords = (
+  denied: AnswerDenied,
+  trouble: TaskNote | null,
+): string => {
+  switch (denied) {
+    case 'asks-nothing':
+      return 'It asks nothing now.';
+    case 'for-a-person':
+      return 'It waits for a person, who must decide it.';
+    case 'with-people':
+      return `People have the question now, as the 15 minutes for an agent’s answer are over, or an agent left it to them. ${INSTEAD}`;
+    case 'stopped':
+      return `It waits for a person. A person stopped its run, so only a person can let it go on. ${INSTEAD}`;
+    case 'failed-again':
+    case 'raised-again':
+      return `It waits for a person. ${trouble ? `${againOf(trouble)} ` : ''}${INSTEAD}`;
+    case 'corrected':
+      return `It waits for a person. A person corrected an agent’s last answer, so a person answers the next question. ${INSTEAD}`;
+    case 'three-in-a-row':
+      return `It waits for a person. Agents gave the last ${IN_A_ROW} answers, so a person answers this one. ${INSTEAD}`;
+  }
 };
 
 /** What people read under a question that an agent would get first otherwise. After a stop the question says so itself. */
-export const TOLD_PEOPLE: Readonly<Record<Withheld, string | null>> = {
-  stopped: null,
-  'failed-again': '**The same failure came again.**',
-  'raised-again': '**The same problem came again.**',
-  corrected:
-    '**A person corrected an agent’s last answer, so a person answers this one.**',
-  'three-in-a-row': `**Agents gave the last ${IN_A_ROW} answers here, so a person answers this one.**`,
+export const toldPeople = (
+  withheld: Withheld,
+  trouble: TaskNote | null,
+): string | null => {
+  switch (withheld) {
+    case 'stopped':
+      return null;
+    case 'failed-again':
+    case 'raised-again':
+      return trouble && `**${againOf(trouble)}**`;
+    case 'corrected':
+      return '**A person corrected an agent’s last answer, so a person answers this one.**';
+    case 'three-in-a-row':
+      return `**Agents gave the last ${IN_A_ROW} answers here, so a person answers this one.**`;
+  }
 };
 
 const isSameTrouble = (one: TaskNote, other: TaskNote): boolean =>
@@ -57,7 +100,7 @@ const isSameTrouble = (one: TaskNote, other: TaskNote): boolean =>
 const troubleAgain = (
   conversation: readonly TaskNote[],
   ask: TaskNote,
-): TaskNote | undefined => {
+): TaskNote | null => {
   const at = conversation.findIndex((note) => note.equals(ask));
   const before = conversation.slice(
     0,
@@ -67,9 +110,12 @@ const troubleAgain = (
       .lastIndexOf(ANSWERS_A_QUESTION) + 1,
   );
 
-  return conversation
-    .slice(at)
-    .find((note) => before.some((earlier) => isSameTrouble(note, earlier)));
+  return (
+    conversation
+      .slice(at)
+      .find((note) => before.some((earlier) => isSameTrouble(note, earlier))) ??
+    null
+  );
 };
 
 // Words of a person who writes in another tool count too. A commit or a check that bears their name does not.
@@ -119,6 +165,8 @@ const answersInARow = (notes: readonly TaskNote[]): number => {
 };
 
 export const AgentsAnswers = {
+  troubleAgain,
+
   withheld(task: {
     readonly notes: readonly TaskNote[];
     readonly conversation: readonly TaskNote[];

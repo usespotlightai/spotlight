@@ -747,13 +747,13 @@ describe('Task that limits what agents answer', () => {
     expect(once.firstResponder?.is(JUNO.id)).toBe(true);
     expect(again.firstResponder).toBeNull();
     expect(askWords(again)).toBe(
-      'The run failed.\n\n**The same failure came again.**',
+      'The run failed.\n\n**The station failed again.**',
     );
     expect(() => again.answeredByAgent(by(JUNO))).toThrow(
-      /The same failure came again/,
+      /The station failed again/,
     );
     expect(() => again.takenOver(by(JUNO)).answeredByAgent(by(JUNO))).toThrow(
-      /The same failure came again/,
+      /The station failed again/,
     );
     expect(
       failed(once.answeredByAgent(by(JUNO)), 'runner-lost').firstResponder,
@@ -775,7 +775,7 @@ describe('Task that limits what agents answer', () => {
     expect(raised(taskOf(JUNO)).firstResponder?.is(JUNO.id)).toBe(true);
     expect(again.firstResponder).toBeNull();
     expect(askWords(again)).toBe(
-      'Checks fail.\n\n**The same problem came again.**',
+      'Checks fail.\n\n**The checks failed again.**',
     );
     expect(
       raised(raised(taskOf(JUNO)).answeredByAgent(by(JUNO)), 'no-pull-request')
@@ -952,6 +952,127 @@ describe('Task that limits what agents answer', () => {
         .takenOver(by(MILO, minute(20)))
         .takenOver(by(MILO, minute(30))).firstResponder?.until,
     ).toEqual(minute(35));
+  });
+
+  it('names a hook whose failure comes again', () => {
+    const reported = (task: Task) =>
+      task.failed(
+        TaskFailure.fromHook('lint', 'exit-1'),
+        said('From the hook lint:\n\nIt failed.', Voice.station()),
+        null,
+        LINE,
+      );
+    const again = reported(reported(taskOf(JUNO)).answeredByAgent(by(JUNO)));
+
+    expect(askWords(again)).toBe(
+      'From the hook lint:\n\nIt failed.\n\n**The hook lint reported a failure again.**',
+    );
+  });
+
+  it('lets an agent that could answer before it took over still do so, and gives it no new time', () => {
+    const minutes = [1, 15, 40];
+
+    for (const follower of [null, JUNO]) {
+      const task = asking(tagged(taskOf(follower), MILO));
+
+      for (const n of minutes) {
+        const taken = task.takenOver(by(MILO, minute(n)));
+
+        expect(taken.firstResponder?.until ?? null).toEqual(
+          follower && n < 15 ? minute(15) : null,
+        );
+        expect(taken.answerDenied(MILO.id, minute(60))).toBeNull();
+        expect(
+          taken.answeredByAgent(by(MILO, minute(60))).waitsOnAQuestion,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the question from the agent that had it first and was too late, also once it takes the task over', () => {
+    const task = asking(tagged(taskOf(JUNO)));
+    const late = tagged(task, MILO)
+      .takenOver(by(MILO, minute(1)))
+      .leftToPeople(null, minute(16));
+
+    expect(
+      task.takenOver(by(JUNO, minute(16))).answerDenied(JUNO.id, minute(16)),
+    ).toBe('with-people');
+    expect(late.answerDenied(JUNO.id, minute(16))).toBe('with-people');
+    expect(late.answerDenied(MILO.id, minute(16))).toBeNull();
+  });
+
+  it('tells that people have the question when an agent takes over too late, before the timer', () => {
+    const task = asking(tagged(taskOf(JUNO), MILO));
+
+    task.pullEvents();
+
+    const left = (at: Date) =>
+      task
+        .takenOver(by(MILO, at))
+        .pullEvents()
+        .filter((event) => event instanceof TaskAskLeftToPeople);
+
+    expect(left(minute(15))).toMatchObject([{ agent: JUNO.id }]);
+    expect(left(new Date(+minute(15) - 1))).toEqual([]);
+  });
+
+  it('lets a wake-up that ends leave only the question of its own agent', () => {
+    const task = asking(tagged(taskOf(JUNO), MILO));
+    const milos = task.takenOver(by(MILO, minute(1)));
+    const first = NotePosition.of(1);
+
+    expect(milos.leftBy(JUNO.id, first, minute(2))).toBe(milos);
+    expect(milos.leftBy(MILO.id, first, minute(2)).firstResponder).toBeNull();
+    expect(task.leftBy(JUNO.id, NotePosition.of(7), minute(2))).toBe(task);
+    expect(task.leftBy(JUNO.id, first, minute(2)).firstResponder).toBeNull();
+  });
+
+  it('says why people answer only under a question that an agent could answer otherwise', () => {
+    // Neither an approval nor words of a person end what a correction does.
+    const corrected = answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS);
+    const run = RunId.of('run_1');
+    const approval = askingApproval(
+      corrected.assignRun(run, LINE),
+      run,
+      PEOPLE.maya,
+      START,
+    );
+    const works = corrected.assignRun(run, LINE);
+    const held = asking(
+      works.heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: MEMBERS,
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        byMaya,
+        works.stationId,
+        maya,
+      ),
+    );
+
+    expect(approval.pendingAsk?.approval).not.toBeNull();
+    expect(approval.pendingAsk?.notice).toBeNull();
+    expect(held.onHold).toBe(true);
+    expect(askWords(held)).toBe('Which table?');
+    expect(askWords(asking(corrected))).toMatch(/A person corrected/);
+  });
+
+  it('keeps a correction open though a tagged agent answers since, and names it before three answers', () => {
+    const corrected = answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS);
+    const again = (task: Task) =>
+      tagged(asking(task)).answeredByAgent(by(JUNO));
+
+    expect(asking(again(corrected)).answerDenied(JUNO.id, START)).toBe(
+      'corrected',
+    );
+    expect(
+      asking(again(again(again(corrected)))).answerDenied(JUNO.id, START),
+    ).toBe('corrected');
   });
 
   it('says nothing about agents where none follows the task', () => {

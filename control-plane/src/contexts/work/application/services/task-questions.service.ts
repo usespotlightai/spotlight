@@ -127,7 +127,7 @@ export class TaskQuestions {
     });
 
     if (answer === 'refused') {
-      await this.leave(task.id, event.ask);
+      await this.leave(task.id, event.agent, event.ask);
     }
   }
 
@@ -173,7 +173,7 @@ export class TaskQuestions {
       });
 
       if (answer === 'refused') {
-        await this.wakeUpOver([{ key, kind: TAGGED }]);
+        await this.wakeUpOver(agent.id, [{ key, kind: TAGGED }]);
       }
     }
   }
@@ -239,25 +239,25 @@ export class TaskQuestions {
     }
   }
 
-  // The wake-up is over. A question that its agent answered or passed on has nobody to answer first any more.
-  async wakeUpOver(causes: Causes): Promise<void> {
+  // A wake-up of this agent is over. A question that it still has goes to people.
+  async wakeUpOver(agent: AgentId, causes: Causes): Promise<void> {
     for (const cause of causes) {
       const question = questionIn(cause.key);
 
       if (question) {
-        await this.leave(question.task, question.ask);
+        await this.leave(question.task, agent, question.ask);
       }
 
       const tag = tagIn(cause.key);
 
       if (tag) {
         await this.changed(tag.task, (task) => {
-          const agent = task.notes
+          const tagged = task.notes
             .find((note) => note.position.equals(tag.note))
             ?.tagged.find((each) => each.id.value === tag.agent);
 
-          return agent
-            ? task.tagUnanswered(agent, tag.note, this.clock.now())
+          return tagged
+            ? task.tagUnanswered(tagged, tag.note, this.clock.now())
             : task;
         });
       }
@@ -269,7 +269,9 @@ export class TaskQuestions {
       this.clock.now(),
       SWEEPS_AT_MOST,
     )) {
-      await this.leave(place.id, null);
+      await this.changed(place.id, (task) =>
+        task.leftToPeople(null, this.clock.now()),
+      );
     }
   }
 
@@ -323,8 +325,12 @@ export class TaskQuestions {
     });
   }
 
-  private async leave(id: TaskId, ask: NotePosition | null): Promise<void> {
-    await this.changed(id, (task) => task.leftToPeople(ask, this.clock.now()));
+  private async leave(
+    id: TaskId,
+    agent: AgentId,
+    ask: NotePosition,
+  ): Promise<void> {
+    await this.changed(id, (task) => task.leftBy(agent, ask, this.clock.now()));
   }
 
   private async changed(
