@@ -56,17 +56,37 @@ describe('mentionsFor', () => {
 });
 
 describe('mentionsAny', () => {
-  it.each(['@Juno', 'Can you look, @juno?', '(@Zoë-2)'])(
-    'finds an agent in “%s”',
-    (text) => {
-      expect(mentionsAny(text, TEAM)).toBe(true);
-    },
-  );
+  it.each([
+    '@Juno',
+    'Can you look, @juno?',
+    '(@Zoë-2)',
+    '@Juno- hi',
+    '@Juan, please',
+    '@Juan Jimenez',
+    '> Yes\n@Juno why?',
+  ])('finds an agent in “%s”', (text) => {
+    expect(mentionsAny(text, TEAM)).toBe(true);
+  });
 
-  it.each(['', 'Juno', '@Jun', '@Junos', 'ada@juno', '@Milo'])(
-    'finds none in “%s”',
-    (text) => {
-      expect(mentionsAny(text, TEAM)).toBe(false);
-    },
-  );
+  it.each([
+    '',
+    'Juno',
+    '@Jun',
+    '@Junos',
+    'ada@juno',
+    '@Milo',
+    '@juno.smith',
+    'Use `@Juno` as the name',
+    '> @Juno, which one?\nYes',
+    '```\n@Juno\n```',
+  ])('finds none in “%s”', (text) => {
+    expect(mentionsAny(text, TEAM)).toBe(false);
+  });
+
+  it('takes a first name only where one person has it', () => {
+    const bobs = [person('Bob Stone'), person('Bob Field')];
+
+    expect(mentionsAny('@Bob which of you?', bobs)).toBe(false);
+    expect(mentionsAny('@Bob Field, please look', bobs)).toBe(true);
+  });
 });

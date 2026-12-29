@@ -22,6 +22,7 @@ const continues = (rest: string, name: string): boolean =>
 const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 
 // Those a text names with an @, in the order it does: by the full name, or by a first name that only one of them has.
+// Keep in step with `mentionsAny` in the web app, which tells a tag from an answer before it is sent.
 export const mentioned = <
   T extends { readonly id: { readonly value: string }; readonly name: string },
 >(

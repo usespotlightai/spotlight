@@ -9,7 +9,8 @@ const TRAILING_PUNCTUATION = /[\s,;:.\-–—]+$/u;
 const plain = (line: string): string =>
   line
     .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
-    .replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)\s]*\)/g, '$1')
     .replace(/\*\*|`/g, '')
     .trim();
 
