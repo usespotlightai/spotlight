@@ -5,6 +5,7 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
@@ -26,6 +27,7 @@ import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
@@ -287,6 +289,28 @@ describe('TaskQuestions', () => {
       place,
       cause: { kind: 'task-tagged' },
     });
+  });
+
+  it('asks in the team chat, not in a thread that only heard from outside, so that the agent can answer', async () => {
+    const { asks, changes, request } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      chatIn(THREAD).heard({
+        task: TaskId.of('task_9'),
+        body: ChatMessageBody.of('A reviewer from outside commented.'),
+        at: START,
+        wakes: false,
+        fromOutside: true,
+      }),
+    );
+
+    await asks();
+    await changes(tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' })));
+
+    expect(request.mock.calls.map(([each]) => each.place)).toEqual([
+      { kind: 'main' },
+      { kind: 'main' },
+    ]);
   });
 
   it('leaves the question to people when the agent cannot start', async () => {

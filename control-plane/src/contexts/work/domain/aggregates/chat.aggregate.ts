@@ -525,6 +525,15 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whoever else the run in progress works for when somebody writes to it.
+  othersWaitingBeside(message: ChatMessage): readonly UserId[] {
+    const { author } = message;
+
+    return author && this.currentRunId
+      ? this.askersOf(this.currentRunId).filter((each) => !each.equals(author))
+      : [];
+  }
+
   // Whether a run only said hello to the team.
   greetedIn(runId: RunId): boolean {
     return (
@@ -741,6 +750,18 @@ export class Chat extends EventRecorder {
       this.actsOnItsOwn &&
       (this.messages.some((message) => message.wakeUp?.fromOutside) ||
         this.toldFromOutsideSinceAPerson)
+    );
+  }
+
+  // Whether a run that starts here by itself would have only that text to go by. It would read what no run read yet.
+  get wouldFollowTextFromOutside(): boolean {
+    return (
+      this.toldFromOutsideSinceAPerson ||
+      this.messages.some(
+        (message) =>
+          message.wakeUp?.fromOutside ||
+          (message.tellsFromOutside && message.unacknowledged),
+      )
     );
   }
 

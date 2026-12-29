@@ -13,11 +13,14 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -153,12 +156,33 @@ describe('AgentWakeUps', () => {
     expect(chat()?.currentWakeUp?.fromOutside).toBe(true);
   });
 
-  it('cancels a wake-up whose chat is gone', async () => {
-    const { waking, wakeUps } = wakeUpsOf(null);
+  it.each(['private', 'thread'] as const)(
+    'cancels a wake-up whose %s chat is gone',
+    async (kind) => {
+      const { waking, wakeUps } = wakeUpsOf(null);
 
-    await waking.onAdmitted(admitted({ kind: 'private', reference: 'chat_9' }));
+      await waking.onAdmitted(admitted({ kind, reference: 'chat_9' }));
 
-    expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+      expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+    },
+  );
+
+  it('gives a wake-up for a thread its run in that thread', async () => {
+    const { waking, chat } = wakeUpsOf(
+      Chat.rehydrate({
+        ...idle(),
+        id: ChatId.of('chat_2'),
+        scope: ChatScope.thread(
+          AgentId.of('agent_juno'),
+          MessagePosition.of(3),
+        ),
+      }),
+    );
+
+    await waking.onAdmitted(admitted({ kind: 'thread', reference: 'chat_2' }));
+
+    expect(chat()?.id.value).toBe('chat_2');
+    expect(chat()?.currentWakeUp?.reference).toBe('wake_1');
   });
 
   it('says which run a wake-up has before that run is enqueued, and how it ended', async () => {

@@ -10,6 +10,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
+import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskNote } from '@work/domain/entities/task-note.entity';
@@ -113,7 +114,7 @@ export class TaskQuestions {
 
     const answer = await this.wakeUps.request({
       agentId: event.agent,
-      place: await this.placeOf(task, event.agent),
+      place: await this.answeringPlaceOf(task, event.agent),
       cause: {
         kind: 'task-asked',
         key: keyOf(task.id, event.ask),
@@ -350,17 +351,19 @@ export class TaskQuestions {
   private async placeOf(task: Task, agent: AgentId): Promise<WakeUpPlaceView> {
     const origin = await this.originOf(task, agent);
 
-    if (origin?.scope.isShared) {
-      return { kind: 'thread', chatId: origin.id.value };
-    }
+    return (origin && placeOfTasksFrom(origin)) ?? { kind: 'main' };
+  }
 
-    return origin?.startedBy
-      ? {
-          kind: 'private',
-          chatId: origin.id.value,
-          personId: origin.startedBy.value,
-        }
-      : { kind: 'main' };
+  // Where it can answer: a thread that heard from outside lets it only read and propose until a person writes there.
+  private async answeringPlaceOf(
+    task: Task,
+    agent: AgentId,
+  ): Promise<WakeUpPlaceView> {
+    const origin = await this.originOf(task, agent);
+
+    return origin?.scope.isShared && origin.wouldFollowTextFromOutside
+      ? { kind: 'main' }
+      : this.placeOf(task, agent);
   }
 
   // Anybody on the team can tag an agent, so a private chat does not hear of it.
@@ -368,7 +371,7 @@ export class TaskQuestions {
     task: Task,
     agent: AgentId,
   ): Promise<WakeUpPlaceView> {
-    const place = await this.placeOf(task, agent);
+    const place = await this.answeringPlaceOf(task, agent);
 
     return place.kind === 'private' ? { kind: 'main' } : place;
   }

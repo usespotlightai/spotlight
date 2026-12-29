@@ -546,6 +546,23 @@ describe('the chats of an agent', () => {
     expect(await replies.latest([chat.id], null, 1)).toHaveLength(1);
   });
 
+  it('finds the chats of an agent with something that it has not read', async () => {
+    const read = answered(working(main()));
+    await chats.add(read);
+    const agentId = present(read.scope.agent);
+
+    expect(await chats.idsWithUnreadBy(agentId)).toEqual([]);
+
+    await chats.save(
+      present(await chats.find(read.id)).noted(
+        ChatMessageBody.of('Ada stopped the run.'),
+        NOW,
+      ),
+    );
+
+    expect(await chats.idsWithUnreadBy(agentId)).toEqual([read.id]);
+  });
+
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {
     const agent = AgentId.of(randomUUID());
     const from = MessagePosition.of(3);

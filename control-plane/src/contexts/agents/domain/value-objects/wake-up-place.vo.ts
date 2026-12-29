@@ -46,6 +46,13 @@ export class WakeUpPlace {
       );
     }
 
+    if ((stored.kind === 'private') !== (stored.personId !== null)) {
+      throw new InconsistentStateError(
+        'wake-up place',
+        'names a person where it has none, or lacks the one it has',
+      );
+    }
+
     return new WakeUpPlace(
       stored.kind,
       stored.reference,

@@ -1,3 +1,4 @@
+import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { AgentActiveAgainIntegrationEvent } from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
@@ -13,6 +14,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { DispatchChat } from '@work/application/services/dispatch-chat.service';
 import type { NamedAgents } from '@work/application/services/named-agents.service';
+import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -103,17 +105,35 @@ export class AgentChats {
         }
       });
     } else if (main.holdsNews) {
-      await this.wakeUps.request({
-        agentId,
-        place: { kind: 'main' },
-        cause: {
-          kind: 'resumed',
-          key: `resumed:${event.at}`,
-          subject: 'What came in while you could not start work',
-          instruction: null,
-        },
-      });
+      await this.readsNews(agentId, { kind: 'main' }, `resumed:${event.at}`);
     }
+
+    // It hears of a task where the task came from, so news can wait there too.
+    for (const id of await this.chats.idsWithUnreadBy(agentId)) {
+      const chat = await this.chats.find(id);
+      const place = chat?.holdsNews ? placeOfTasksFrom(chat) : null;
+
+      if (place) {
+        await this.readsNews(agentId, place, `resumed:${event.at}:${id.value}`);
+      }
+    }
+  }
+
+  private async readsNews(
+    agentId: AgentId,
+    place: WakeUpPlaceView,
+    key: string,
+  ): Promise<void> {
+    await this.wakeUps.request({
+      agentId,
+      place,
+      cause: {
+        kind: 'resumed',
+        key,
+        subject: 'What came in while you could not start work',
+        instruction: null,
+      },
+    });
   }
 
   // A person cancelled what the agent planned, so that it does not plan it again.

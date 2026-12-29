@@ -6,12 +6,17 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
-import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -36,7 +41,7 @@ const setup = ChatSetup.of({
   repositories: [],
 });
 
-const chatsOf = (paused = false) => {
+const chatsOf = (paused = false, others: readonly Chat[] = []) => {
   let stored: Chat | null = null;
   let stopped = paused;
   let exists = true;
@@ -47,6 +52,8 @@ const chatsOf = (paused = false) => {
   const chats = new AgentChats(
     partial<ChatRepository>({
       mainOf: async () => stored,
+      idsWithUnreadBy: async () => others.map((each) => each.id),
+      find: async (id) => others.find((each) => each.id.equals(id)) ?? null,
       add: keep,
       save: keep,
     }),
@@ -85,6 +92,24 @@ const chatsOf = (paused = false) => {
         }).chat ?? null;
     },
   };
+};
+
+const chatIn = (scope: ChatScope): Chat => {
+  const main = Chat.openMain({
+    workspaceId: JUNO.workspaceId,
+    teamId: JUNO.teamId,
+    agent: JUNO.id,
+    title: ChatTitle.of('Juno'),
+    now: NOW,
+    newId: () => 'chat_2',
+  });
+
+  return Chat.rehydrate({
+    ...main,
+    messages: [],
+    scope,
+    startedBy: scope.isShared ? null : UserId.of('user_ada'),
+  });
 };
 
 const cancelled = (kind: 'agent' | 'person') =>
@@ -144,6 +169,32 @@ describe('AgentChats', () => {
     await chats.activeAgain(AGAIN);
 
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      'the thread',
+      ChatScope.thread(JUNO.id, MessagePosition.of(3)),
+      { kind: 'thread', chatId: 'chat_2' },
+    ],
+    [
+      'the private chat',
+      ChatScope.private(JUNO.id),
+      { kind: 'private', chatId: 'chat_2', personId: 'user_ada' },
+    ],
+  ])('wakes up in %s where news came in', async (_, scope, place) => {
+    const { chats, answer, request } = chatsOf(false, [
+      chatIn(scope).noted(ChatMessageBody.of('Ada stopped the run'), NOW),
+    ]);
+    await chats.follow(JUNO);
+    await answer();
+
+    await chats.activeAgain(AGAIN);
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls).toMatchObject([
+      [{ place, cause: { key: `resumed:${AGAIN.at}:chat_2` } }],
+    ]);
   });
 
   it('hears that a person cancelled a plan, and not that it did so itself', async () => {
