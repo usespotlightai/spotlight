@@ -1,5 +1,5 @@
 import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
-// Juno has a routine for each full hour, or a follow-up at one o'clock, and it is one o'clock. How often does she wake?
+// Juno has a routine for each full hour or every five minutes, or a follow-up at one o'clock, and it is one o'clock. How often does she wake?
 //
 //   two servers look, the news arrives, the news arrives again    // → once
 //   she is paused, a server looks, she is resumed, two hours pass, a server looks    // → a routine: once, for the last turn
@@ -30,18 +30,20 @@ const STEPS = [
 type Step = (typeof STEPS)[number];
 
 interface Case {
-  readonly plan: 'a routine' | 'a follow-up';
+  readonly plan: 'a routine' | 'a routine every five minutes' | 'a follow-up';
   // The last one: it belongs to the private chat of Ann, who leaves the team.
   readonly stoppedBy: 'a pause' | 'the ceiling' | 'Ann, who left';
 }
 
-const CASES: readonly Case[] = (['a routine', 'a follow-up'] as const).flatMap(
-  (plan) =>
+const CASES: readonly Case[] = [
+  ...(['a routine', 'a follow-up'] as const).flatMap((plan) =>
     (['a pause', 'the ceiling', 'Ann, who left'] as const).map((stoppedBy) => ({
       plan,
       stoppedBy,
     })),
-);
+  ),
+  { plan: 'a routine every five minutes', stoppedBy: 'a pause' },
+];
 
 interface History extends Case {
   readonly steps: readonly Step[];
@@ -93,12 +95,17 @@ const looked = ({ plan: kind }: Case, so: Expected): Expected => {
     return { ...so, plan: null };
   }
 
-  const fullHour = Math.floor(now / 60) * 60 + 60;
+  const every = kind === 'a routine' ? 60 : 5;
+  // After now, and a quarter of an hour after the turn was due.
+  const next = Math.max(
+    Math.floor(now / every) * every + every,
+    Math.ceil((plan.due + 15) / every) * every,
+  );
 
   if (so.stopped) {
     return {
       ...so,
-      plan: { ...plan, due: kind === 'a routine' ? fullHour : now + 1 },
+      plan: { ...plan, due: kind === 'a follow-up' ? now + 1 : next },
     };
   }
 
@@ -107,10 +114,13 @@ const looked = ({ plan: kind }: Case, so: Expected): Expected => {
   return {
     ...so,
     plan:
-      kind === 'a routine'
-        ? { state: 'active', due: fullHour, turns }
-        : { state: 'finished', due: null, turns },
-    news: [...so.news, { turn: turns, late: kind !== 'a routine' && now > 10 }],
+      kind === 'a follow-up'
+        ? { state: 'finished', due: null, turns }
+        : { state: 'active', due: next, turns },
+    news: [
+      ...so.news,
+      { turn: turns, late: kind === 'a follow-up' && now > 10 },
+    ],
   };
 };
 
@@ -196,8 +206,14 @@ const ONE_O_CLOCK = Date.parse('2027-01-04T13:00:00Z');
 const cameDue = (event: DomainEvent): event is RoutineCameDue =>
   event.kind === 'routine.came-due';
 
+const SCHEDULES = {
+  'a routine': { cron: '0 * * * *' },
+  'a routine every five minutes': { cron: '*/5 * * * *' },
+  'a follow-up': { at: new Date(ONE_O_CLOCK) },
+} as const;
+
 const begun = async ({ plan, stoppedBy }: Case) => {
-  const world = new RoutinesOfJuno('2027-01-04T12:00:00Z');
+  const world = new RoutinesOfJuno('2027-01-04T12:59:00Z');
   const { id } = await world.app.plan({
     agentId: JUNO.id,
     place:
@@ -206,15 +222,12 @@ const begun = async ({ plan, stoppedBy }: Case) => {
         : { kind: 'main' },
     title: 'Look',
     instruction: 'Look at main.',
-    schedule:
-      plan === 'a routine'
-        ? { cron: '0 * * * *' }
-        : { at: new Date(ONE_O_CLOCK) },
+    schedule: SCHEDULES[plan],
     timezone: null,
     by: { kind: 'agent', runId: RunId.of('run_1') },
   });
 
-  world.after(60);
+  world.after(1);
 
   return { world, id };
 };
@@ -250,11 +263,11 @@ oracleProperty({
   id: 'agent-routine-turns',
   law: {
     statement:
-      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next full hour. What is cancelled, or belongs to a deleted agent, takes no turn.',
+      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn.',
     authority:
-      'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since’. RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
+      'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since, and leaves 15 minutes between two.’ RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
     limits:
-      'Known fault, left out: news that found the agent stopped, and is told again when it may go on, wakes it for a turn that was already given back or skipped. That a cancelled turn whose news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
+      'The 15 minutes count from when the turn was due, so a turn taken late can be followed by the next a minute later, as the routine spec has it. Known fault, left out: news that found the agent stopped, and is told again when it may go on, wakes it for a turn that was already given back or skipped. That a cancelled turn whose news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.processDue',
