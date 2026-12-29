@@ -268,7 +268,7 @@ describe('TaskQuestions', () => {
 
     expect(chat().messages).toHaveLength(before + 1);
     expect(lastOf(chat().messages)?.body.value).toBe(
-      'A person stopped the run of your task “Fix the login” (task_1). Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. The task waits with this:\n\nWhich table?',
+      'A person stopped the run of your task “Fix the login” (task_1). Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. People read this on the task:\n\nWhich table?',
     );
     expect(request).not.toHaveBeenCalled();
     await expect(

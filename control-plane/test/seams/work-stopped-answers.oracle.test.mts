@@ -56,6 +56,7 @@ const STOPS = [
 const OTHERS = [
   'the run asks',
   'the run fails',
+  'the run ends by itself',
   'maya answers',
   'maya tags juno',
   'maya tags milo',
@@ -68,6 +69,12 @@ const OTHERS = [
 ] as const;
 
 type Stop = (typeof STOPS)[number];
+
+const STOPS_WHILE_WAITING: readonly Stop[] = [
+  'maya stops the run',
+  'maya stops the run, which fails',
+];
+
 type Step = Stop | (typeof OTHERS)[number];
 
 const STEPS: readonly Step[] = [...STOPS, ...OTHERS];
@@ -151,7 +158,8 @@ const withTag = (said: Said, agent: Agent): Said => ({
 // Null where the step cannot come then, and `refused` where the task does not take it.
 const after = (said: Said, step: Step): Said | 'refused' | null => {
   if (isStop(step)) {
-    return said.run === 'works' || (said.run === 'waits' && step === STOPS[0])
+    return said.run === 'works' ||
+      (said.run === 'waits' && STOPS_WHILE_WAITING.includes(step))
       ? {
           ...said,
           run: 'none',
@@ -179,6 +187,9 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
             said.follower,
           )
         : null;
+    // Nobody stopped it, so its question stays with whoever has it.
+    case 'the run ends by itself':
+      return said.run === 'waits' ? { ...said, run: 'none' } : null;
     case 'maya answers':
       return said.waits ? goesOn(said) : null;
     case 'maya tags juno':
@@ -318,7 +329,11 @@ const changed = async (before: Task, step: Step, n: number): Promise<Task> => {
   const tagging = (agent: Agent) =>
     task.tagAgents([SPEAKING[agent]], byMaya, maya, TEAM);
 
-  if (isStop(step) || step === 'the run fails') {
+  if (
+    isStop(step) ||
+    step === 'the run fails' ||
+    step === 'the run ends by itself'
+  ) {
     const failure =
       step === 'the run fails' || step === 'maya stops the run, which fails'
         ? 'exited'
@@ -374,11 +389,11 @@ oracleProperty({
   id: 'work-stopped-answers',
   law: {
     statement:
-      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
+      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that. A run that ends by itself while it waits leaves its question to whoever had it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
     authority:
       "The owner's decision that a person's Stop stays with people. task.first-responder.spec.ts: 'asks people at once, and tells its agent once without asking it', 'takes no answer of an agent, not even once it takes the task over', 'takes the answer of the very agent that a person tagged after the stop', 'takes the question that already waits away from its agent' and 'counts only a tag after the last stop'.",
     limits:
-      'One task at one station with up to four steps, and five where its run is stopped first. Approvals, connections and holds, which no agent answers anyway, are in task.first-responder.spec.ts. An event that moves the task on by a rule of the line is left out. That the turn and the end of a run know of the stop is in work-taken-turns and hand-over.handler.spec.ts, and that the inbox shows the question is in agent-answers-first.e2e-spec.ts.',
+      'One task at one station with up to four steps, and five where its run is stopped first. That no agent answers a connection or a task on hold is in task.first-responder.spec.ts, and work-tool-approvals is about approvals, which only people give. After a person closes the question instead of answering it, a new one goes to the agent first again; that is in the spec too. An event that moves the task on by a rule of the line is left out. That the turn and the end of a run know of the stop is in work-taken-turns and hand-over.handler.spec.ts, and that the inbox shows the question is in agent-answers-first.e2e-spec.ts.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takesAnswerOf',

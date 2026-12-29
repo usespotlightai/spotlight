@@ -69,7 +69,7 @@ const TOLD: Record<TaskToldAgent['what'], string> = {
 };
 
 const ONLY_PEOPLE =
-  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. The task waits with this:';
+  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. People read this on the task:';
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 

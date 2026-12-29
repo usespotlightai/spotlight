@@ -107,6 +107,44 @@ describe('Task with an agent that follows it', () => {
     ).toThrow(InvalidTaskTransitionError);
   });
 
+  it('takes no answer of its agent while a person holds the task, or for a connection', () => {
+    const answer = said('The users table.', Voice.agent(JUNO));
+    const held = asking(
+      taskOf(JUNO).hold({
+        id: HoldId.of('hold_1'),
+        by: PEOPLE.maya,
+        members: TeamMembers.of([PEOPLE.maya]),
+        line: LINE,
+        currentRunStarted: false,
+        at: START,
+      }),
+    );
+    const run = RunId.of('run_1');
+    const { task: connecting } = taskOf(JUNO)
+      .assignRun(run, LINE)
+      .askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run)),
+        ConnectionAsk.of({
+          teamId: LINE.teamId,
+          integration: IntegrationName.of('linear'),
+          providedBy: 'Linear',
+          personId: PEOPLE.maya,
+        }),
+      );
+
+    expect(held.onHold).toBe(true);
+    expect(held.waitsOnAQuestion).toBe(true);
+    expect(held.firstResponder).toBeNull();
+    expect(connecting.awaitingReview).toBe(true);
+
+    for (const task of [held, connecting]) {
+      expect(() => task.answeredByAgent(answer)).toThrow(
+        InvalidTaskTransitionError,
+      );
+    }
+  });
+
   it('waits for people once its agent passes the question on, with what it found', () => {
     const passed = asking(taskOf(JUNO)).passedToPeople(
       said('I would take the users table.', Voice.agent(JUNO)),
@@ -296,6 +334,29 @@ describe('Task whose run a person stopped', () => {
     expect(() => again.answeredByAgent(answer(JUNO))).toThrow(
       InvalidTaskTransitionError,
     );
+  });
+
+  it('takes the answer of each agent that a person tagged in one note', () => {
+    const both = stopped(taskOf(null)).tagAgents(
+      [JUNO, MILO],
+      said('Look at it, both of you.', Voice.person(PEOPLE.maya)),
+      actingAs(PEOPLE.maya),
+      MEMBERS,
+    );
+
+    for (const agent of [JUNO, MILO]) {
+      expect(both.answeredByAgent(answer(agent)).waitsOnAQuestion).toBe(false);
+    }
+  });
+
+  it('asks its agent first again on a new question after a person closed the stopped one', () => {
+    const closed = stopped(taskOf(JUNO)).resolveAs(
+      actingAs(PEOPLE.maya),
+      NotePosition.of(0),
+      said('Not needed.', Voice.person(PEOPLE.maya)),
+    );
+
+    expect(asking(closed).firstResponder?.is(JUNO.id)).toBe(true);
   });
 
   it('changes nothing on a task that waits for nobody', () => {
