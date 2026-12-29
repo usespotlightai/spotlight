@@ -41,7 +41,8 @@
   },
   "agentHello": {
     "description": "Say what you need, or tag @{{name}} in an inbox question.",
-    "needsHost": "Connect a host to start {{name}}."
+    "needsHost": "Connect a host to start {{name}}.",
+    "needsRunner": "Choose where agents run to start {{name}}."
   },
   "agentNav": {
     "title": "Agents",
