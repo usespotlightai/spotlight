@@ -36,6 +36,7 @@ export class ReadAgentSpendingHandler implements QueryHandlerPort<
         estimated: spend?.estimated ?? false,
         ceiling: seen.agent.monthlyCeiling.dollars,
         atCeiling: spend?.stopped ?? false,
+        resting: spend?.resting ?? false,
         startsAgainAt: month.endsAt,
       };
     } catch (error) {
