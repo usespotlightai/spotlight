@@ -1,9 +1,33 @@
 import type {
   GoalResponseDto,
+  GoalTaskResponseDto,
   GoalTermsResponseDto,
   LineResponseDto,
 } from '@/lib/api';
 import { t } from '@/lib/i18n';
+
+/** Whether no agent works on a task of a goal any more. */
+export const isTaskOver = ({ state }: GoalTaskResponseDto): boolean =>
+  state === 'finished' || state === 'completed';
+
+const awaitsMerge = ({
+  state,
+  openPullRequests,
+}: GoalTaskResponseDto): boolean =>
+  state === 'finished' && openPullRequests.length > 0;
+
+/** What a task of a goal waits for, or that it is done. Null while it is at a station. */
+export const taskStatusOf = (task: GoalTaskResponseDto): string | null => {
+  if (awaitsMerge(task)) {
+    return t('agents.goalTasks.awaitsMerge');
+  }
+
+  if (isTaskOver(task)) {
+    return t('agents.goalTasks.done');
+  }
+
+  return task.state === 'waits' ? t('agents.goalTasks.waits') : null;
+};
 
 /** Whether a person must decide: on the goal, or on other terms for it. */
 export const awaitsDecision = ({
@@ -26,7 +50,9 @@ export const goalStatusOf = (goal: GoalResponseDto): string => {
     }[goal.state];
   }
 
-  const done = goal.tasks.filter((task) => task.finished).length;
+  const done = goal.tasks.filter(
+    (task) => isTaskOver(task) && !awaitsMerge(task),
+  ).length;
 
   return goal.tasks.length === 0
     ? t('agents.goal.active')

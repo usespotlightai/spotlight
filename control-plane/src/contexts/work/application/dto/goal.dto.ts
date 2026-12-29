@@ -1,3 +1,4 @@
+import type { GoalTaskState } from '@work/application/ports/goal-progress.port';
 import {
   GOAL_STATES,
   type GoalState,
@@ -16,8 +17,8 @@ export interface GoalTaskDto {
   readonly title: string;
   readonly lineId: string;
   readonly stationId: string;
-  readonly finished: boolean;
-  readonly waits: boolean;
+  readonly state: GoalTaskState;
+  readonly openPullRequests: readonly string[];
 }
 
 export interface GoalDto {

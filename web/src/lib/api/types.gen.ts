@@ -4517,16 +4517,21 @@ export type GoalTermsResponseDto = {
   budgetDollars: number;
 };
 
+/**
+ * waits starts once other tasks are completed. finished has no work left for an agent, but is not at Completed yet, for example because nobody merged its pull requests.
+ */
+export type GoalTaskState = 'waits' | 'open' | 'finished' | 'completed';
+
 export type GoalTaskResponseDto = {
   id: string;
   title: string;
   lineId: string;
   stationId: string;
-  finished: boolean;
   /**
-   * It starts once other tasks are completed
+   * waits starts once other tasks are completed. finished has no work left for an agent, but is not at Completed yet, for example because nobody merged its pull requests.
    */
-  waits: boolean;
+  state: GoalTaskState;
+  openPullRequests: Array<string>;
 };
 
 export type GoalResponseDto = {

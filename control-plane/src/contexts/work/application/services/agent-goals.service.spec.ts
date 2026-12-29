@@ -162,6 +162,45 @@ describe('AgentGoals', () => {
     expect(briefing).toContain('It has no tasks yet.');
   });
 
+  it('tells a task whose pull request nobody merged from a completed one', async () => {
+    const ended = {
+      id: 'task_1',
+      title: 'Limit sign-in',
+      lineId: 'line_api',
+      stationId: 'review',
+      finishedAt: new Date(),
+      createdAt: new Date(),
+      blockedBy: [],
+      completed: false,
+      openPullRequests: ['https://github.com/acme/api/pull/7'],
+    };
+    const { goals } = goalsWith({
+      goal: approvedGoal(),
+      progress: {
+        tasks: [
+          ended,
+          { ...ended, id: 'task_2', completed: true, openPullRequests: [] },
+          {
+            ...ended,
+            id: 'task_3',
+            finishedAt: null,
+            blockedBy: ['task_1'],
+            openPullRequests: [],
+          },
+        ],
+      },
+    });
+    const briefing = GoalBriefing.standing(await goals.openOf(JUNO, TEAM_ID));
+
+    expect(briefing).toContain(
+      '(task_1): its work is done, but a person must still merge https://github.com/acme/api/pull/7',
+    );
+    expect(briefing).toContain('(task_2): completed');
+    expect(briefing).toContain(
+      '(task_3): waits until other tasks are completed',
+    );
+  });
+
   it('says that a proposed goal waits for a person', async () => {
     const { goals } = goalsWith({ goal: proposedGoal() });
 

@@ -1,9 +1,10 @@
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { GoalDto, GoalTermsDto } from '@work/application/dto/goal.dto';
-import type {
-  GoalProgressPort,
-  GoalWork,
+import {
+  type GoalProgressPort,
+  type GoalWork,
+  goalTaskState,
 } from '@work/application/ports/goal-progress.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
@@ -42,8 +43,8 @@ const shown = (
     title: each.title,
     lineId: each.lineId,
     stationId: each.stationId,
-    finished: each.finishedAt !== null,
-    waits: each.blockedBy.length > 0,
+    state: goalTaskState(each),
+    openPullRequests: each.openPullRequests,
   })),
   canDecide,
 });

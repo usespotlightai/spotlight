@@ -23,7 +23,10 @@ import {
   goal,
   goalTask,
 } from '@work/infrastructure/persistence/drizzle/schemas/goal.schema';
-import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import {
+  task,
+  taskPullRequest,
+} from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import {
   and,
@@ -108,6 +111,13 @@ export class DrizzleGoalProgress implements GoalProgressPort {
         finishedAt: task.finishedAt,
         createdAt: task.createdAt,
         blockedBy: task.blockedBy,
+        completed: sql<boolean>`${workStation.kind} = 'completed'`,
+        openPullRequests: sql<string[]>`array(
+          SELECT ${taskPullRequest.url} FROM ${taskPullRequest}
+          WHERE ${taskPullRequest.taskId} = ${task.id}
+            AND ${taskPullRequest.closedAt} IS NULL AND NOT ${taskPullRequest.merged}
+          ORDER BY ${taskPullRequest.url}
+        )`,
       })
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))

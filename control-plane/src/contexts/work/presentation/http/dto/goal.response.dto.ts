@@ -5,6 +5,10 @@ import {
   type GoalTaskDto,
   type GoalTermsDto,
 } from '@work/application/dto/goal.dto';
+import {
+  GOAL_TASK_STATES,
+  type GoalTaskState,
+} from '@work/application/ports/goal-progress.port';
 
 export class GoalTermsResponseDto {
   @ApiProperty({ description: 'What done means, as Markdown' })
@@ -42,19 +46,24 @@ export class GoalTaskResponseDto {
   @ApiProperty()
   readonly stationId: string;
 
-  @ApiProperty()
-  readonly finished: boolean;
+  @ApiProperty({
+    enum: GOAL_TASK_STATES,
+    enumName: 'GoalTaskState',
+    description:
+      'waits starts once other tasks are completed. finished has no work left for an agent, but is not at Completed yet, for example because nobody merged its pull requests.',
+  })
+  readonly state: GoalTaskState;
 
-  @ApiProperty({ description: 'It starts once other tasks are completed' })
-  readonly waits: boolean;
+  @ApiProperty({ type: String, isArray: true })
+  readonly openPullRequests: readonly string[];
 
   constructor(task: GoalTaskDto) {
     this.id = task.id;
     this.title = task.title;
     this.lineId = task.lineId;
     this.stationId = task.stationId;
-    this.finished = task.finished;
-    this.waits = task.waits;
+    this.state = task.state;
+    this.openPullRequests = task.openPullRequests;
   }
 }
 

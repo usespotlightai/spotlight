@@ -52,7 +52,7 @@ interface GoalBody {
     readonly budgetDollars: number;
   };
   readonly wantedTerms: GoalBody['terms'] | null;
-  readonly tasks: readonly { readonly id: string; readonly waits: boolean }[];
+  readonly tasks: readonly { readonly id: string; readonly state: string }[];
   readonly spentDollars: number;
   readonly unpricedRuns: number;
   readonly canDecide: boolean;
@@ -229,6 +229,11 @@ describe('the goals of a team', () => {
       task.id.value,
     ]);
     expect((await goals.ofTask(task.id))?.id.value).toBe(goal.id.value);
+
+    expect((await read(goal.id.value)).tasks[0]).toMatchObject({
+      state: 'open',
+      openPullRequests: [],
+    });
 
     await db.insert(schema.dispatch).values(
       aDispatch({

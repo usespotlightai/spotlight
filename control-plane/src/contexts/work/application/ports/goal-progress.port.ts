@@ -3,7 +3,7 @@ import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 
 export const GOAL_PROGRESS = Symbol('GOAL_PROGRESS');
 
-interface GoalTaskRecord {
+export interface GoalTaskRecord {
   readonly id: string;
   readonly title: string;
   readonly lineId: string;
@@ -11,7 +11,32 @@ interface GoalTaskRecord {
   readonly finishedAt: Date | null;
   readonly createdAt: Date;
   readonly blockedBy: readonly string[];
+  // Whether it is at Completed, where the tasks that wait for it start.
+  readonly completed: boolean;
+  readonly openPullRequests: readonly string[];
 }
+
+export const GOAL_TASK_STATES = [
+  'waits',
+  'open',
+  'finished',
+  'completed',
+] as const;
+
+export type GoalTaskState = (typeof GOAL_TASK_STATES)[number];
+
+// Finished means that its agents are done. A person still merges its pull requests.
+export const goalTaskState = (task: GoalTaskRecord): GoalTaskState => {
+  if (task.completed) {
+    return 'completed';
+  }
+
+  if (task.finishedAt) {
+    return 'finished';
+  }
+
+  return task.blockedBy.length > 0 ? 'waits' : 'open';
+};
 
 // What a goal did so far.
 export interface GoalWork {

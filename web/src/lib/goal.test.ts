@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { awaitsDecision, changedTerms, goalStatusOf } from '@/lib/goal';
+import {
+  awaitsDecision,
+  changedTerms,
+  goalStatusOf,
+  taskStatusOf,
+} from '@/lib/goal';
 import {
   ACHIEVED,
   PROPOSED,
@@ -26,6 +31,23 @@ describe('goalStatusOf', () => {
       'Done',
     ]);
     expect(awaitsDecision(ACHIEVED)).toBe(false);
+  });
+});
+
+describe('taskStatusOf', () => {
+  it('says what a task waits for, and leaves the station to others', () => {
+    const [done] = RATE_LIMITS.tasks;
+    const finished = { ...done, state: 'finished' as const };
+
+    expect(RATE_LIMITS.tasks.map(taskStatusOf)).toEqual([
+      'Done',
+      null,
+      'Waits for another task',
+    ]);
+    expect(
+      taskStatusOf({ ...finished, openPullRequests: ['https://x.test/1'] }),
+    ).toBe('Awaiting merge');
+    expect(taskStatusOf(finished)).toBe('Done');
   });
 });
 

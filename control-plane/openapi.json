@@ -43119,6 +43119,16 @@
           "budgetDollars"
         ]
       },
+      "GoalTaskState": {
+        "type": "string",
+        "enum": [
+          "waits",
+          "open",
+          "finished",
+          "completed"
+        ],
+        "description": "waits starts once other tasks are completed. finished has no work left for an agent, but is not at Completed yet, for example because nobody merged its pull requests."
+      },
       "GoalTaskResponseDto": {
         "type": "object",
         "properties": {
@@ -43135,12 +43145,19 @@
           "stationId": {
             "type": "string"
           },
-          "finished": {
-            "type": "boolean"
+          "state": {
+            "description": "waits starts once other tasks are completed. finished has no work left for an agent, but is not at Completed yet, for example because nobody merged its pull requests.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalTaskState"
+              }
+            ]
           },
-          "waits": {
-            "type": "boolean",
-            "description": "It starts once other tasks are completed"
+          "openPullRequests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -43148,8 +43165,8 @@
           "title",
           "lineId",
           "stationId",
-          "finished",
-          "waits"
+          "state",
+          "openPullRequests"
         ]
       },
       "GoalResponseDto": {

@@ -72,6 +72,26 @@ export const InProgress: Story = {
   },
 };
 
+export const HeldUpByAMerge: Story = {
+  beforeEach: () =>
+    withGoal({
+      ...RATE_LIMITS,
+      tasks: RATE_LIMITS.tasks.map((task, at) =>
+        at === 0
+          ? {
+              ...task,
+              state: 'finished',
+              openPullRequests: ['https://github.com/acme/api/pull/7'],
+            }
+          : task,
+      ),
+    }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Awaiting merge')).toBeVisible();
+    await expect(canvas.getByText('0 of 3 tasks done')).toBeVisible();
+  },
+};
+
 export const Proposed: Story = {
   beforeEach: () => withGoal(PROPOSED),
   play: async ({ canvas, userEvent }) => {

@@ -2,7 +2,7 @@ import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useLines } from '@/hooks/api/useLines';
 import type { GoalTaskResponseDto } from '@/lib/api';
-import { t } from '@/lib/i18n';
+import { isTaskOver, taskStatusOf } from '@/lib/goal';
 import { taskPath } from '@/lib/task';
 
 type GoalTasksProps = {
@@ -30,7 +30,7 @@ export function GoalTasks({ slug, teamId, tasks }: GoalTasksProps) {
             >
               <StationIcon
                 share={
-                  task.finished ? 1 : (at + 1) / Math.max(stations.length, 1)
+                  isTaskOver(task) ? 1 : (at + 1) / Math.max(stations.length, 1)
                 }
                 className="text-primary"
               />
@@ -38,11 +38,7 @@ export function GoalTasks({ slug, teamId, tasks }: GoalTasksProps) {
                 {task.title}
               </span>
               <span className="shrink-0 text-muted-foreground text-xs">
-                {task.finished
-                  ? t('agents.goalTasks.done')
-                  : task.waits
-                    ? t('agents.goalTasks.waits')
-                    : stations[at]?.name}
+                {taskStatusOf(task) ?? stations[at]?.name}
               </span>
             </TrailLink>
           </li>
