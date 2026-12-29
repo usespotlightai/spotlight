@@ -341,6 +341,64 @@ describe('what an agent starts by itself (e2e)', () => {
 
     expect(last.filter((each) => each.status === 'fulfilled')).toHaveLength(2);
     expect(await routines.ofAgent(agentId, null)).toHaveLength(50);
+
+    const applied = async (many: number) => {
+      const read = await http(
+        seat.owner,
+        'get',
+        `v1/resources/workspaces/${team}/agents/import?address=team/juno`,
+      ).expect(200);
+
+      return http(seat.owner, 'put', `v1/resources/agents/${agentId.value}`, {
+        key: 'juno',
+        name: 'Juno',
+        harness: 'claude-code',
+        routines: Array.from({ length: many }, (_, at) => ({
+          key: `yearly-${at}`,
+          cron: YEARLY,
+          instruction: 'Look back.',
+        })),
+      }).set('If-Match', read.headers.etag);
+    };
+
+    const refused = await applied(1);
+
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.body)).toContain(
+      'An agent can have 50 routines and follow-ups, and 50 of this one were planned in the app.',
+    );
+    expect(
+      bodyOf<object>(
+        await http(seat.owner, 'get', `agents/${agentId.value}`).expect(200),
+      ),
+    ).toMatchObject({ managedBy: 'app' });
+
+    for (const { id } of (await routines.ofAgent(agentId, null)).slice(0, 3)) {
+      await routines.cancel({
+        agentId,
+        routineId: id,
+        viewer: null,
+        by: { kind: 'person', userId: UserId.of(seat.member) },
+      });
+    }
+
+    // An apply with two and three people, for the three places that are left.
+    const [apply, ...plans] = await Promise.allSettled([
+      applied(2),
+      plan(),
+      plan(),
+      plan(),
+    ]);
+    const added = plans.filter((each) => each.status === 'fulfilled').length;
+    const isApplied =
+      apply.status === 'fulfilled' && apply.value.status === 200;
+
+    expect(added).toBe(isApplied ? 1 : 3);
+    await eventually(
+      async () =>
+        (await routines.ofAgent(agentId, null)).length ===
+        47 + added + (isApplied ? 2 : 0),
+    );
   });
 
   it('wakes for a follow-up once, and late when the agent was paused', async () => {

@@ -121,6 +121,8 @@ const DEFINITION = ApiBody({
       monthlyCeiling: { type: 'integer', default: 50 },
       routines: {
         type: 'array',
+        description:
+          'An agent can have 50 routines and follow-ups, those planned in the app included. One that has more already keeps them, but can’t get more',
         items: {
           type: 'object',
           required: ['key', 'instruction'],

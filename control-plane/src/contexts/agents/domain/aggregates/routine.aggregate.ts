@@ -516,3 +516,7 @@ export class Routine extends EventRecorder {
     return next;
   }
 }
+
+/** How many of them were planned in the app. */
+export const plannedAmong = (routines: readonly Routine[]): number =>
+  routines.filter((each) => !each.isDeclared).length;

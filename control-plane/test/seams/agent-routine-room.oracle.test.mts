@@ -2,15 +2,15 @@
 //
 //   49, and somebody plans one    // → planned
 //   50, also of Terraform and paused ones, and somebody plans one    // → refused
+//   49, and Terraform declares two more    // → the apply fails, and nothing changes
+//   53, and Terraform declares as many as before, or fewer    // → done
 //   50, one is cancelled or takes its one turn, and somebody plans one    // → planned
 import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 import { TooManyRoutinesError } from '@agents/domain/exceptions/too-many-routines.error';
-import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
-import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
-import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { ANN_ID, declaring, RoutinesOfJuno } from './agent-routines';
 import { noting, saying, seen, sequences } from './histories';
 
 const KINDS = [
@@ -26,6 +26,9 @@ const STEPS = [
   'one is planned',
   'one is cancelled',
   'a follow-up is planned and takes its turn',
+  'Terraform declares the same',
+  'Terraform declares two more',
+  'Terraform declares one fewer',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -41,24 +44,43 @@ const MOST = 50;
 
 type Answer = 'done' | 'refused' | 'none';
 
-const mustBecome = (
-  { many, own, answers }: { many: number; own: number; answers: Answer[] },
-  step: Step,
-): { many: number; own: number; answers: Answer[] } => {
-  if (step === 'one is cancelled') {
-    return own > 0
-      ? { many: many - 1, own: own - 1, answers: [...answers, 'done'] }
-      : { many, own, answers: [...answers, 'none'] };
-  }
+interface Expected {
+  readonly own: number;
+  readonly declared: number;
+  readonly answers: readonly Answer[];
+}
 
-  if (many >= MOST) {
-    return { many, own, answers: [...answers, 'refused'] };
-  }
+// What Terraform declares counts at once, before anything follows the apply.
+const mustBecome = (so: Expected, step: Step): Expected => {
+  const { own, declared } = so;
+  const answered = (answer: Answer, now: Partial<Expected> = {}): Expected => ({
+    ...so,
+    ...now,
+    answers: [...so.answers, answer],
+  });
+  const isFull = own + declared >= MOST;
 
-  return step === 'one is planned'
-    ? { many: many + 1, own: own + 1, answers: [...answers, 'done'] }
-    : { many, own, answers: [...answers, 'done'] };
+  switch (step) {
+    case 'one is cancelled':
+      return own > 0 ? answered('done', { own: own - 1 }) : answered('none');
+    case 'one is planned':
+      return isFull ? answered('refused') : answered('done', { own: own + 1 });
+    case 'a follow-up is planned and takes its turn':
+      return answered(isFull ? 'refused' : 'done');
+    case 'Terraform declares the same':
+      return answered('done');
+    case 'Terraform declares two more':
+      return own + declared + 2 > MOST
+        ? answered('refused')
+        : answered('done', { declared: declared + 2 });
+    case 'Terraform declares one fewer':
+      return declared > 0
+        ? answered('done', { declared: declared - 1 })
+        : answered('none');
+  }
 };
+
+const TERRAFORM = 'routines of Terraform';
 
 const IN_AN_HOUR = new Date('2027-01-04T13:00:00Z');
 
@@ -87,16 +109,8 @@ const has = async (
   many: number,
 ): Promise<void> => {
   if (kind === 'routines of Terraform') {
-    world.agent = juno({
-      version: 2,
-      routines: Array.from({ length: many }, (_, at) =>
-        RoutineDefinition.of({
-          key: `red-${at}`,
-          trigger: RoutineTrigger.event({ event: 'github.checks.failed' }),
-          instruction: 'Look.',
-        }),
-      ),
-    });
+    // An agent of before may have more than it could get now.
+    world.agent = juno({ version: 2, routines: declaring(many).routines });
     await world.declared.follow(JUNO.id);
 
     return;
@@ -114,6 +128,20 @@ const has = async (
 };
 
 const taken = async (world: RoutinesOfJuno, step: Step): Promise<Answer> => {
+  const declared = world.agent?.routines.length ?? 0;
+
+  if (step === 'Terraform declares the same') {
+    return world.applies(declared);
+  }
+
+  if (step === 'Terraform declares two more') {
+    return world.applies(declared + 2);
+  }
+
+  if (step === 'Terraform declares one fewer') {
+    return declared > 0 ? world.applies(declared - 1) : 'none';
+  }
+
   if (step === 'one is cancelled') {
     const one = (await world.app.ofAgent(JUNO.id, ANN_ID)).find(
       (each) => each.definedIn === 'app',
@@ -158,24 +186,32 @@ oracleProperty({
   id: 'agent-routine-room',
   law: {
     statement:
-      'An agent can have 50 routines and follow-ups: those of its team, of private chats and of Terraform count, also while they are paused. One that is cancelled, or a follow-up that took its turn, makes room. When there is no room, nothing is planned.',
+      'An agent can have 50 routines and follow-ups: those of its team, of private chats and of Terraform count, also while they are paused. One that is cancelled, or a follow-up that took its turn, makes room. When there is no room, nothing is planned. An apply that declares more routines than before, and more than there is room for, fails and changes nothing. An agent that has too many already keeps them, and Terraform can declare as many as before or fewer.',
     authority:
-      'TooManyRoutinesError: ‘An agent can have 50 routines and follow-ups. Cancel one first.’ RoutinePlans: ‘How many routines and follow-ups an agent has when it gets another one.’ RoutineRepository.ofAgent: ‘without those that are finished’.',
+      'TooManyRoutinesError: ‘An agent can have 50 routines and follow-ups. Cancel one first.’ RoutinePlans: ‘How many routines and follow-ups an agent has when it gets another one.’ RoutineRepository.ofAgent: ‘without those that are finished’. RoutinePlans.assertMayDeclare: ‘An agent that has too many already keeps them, but Terraform cannot declare more than it did before.’',
     limits:
-      'Terraform may declare more than 50, as nothing refuses that. A follow-up that gets its turn back while others took its room is let in too. That several planned at once stay within 50 is a test on the database.',
+      'Terraform counts by number: it may replace one routine by another when there are too many. An agent that is new with Terraform is a unit test. A follow-up that gets its turn back while others took its room is let in too. That several planned at once stay within 50 is a test on the database.',
   },
   owns: [
     'src/contexts/agents/application/services/agent-routines.service.ts#AgentRoutines.plan',
+    'src/contexts/agents/application/commands/handlers/adopt-agent.handler.ts#AdoptAgentHandler.execute',
     'src/contexts/agents/domain/value-objects/routine-plans.vo.ts#RoutinePlans.assertRoomForOne',
+    'src/contexts/agents/domain/value-objects/routine-plans.vo.ts#RoutinePlans.assertMayDeclare',
   ],
   histories: KINDS.flatMap((first) =>
     KINDS.filter((each) => each !== first).flatMap((second) =>
-      [48, 49, 50].flatMap((many) =>
-        sequences(STEPS, 3).map((steps): History => ({
-          of: [first, second],
-          many,
-          steps,
-        })),
+      // Only with Terraform could an agent get more than 50.
+      ([first, second].includes(TERRAFORM)
+        ? [48, 49, 50, 53]
+        : [48, 49, 50]
+      ).flatMap((many) =>
+        sequences(STEPS, [first, second].includes(TERRAFORM) ? 3 : 2).map(
+          (steps): History => ({
+            of: [first, second],
+            many,
+            steps,
+          }),
+        ),
       ),
     ),
   ),
@@ -183,35 +219,46 @@ oracleProperty({
     `${FIRST} ${first} and ${many - FIRST} ${second}: ${steps.join(', ') || 'nothing more'}`,
   resolve: (history: History) => history,
   model: ({ of: [first, second], many, steps }) => {
-    let own = many;
-
-    if (first === 'routines of Terraform') {
-      own -= FIRST;
-    }
-
-    if (second === 'routines of Terraform') {
-      own -= many - FIRST;
-    }
-
-    const { many: left, answers } = steps.reduce(mustBecome, {
-      many,
+    const declared =
+      first === 'routines of Terraform'
+        ? FIRST
+        : second === 'routines of Terraform'
+          ? many - FIRST
+          : 0;
+    const {
       own,
+      declared: still,
+      answers,
+    } = steps.reduce(mustBecome, {
+      own: many - declared,
+      declared,
       answers: [],
     });
 
-    return { left, answers };
+    return { left: own + still, answers };
   },
   driver: noting(async ({ of: [first, second], many, steps }, observe) => {
     const world = new RoutinesOfJuno('2027-01-04T12:00:00Z');
     const answers: Answer[] = [];
 
-    await has(world, first, FIRST);
-    await has(world, second, many - FIRST);
+    const had = [
+      { kind: first, times: FIRST },
+      { kind: second, times: many - FIRST },
+    ];
+
+    // Terraform comes last, as the app has room for no more than 50.
+    for (const { kind, times } of [
+      ...had.filter((each) => each.kind !== TERRAFORM),
+      ...had.filter((each) => each.kind === TERRAFORM),
+    ]) {
+      await has(world, kind, times);
+    }
 
     for (const step of steps) {
       answers.push(await taken(world, step));
     }
 
+    await world.declared.follow(JUNO.id);
     observe('routines', {
       left: (await world.app.ofAgent(JUNO.id, ANN_ID)).length,
       answers,

@@ -170,6 +170,7 @@ const taking = (agent: Agent, step: Step): Agent => {
         monthlyCeiling: MonthlyCeiling.byDefault,
         routines: [],
       },
+      0,
       MADE,
     );
   }

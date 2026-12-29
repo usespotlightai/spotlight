@@ -45,6 +45,7 @@ import {
   AGENT_REPOSITORY,
   type AgentRepository,
 } from '@agents/domain/repositories/agent.repository';
+import { ROUTINE_REPOSITORY } from '@agents/domain/repositories/routine.repository';
 import { Harnesses } from '@agents/infrastructure/acl/harnesses.adapter';
 import { People } from '@agents/infrastructure/acl/people.adapter';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
@@ -259,6 +260,7 @@ export const AGENTS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_ACCESS,
     AGENT_COMPILER,
     AGENT_REPOSITORY,
+    ROUTINE_REPOSITORY,
     STATION_REFERENCE_LOCKS,
     TRANSACTION,
     CLOCK,

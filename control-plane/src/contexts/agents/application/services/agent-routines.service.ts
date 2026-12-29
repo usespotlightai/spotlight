@@ -8,7 +8,10 @@ import type {
   RoutinesPort,
   RoutineView,
 } from '@agents/application/ports/routines.port';
-import { Routine } from '@agents/domain/aggregates/routine.aggregate';
+import {
+  plannedAmong,
+  Routine,
+} from '@agents/domain/aggregates/routine.aggregate';
 import { InvalidRoutineError } from '@agents/domain/exceptions/invalid-routine.error';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
@@ -59,9 +62,11 @@ export class AgentRoutines implements RoutinesPort {
       throw new InvalidRoutineError('This agent is gone.');
     }
 
-    RoutinePlans.of(
-      (await this.routines.ofAgent(agent.id)).length,
-    ).assertRoomForOne();
+    // Those of Terraform are counted on the agent, as an apply adds and cancels its routines a moment later.
+    RoutinePlans.of({
+      planned: plannedAmong(await this.routines.ofAgent(agent.id)),
+      declared: agent.routines.length,
+    }).assertRoomForOne();
 
     const routine = Routine.plan({
       id: RoutineId.of(this.ids.generate()),

@@ -10,6 +10,8 @@ import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
 import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
+import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
+import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
 import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
 import { ToolGrant } from '@agents/domain/value-objects/tool-grant.vo';
 import { JUNO, NOON } from '@agents/domain/woken-agent.fake-spec';
@@ -63,13 +65,17 @@ const definition = (over: Partial<AgentDefinition> = {}): AgentDefinition => ({
   ...over,
 });
 
-const declared = (key: string, teammates: readonly Agent[]) =>
+const declared = (
+  key: string,
+  teammates: readonly Agent[],
+  written = definition(),
+) =>
   Agent.declare({
     ...MADE,
     id: AgentId.of('agent_9'),
     workspaceId: JUNO.workspaceId,
     teamId: JUNO.teamId,
-    definition: definition({ key: AgentKey.of(key) }),
+    definition: { ...written, key: AgentKey.of(key) },
     harnesses: [CLAUDE],
     roster: AgentRoster.of(teammates),
   });
@@ -165,7 +171,7 @@ describe('Agent', () => {
 
   it('keeps its look and harness when Terraform adopts it without them', () => {
     const agent = added();
-    const adopted = agent.adopt(definition(), MADE);
+    const adopted = agent.adopt(definition(), 0, MADE);
 
     expect(adopted.managedBy).toBe('terraform');
     expect(adopted.look).toBe(agent.look);
@@ -175,18 +181,39 @@ describe('Agent', () => {
   });
 
   it('is adopted once, and changed after that', () => {
-    const adopted = added().adopt(definition(), MADE);
+    const adopted = added().adopt(definition(), 0, MADE);
 
-    expect(kinds(adopted.adopt(definition(), MADE))).toEqual([
+    expect(kinds(adopted.adopt(definition(), 0, MADE))).toEqual([
       'agent.created',
       'agent.adopted',
       'agent.changed',
     ]);
   });
 
+  it('is declared with 50 routines at most, those planned in the app included', () => {
+    const having = (many: number) =>
+      definition({
+        routines: Array.from({ length: many }, (_, at) =>
+          RoutineDefinition.of({
+            key: `red-${at}`,
+            trigger: RoutineTrigger.event({ event: 'github.checks.failed' }),
+            instruction: 'Look.',
+          }),
+        ),
+      });
+    const adopted = added().adopt(having(20), 30, MADE);
+
+    expect(adopted.routines).toHaveLength(20);
+    expect(() => adopted.adopt(having(21), 30, MADE)).toThrow(
+      /must be at most 20/,
+    );
+    expect(adopted.adopt(having(20), 40, MADE).routines).toHaveLength(20);
+    expect(() => declared('ada', [], having(51))).toThrow(/must be at most 50/);
+  });
+
   it('keeps its key', () => {
     expect(() =>
-      added().adopt(definition({ key: AgentKey.of('ada') }), MADE),
+      added().adopt(definition({ key: AgentKey.of('ada') }), 0, MADE),
     ).toThrow(ImmutableFieldError);
   });
 

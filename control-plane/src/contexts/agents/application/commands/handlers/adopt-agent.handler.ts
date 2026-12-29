@@ -1,10 +1,12 @@
 import type { AdoptAgentCommand } from '@agents/application/commands/adopt-agent.command';
 import type { AgentCompilerPort } from '@agents/application/ports/agent-compiler.port';
 import { AgentProblems } from '@agents/application/rendering/agent-problems';
+import { plannedAmong } from '@agents/domain/aggregates/routine.aggregate';
 import { AgentNameTakenError } from '@agents/domain/exceptions/agent-name-taken.error';
 import { AgentVersionConflictError } from '@agents/domain/exceptions/agent-version-conflict.error';
 import { InvalidAgentError } from '@agents/domain/exceptions/invalid-agent.error';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
+import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { StationReferenceLocksPort } from '@lines/application/ports/station-reference-locks.port';
 import {
@@ -28,6 +30,7 @@ export class AdoptAgentHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly compiler: AgentCompilerPort,
     private readonly agents: AgentRepository,
+    private readonly routines: RoutineRepository,
     private readonly locks: StationReferenceLocksPort,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
@@ -63,11 +66,17 @@ export class AdoptAgentHandler implements CommandHandlerPort<
 
       await this.transaction.inTransaction(async () => {
         await this.locks.lock(existing.teamId);
+        // Nobody plans a routine for it in the app until this is stored.
+        await this.agents.locked(id);
         await this.agents.save(
-          existing.adopt(compiled.definition, {
-            at: this.clock.now(),
-            by: ChangeActor.of(command.actor, existing.workspaceId),
-          }),
+          existing.adopt(
+            compiled.definition,
+            plannedAmong(await this.routines.ofAgent(id)),
+            {
+              at: this.clock.now(),
+              by: ChangeActor.of(command.actor, existing.workspaceId),
+            },
+          ),
         );
       });
 

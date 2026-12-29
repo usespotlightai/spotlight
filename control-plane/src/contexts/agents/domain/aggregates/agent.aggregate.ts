@@ -19,6 +19,7 @@ import type { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
 import type { AgentStanding } from '@agents/domain/value-objects/agent-standing';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import type { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
+import { RoutinePlans } from '@agents/domain/value-objects/routine-plans.vo';
 import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
 import type { ToolGrant } from '@agents/domain/value-objects/tool-grant.vo';
 import { repeatedIn } from '@shared-kernel/domain/distinct';
@@ -184,6 +185,10 @@ export class Agent extends EventRecorder {
       roster: AgentRoster;
     },
   ): Agent {
+    RoutinePlans.of({ planned: 0, declared: 0 }).assertMayDeclare(
+      input.definition.routines.length,
+    );
+
     return Agent.joining(input.roster, input, {
       ...input.definition,
       id: input.id,
@@ -266,8 +271,16 @@ export class Agent extends EventRecorder {
     );
   }
 
-  /** Takes over what Terraform declares, and lets Terraform manage the agent from now on. */
-  adopt(definition: AgentDefinition, made: Made): Agent {
+  /**
+   * Takes over what Terraform declares, and lets Terraform manage the agent from now on. Planned: how many routines and
+   * follow-ups it has from the app.
+   */
+  adopt(definition: AgentDefinition, planned: number, made: Made): Agent {
+    RoutinePlans.of({
+      planned,
+      declared: this.routines.length,
+    }).assertMayDeclare(definition.routines.length);
+
     if (this.managedBy === 'terraform') {
       return this.changed(this.declared(definition), made);
     }
