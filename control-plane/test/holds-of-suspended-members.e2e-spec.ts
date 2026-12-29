@@ -41,7 +41,7 @@ import { seatTeam } from './support/team';
 
 const NOW = new Date('2026-12-29T09:00:00.000Z');
 
-describe('tasks that a suspended member holds from a chat (e2e)', () => {
+describe('tasks that a member without access holds from a chat (e2e)', () => {
   let app: INestApplication;
   let db: DrizzleDatabase;
   let tasks: TaskRepository;
@@ -217,5 +217,16 @@ describe('tasks that a suspended member holds from a chat (e2e)', () => {
     expect(later.notes.filter((each) => each.form === 'resumed')).toHaveLength(
       1,
     );
+  });
+
+  it('go back to the line when the member leaves the workspace', async () => {
+    const held = await added(seat.member, 'a chat');
+
+    await served(app)
+      .post(`/api/workspaces/${workspaceId}/leave`)
+      .set(TEST_USER_HEADER, seat.member)
+      .expect(204);
+
+    await eventually(async () => !(await read(held)).onHold);
   });
 });
