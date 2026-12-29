@@ -91,7 +91,7 @@ const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
 type Paused = NonNullable<StationSearchabilityResponseDto['paused']>;
 
 // A calibration that reads more tasks for the station's searches, paused at its ceiling.
-export const PAUSED_FOR_SEARCHES: Paused = {
+const PAUSED_FOR_SEARCHES: Paused = {
   replayId: 'replay_calibration_paused',
   kind: 'ceiling',
   needed: { amount: 19, currency: 'USD' },
