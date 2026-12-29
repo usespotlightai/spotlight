@@ -307,6 +307,8 @@ interface Outcome {
   readonly station: string;
   readonly run: string | null;
   readonly asksAPerson: boolean;
+  // No agent may answer it, as a person stopped the run.
+  readonly asksOnlyPeople: boolean;
   readonly isOnHold: boolean;
   readonly isDone: boolean;
   // How often the task was written, by the turn or by a person.
@@ -320,6 +322,7 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
     station: 'triage',
     run: null,
     asksAPerson: false,
+    asksOnlyPeople: false,
     isOnHold: false,
     isDone: false,
     writes: 1,
@@ -353,6 +356,7 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
       station: 'build',
       run: 'run_1',
       asksAPerson: false,
+      asksOnlyPeople: false,
       isOnHold: false,
       isDone: false,
       writes: 0,
@@ -370,6 +374,7 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
       isDone,
       run: isPassing ? 'run_2' : null,
       asksAPerson: false,
+      asksOnlyPeople: false,
       isOnHold: false,
       writes: 1,
       turn: 'finished',
@@ -382,6 +387,10 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
     station: 'build',
     run: isKept ? 'run_1' : null,
     asksAPerson: true,
+    asksOnlyPeople:
+      isStoppedAmid ||
+      turn === 'was stopped' ||
+      turn.endsWith('though asked to stop'),
     isOnHold: isHeld,
     isDone: false,
     writes: 1,
@@ -562,6 +571,7 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
       station: stored?.stationId.value.replace('station_', '') ?? 'gone',
       run: stored?.currentRunId?.value ?? null,
       asksAPerson: stored?.awaitingReview ?? false,
+      asksOnlyPeople: Boolean(stored?.pendingAsk?.stoppedAfter),
       isOnHold: stored?.onHold ?? false,
       isDone: stored?.finished ?? false,
       writes,
@@ -576,11 +586,11 @@ oracleProperty({
   id: 'work-taken-turns',
   law: {
     statement:
-      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only once the task waits with it for a person. A run that failed moves nothing on: a person is asked. A run that was asked to stop is never kept, and its task stays at its station for a person, whatever the run handed over, also when the stop comes while the hooks are asked. A task that a person moved meanwhile stays where they put it.',
+      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only once the task waits with it for a person. A run that failed moves nothing on: a person is asked. A run that was asked to stop is never kept, and its task stays at its station for a person, whatever the run handed over, also when the stop comes while the hooks are asked. The question of such a task is marked as one for people only. A task that a person moved meanwhile stays where they put it.',
     authority:
       "take-turn.service.spec.ts: 'decides a redelivered turn once: the task is asked once and the turn stays kept (R5, R6)', 'keeps the turn on redelivery after the task was saved but before the run was kept (R6)' and 'resumes the run at once, asking nothing, when messages came in during the turn (R1)'.",
     limits:
-      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. What the note says is in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything. No task already waits for a person when its run fails or is stopped.',
+      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. Who may answer after a stop is in work-stopped-answers, what the note says in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything. No task already waits for a person when its run fails or is stopped.',
   },
   owns: [
     'src/contexts/work/application/services/take-turn.service.ts#TakeTurn',

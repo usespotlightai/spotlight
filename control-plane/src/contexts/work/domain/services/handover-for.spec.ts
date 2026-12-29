@@ -12,6 +12,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { unbackedNotice } from '@work/domain/services/claimed-checks';
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
+import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import {
   lineMapOf,
@@ -332,7 +333,11 @@ describe('HandoverFor.after', () => {
   });
 
   it('does not finish a task whose run a person stopped, and suggests closing it', () => {
-    const handover = stoppedAfter('done', '', 'station_2');
+    const handover = HandoverFor.finishing(
+      stoppedAfter('done', '', 'station_2'),
+      [],
+      [],
+    );
 
     expect(handover).toMatchObject({
       kind: 'review',
@@ -343,6 +348,42 @@ describe('HandoverFor.after', () => {
     expect(handover.body.value).toBe(
       `The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.\n\n${handover.notice}`,
     );
+  });
+
+  it('says first what keeps a done task open, and that a person stopped its run only where nothing does', () => {
+    const done = stoppedAfter('done', 'Built.', 'station_2');
+    const url = PullRequestUrl.of('https://github.com/acme/api/pull/1');
+    const failing = PullRequestChecks.of({
+      pullRequest: url,
+      state: 'failing',
+    });
+    const none = HandoverFor.unopened(done, {
+      station: station('station_9', 'build', 'Build', 1, {
+        tools: [PULL_REQUEST],
+      }),
+      pullRequests: [],
+      drivenByAPerson: false,
+    });
+
+    for (const [kept, because] of [
+      [none, 'without opening a pull request'],
+      [HandoverFor.finishing(done, [url], []), 'was closed without merging'],
+      [HandoverFor.finishing(done, [], [failing]), 'Checks fail'],
+      [HandoverFor.finishing(done, [], [], [url]), 'could not read the checks'],
+    ] as const) {
+      expect(kept).toMatchObject({ kind: 'review', stopped: true });
+      expect(kept.body.value).toContain(because);
+      expect(kept.body.value).not.toContain('A person stopped the run');
+    }
+  });
+
+  it('knows of each hand-over whether a person stopped its run', () => {
+    expect(stoppedAfter('spec', '', 'station_1').stopped).toBe(true);
+    expect(stoppedAfter('review', 'Which one?', 'station_1').stopped).toBe(
+      true,
+    );
+    expect(HandoverFor.stopped().stopped).toBe(true);
+    expect(HandoverFor.outcome(null).stopped ?? false).toBe(false);
   });
 
   it('follows the handover of a run that did not fail', () => {

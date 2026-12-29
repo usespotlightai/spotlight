@@ -25,7 +25,7 @@ export class AnswerTaskTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'answer-task',
     description:
-      'Answer the question of a task that you started or that somebody handed to you, or pass it on to a person with what you recommend. After a failure, an answer starts the station again.',
+      'Answer the question of a task that you started or that somebody handed to you, or pass it on to a person with what you recommend. After a failure, an answer starts the station again. After a person stopped the run, you can answer only if somebody tagged you on the task since.',
     inputs: [
       textInput('task', 'The id of the task', { required: true }),
       textInput(
