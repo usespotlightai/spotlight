@@ -1,9 +1,9 @@
-import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 // Juno planned to look again at one o'clock, once. What becomes of it when nothing ran?
 //
 //   its turn comes, no run began    // → it takes its turn again a minute later
 //   its turn comes, a run began and got lost    // → it is over: nothing does the work twice
 //   its turn comes, its chat is gone    // → gone with a private chat, taken again in the team chat
+import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 import { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';

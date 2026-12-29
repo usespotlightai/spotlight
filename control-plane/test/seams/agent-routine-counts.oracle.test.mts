@@ -4,6 +4,7 @@
 //   it fails, it fails, it fails    // → it pauses
 //   it fails, it fails, that is told again    // → it goes on
 //   ten turns with nothing to say    // → she asks once, when she planned it herself
+import { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
@@ -16,7 +17,15 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { ANN_ID, RoutinesOfJuno } from './agent-routines';
 import { noting, saying, seen, sequences } from './histories';
 
-const ENDS = ['quiet', 'spoke', 'failed', 'no run', 'lost run'] as const;
+const ENDS = [
+  'quiet',
+  'spoke',
+  'failed',
+  'no run',
+  'lost run',
+  // The team chat had to begin anew.
+  'lost chat',
+] as const;
 
 type End = (typeof ENDS)[number];
 
@@ -96,6 +105,7 @@ const mustBecome = (so: Expected, by: History['by'], step: Step): Expected => {
     case 'failed':
     case 'no run':
     case 'lost run':
+    case 'lost chat':
       return ended(so, by, step);
   }
 };
@@ -151,6 +161,10 @@ const happens = async ({ by, before, steps }: History) => {
           world.now,
         ),
       );
+    } else if (end === 'lost chat') {
+      await server.loseConversation(
+        new WakeUpCancelled(wakeUp, JUNO, WakeUpPlace.main, causes, world.now),
+      );
     } else {
       await server.count(wakeUp, causes, end);
     }
@@ -178,6 +192,7 @@ const happens = async ({ by, before, steps }: History) => {
       case 'failed':
       case 'no run':
       case 'lost run':
+      case 'lost chat':
         turn += 1;
         last = step;
         await tell(step);
@@ -200,7 +215,7 @@ oracleProperty({
   id: 'agent-routine-counts',
   law: {
     statement:
-      'A routine pauses after three turns in a row that failed, and says so once. A turn without a run, or whose run got lost, failed too. After ten turns in a row with nothing to say, an agent asks once whether to go on with a routine that it planned itself, and never about one that a person planned. The end of a turn counts once, also when it is told again. A person who resumes or changes the routine lets it begin anew.',
+      'A routine pauses after three turns in a row that failed, and says so once. A turn without a run, or whose run or team chat got lost, failed too. After ten turns in a row with nothing to say, an agent asks once whether to go on with a routine that it planned itself, and never about one that a person planned. The end of a turn counts once, also when it is told again. A person who resumes or changes the routine lets it begin anew.',
     authority:
       'Routine.countTurn: ‘It pauses after three failures, and asks after ten turns with nothing to say.’ Its field: ‘The last wake-up whose end it counted, so that one told twice counts once.’ Routine.resume: ‘Lets it go on after it paused itself.’ The routine spec: ‘pauses after three failures in a row, and goes on when somebody resumes it’.',
     limits:
@@ -208,6 +223,7 @@ oracleProperty({
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.count',
+    'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.loseConversation',
     'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.countTurn',
     'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.resume',
   ],

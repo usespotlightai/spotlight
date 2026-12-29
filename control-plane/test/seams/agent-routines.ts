@@ -13,11 +13,18 @@ import { RoutineTurns } from '@agents/application/services/routine-turns.service
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
+import { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event';
+import { RoutineChanged } from '@agents/domain/events/routine-changed.event';
+import { RoutineIdle } from '@agents/domain/events/routine-idle.event';
+import { RoutinePaused } from '@agents/domain/events/routine-paused.event';
 import { RoutineVersionConflictError } from '@agents/domain/exceptions/routine-version-conflict.error';
+import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
+import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -35,6 +42,23 @@ const ANN: StandingOnTeam = {
   actsOnTeam: true,
   isMember: true,
   isAdmin: false,
+};
+
+// Answers that the calendar gave before. Many histories ask the same, and agent-routine-times asks the real one.
+const answers = new Map<string, Date>();
+
+const real = new CronRoutineCalendar();
+
+const CALENDAR: RoutineCalendar = {
+  nextAfter: (cron, timezone, from) => {
+    const question = `${cron} in ${timezone} after ${from.getTime()}`;
+    const answer =
+      answers.get(question) ?? real.nextAfter(cron, timezone, from);
+
+    answers.set(question, answer);
+
+    return new Date(answer);
+  },
 };
 
 const routineAgain = (from: Routine, version = from.version): Routine =>
@@ -77,6 +101,9 @@ class Routines {
 
   readonly told: DomainEvent[] = [];
 
+  // What the database answers when one of these is saved.
+  readonly failing = new Map<string, Error>();
+
   readonly port = partial<RoutineRepository>({
     withId: async (id) => this.where((each) => each.id.equals(id))[0] ?? null,
     ofAgent: async (agentId) =>
@@ -96,6 +123,25 @@ class Routines {
       const id = saved.id.value;
 
       if ((this.rows.get(id)?.version ?? 0) !== saved.version) {
+        throw new RoutineVersionConflictError(saved.task.title);
+      }
+
+      const failure = this.failing.get(id);
+
+      if (failure) {
+        throw failure;
+      }
+
+      // As routine_agent_key_idx has it: one of each key for an agent.
+      if (
+        saved.key !== null &&
+        this.where(
+          (each) =>
+            each.key === saved.key &&
+            each.agent.id.equals(saved.agent.id) &&
+            !each.id.equals(saved.id),
+        ).length > 0
+      ) {
         throw new RoutineVersionConflictError(saved.task.title);
       }
 
@@ -133,8 +179,31 @@ class WakeUps {
           each.place.equals(place),
       ),
     save: async (saved) => {
+      const id = saved.id.value;
+
+      if ((this.rows.get(id)?.version ?? 0) !== saved.version) {
+        throw new WakeUpVersionConflictError();
+      }
+
+      // As wake_up_waiting_idx and wake_up_cause_occurrence_idx have it.
+      const twice = this.where(
+        (each) =>
+          !each.id.equals(saved.id) &&
+          each.agent.id.equals(saved.agent.id) &&
+          ((each.state === 'waiting' &&
+            saved.state === 'waiting' &&
+            each.place.key === saved.place.key) ||
+            each.causes.some(({ key }) =>
+              saved.causes.some((cause) => cause.key === key),
+            )),
+      );
+
+      if (twice) {
+        throw new Error('duplicate key value violates unique constraint');
+      }
+
       saved.pullEvents();
-      this.rows.set(saved.id.value, wakeUpAgain(saved, saved.version + 1));
+      this.rows.set(id, wakeUpAgain(saved, saved.version + 1));
     },
   });
 
@@ -158,8 +227,8 @@ export class RoutinesOfJuno {
 
   atCeiling = false;
 
-  // Whether Ann, the only person here, still acts on the team.
-  annActs = true;
+  // What Ann, the only person here, may still do on the team.
+  ann: 'acts' | 'looks on' | 'is gone' = 'acts';
 
   now: Date;
 
@@ -174,7 +243,7 @@ export class RoutinesOfJuno {
     this.app = new AgentRoutines(
       this.agents,
       this.routines.port,
-      this.calendar,
+      CALENDAR,
       this.ids,
       AT_ONCE,
       this.clock,
@@ -182,14 +251,12 @@ export class RoutinesOfJuno {
     this.declared = new DeclaredRoutines(
       this.agents,
       this.routines.port,
-      this.calendar,
+      CALENDAR,
       this.ids,
       AT_ONCE,
       this.clock,
     );
   }
-
-  private readonly calendar = new CronRoutineCalendar();
 
   private readonly clock = { now: () => this.now, sleep: async () => {} };
 
@@ -219,11 +286,11 @@ export class RoutinesOfJuno {
       this.agents,
       {
         standingOn: async (teamId, principal) =>
-          this.annActs &&
+          this.ann !== 'is gone' &&
           teamId.equals(JUNO.teamId) &&
           principal.kind === 'person' &&
           principal.userId.equals(ANN_ID)
-            ? ANN
+            ? { ...ANN, actsOnTeam: this.ann === 'acts' }
             : null,
         standingsIn: async () => null,
       },
@@ -237,7 +304,7 @@ export class RoutinesOfJuno {
         AT_ONCE,
         this.clock,
       ),
-      this.calendar,
+      CALENDAR,
       this.clock,
     );
   }
@@ -250,3 +317,31 @@ export class RoutinesOfJuno {
     return agent?.id.equals(id) ? agent : null;
   }
 }
+
+/** What was told of a routine, as one line for each. */
+export const toldOf = (events: readonly DomainEvent[]): readonly string[] =>
+  events.map((event) => {
+    const said = [event.kind.replace('routine.', '')];
+
+    if (
+      event instanceof RoutineCameDue ||
+      event instanceof RoutineChanged ||
+      event instanceof RoutineCancelled ||
+      event instanceof RoutinePaused ||
+      event instanceof RoutineIdle
+    ) {
+      said.push(`${event.title}, ${event.place.key}`);
+    }
+
+    if (event instanceof RoutineCancelled) {
+      said.push(`by ${event.by.kind} ${event.by.id ?? ''}`.trim());
+    }
+
+    if (event instanceof RoutineCameDue) {
+      const [turn] = event.cause.key.split(':').slice(-1);
+
+      said.push(`turn ${turn}${event.cause.late ? ' late' : ''}`);
+    }
+
+    return said.join(', ');
+  });

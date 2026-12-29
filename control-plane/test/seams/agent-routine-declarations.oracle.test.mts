@@ -16,7 +16,7 @@ import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routin
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { nextTurnAfter } from './agent-routine-times';
-import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { ANN_ID, RoutinesOfJuno, toldOf } from './agent-routines';
 import { noting, saying, seen, upToFourSteps } from './histories';
 
 const NIGHTLY = { cron: '0 4 * * *', timezone: 'Europe/Luxembourg' };
@@ -77,6 +77,7 @@ interface Expected {
   readonly own: boolean;
   readonly deleted: boolean;
   readonly answers: readonly Answer[];
+  readonly told: readonly string[];
 }
 
 // ---- What must happen ----
@@ -96,6 +97,10 @@ const dueOf = (says: Apply, hour: number): string | null => {
     : null;
 };
 
+// One that waits for an event answers in a thread of its own.
+const placeOf = ({ says }: Pick<Held, 'says'>): string =>
+  says === 'look when main is red' ? 'outside' : 'main';
+
 const followed = (so: Expected): Expected => {
   const { declared, held, hour } = so;
 
@@ -104,20 +109,31 @@ const followed = (so: Expected): Expected => {
   }
 
   if (declared === 'nothing') {
-    return { ...so, held: null };
+    return held
+      ? {
+          ...so,
+          held: null,
+          told: [
+            ...so.told,
+            `cancelled, Red main, ${placeOf(held)}, by terraform`,
+          ],
+        }
+      : so;
   }
 
   const made = held ? so.made : so.made + 1;
+  const next = {
+    says: declared,
+    paused: false,
+    due: dueOf(declared, hour),
+    number: held?.number ?? made,
+  };
 
   return {
     ...so,
     made,
-    held: {
-      says: declared,
-      paused: false,
-      due: dueOf(declared, hour),
-      number: held?.number ?? made,
-    },
+    held: next,
+    told: [...so.told, `changed, Red main, ${placeOf(next)}`],
   };
 };
 
@@ -142,7 +158,15 @@ const acted = (so: Expected, step: Step): Expected => {
       // It knows of no routine that is new since. The news of the last apply is still to come.
       return held || so.before !== 'nothing' ? followed(so) : so;
     case 'it fails three times':
-      return held ? { ...so, held: { ...held, paused: true, due: null } } : so;
+      return held
+        ? {
+            ...so,
+            held: { ...held, paused: true, due: null },
+            told: held.paused
+              ? so.told
+              : [...so.told, `paused, Red main, ${placeOf(held)}`],
+          }
+        : so;
     case 'Ann changes it':
     case 'Ann cancels it':
       return answered(so, held ? 'managed in Terraform' : 'no such routine');
@@ -152,13 +176,20 @@ const acted = (so: Expected, step: Step): Expected => {
           ? {
               ...so,
               held: { ...held, paused: false, due: dueOf(held.says, hour) },
+              told: [...so.told, `changed, Red main, ${placeOf(held)}`],
             }
           : so,
         held ? 'done' : 'no such routine',
       );
     case 'Ann cancels her own':
       return answered(
-        { ...so, own: false },
+        so.own
+          ? {
+              ...so,
+              own: false,
+              told: [...so.told, 'cancelled, Red main, main, by person ann'],
+            }
+          : so,
         so.own ? 'done' : 'no such routine',
       );
     case 'Juno is deleted':
@@ -187,6 +218,7 @@ const BEGUN: Expected = {
   own: true,
   deleted: false,
   answers: [],
+  told: [],
 };
 
 // ---- What happens ----
@@ -268,6 +300,9 @@ const happens = async (steps: readonly Step[]) => {
 
   world.agent = declaring('look nightly', version);
   await world.declared.follow(JUNO.id);
+
+  const toldBefore = world.routines.told.length;
+
   declaredOne();
   world.after(60);
 
@@ -372,7 +407,15 @@ const happens = async (steps: readonly Step[]) => {
         }),
       );
 
-  return { terraform: seenOf('terraform'), app: seenOf('app'), answers };
+  return {
+    terraform: seenOf('terraform'),
+    app: seenOf('app'),
+    answers,
+    // The thread of an event bears the id of the routine.
+    told: toldOf(world.routines.told.slice(toldBefore)).map((each) =>
+      each.replace(/outside:\w+/, 'outside'),
+    ),
+  };
 };
 
 const shown = ({ says, paused, due, number }: Held) => {
@@ -403,7 +446,7 @@ oracleProperty({
   id: 'agent-routine-declarations',
   law: {
     statement:
-      'After the news of an apply, an agent has the routines that Terraform declares now, whatever an older or slower reading says. One that says something else changes in place and goes on, also when it had paused itself. One that says the same stays as it is, also paused. One that is left out is cancelled, and comes back as a new one. The app refuses to change or cancel them, but resumes one that paused itself. What people plan in the app stays out of Terraform’s reach. A deleted agent gets none.',
+      'After the news of an apply, an agent has the routines that Terraform declares now, whatever an older or slower reading says. One that says something else changes in place and goes on, also when it had paused itself. One that says the same stays as it is, also paused. One that is left out is cancelled, and comes back as a new one. The app refuses to change or cancel them, but resumes one that paused itself. What people plan in the app stays out of Terraform’s reach. A deleted agent gets none. The team hears once of each that is new, changed, paused, resumed or cancelled, and by whom it was cancelled.',
     authority:
       'DeclaredRoutines: ‘Gives an agent the routines that Terraform declares on it, and takes away those it no longer declares’, ‘no older declaration takes the place of a newer one’. Routine.redeclare: ‘Takes over a newer declaration. An older one, told late, changes nothing. One that says the same only counts.’ RoutineManagedInTerraformError. The resume route: ‘Resume a routine that paused itself after three failed turns’. That an apply with other words lets a paused one go on is the lifecycle’s: redefine leads from paused to active.',
     limits:
@@ -429,7 +472,7 @@ oracleProperty({
       .join(', ') || 'nothing happens',
   resolve: (steps: readonly Step[]) => steps,
   model: (steps) => {
-    const { held, own, answers } = steps.reduce(mustBecome, BEGUN);
+    const { held, own, answers, told } = steps.reduce(mustBecome, BEGUN);
     const nightly = shown({
       says: 'look nightly',
       paused: false,
@@ -441,6 +484,7 @@ oracleProperty({
       terraform: held ? shown(held) : [],
       app: own ? nightly : [],
       answers,
+      told,
     };
   },
   driver: noting(async (steps, observe) => {
@@ -466,7 +510,12 @@ oracleProperty({
       name: 'there are none',
       law: 'Terraform has its routines, and people have theirs',
       history: { enumerated: 0 },
-      corrupt: saying('routines', { terraform: [], app: [], answers: [] }),
+      corrupt: saying('routines', {
+        terraform: [],
+        app: [],
+        answers: [],
+        told: [],
+      }),
     },
   ],
 });

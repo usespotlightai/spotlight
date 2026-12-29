@@ -1,9 +1,9 @@
-import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 // How many routines and follow-ups can Juno have?
 //
 //   49, and somebody plans one    // → planned
 //   50, also of Terraform and paused ones, and somebody plans one    // → refused
 //   50, one is cancelled or takes its one turn, and somebody plans one    // → planned
+import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 import { TooManyRoutinesError } from '@agents/domain/exceptions/too-many-routines.error';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';

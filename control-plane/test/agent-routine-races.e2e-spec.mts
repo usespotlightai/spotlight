@@ -2,24 +2,37 @@
 //
 //   both take its turn, at once or one after the other    // → one turn, and one event
 //   Ann cancels it while a server takes its turn    // → whichever came first, and the other is refused
-//   two servers store the same routine of Terraform for the first time    // → it is there once
+//   three servers follow the first apply of Terraform at once    // → each routine is there once
+//   two routines are due, and a server asks for one    // → the one that waits longest
 import { randomUUID } from 'node:crypto';
 
+import { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
+import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { RoutineVersionConflictError } from '@agents/domain/exceptions/routine-version-conflict.error';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
+import { AgentKey } from '@agents/domain/value-objects/agent-key.vo';
+import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
+import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
+import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.vo';
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
+import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
 import { DrizzleRoutines } from '@agents/infrastructure/persistence/drizzle/repositories/routine.repository';
+import { routine } from '@agents/infrastructure/persistence/drizzle/schemas/routine.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -67,29 +80,39 @@ const agentOf = (id: string) => ({
   teamId: TeamId.of(`team of ${id}`),
 });
 
-const hourly = (agent: string): Routine =>
+const hourly = (agent: string, at = NOON, cron = '0 * * * *'): Routine =>
   Routine.plan({
     id: RoutineId.of(randomUUID()),
     agent: agentOf(agent),
     by: ANN,
     task: RoutineTask.of({ title: 'Look', instruction: 'Look at main.' }),
-    schedule: RoutineSchedule.repeating('0 * * * *', 'UTC', CALENDAR),
+    schedule: RoutineSchedule.repeating(cron, 'UTC', CALENDAR),
     place: WakeUpPlace.main,
-    at: NOON,
+    at,
     calendar: CALENDAR,
   });
 
-const declared = (agent: string): Routine =>
+const definitionOf = (
+  key: string,
+  event = 'github.checks.failed',
+): RoutineDefinition =>
+  RoutineDefinition.of({
+    key,
+    trigger: RoutineTrigger.event({ event }),
+    instruction: 'Look.',
+  });
+
+const declared = (
+  agent: string,
+  definition: RoutineDefinition,
+  at: Date,
+): Routine =>
   Routine.declare({
     id: RoutineId.of(randomUUID()),
     agent: agentOf(agent),
-    definition: RoutineDefinition.of({
-      key: 'red-main',
-      trigger: RoutineTrigger.event({ event: 'github.checks.failed' }),
-      instruction: 'Look.',
-    }),
+    definition,
     version: 2,
-    at: NOON,
+    at,
     calendar: CALENDAR,
   });
 
@@ -295,6 +318,121 @@ oracleProperty({
   ],
 });
 
+// ---- The first apply, on two servers at once ----
+
+const WRITTEN = ['red-main', 'green-main', 'nightly'] as const;
+
+oracleProperty({
+  id: 'agent-routine-first-applies',
+  law: {
+    statement:
+      'When several servers follow the first apply of an agent at once, each routine that it declares is there once, and is told once. None of the servers fails.',
+    authority:
+      'DeclaredRoutines: ‘The agent stays as it is until the routine is stored, so that no older declaration takes the place of a newer one.’ The unique index routine_agent_key_idx.',
+    limits: 'Up to three servers and three routines, all of one version.',
+  },
+  owns: [
+    'src/contexts/agents/application/services/declared-routines.service.ts#DeclaredRoutines.follow',
+  ],
+  histories: [1, 2, 3].flatMap((servers) =>
+    [1, 2, 3].flatMap((declares) =>
+      [1, 2, 3].map((time) => ({ servers, declares, time })),
+    ),
+  ),
+  label: ({ servers, declares, time }) =>
+    `${servers} servers, ${declares} routines, time ${time}`,
+  resolve: (history: {
+    readonly servers: number;
+    readonly declares: number;
+    readonly time: number;
+  }) => history,
+  model: ({ declares }) => {
+    const keys = WRITTEN.slice(0, declares).sort();
+
+    return { stored: keys, told: keys.map(() => 'routine.changed') };
+  },
+  driver: noting(async ({ servers, declares }, observe) => {
+    const id = randomUUID();
+    const agents = new DrizzleAgents(context, { dispatch: async () => {} });
+
+    await agents.save(
+      Agent.declare({
+        ...agentOf(id),
+        at: NOON,
+        by: ChangeActor.spotlight(agentOf(id).workspaceId),
+        definition: {
+          key: AgentKey.of('juno'),
+          name: AgentName.of(`Juno${id.slice(0, 8)}`),
+          role: AgentRole.of(''),
+          look: null,
+          prompt: AgentPrompt.none,
+          harness: null,
+          model: null,
+          effort: null,
+          repositories: null,
+          tools: [],
+          tasks: TaskPolicy.withDefaults({}),
+          monthlyCeiling: MonthlyCeiling.of(20),
+          routines: WRITTEN.slice(0, declares).map((key) => definitionOf(key)),
+        },
+        harnesses: [],
+        roster: AgentRoster.of([]),
+      }),
+    );
+
+    const before = told.length;
+
+    await Promise.all(
+      Array.from({ length: servers }, () =>
+        new DeclaredRoutines(
+          agents,
+          routines,
+          CALENDAR,
+          { generate: () => randomUUID() },
+          context,
+          { now: () => NOON, sleep: async () => {} },
+        ).follow(AgentId.of(id)),
+      ),
+    );
+
+    const stored = await routines.allOf(AgentId.of(id));
+
+    observe('after', {
+      stored: stored.map(({ key }) => key ?? 'none').sort(),
+      told: told
+        .slice(before)
+        .filter((each) => stored.some((one) => one.id.value === each.id))
+        .map(({ kind }) => kind),
+    });
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'after',
+      'each is there once',
+      seen(observations, 'after'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'it is there twice',
+      law: 'each is there once',
+      history: { enumerated: 0 },
+      corrupt: saying('after', {
+        stored: ['red-main', 'red-main'],
+        told: ['routine.changed', 'routine.changed'],
+      }),
+    },
+  ],
+});
+
 // ---- What the stored routines answer to ----
 
 const STORED = {
@@ -303,6 +441,7 @@ const STORED = {
   'a paused one': { due: false, waits: false, open: true },
   'a follow-up that is over': { due: false, waits: false, open: false },
   'one of Terraform, for an event': { due: false, waits: true, open: true },
+  'one for another event': { due: false, waits: false, open: true },
   'a paused one, for an event': { due: false, waits: false, open: true },
   'a due one of Ada': { due: true, waits: false, open: false },
   'one of Ada, for an event': { due: false, waits: false, open: false },
@@ -323,42 +462,96 @@ const failing = (routine: Routine): Routine =>
     routine,
   );
 
-const madeOf = (kind: Stored, juno: string, ada: string): Routine => {
+// When each was planned, and when it is due. Whichever was stored first, planned first or is due first is another one.
+interface Times {
+  readonly at: Date;
+  readonly cron: string;
+}
+
+const TIMES = {
+  'the later one is due first': [
+    { at: new Date('2027-01-04T11:00:00.000Z'), cron: '0 13 * * *' },
+    { at: NOON, cron: '30 12 * * *' },
+  ],
+  'the later one was planned first': [
+    { at: NOON, cron: '30 12 * * *' },
+    { at: new Date('2027-01-04T11:00:00.000Z'), cron: '0 13 * * *' },
+  ],
+} as const satisfies Record<string, readonly [Times, Times]>;
+
+type Order = keyof typeof TIMES;
+
+interface Reading {
+  readonly kinds: readonly Stored[];
+  readonly order: Order;
+}
+
+const madeOf = (
+  kind: Stored,
+  { at, cron }: Times,
+  own: string,
+  ada: string,
+): Routine => {
   switch (kind) {
     case 'one that is due':
-      return hourly(juno);
+      return hourly(own, at, cron);
     case 'one that is due later':
-      return hourly(juno).takeTurn(false, ONE, CALENDAR);
+      return hourly(own, at, cron).takeTurn(false, ONE, CALENDAR);
     case 'a paused one':
-      return failing(hourly(juno));
+      return failing(hourly(own, at, cron));
     case 'a follow-up that is over':
       return Routine.plan({
         id: RoutineId.of(randomUUID()),
-        agent: agentOf(juno),
+        agent: agentOf(own),
         by: ANN,
         task: RoutineTask.of({ title: 'Look', instruction: 'Look.' }),
-        schedule: RoutineSchedule.once(ONE, null, CALENDAR, NOON),
+        schedule: RoutineSchedule.once(ONE, null, CALENDAR, at),
         place: WakeUpPlace.main,
-        at: NOON,
+        at,
         calendar: CALENDAR,
       }).takeTurn(true, ONE, CALENDAR);
     case 'one of Terraform, for an event':
     case 'the one of Terraform again':
-      return declared(juno);
+      return declared(own, definitionOf('red-main'), at);
+    case 'one for another event':
+      return declared(
+        own,
+        definitionOf('green-main', 'github.checks.passed'),
+        at,
+      );
     case 'a paused one, for an event':
-      return failing(declared(juno));
+      return failing(declared(own, definitionOf('red-main'), at));
     case 'a due one of Ada':
-      return hourly(ada);
+      return hourly(ada, at, cron);
     case 'one of Ada, for an event':
-      return declared(ada);
+      return declared(ada, definitionOf('red-main'), at);
   }
 };
 
-const DECLARED: readonly Stored[] = [
-  'one of Terraform, for an event',
-  'the one of Terraform again',
-  'a paused one, for an event',
-];
+// Which key of whom it takes. Each is stored once.
+const keyOf = (kind: Stored): string | null => {
+  switch (kind) {
+    case 'one of Terraform, for an event':
+    case 'the one of Terraform again':
+    case 'a paused one, for an event':
+      return 'red-main of Juno';
+    case 'one for another event':
+      return 'green-main of Juno';
+    case 'one of Ada, for an event':
+      return 'red-main of Ada';
+    case 'one that is due':
+    case 'one that is due later':
+    case 'a paused one':
+    case 'a follow-up that is over':
+    case 'a due one of Ada':
+      return null;
+  }
+};
+
+const EVERY_ORDER = [
+  'the later one is due first',
+  'the later one was planned first',
+] as const;
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const EVERY_KIND = Object.keys(STORED) as readonly Stored[];
@@ -367,11 +560,11 @@ oracleProperty({
   id: 'agent-routine-readings',
   law: {
     statement:
-      'A server finds the routines whose time has come, of every agent, and none that is paused, over or due later. An event finds the active routines of the teams it reaches. An agent lists its own that are not over. A routine that Terraform declares is stored once for its agent and key, and the second is refused as a conflict.',
+      'A server finds the routines whose time has come, of every agent, those that wait longest first and no more than it asked for, and none that is paused, over or due later. An event finds the active routines of the teams it reaches. An agent lists its own that are not over, oldest first. A routine that Terraform declares is stored once for its agent and key, and the second is refused as a conflict.',
     authority:
       'The comments of RoutineRepository: ‘Oldest first, without those that are finished’, ‘Also those that are finished’, ‘The ones that wait for this event and are active’. The unique index routine_agent_key_idx.',
     limits:
-      'Up to two routines, of two agents on two teams. The order of routines that are due is not looked at.',
+      'Up to two routines, of two agents on two teams, and at most one asked for of two that are due. That those that wait longest come first is the code’s own.',
   },
   owns: [
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/routine.repository.ts#DrizzleRoutines.dueAt',
@@ -379,35 +572,45 @@ oracleProperty({
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/routine.repository.ts#DrizzleRoutines.ofAgent',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/routine.repository.ts#DrizzleRoutines.allOf',
   ],
-  histories: sequences(EVERY_KIND, 2),
-  label: (kinds) => kinds.join(', ') || 'none',
-  resolve: (kinds: readonly Stored[]) => kinds,
-  model: (kinds) => {
+  histories: sequences(EVERY_KIND, 2).flatMap((kinds) =>
+    EVERY_ORDER.map((order): Reading => ({ kinds, order })),
+  ),
+  label: ({ kinds, order }) => `${kinds.join(', ') || 'none'}: ${order}`,
+  resolve: (reading: Reading) => reading,
+  model: ({ kinds, order }) => {
     // Only the first of a key is stored, for each agent.
-    const stored = kinds.filter((kind, at) => {
-      const earlier = kinds.slice(0, at);
-
-      return DECLARED.includes(kind)
-        ? !earlier.some((each) => DECLARED.includes(each))
-        : kind !== 'one of Ada, for an event' || !earlier.includes(kind);
-    });
-    const places = (is: (kind: Stored) => boolean): readonly number[] =>
-      kinds.flatMap((kind, at) =>
-        (at === 0 || stored.length === kinds.length) && is(kind) ? [at] : [],
-      );
+    const refuses = kinds.some(
+      (kind, at) =>
+        at > 0 &&
+        keyOf(kind) !== null &&
+        keyOf(kind) === keyOf(kinds[0] ?? kind),
+    );
+    const stored = refuses ? kinds.slice(0, 1) : kinds;
+    const places = (is: (kind: Stored) => boolean): number[] =>
+      stored.flatMap((kind, at) => (is(kind) ? [at] : []));
+    const second = order === 'the later one is due first';
+    const byDue = (found: number[]) => (second ? [...found].reverse() : found);
+    const byAge = (found: number[]) => (second ? found : [...found].reverse());
+    const due = byDue(places((kind) => STORED[kind].due));
 
     return {
       refused: kinds.length - stored.length,
-      due: places((kind) => STORED[kind].due),
-      waiting: places((kind) => STORED[kind].waits),
-      listed: places((kind) => STORED[kind].open),
-      all: places((kind) => !OF_ADA.includes(kind)),
+      due,
+      dueAtMostOne: due.slice(0, 1),
+      waiting: byAge(places((kind) => STORED[kind].waits)),
+      listed: byAge(places((kind) => STORED[kind].open)),
+      all: byAge(places((kind) => !OF_ADA.includes(kind))),
     };
   },
-  driver: noting(async (kinds, observe) => {
-    const juno = randomUUID();
+  driver: noting(async ({ kinds, order }, observe) => {
+    // What the cases before left is due too.
+    await database.db.delete(routine);
+
+    const own = randomUUID();
     const ada = randomUUID();
-    const made = kinds.map((kind) => madeOf(kind, juno, ada));
+    const made = kinds.map((kind, at) =>
+      madeOf(kind, TIMES[order][at === 0 ? 0 : 1], own, ada),
+    );
     let refused = 0;
 
     for (const each of made) {
@@ -415,20 +618,19 @@ oracleProperty({
     }
 
     const placesOf = (found: readonly Routine[]): readonly number[] =>
-      made.flatMap((each, at) =>
-        found.some(({ id }) => id.equals(each.id)) ? [at] : [],
-      );
+      found.map(({ id }) => made.findIndex((each) => each.id.equals(id)));
 
     observe('found', {
       refused,
-      due: placesOf(await routines.dueAt(ONE, 10_000)),
+      due: placesOf(await routines.dueAt(ONE, 10)),
+      dueAtMostOne: placesOf(await routines.dueAt(ONE, 1)),
       waiting: placesOf(
         await routines.waitingFor('github.checks.failed', [
-          agentOf(juno).teamId,
+          agentOf(own).teamId,
         ]),
       ),
-      listed: placesOf(await routines.ofAgent(AgentId.of(juno))),
-      all: placesOf(await routines.allOf(AgentId.of(juno))),
+      listed: placesOf(await routines.ofAgent(AgentId.of(own))),
+      all: placesOf(await routines.allOf(AgentId.of(own))),
     });
   }),
   check: (_history, observations, expected): Verdict =>
@@ -454,6 +656,7 @@ oracleProperty({
       corrupt: saying('found', {
         refused: 0,
         due: [0],
+        dueAtMostOne: [0],
         waiting: [],
         listed: [],
         all: [],

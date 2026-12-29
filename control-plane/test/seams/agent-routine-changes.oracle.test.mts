@@ -14,7 +14,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { nextTurnAfter } from './agent-routine-times';
-import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { ANN_ID, RoutinesOfJuno, toldOf } from './agent-routines';
 import { noting, saying, seen, sequences } from './histories';
 
 const PEOPLE = {
@@ -25,6 +25,13 @@ const PEOPLE = {
 } as const;
 
 type Who = keyof typeof PEOPLE;
+
+// Whom the team hears of.
+const BY = {
+  Ann: 'person ann',
+  Ben: 'person ben',
+  Juno: 'agent run_1',
+} as const satisfies Record<Who, string>;
 
 interface Written {
   readonly title?: string;
@@ -110,6 +117,7 @@ interface Expected {
   readonly now: number;
   readonly plan: Plan | null;
   readonly answers: readonly Answer[];
+  readonly told: readonly string[];
 }
 
 const dueOf = (when: Plan['when'], zone: string, now: number): string | null =>
@@ -135,6 +143,7 @@ const begun = ({ begins }: History): Expected => {
       due: paused ? null : dueOf(when, 'Europe/Luxembourg', BEGINS),
     },
     answers: [],
+    told: [],
   };
 };
 
@@ -148,22 +157,32 @@ const mustBecome = (
   }
 
   const { plan, now } = so;
-  const answers = (answer: Answer): Expected => ({
+  const answers = (answer: Answer, ...told: readonly string[]): Expected => ({
     ...so,
     answers: [...so.answers, answer],
+    told: [...so.told, ...told],
   });
+  const place = chat === 'of Ann' ? 'private:chat_1' : 'main';
 
   if (!plan || step.ofAnother || (chat === 'of Ann' && step.who !== 'Ann')) {
     return answers('no such routine');
   }
 
   if (step.does === 'cancels it') {
-    return { ...answers('done'), plan: null };
+    return {
+      ...answers(
+        'done',
+        `cancelled, ${plan.title}, ${place}, by ${BY[step.who]}`,
+      ),
+      plan: null,
+    };
   }
 
   if (step.does === 'resumes it') {
     return {
-      ...answers('done'),
+      ...(plan.paused
+        ? answers('done', `changed, ${plan.title}, ${place}`)
+        : answers('done')),
       plan: plan.paused
         ? { ...plan, paused: false, due: dueOf(plan.when, plan.zone, now) }
         : plan,
@@ -179,7 +198,7 @@ const mustBecome = (
   const zone = change.timezone ?? plan.zone;
 
   return {
-    ...answers('done'),
+    ...answers('done', `changed, ${change.title ?? plan.title}, ${place}`),
     plan: {
       title: change.title ?? plan.title,
       instruction: change.instruction ?? plan.instruction,
@@ -249,6 +268,7 @@ const planned = async ({ chat, begins }: History) => {
 const happens = async (history: History) => {
   const { world, id } = await planned(history);
   const answers: Answer[] = [];
+  const before = world.routines.told.length;
 
   for (const step of history.steps) {
     if (step === '61 minutes pass') {
@@ -305,6 +325,7 @@ const happens = async (history: History) => {
 
   return {
     answers,
+    told: toldOf(world.routines.told.slice(before)),
     Ann: await shownTo('Ann'),
     Ben: await shownTo('Ben'),
     Juno: await shownTo('Juno'),
@@ -315,7 +336,7 @@ oracleProperty({
   id: 'agent-routine-changes',
   law: {
     statement:
-      'Whoever sees the chat that a routine belongs to sees, changes, resumes and cancels it; for everybody else, and for another agent, there is no such routine. What a change leaves out stays, and the routine is due at the next time it names after the change, also when it was paused. A change with an empty title, a time that has passed, or a schedule or zone that nobody knows is refused, and changes nothing. Resuming does nothing to a routine that goes on.',
+      'Whoever sees the chat that a routine belongs to sees, changes, resumes and cancels it; for everybody else, and for another agent, there is no such routine. What a change leaves out stays, and the routine is due at the next time it names after the change, also when it was paused. A change with an empty title, a time that has passed, or a schedule or zone that nobody knows is refused, and changes nothing. Resuming does nothing to a routine that goes on. The team hears of each change once, and of who cancelled it.',
     authority:
       'RoutinesPort: ‘The routines of the team chat, and those of the private chats of this viewer. Without a viewer, only the former’, ‘Null when the agent has no such routine that this viewer sees’. Routine.isOpenTo: ‘Whoever reads the conversation that it belongs to sees and changes it.’ The route: ‘Change a routine; what is left out stays as it is’. That a change lets a paused routine go on is the lifecycle’s.',
     limits:
@@ -354,14 +375,14 @@ oracleProperty({
     }`,
   resolve: (history: History) => history,
   model: (history) => {
-    const { plan, answers } = history.steps.reduce(
+    const { plan, answers, told } = history.steps.reduce(
       (so, step) => mustBecome(so, history.chat, step),
       begun(history),
     );
     const all = plan ? [plan] : [];
     const others = history.chat === 'of Ann' ? [] : all;
 
-    return { answers, Ann: all, Ben: others, Juno: others };
+    return { answers, told, Ann: all, Ben: others, Juno: others };
   },
   driver: noting(async (history, observe) => {
     observe('routine', await happens(history));
@@ -386,7 +407,13 @@ oracleProperty({
       name: 'nobody sees it',
       law: 'it is what those who see it made of it',
       history: { enumerated: 0 },
-      corrupt: saying('routine', { answers: [], Ann: [], Ben: [], Juno: [] }),
+      corrupt: saying('routine', {
+        answers: [],
+        told: [],
+        Ann: [],
+        Ben: [],
+        Juno: [],
+      }),
     },
   ],
 });

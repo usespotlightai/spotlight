@@ -112,12 +112,12 @@ const ASKED = {
   winter: () => Date.parse('2027-01-04T12:00:00Z'),
   summer: () => Date.parse('2027-07-05T12:00:00Z'),
   // As a server does: also within the hour that comes twice.
-  then: (from: string) => Date.parse(from),
+  live: (from: string) => Date.parse(from),
 } as const;
 
 type Asked = keyof typeof ASKED;
 
-const EVERY_ASKED = ['winter', 'summer', 'then'] as const;
+const EVERY_ASKED = ['winter', 'summer', 'live'] as const;
 
 interface History {
   readonly cron: string;
@@ -177,7 +177,7 @@ oracleProperty({
   model: ({ cron, zone, from }) => {
     const due = nextTurnAfter(cron, zone, new Date(from))?.toISOString();
 
-    return { winter: due, summer: due, then: due };
+    return { winter: due, summer: due, live: due };
   },
   driver: noting(({ cron, zone, server, from }, observe) => {
     const dueWhen = (asked: Asked): string =>
@@ -215,7 +215,7 @@ oracleProperty({
       corrupt: saying('due', {
         winter: '2026-02-02T10:00:00.000Z',
         summer: '2026-02-02T10:00:00.000Z',
-        then: '2026-02-02T10:00:00.000Z',
+        live: '2026-02-02T10:00:00.000Z',
       }),
     },
   ],

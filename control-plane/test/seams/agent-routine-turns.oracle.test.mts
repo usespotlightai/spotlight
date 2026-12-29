@@ -1,10 +1,10 @@
-import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 // Juno has a routine for each full hour or every five minutes, or a follow-up at one o'clock, and it is one o'clock. How often does she wake?
 //
 //   two servers look, the news arrives, the news arrives again    // → once
 //   she is paused, a server looks, she is resumed, two hours pass, a server looks    // → a routine: once, for the last turn
 //   the same with a follow-up    // → once, and late
 //   a follow-up finds her paused, she is resumed, and the same news arrives again    // → once, when its turn comes again
+import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
 import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
 import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
@@ -12,7 +12,7 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
-import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { ANN_ID, RoutinesOfJuno, toldOf } from './agent-routines';
 import { noting, saying, seen, upToFourSteps } from './histories';
 
 const STEPS = [
@@ -32,8 +32,12 @@ type Step = (typeof STEPS)[number];
 
 interface Case {
   readonly plan: 'a routine' | 'a routine every five minutes' | 'a follow-up';
-  // The last one: it belongs to the private chat of Ann, who leaves the team.
-  readonly stoppedBy: 'a pause' | 'the ceiling' | 'Ann, who left';
+  // The last two: it belongs to the private chat of Ann, who leaves the team, or may only look on from then.
+  readonly stoppedBy:
+    | 'a pause'
+    | 'the ceiling'
+    | 'Ann, who left'
+    | 'Ann, who looks on';
 }
 
 const CASES: readonly Case[] = [
@@ -44,7 +48,11 @@ const CASES: readonly Case[] = [
     })),
   ),
   { plan: 'a routine every five minutes', stoppedBy: 'a pause' },
+  { plan: 'a follow-up', stoppedBy: 'Ann, who looks on' },
 ];
+
+const isAnns = ({ stoppedBy }: Case): boolean =>
+  stoppedBy === 'Ann, who left' || stoppedBy === 'Ann, who looks on';
 
 interface History extends Case {
   readonly steps: readonly Step[];
@@ -72,6 +80,7 @@ interface Expected {
   readonly told: readonly Wake[];
   readonly refused: readonly number[];
   readonly wakes: readonly Wake[];
+  readonly events: readonly string[];
 }
 
 const BEGUN: Expected = {
@@ -83,9 +92,15 @@ const BEGUN: Expected = {
   told: [],
   refused: [],
   wakes: [],
+  events: [],
 };
 
-const looked = ({ plan: kind }: Case, so: Expected): Expected => {
+// What is private to Ann stays in her chat.
+const placeOf = (each: Case): string =>
+  isAnns(each) ? 'private:chat_1' : 'main';
+
+const looked = (each: Case, so: Expected): Expected => {
+  const { plan: kind } = each;
   const { plan, now } = so;
 
   if (!plan || plan.due === null || plan.due > now) {
@@ -111,6 +126,7 @@ const looked = ({ plan: kind }: Case, so: Expected): Expected => {
   }
 
   const turns = plan.turns + 1;
+  const late = kind === 'a follow-up' && now > 10;
 
   return {
     ...so,
@@ -118,9 +134,10 @@ const looked = ({ plan: kind }: Case, so: Expected): Expected => {
       kind === 'a follow-up'
         ? { state: 'finished', due: null, turns }
         : { state: 'active', due: next, turns },
-    news: [
-      ...so.news,
-      { turn: turns, late: kind === 'a follow-up' && now > 10 },
+    news: [...so.news, { turn: turns, late }],
+    events: [
+      ...so.events,
+      `came-due, Look, ${placeOf(each)}, turn ${turns}${late ? ' late' : ''}`,
     ],
   };
 };
@@ -128,13 +145,14 @@ const looked = ({ plan: kind }: Case, so: Expected): Expected => {
 const heard = (each: Case, so: Expected, wake: Wake): Expected => {
   if (
     so.wakes.some(({ turn }) => turn === wake.turn) ||
-    so.refused.includes(wake.turn)
+    // It has that turn back.
+    (each.plan === 'a follow-up' && so.refused.includes(wake.turn))
   ) {
     return so;
   }
 
   // Whether Ann still acts on the team counts when the turn is taken.
-  if (!so.deleted && !(so.stopped && each.stoppedBy !== 'Ann, who left')) {
+  if (!so.deleted && (!so.stopped || isAnns(each))) {
     return { ...so, wakes: [...so.wakes, wake] };
   }
 
@@ -145,7 +163,7 @@ const heard = (each: Case, so: Expected, wake: Wake): Expected => {
 
   return {
     ...so,
-    refused: [...so.refused, wake.turn],
+    refused: [...new Set([...so.refused, wake.turn])],
     ...(returns && {
       plan: { state: 'active', due: so.now + 1, turns: wake.turn },
     }),
@@ -176,33 +194,21 @@ const mustBecome = (each: Case, so: Expected, step: Step): Expected => {
     case 'she is deleted':
       return { ...so, deleted: true };
     case 'Ann cancels it':
-      return so.plan?.state === 'active' ? { ...so, plan: null } : so;
+      return so.plan?.state === 'active'
+        ? {
+            ...so,
+            plan: null,
+            events: [
+              ...so.events,
+              `cancelled, Look, ${placeOf(each)}, by person ann`,
+            ],
+          }
+        : so;
   }
 };
 
 const mustEnd = ({ steps, ...each }: History): Expected =>
   steps.reduce((so, step) => mustBecome(each, so, step), BEGUN);
-
-// The known fault of a routine that the limits name: she was stopped when the news came, and is not when it comes again.
-const wakesAfterRefusal = ({ steps, ...each }: History): boolean => {
-  let so = BEGUN;
-
-  if (each.plan === 'a follow-up') {
-    return false;
-  }
-
-  return steps.some((step) => {
-    const again =
-      step === 'the news arrives again' &&
-      so.refused.length > 0 &&
-      !so.stopped &&
-      !so.deleted;
-
-    so = mustBecome(each, so, step);
-
-    return again;
-  });
-};
 
 // Its turn came, and its news found her stopped. What becomes of it takes more steps than four.
 const UNTIL_REFUSED = [
@@ -234,10 +240,9 @@ const begun = async ({ plan, stoppedBy }: Case) => {
   const world = new RoutinesOfJuno('2027-01-04T12:59:00Z');
   const { id } = await world.app.plan({
     agentId: JUNO.id,
-    place:
-      stoppedBy === 'Ann, who left'
-        ? { kind: 'private', chatId: 'chat_1', personId: ANN_ID.value }
-        : { kind: 'main' },
+    place: isAnns({ plan, stoppedBy })
+      ? { kind: 'private', chatId: 'chat_1', personId: ANN_ID.value }
+      : { kind: 'main' },
     title: 'Look',
     instruction: 'Look at main.',
     schedule: SCHEDULES[plan],
@@ -263,7 +268,10 @@ const stop = (
       world.atCeiling = stopped;
       break;
     case 'Ann, who left':
-      world.annActs = !stopped;
+      world.ann = stopped ? 'is gone' : 'acts';
+      break;
+    case 'Ann, who looks on':
+      world.ann = stopped ? 'looks on' : 'acts';
       break;
   }
 };
@@ -281,11 +289,11 @@ oracleProperty({
   id: 'agent-routine-turns',
   law: {
     statement:
-      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. News of a turn that a follow-up got back wakes nobody. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn.',
+      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. News of a turn that a follow-up got back wakes nobody. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn. A wake-up says what the agent must do, and comes in the chat that the routine belongs to: nothing from a private chat reaches the team.',
     authority:
       'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since, and leaves 15 minutes between two.’ RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
     limits:
-      'The 15 minutes count from when the turn was due, so a turn taken late can be followed by the next a minute later, as the routine spec has it. Known fault, left out: news of a routine that found the agent stopped, and is told again when it may go on, wakes it for the turn that it skipped. A follow-up is not left out. That a routine that is cancelled while its news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
+      'The 15 minutes count from when the turn was due, so a turn taken late can be followed by the next a minute later, as the routine spec has it. News of a routine that found the agent stopped, and is told again when it may go on, still wakes it, once, for the turn that it skipped; nobody wrote down whether it must. That a routine that is cancelled while its news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.processDue',
@@ -309,14 +317,23 @@ oracleProperty({
         steps: [...UNTIL_REFUSED, ...steps],
       })),
     ),
-  ].filter((history) => !wakesAfterRefusal(history)),
+  ],
   label: ({ plan, stoppedBy, steps }) =>
     `${plan}, stopped by ${stoppedBy}: ${steps.join(', ') || 'nothing happens'}`,
   resolve: (history: History) => history,
   model: (history) => {
-    const { plan, wakes } = mustEnd(history);
+    const { plan, wakes, events } = mustEnd(history);
 
-    return { plan, wakes };
+    return {
+      plan,
+      wakes: wakes.map((wake) => ({
+        ...wake,
+        place: placeOf(history),
+        subject: 'Look',
+        instruction: 'Look at main.',
+      })),
+      events: [`changed, Look, ${placeOf(history)}`, ...events],
+    };
   },
   driver: noting(async ({ steps, ...each }, observe) => {
     const { world, id } = await begun(each);
@@ -380,12 +397,18 @@ oracleProperty({
     observe(
       'wakes',
       [...world.wakeUps.rows.values()]
-        .flatMap((wakeUp) => wakeUp.causes)
-        .map(({ key, late }) => ({
+        .flatMap(({ causes, place }) =>
+          causes.map((cause) => ({ ...cause, place: place.key })),
+        )
+        .map(({ key, late, place, subject, instruction }) => ({
           turn: Number(key.replace(`routine:${id}:`, '')),
           late,
+          place,
+          subject,
+          instruction,
         })),
     );
+    observe('events', toldOf(world.routines.told));
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -400,6 +423,12 @@ oracleProperty({
       'the next turn is the right one',
       seen(observations, 'plan'),
       expected.plan,
+    ) ??
+    differs(
+      'events',
+      'each turn is told, and in its own place',
+      seen(observations, 'events'),
+      expected.events,
     ) ??
     pass,
   calibrations: [
@@ -420,6 +449,12 @@ oracleProperty({
       law: 'the next turn is the right one',
       history: { enumerated: 0 },
       corrupt: saying('plan', null),
+    },
+    {
+      name: 'nobody hears of it',
+      law: 'each turn is told, and in its own place',
+      history: { enumerated: 0 },
+      corrupt: saying('events', []),
     },
   ],
 });
