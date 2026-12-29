@@ -42,19 +42,22 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
   const id = useId();
   const add = useAddAgent();
   const agents = teams.flatMap((team) => team.agents ?? []);
-  const takenNames = agents.map((agent) => agent.name);
+  // The agents can already include the one that this form creates.
+  const submitted = add.isPending || add.isSuccess;
+  const takenNames = submitted ? [] : agents.map((agent) => agent.name);
   const [draft, setDraft] = useState(() =>
     newAgentDraft(agents.map((agent) => agent.look)),
   );
   const [chosen, setChosen] = useState(() => teamId ?? teams.at(0)?.id ?? null);
   const full =
+    !submitted &&
     (teams.find((team) => team.id === chosen)?.agents ?? []).length >=
-    MOST_AGENTS;
+      MOST_AGENTS;
   const ready =
     draft.name !== '' &&
     chosen !== null &&
     !full &&
-    !add.isPending &&
+    !submitted &&
     !nameReserved(draft.name) &&
     !nameTaken(draft.name, takenNames);
   const problem = full
