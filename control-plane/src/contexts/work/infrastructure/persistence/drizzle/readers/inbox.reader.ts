@@ -937,20 +937,23 @@ const runsOpening = (trail: readonly InboxNote[]): string[] =>
 const candidatesOf = (itemId: string): string[] =>
   unique([itemId, ConversationId.tryParse(itemId)?.taskId.value ?? itemId]);
 
+// As an array, the subquery is read once and the ids are looked up. `in (select …)` beside an `or` reads every task of the workspace.
 const amongItem = (db: DrizzleDatabase, itemId: string): TasksAmong => {
-  const requested = db
+  const requested = sql`any(array(${db
     .select({ taskId: named.taskId })
     .from(named)
-    .where(eq(named.id, itemId));
+    .where(eq(named.id, itemId))}))`;
 
   return {
     tasks:
-      or(inArray(task.id, candidatesOf(itemId)), inArray(task.id, requested)) ??
-      sql`false`,
+      or(
+        inArray(task.id, candidatesOf(itemId)),
+        sql`${task.id} = ${requested}`,
+      ) ?? sql`false`,
     requests:
       or(
         inArray(inboxRequest.taskId, candidatesOf(itemId)),
-        inArray(inboxRequest.taskId, requested),
+        sql`${inboxRequest.taskId} = ${requested}`,
       ) ?? sql`false`,
   };
 };
