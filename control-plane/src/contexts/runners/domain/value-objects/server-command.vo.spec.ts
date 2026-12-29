@@ -57,10 +57,22 @@ describe('ServerCommand', () => {
     }
   });
 
-  it('refuses a stored command that is too long or has both arguments and a digest', () => {
-    expect(() => ServerCommand.of(['node', `${LONGEST}x`], null)).toThrow(
-      `longer than ${MAX_COMMAND} characters`,
+  it('keeps the spaces and line breaks around an argument, which a script may need', () => {
+    const script = '    a=1\n    b=2\n';
+
+    expect(reported('python', '-c', script).args[2]).toBe(script);
+    expect(ServerCommand.of(['python', '-c', script], null).args[2]).toBe(
+      script,
     );
+  });
+
+  it('reads back a longer command that was stored before there was a limit in total', () => {
+    const args = Array.from({ length: 64 }, () => 'x'.repeat(512));
+
+    expect(ServerCommand.of(args, null).args).toEqual(args);
+  });
+
+  it('refuses a stored command that has both arguments and a digest', () => {
     expect(() => ServerCommand.of(['node'], sha256('node'))).toThrow(
       'both arguments and a digest',
     );

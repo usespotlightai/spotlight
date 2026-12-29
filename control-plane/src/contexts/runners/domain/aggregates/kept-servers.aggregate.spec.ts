@@ -64,6 +64,60 @@ describe('KeptServers', () => {
     expect(kept.serverOn(5173)?.label).toBe('Web app');
   });
 
+  describe('once another sandbox took over a server whose command was too long to keep', () => {
+    const LATER = SandboxId.of('sandbox_2');
+    const reported = (
+      command: string[],
+      sandboxId: string,
+      {
+        label = null,
+        cwd = '/workspace',
+      }: { label?: string | null; cwd?: string } = {},
+    ) =>
+      KeptServer.reported(
+        {
+          port: 6006,
+          address: '127.0.0.1',
+          process: 'node',
+          command,
+          cwd,
+          label,
+          sandboxId,
+        },
+        sha256,
+      );
+    const LONG = ['node', '-e', 'x'.repeat(100_000)];
+    const takenOver = (cwd?: string) => {
+      const kept = first(reported(LONG, 'sandbox_1', { label: 'Docs' }));
+
+      kept.keep(LATER, [reported([], 'sandbox_2', { label: 'Docs', cwd })]);
+
+      return kept;
+    };
+
+    it('knows the server again when it starts with that command', () => {
+      const kept = takenOver();
+
+      expect(kept.labelOf(reported(LONG, 'sandbox_2').server)).toBe('Docs');
+
+      kept.keep(LATER, [reported(LONG, 'sandbox_2')]);
+
+      expect(kept.serverOn(6006)?.label).toBe('Docs');
+      expect(kept.serverOn(6006)?.keptIn(LATER)).toBe(true);
+    });
+
+    it('does not take a server with another command or in another folder for it', () => {
+      expect(
+        takenOver().labelOf(reported(['node', 'vite'], 'sandbox_2').server),
+      ).toBeNull();
+      expect(
+        takenOver('/elsewhere').labelOf(
+          reported(LONG, 'sandbox_2', { cwd: '/elsewhere' }).server,
+        ),
+      ).toBeNull();
+    });
+  });
+
   it('gives no label to another server on the same port', () => {
     const kept = first(server(5173, 'Web app'));
 

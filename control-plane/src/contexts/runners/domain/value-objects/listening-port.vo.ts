@@ -103,6 +103,17 @@ export class ListeningPort {
     );
   }
 
+  startedWith(command: ServerCommand): ListeningPort {
+    return new ListeningPort(
+      this.port,
+      this.address,
+      this.process,
+      command,
+      this.cwd,
+      this.title,
+    );
+  }
+
   equals(other: ListeningPort): boolean {
     return (
       this.port === other.port &&

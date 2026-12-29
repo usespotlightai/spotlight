@@ -69,6 +69,21 @@ export class KeptServer {
     );
   }
 
+  // A sandbox that took over a server whose command was too long to keep reports it with no command.
+  withCommandOf(earlier: KeptServer | null): KeptServer {
+    return earlier !== null &&
+      this.server.command.unknown &&
+      earlier.server.command.digest !== null &&
+      this.port === earlier.port &&
+      this.server.cwd === earlier.server.cwd
+      ? new KeptServer(
+          this.server.startedWith(earlier.server.command),
+          this.label,
+          this.sandboxId,
+        )
+      : this;
+  }
+
   labelled(label: string | null): KeptServer {
     return new KeptServer(this.server, label, this.sandboxId);
   }

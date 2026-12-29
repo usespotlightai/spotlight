@@ -19,15 +19,6 @@ export class ServerCommand {
   ) {}
 
   static of(args: readonly string[], digest: string | null): ServerCommand {
-    const trimmed = args.map((each) => each.trim());
-
-    if (lengthOf(trimmed) > MAX_COMMAND) {
-      throw new InvalidListeningPortError(
-        'command',
-        `is longer than ${MAX_COMMAND} characters`,
-      );
-    }
-
     if (digest !== null && !SHA256_HEX.test(digest)) {
       throw new InvalidListeningPortError(
         'command',
@@ -35,25 +26,27 @@ export class ServerCommand {
       );
     }
 
-    if (digest !== null && trimmed.length > 0) {
+    if (digest !== null && args.length > 0) {
       throw new InvalidListeningPortError(
         'command',
         'has both arguments and a digest',
       );
     }
 
-    return new ServerCommand(trimmed, digest);
+    return new ServerCommand([...args], digest);
   }
 
   static reported(
     args: readonly string[],
     sha256: (text: string) => string,
   ): ServerCommand {
-    const trimmed = args.map((each) => each.trim());
+    return lengthOf(args) > MAX_COMMAND
+      ? new ServerCommand([], sha256(JSON.stringify(args)))
+      : new ServerCommand([...args], null);
+  }
 
-    return lengthOf(trimmed) > MAX_COMMAND
-      ? new ServerCommand([], sha256(JSON.stringify(trimmed)))
-      : new ServerCommand(trimmed, null);
+  get unknown(): boolean {
+    return this.args.length === 0 && this.digest === null;
   }
 
   equals(other: ServerCommand): boolean {
