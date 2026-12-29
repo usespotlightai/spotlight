@@ -18,7 +18,7 @@ const LOAD: readonly TileBones[] = [
     delta: true,
     detail: true,
   },
-  { label: t('insights.peopleSkeleton.answeredByAgents'), detail: true },
+  { label: t('insights.peopleSkeleton.handledByAgents'), detail: true },
   {
     label: t('insights.peopleSkeleton.sentBackRate'),
     delta: true,

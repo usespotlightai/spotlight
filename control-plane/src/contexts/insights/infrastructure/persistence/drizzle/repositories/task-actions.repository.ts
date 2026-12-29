@@ -3,6 +3,7 @@ import { TaskActionsVersionConflictError } from '@insights/domain/exceptions/tas
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import { leftBecauseOf } from '@insights/domain/value-objects/left-because';
 import { QuestionHandling } from '@insights/domain/value-objects/question-handling.vo';
 import { TaskAction } from '@insights/domain/value-objects/task-action.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
@@ -80,6 +81,7 @@ const toTaskActions = (row: TaskActionsRow): TaskActions =>
         askedAt: new Date(each.askedAt),
         agentFirst: each.agentFirst,
         leftAt: dateOf(each.leftAt),
+        leftBecause: leftBecauseOf(each.leftBecause),
         takenAt: dateOf(each.takenAt),
         answeredAt: dateOf(each.answeredAt),
         correctedAt: dateOf(each.correctedAt),
@@ -95,13 +97,14 @@ const storedHandlingOf = (
   askedAt: handling.askedAt.toISOString(),
   agentFirst: handling.agentFirst,
   leftAt: handling.leftAt?.toISOString() ?? null,
+  leftBecause: handling.leftBecause,
   takenAt: handling.takenAt?.toISOString() ?? null,
   answeredAt: handling.answeredAt?.toISOString() ?? null,
   correctedAt: handling.correctedAt?.toISOString() ?? null,
   runId: handling.runId?.value ?? null,
   reachedPeopleAt: handling.peoples?.from.toISOString() ?? null,
   takenByAPerson: handling.peoples?.taken ?? false,
-  passedOnAt: handling.passedOnAt?.toISOString() ?? null,
+  passedOnAt: handling.leftToPeopleAt?.toISOString() ?? null,
   answeredBeforePeopleAt:
     handling.answeredBeforePeopleAt?.toISOString() ?? null,
 });

@@ -158,7 +158,7 @@ describe('a question that an agent gets first', () => {
   it('reaches the inbox once its agent leaves it', async () => {
     const task = await asking();
 
-    await tasks.save(task.leftToPeople(null, NOW));
+    await tasks.save(task.leftToPeople(null, NOW, 'said-nothing'));
 
     expect(await inboxHas(task)).toBe(true);
     expect(present(await tasks.find(task.id)).firstResponder).toBeNull();
@@ -467,7 +467,9 @@ describe('a question that an agent gets first', () => {
 
     const early = new Date(+NOW + 60_000);
 
-    await tasks.save((await stored()).leftToPeople(null, early));
+    await tasks.save(
+      (await stored()).leftToPeople(null, early, 'said-nothing'),
+    );
 
     expect((await stored()).pendingAsk?.askedFirst?.until).toEqual(early);
   });

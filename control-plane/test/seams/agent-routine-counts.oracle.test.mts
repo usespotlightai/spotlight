@@ -213,7 +213,14 @@ const happens = async ({ by, before, steps }: History) => {
       );
     } else if (end === 'lost chat') {
       await server.loseConversation(
-        new WakeUpCancelled(wakeUp, JUNO, WakeUpPlace.main, causes, world.now),
+        new WakeUpCancelled(
+          wakeUp,
+          JUNO,
+          WakeUpPlace.main,
+          causes,
+          'conversation-gone',
+          world.now,
+        ),
       );
     } else {
       await server.count(causes);

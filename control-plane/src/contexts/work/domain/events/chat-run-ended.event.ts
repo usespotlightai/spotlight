@@ -14,5 +14,7 @@ export class ChatRunEnded implements DomainEvent {
     readonly reader: UserId | null,
     readonly runId: RunId,
     readonly keptSession: boolean,
+    // By a person. Missing from an event of an older server.
+    readonly stopped = false,
   ) {}
 }

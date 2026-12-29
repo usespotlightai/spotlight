@@ -183,6 +183,7 @@ import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import type { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import type { HoldVerdict } from '@work/domain/value-objects/hold-verdict';
 import type { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import {
@@ -4042,7 +4043,7 @@ export class Task extends EventRecorder {
             note.equals(ask) ? note.runStopped(last) : note,
           ),
         })
-          .leftToPeople(null, at)
+          .leftToPeople(null, at, 'stopped')
           .toldOfStop(at)
       : this;
   }
@@ -4112,7 +4113,12 @@ export class Task extends EventRecorder {
   }
 
   // Null leaves whatever it asks now to people. A position leaves only that question.
-  leftToPeople(question: NotePosition | null, at: Date): Task {
+  // Once its time is over the agent was too late, whatever else happened and whenever the timer runs.
+  leftToPeople(
+    question: NotePosition | null,
+    at: Date,
+    because: LeftBecause | null,
+  ): Task {
     const ask = this.openAsk;
 
     if (
@@ -4138,6 +4144,7 @@ export class Task extends EventRecorder {
         ask.position,
         at,
         ask.at,
+        this.firstResponder.isOver(at) ? 'too-late' : because,
       ),
     );
 
@@ -4145,20 +4152,25 @@ export class Task extends EventRecorder {
   }
 
   // A wake-up of that agent is over. Another one can have the question by now.
-  leftBy(agent: AgentId, question: NotePosition, at: Date): Task {
+  leftBy(
+    agent: AgentId,
+    question: NotePosition,
+    at: Date,
+    because: LeftBecause | null,
+  ): Task {
     return this.firstResponder?.is(agent)
-      ? this.leftToPeople(question, at)
+      ? this.leftToPeople(question, at, because)
       : this;
   }
 
   // Something new can take from the agent the question that it has.
-  private leftWhereWithheld(at: Date): Task {
+  private leftWhereWithheld(at: Date, because: LeftBecause): Task {
     const { firstResponder } = this;
 
     return firstResponder &&
       !this.onHold &&
       this.askDenied(firstResponder.agent.id) !== null
-      ? this.leftToPeople(null, at)
+      ? this.leftToPeople(null, at, because)
       : this;
   }
 
@@ -4189,7 +4201,7 @@ export class Task extends EventRecorder {
     }
 
     return has.isOver(at) || this.isLate(agent.id, at)
-      ? this.leftToPeople(null, at).with({ follower: agent })
+      ? this.leftToPeople(null, at, 'too-late').with({ follower: agent })
       : this.with({
           follower: agent,
           firstResponder: has.followedBy(agent, own),
@@ -4245,7 +4257,7 @@ export class Task extends EventRecorder {
 
     return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
       .toldBy(this, newNote.at)
-      .leftToPeople(null, newNote.at);
+      .leftToPeople(null, newNote.at, 'passed-on');
   }
 
   // It goes first on every later question.
@@ -4431,7 +4443,7 @@ export class Task extends EventRecorder {
       corrected.record(this.toldAnswer(this.follower, newNote.at));
     }
 
-    return corrected.leftWhereWithheld(newNote.at);
+    return corrected.leftWhereWithheld(newNote.at, 'needs-a-person');
   }
 
   private mayBeAnsweredBy(viewer: ConversationViewer): boolean {
@@ -4584,7 +4596,12 @@ export class Task extends EventRecorder {
 
     return (
       free.awaitingReview
-        ? free.noted(reported, 'message').leftWhereWithheld(newNote.at)
+        ? free
+            .noted(reported, 'message')
+            .leftWhereWithheld(
+              newNote.at,
+              newNote.stopped ? 'stopped' : 'needs-a-person',
+            )
         : free.askedAbout(reported, by)
     ).failing(
       following,

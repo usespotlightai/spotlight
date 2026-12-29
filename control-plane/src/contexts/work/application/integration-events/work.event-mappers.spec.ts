@@ -342,6 +342,16 @@ describe('WORK_EVENT_MAPPERS', () => {
           NotePosition.of(0),
           at,
           askedAt,
+          'said-nothing',
+        ),
+        new TaskAskLeftToPeople(
+          TASK,
+          WORKSPACE,
+          agent,
+          NotePosition.of(0),
+          at,
+          askedAt,
+          null,
         ),
         new TaskQuestionTaken(TASK, WORKSPACE, askedAt, at),
         new TaskAnsweredByAgent(TASK, WORKSPACE, agent, askedAt, at),
@@ -349,6 +359,11 @@ describe('WORK_EVENT_MAPPERS', () => {
       ].flatMap(published),
     ).toEqual([
       expect.objectContaining({ kind: 'work.task-asked.v1', agentFirst: true }),
+      {
+        kind: 'work.task-ask-left-to-people.v1',
+        ...facts,
+        because: 'said-nothing',
+      },
       { kind: 'work.task-ask-left-to-people.v1', ...facts },
       { kind: 'work.task-question-taken.v1', ...facts },
       { kind: 'work.task-answered-by-agent.v1', ...facts },

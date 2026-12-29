@@ -193,7 +193,9 @@ describe('Task with an agent that follows it', () => {
           return [{ asked: event.at, agentFirst: event.agentFirst }];
         }
         if (event instanceof TaskAskLeftToPeople) {
-          return [{ left: event.askedAt, at: event.at }];
+          return [
+            { left: event.askedAt, at: event.at, because: event.because },
+          ];
         }
         if (event instanceof TaskAnsweredByAgent) {
           return [{ answered: event.askedAt, at: event.at }];
@@ -247,8 +249,36 @@ describe('Task with an agent that follows it', () => {
         ),
       ).toEqual([
         { asked: START, agentFirst: true },
-        { left: START, at: LATER },
+        { left: START, at: LATER, because: 'passed-on' },
       ]);
+    });
+
+    it('says why, and that the agent was too late once its time is over', () => {
+      const task = asking(taskOf(JUNO));
+      const over = new Date(+START + FIRST_RESPONSE_MS);
+      const why = (left: Task) =>
+        left
+          .pullEvents()
+          .flatMap((event) =>
+            event instanceof TaskAskLeftToPeople ? [event.because] : [],
+          );
+      const leaving = (at: Date): readonly (readonly [Task, string])[] => {
+        const words = { ...said('Ask a person.', Voice.agent(JUNO)), at };
+
+        return [
+          [task.passedToPeople(words), 'passed-on'],
+          [task.runStoppedByAPerson(at), 'stopped'],
+          [task.leftBy(JUNO.id, NotePosition.of(0), at, 'paused'), 'paused'],
+        ];
+      };
+
+      for (const [left, because] of leaving(new Date(+over - 1))) {
+        expect(why(left)).toEqual([because]);
+      }
+
+      for (const [left] of leaving(over)) {
+        expect(why(left)).toEqual(['too-late']);
+      }
     });
 
     it('says that an agent answered, and that a person corrected it', () => {
@@ -409,7 +439,7 @@ describe('Task with an agent that follows it', () => {
         (_how, end) => {
           for (const task of [
             waiting(null),
-            waiting(JUNO).leftToPeople(null, START),
+            waiting(JUNO).leftToPeople(null, START, 'said-nothing'),
           ]) {
             expect(told(end(task)).filter((each) => 'took' in each)).toEqual(
               [],
@@ -457,7 +487,7 @@ describe('Task with an agent that follows it', () => {
 
       it('says that a person took it after its agent had left it and got it again', () => {
         const again = waiting(JUNO)
-          .leftToPeople(null, START)
+          .leftToPeople(null, START, 'said-nothing')
           .handedTo(MILO, START);
 
         expect(again.firstResponder?.is(MILO.id)).toBe(true);
@@ -488,12 +518,14 @@ describe('Task with an agent that follows it', () => {
   it('leaves only the question it is told to leave, and only once', () => {
     const task = asking(taskOf(JUNO));
 
-    expect(task.leftToPeople(NotePosition.of(7), START)).toBe(task);
+    expect(task.leftToPeople(NotePosition.of(7), START, 'said-nothing')).toBe(
+      task,
+    );
 
-    const left = task.leftToPeople(NotePosition.of(0), START);
+    const left = task.leftToPeople(NotePosition.of(0), START, 'said-nothing');
 
     expect(left.firstResponder).toBeNull();
-    expect(left.leftToPeople(null, START)).toBe(left);
+    expect(left.leftToPeople(null, START, 'said-nothing')).toBe(left);
   });
 
   it('lets a person answer first', () => {
@@ -811,8 +843,17 @@ describe('Task that limits what agents answer', () => {
         TeamMembers.of([PEOPLE.leon, PEOPLE.maya]),
       ),
     );
+    asked.pullEvents();
+
     const corrected = asked.corrected(byMaya, maya, MEMBERS);
 
+    expect(
+      corrected
+        .pullEvents()
+        .flatMap((event) =>
+          event instanceof TaskAskLeftToPeople ? [event.because] : [],
+        ),
+    ).toEqual(['needs-a-person']);
     expect(asked.firstResponder).not.toBeNull();
     expect(corrected.waitsOnAQuestion).toBe(true);
     expect(corrected.firstResponder).toBeNull();
@@ -910,7 +951,7 @@ describe('Task that limits what agents answer', () => {
       asking(answered(taskOf(JUNO), 3)),
       asking(answered(taskOf(JUNO)).corrected(byMaya, maya, MEMBERS)),
       failed(failed(taskOf(JUNO)).answeredByAgent(by(JUNO))),
-      asking(taskOf(JUNO)).leftToPeople(null, minute(15)),
+      asking(taskOf(JUNO)).leftToPeople(null, minute(15), 'said-nothing'),
     ];
 
     for (const task of withheld) {
@@ -933,7 +974,9 @@ describe('Task that limits what agents answer', () => {
       /15 minutes/,
     );
     expect(
-      task.leftToPeople(null, minute(1)).answerDenied(JUNO.id, minute(2)),
+      task
+        .leftToPeople(null, minute(1), 'said-nothing')
+        .answerDenied(JUNO.id, minute(2)),
     ).toBe('with-people');
   });
 
@@ -945,8 +988,9 @@ describe('Task that limits what agents answer', () => {
     expect(taken.firstResponder).toEqual(FirstResponder.of(MILO, minute(15)));
     expect(task.takenOver(by(MILO, minute(15))).firstResponder).toBeNull();
     expect(
-      task.leftToPeople(null, minute(15)).takenOver(by(JUNO, minute(16)))
-        .firstResponder,
+      task
+        .leftToPeople(null, minute(15), 'said-nothing')
+        .takenOver(by(JUNO, minute(16))).firstResponder,
     ).toBeNull();
     expect(
       tagged(asking(taskOf(null)), MILO)
@@ -1014,7 +1058,7 @@ describe('Task that limits what agents answer', () => {
     const task = asking(tagged(taskOf(JUNO)));
     const late = tagged(task, MILO)
       .takenOver(by(MILO, minute(1)))
-      .leftToPeople(null, minute(16));
+      .leftToPeople(null, minute(16), 'said-nothing');
 
     expect(
       task.takenOver(by(JUNO, minute(16))).answerDenied(JUNO.id, minute(16)),
@@ -1024,7 +1068,10 @@ describe('Task that limits what agents answer', () => {
   });
 
   it.each([
-    ['was too late', (task: Task) => task.leftToPeople(null, minute(15))],
+    [
+      'was too late',
+      (task: Task) => task.leftToPeople(null, minute(15), 'said-nothing'),
+    ],
     ['passed it on', (task: Task) => task.passedToPeople(by(JUNO, minute(5)))],
   ])(
     'keeps the question from the first agent that %s, though another one has new time for it',
@@ -1097,10 +1144,16 @@ describe('Task that limits what agents answer', () => {
     const milos = task.takenOver(by(MILO, minute(1)));
     const first = NotePosition.of(1);
 
-    expect(milos.leftBy(JUNO.id, first, minute(2))).toBe(milos);
-    expect(milos.leftBy(MILO.id, first, minute(2)).firstResponder).toBeNull();
-    expect(task.leftBy(JUNO.id, NotePosition.of(7), minute(2))).toBe(task);
-    expect(task.leftBy(JUNO.id, first, minute(2)).firstResponder).toBeNull();
+    expect(milos.leftBy(JUNO.id, first, minute(2), 'run-failed')).toBe(milos);
+    expect(
+      milos.leftBy(MILO.id, first, minute(2), 'run-failed').firstResponder,
+    ).toBeNull();
+    expect(
+      task.leftBy(JUNO.id, NotePosition.of(7), minute(2), 'run-failed'),
+    ).toBe(task);
+    expect(
+      task.leftBy(JUNO.id, first, minute(2), 'run-failed').firstResponder,
+    ).toBeNull();
   });
 
   it('says why people answer only under a question that an agent could answer otherwise', () => {

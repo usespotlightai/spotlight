@@ -128,19 +128,24 @@ export class AgentWakeUps {
     });
   }
 
-  // Whose wake-up a run was, and what for. Null where no wake-up started it.
+  // Whose wake-up a run was, what for, and whether it failed. Null where no wake-up started it.
   async wakeUpOf(
     chatId: ChatId,
     runId: RunId,
   ): Promise<{
     readonly agent: AgentId;
     readonly causes: ChatWakeUp['causes'];
+    readonly failed: boolean;
   } | null> {
     const chat = await this.chats.find(chatId);
     const wakeUp = chat?.wakeUpOf(runId);
 
     return chat?.scope.agent && wakeUp
-      ? { agent: chat.scope.agent, causes: wakeUp.causes }
+      ? {
+          agent: chat.scope.agent,
+          causes: wakeUp.causes,
+          failed: chat.hasFailed(runId),
+        }
       : null;
   }
 

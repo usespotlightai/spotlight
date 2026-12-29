@@ -2,6 +2,7 @@ import type { WakeUpOutcome } from '@agents/application/contracts/wake-up.contra
 import { WakeUpCauseMapper } from '@agents/application/mappers/wake-up-cause.mapper';
 import { WakeUpPlaceMapper } from '@agents/application/mappers/wake-up-place.mapper';
 import type {
+  RequestedWakeUp,
   StartedWakeUp,
   WakeUpRequest,
   WakeUpsPort,
@@ -9,6 +10,7 @@ import type {
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { RunCharges } from '@agents/application/services/run-charges.service';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
@@ -19,17 +21,14 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export class AgentWakeUps implements WakeUpsPort {
   constructor(
     private readonly requests: RequestWakeUps,
+    private readonly agents: AgentRepository,
     private readonly wakeUps: WakeUpRepository,
     private readonly charges: RunCharges,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
-  request({
-    agentId,
-    place,
-    cause,
-  }: WakeUpRequest): Promise<'waiting' | 'refused'> {
+  request({ agentId, place, cause }: WakeUpRequest): Promise<RequestedWakeUp> {
     return this.requests.request(
       agentId,
       WakeUpPlaceMapper.toPlace(place),
@@ -69,7 +68,16 @@ export class AgentWakeUps implements WakeUpsPort {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
 
     if (wakeUp) {
-      await this.saved(wakeUp, wakeUp.cancel(this.clock.now()));
+      // Its place can be gone because the agent is, before ForgetAgents got to its wake-ups.
+      const agent = await this.agents.withId(wakeUp.agent.id);
+
+      await this.saved(
+        wakeUp,
+        wakeUp.cancel(
+          agent ? 'conversation-gone' : 'agent-gone',
+          this.clock.now(),
+        ),
+      );
     }
   }
 

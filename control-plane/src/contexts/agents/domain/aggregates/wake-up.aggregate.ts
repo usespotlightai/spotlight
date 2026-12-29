@@ -12,6 +12,7 @@ import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo'
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type {
+  WakeUpCancellation,
   WakeUpRefusal,
   WakeUpResult,
   WakeUpState,
@@ -207,7 +208,7 @@ export class WakeUp extends EventRecorder {
     return lapsed;
   }
 
-  cancel(at: Date): WakeUp {
+  cancel(because: WakeUpCancellation, at: Date): WakeUp {
     if (!WAKE_UP_LIFECYCLE.can('cancel', this.state)) {
       return this;
     }
@@ -218,7 +219,14 @@ export class WakeUp extends EventRecorder {
     });
 
     cancelled.record(
-      new WakeUpCancelled(this.id, this.agent, this.place, this.causes, at),
+      new WakeUpCancelled(
+        this.id,
+        this.agent,
+        this.place,
+        this.causes,
+        because,
+        at,
+      ),
     );
 
     return cancelled;

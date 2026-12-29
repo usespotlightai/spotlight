@@ -31,6 +31,7 @@ import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -265,6 +266,14 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
     : next;
 };
 
+// Why the agent that had the question does not have it any more.
+const whyLeft = (step: Step): LeftBecause =>
+  isStop(step)
+    ? 'stopped'
+    : step === 'juno passes it on' || step === 'milo passes it on'
+      ? 'passed-on'
+      : 'needs-a-person';
+
 interface History {
   readonly follower: Agent | null;
   readonly steps: readonly Step[];
@@ -312,6 +321,8 @@ interface Seen {
   readonly asked: number;
   // What the task tells of who has its question.
   readonly heard: readonly Told[];
+  // Why the agent that had it does not have it any more.
+  readonly why: LeftBecause | null;
 }
 
 const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
@@ -346,6 +357,7 @@ const expectedOf = ({ follower, steps }: History): readonly Seen[] => {
       toldOfAStop: said.toldOfAStop,
       asked: said.asked,
       heard,
+      why: heard.includes('left') ? whyLeft(step) : null,
     };
   });
 };
@@ -459,7 +471,7 @@ oracleProperty({
   id: 'work-stopped-answers',
   law: {
     statement:
-      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. One that fails where the station had failed before the work last went on leaves it to people too, as failed again, though nobody stopped it. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
+      'Once a person stops the run of a task, people get its question at once, and no agent can answer it, neither the one that follows the task nor one that was tagged before, whatever the run had done by then: worked, handed over, asked, failed or waited already. Taking the task over changes nothing of that, and gives no new turn on a question that waited before. A run that ends by itself while it waits leaves its question to whoever had it. One that fails where the station had failed before the work last went on leaves it to people too, as failed again, though nobody stopped it. What the task tells others says which it was: a person stopped it, an agent passed it on, or it needs a person. Only an agent that a person tags on the task after the last stop can answer, and that agent alone. Any agent that the task knows can still pass on what it found. The agent that follows the task is told of each stop once and is not asked to answer. As soon as somebody who may do so has answered, all is as before: the agent that follows the task gets its next question first.',
     authority:
       "The owner's decision that a person's Stop stays with people. task.first-responder.spec.ts: 'asks people at once, and tells its agent once without asking it', 'takes no answer of an agent, not even once it takes the task over', 'takes the answer of the very agent that a person tagged after the stop', 'takes the question that already waits away from its agent' and 'counts only a tag after the last stop'.",
     limits:
@@ -494,6 +506,7 @@ oracleProperty({
     for (const [index, step] of steps.entries()) {
       let taken = true;
       const heard: Told[] = [];
+      let why: LeftBecause | null = null;
 
       try {
         task = await changed(task, step, index);
@@ -516,6 +529,7 @@ oracleProperty({
         }
         if (event instanceof TaskAskLeftToPeople) {
           heard.push('left');
+          why = event.because;
         }
         if (event instanceof TaskQuestionTaken) {
           heard.push('taken');
@@ -530,6 +544,7 @@ oracleProperty({
         toldOfAStop: [...toldOfAStop],
         asked,
         heard,
+        why,
       });
     }
 
@@ -561,6 +576,7 @@ oracleProperty({
           toldOfAStop: ['juno'],
           asked: 0,
           heard: ['asks people'],
+          why: null,
         },
         {
           taken: true,
@@ -570,6 +586,7 @@ oracleProperty({
           toldOfAStop: ['juno'],
           asked: 0,
           heard: [],
+          why: null,
         },
       ]),
     },

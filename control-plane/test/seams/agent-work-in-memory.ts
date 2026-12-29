@@ -2,7 +2,10 @@
 // happens is delivered as the outbox does it: an event stays until its subscriber is done, and a server that dies loses
 // what its transaction had not stored.
 import type { AgentSpendingDto } from '@agents/application/dto/agent-activity.dto';
-import type { WakeUpRequest } from '@agents/application/ports/wake-ups.port';
+import type {
+  RequestedWakeUp,
+  WakeUpRequest,
+} from '@agents/application/ports/wake-ups.port';
 import { ReadAgentSpendingHandler } from '@agents/application/queries/handlers/read-agent-spending.handler';
 import { ReadAgentSpendingQuery } from '@agents/application/queries/read-agent-spending.query';
 import { AdmitWakeUps } from '@agents/application/services/admit-wake-ups.service';
@@ -344,6 +347,7 @@ export class AgentWork {
       this.transaction,
       this.clock,
     ),
+    this.agents,
     this.wakeUpStore,
     this.charges,
     this.transaction,
@@ -431,7 +435,7 @@ export class AgentWork {
 
   // ---- What happens to the agent ----
 
-  wakes(request: WakeUpRequest): Promise<'waiting' | 'refused'> {
+  wakes(request: WakeUpRequest): Promise<RequestedWakeUp> {
     return this.port.request(request);
   }
 

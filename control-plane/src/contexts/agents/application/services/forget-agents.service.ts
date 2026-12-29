@@ -43,7 +43,9 @@ export class ForgetAgents {
     while (some.length > 0) {
       for (const wakeUp of some) {
         // Whoever waits for one that is open hears that it is over.
-        await this.wakeUps.save(wakeUp.cancel(this.clock.now()).delete());
+        await this.wakeUps.save(
+          wakeUp.cancel('agent-gone', this.clock.now()).delete(),
+        );
       }
 
       some = await this.wakeUps.someOf(agentId, AT_ONCE);

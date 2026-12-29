@@ -312,10 +312,11 @@ describe('the mock insights of a fresh workspace', () => {
     expect(cost.data.cost.spend).toBeNull();
     expect(flow.data.flow.stations).toEqual([]);
     expect(people.data.adoption.people).toEqual([]);
-    expect(people.data.agentAnswers).toEqual({
+    expect(people.data.agentAnswers).toMatchObject({
       answered: 0,
       passedOn: 0,
       corrected: 0,
+      handledShare: null,
     });
     expect(tools.data.skills).toEqual([]);
     expect(memory.data.standingCount).toBe(0);

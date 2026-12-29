@@ -288,7 +288,7 @@ describe('what an agent starts by itself (e2e)', () => {
     const chat = chatOf(seat.member);
 
     await http(seat.member, 'put', `agents/${agentId.value}/pause`).expect(204);
-    expect(await wakeFor('other work', chat)).toBe('refused');
+    expect(await wakeFor('other work', chat)).toEqual({ refused: 'paused' });
     expect(await wakeFor('look', chat, 'team-task-ended')).toBe('waiting');
     await oneIn('refused');
   });
@@ -546,7 +546,7 @@ describe('what an agent starts by itself (e2e)', () => {
     });
 
     expect(held.state).toBe('active');
-    expect(await wakeFor('meanwhile', chat)).toBe('refused');
+    expect(await wakeFor('meanwhile', chat)).toEqual({ refused: 'paused' });
 
     await http(seat.member, 'delete', `agents/${agentId.value}/pause`).expect(
       204,
@@ -662,7 +662,7 @@ describe('what an agent starts by itself (e2e)', () => {
       );
 
     expect((await settings()).standing).toBe('at-ceiling');
-    expect(await wakeFor('still', chat)).toBe('refused');
+    expect(await wakeFor('still', chat)).toEqual({ refused: 'at-ceiling' });
     expect(await wakeFor('look', chat, 'team-task-ended')).toBe('waiting');
     expect(
       bodyOf<object>(
@@ -755,7 +755,9 @@ describe('what an agent starts by itself (e2e)', () => {
     expect(
       (await spends.restingIn(now, 1_000, agentId)).map((each) => each.value),
     ).not.toContain(agentId.value);
-    expect(await wakeFor('another', chat, 'routine')).toBe('refused');
+    expect(await wakeFor('another', chat, 'routine')).toEqual({
+      refused: 'at-ceiling',
+    });
     expect(await wakeFor('asked', chat, 'task-asked')).toBe('waiting');
     await oneIn('admitted');
 

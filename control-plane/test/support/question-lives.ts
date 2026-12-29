@@ -141,10 +141,42 @@ const NEVER_BEFORE: Readonly<Record<Step, number>> = {
 // In minutes after it was asked.
 const minuteOf = (step: Step): number => NEVER_BEFORE[step];
 
+// Why an agent left it, in the words of Work, and one that a server says that is newer than this one. Null: nobody knows.
+export const REASONS = [
+  'passed-on',
+  'too-late',
+  'run-failed',
+  'said-nothing',
+  'paused',
+  'at-ceiling',
+  'agent-gone',
+  'stopped',
+  'needs-a-person',
+] as const;
+
+type Reason = (typeof REASONS)[number];
+
+export type SaidReason = Reason | 'a reason of a newer server' | null;
+
+type Leaves =
+  | 'the agent leaves it to people'
+  | 'the agent leaves it to people again'
+  | 'the next agent leaves it to people after an answer';
+
+export type Reasons = Readonly<Record<Leaves, SaidReason>>;
+
+// All different, so that a reason of the wrong time shows.
+export const SOME_REASONS: Reasons = {
+  [LEAVES]: 'too-late',
+  [LEAVES_AGAIN]: 'passed-on',
+  [LEAVES_ANSWERED]: 'run-failed',
+};
+
 export interface AskedQuestion {
   readonly life: QuestionLife;
   readonly askedAt: Date;
   readonly runId: string;
+  readonly reasons?: Reasons;
 }
 
 export interface OnTask {
@@ -154,7 +186,7 @@ export interface OnTask {
 }
 
 export const heardOf = (
-  { life, askedAt, runId }: AskedQuestion,
+  { life, askedAt, runId, reasons = SOME_REASONS }: AskedQuestion,
   { taskId, workspaceId, stationId }: OnTask,
 ): readonly DomainEvent[] => {
   const on = { taskId, workspaceId };
@@ -210,6 +242,7 @@ export const heardOf = (
           ...on,
           at,
           askedAt: asked,
+          ...(reasons[step] === null ? {} : { because: reasons[step] }),
         } as DomainEvent;
       case ANSWERS:
         return {
@@ -239,18 +272,24 @@ export interface QuestionOutcome {
   // How long people let it wait for the person who ended it.
   readonly personAnsweredAfter: number | null;
   readonly answeredByAgentAlone: boolean;
-  readonly passedOn: boolean;
+  // Its agent had it first and left it. Why: the first time that it did.
+  readonly left: boolean;
+  readonly because: Reason | null;
   readonly corrected: boolean;
 }
 
-export const outcomeOf = (life: QuestionLife): QuestionOutcome => {
+export const outcomeOf = (
+  life: QuestionLife,
+  reasons = SOME_REASONS,
+): QuestionOutcome => {
   let outcome: QuestionOutcome = {
     reached: null,
     taken: false,
     ended: null,
     personAnsweredAfter: null,
     answeredByAgentAlone: false,
-    passedOn: false,
+    left: false,
+    because: null,
     corrected: false,
   };
 
@@ -261,7 +300,12 @@ export const outcomeOf = (life: QuestionLife): QuestionOutcome => {
     if (step === PEOPLE) {
       outcome = { ...outcome, reached: now };
     } else if (step === LEAVES && reached === null) {
-      outcome = { ...outcome, reached: now, passedOn: true };
+      outcome = {
+        ...outcome,
+        reached: now,
+        left: true,
+        because: REASONS.find((each) => each === reasons[LEAVES]) ?? null,
+      };
     } else if (step === TAKES && reached === null) {
       outcome = { ...outcome, reached: now, taken: true, ended: now };
     } else if (

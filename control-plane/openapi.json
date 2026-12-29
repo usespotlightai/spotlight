@@ -53925,6 +53925,67 @@
           "dismissed"
         ]
       },
+      "QuestionsLeftResponseDto": {
+        "type": "object",
+        "properties": {
+          "tooLate": {
+            "type": "number",
+            "example": 1,
+            "description": "It did not answer within 15 minutes"
+          },
+          "runFailed": {
+            "type": "number",
+            "example": 1,
+            "description": "Its run failed, or none could start"
+          },
+          "saidNothing": {
+            "type": "number",
+            "example": 1,
+            "description": "Its run ended and it had not answered"
+          },
+          "atCeiling": {
+            "type": "number",
+            "example": 1,
+            "description": "It had reached its monthly ceiling"
+          },
+          "paused": {
+            "type": "number",
+            "example": 1,
+            "description": "It was paused. Does not count against the agent"
+          },
+          "agentGone": {
+            "type": "number",
+            "example": 1,
+            "description": "It was deleted. Does not count against the agent"
+          },
+          "stopped": {
+            "type": "number",
+            "example": 1,
+            "description": "A person stopped the run of the task or of the agent. Does not count against the agent"
+          },
+          "needsAPerson": {
+            "type": "number",
+            "example": 1,
+            "description": "Only a person could answer it by then, as after the same failure again. Does not count against the agent"
+          },
+          "notKnown": {
+            "type": "number",
+            "example": 0,
+            "description": "Nobody knows why, as for questions from before Spotlight noted it. Does not count against the agent"
+          }
+        },
+        "required": [
+          "tooLate",
+          "runFailed",
+          "saidNothing",
+          "atCeiling",
+          "paused",
+          "agentGone",
+          "stopped",
+          "needsAPerson",
+          "notKnown"
+        ]
+      },
       "AgentAnswersResponseDto": {
         "type": "object",
         "properties": {
@@ -53936,18 +53997,36 @@
           "passedOn": {
             "type": "number",
             "example": 3,
-            "description": "Questions an agent had first and that then went to people, because it passed them on or did not answer in time"
+            "description": "Questions an agent had first and passed on to people. From an older server, also those that people got for another reason"
           },
           "corrected": {
             "type": "number",
             "example": 1,
             "description": "Answers of agents that a person corrected, also answers to questions that people already had"
+          },
+          "reasons": {
+            "nullable": true,
+            "description": "Why people got the other questions that an agent had first. An older server does not send it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionsLeftResponseDto"
+              }
+            ]
+          },
+          "handledShare": {
+            "type": "number",
+            "example": 0.8,
+            "nullable": true,
+            "description": "Share of the questions that agents answered or passed on, of these and those they did not get to: too late, run failed, said nothing or at the ceiling. Null when there is none. An older server does not send it"
           }
         },
         "required": [
           "answered",
           "passedOn",
-          "corrected"
+          "corrected",
+          "reasons",
+          "handledShare"
         ]
       },
       "PersonUseResponseDto": {

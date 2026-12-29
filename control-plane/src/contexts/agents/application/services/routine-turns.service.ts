@@ -60,7 +60,7 @@ export class RoutineTurns implements PendingJobsPort {
       due.cause,
     );
 
-    if (answer === 'refused') {
+    if (answer !== 'waiting') {
       await this.changed(due.routineId, (routine) =>
         routine.loseTurn(due.cause, this.clock.now()),
       );

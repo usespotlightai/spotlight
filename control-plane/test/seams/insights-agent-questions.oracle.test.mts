@@ -31,6 +31,10 @@ import {
   outcomeOf,
   QUESTION_LIVES,
   type QuestionLife,
+  REASONS,
+  type Reasons,
+  type SaidReason,
+  SOME_REASONS,
 } from '../support/question-lives';
 import { noting, orders, saying, seen } from './histories';
 
@@ -47,15 +51,22 @@ const askedAt = (place: number): Date =>
 
 const runOf = (place: number): string => `run_${place}`;
 
-const eventsOf = (lives: readonly QuestionLife[]): readonly DomainEvent[] =>
+const eventsOf = (
+  lives: readonly QuestionLife[],
+  reasons = SOME_REASONS,
+): readonly DomainEvent[] =>
   lives.flatMap((life, place) =>
-    heardOf({ life, askedAt: askedAt(place), runId: runOf(place) }, ON),
+    heardOf(
+      { life, askedAt: askedAt(place), runId: runOf(place), reasons },
+      ON,
+    ),
   );
 
 interface History {
   readonly lives: readonly QuestionLife[];
   // Places of its events, as they are delivered.
   readonly delivered: readonly number[];
+  readonly reasons?: Reasons;
 }
 
 const placesOf = (lives: readonly QuestionLife[]): readonly number[] =>
@@ -98,6 +109,40 @@ const TWO: readonly History[] = QUESTION_LIVES.flatMap((first) =>
   }),
 );
 
+// Whatever is said the first time, and whatever the second time.
+const SAID: readonly SaidReason[] = [
+  ...REASONS,
+  'a reason of a newer server',
+  null,
+];
+
+const EACH_REASON: readonly History[] = QUESTION_LIVES.flatMap((life) => {
+  if (!life.includes('the agent leaves it to people')) {
+    return [];
+  }
+
+  const agains = life.includes('the agent leaves it to people again')
+    ? SAID
+    : [null];
+  const places = placesOf([life]);
+
+  return SAID.flatMap((first) =>
+    agains.flatMap((again) =>
+      [places, [...places].reverse(), [...places, ...places]].map(
+        (delivered): History => ({
+          lives: [life],
+          delivered,
+          reasons: {
+            ...SOME_REASONS,
+            'the agent leaves it to people': first,
+            'the agent leaves it to people again': again,
+          },
+        }),
+      ),
+    ),
+  );
+});
+
 // People seem to get a question that an agent answered, while only what came after the answer has arrived. The run counts as one
 // that asked a person then, and that is never taken back.
 const toldBeforeItsAnswer = (
@@ -136,39 +181,42 @@ oracleProperty({
   id: 'insights-agent-questions',
   law: {
     statement:
-      'A question counts for people from the moment they got it: when it was asked if no agent had it first, when its agent left it to them, or when a person ended it while the agent had it, which includes that they resolved it or moved the task on. Later events never change that. A question that an agent answered before that never counts for people. Neither does one that the agent still has, or that the line ended while the agent had it. A run counts as one that asked a person once people got its question, and not before. When an agent answered and when a person corrected that answer is kept as well. All of this is the same whatever order the events arrive in, and however often. An event that says nothing of agents means that people had the question at once.',
+      'A question counts for people from the moment they got it: when it was asked if no agent had it first, when its agent left it to them, or when a person ended it while the agent had it, which includes that they resolved it or moved the task on. Later events never change that. A question that an agent answered before that never counts for people. Neither does one that the agent still has, or that the line ended while the agent had it. A run counts as one that asked a person once people got its question, and not before. When an agent answered and when a person corrected that answer is kept as well. So is why its agent left a question to people: the reason of the first time, also when another agent had it later and left it for another one. Where an event names no reason, or one that this server does not know, it is not known, and never that the agent passed it on. All of this is the same whatever order the events arrive in, and however often. An event that says nothing of agents means that people had the question at once.',
     authority:
-      "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', 'lets a person answer first', and 'says that a person took it: a person resolves it'.",
+      "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. The owner's plan for reliable agents, part 9: one outcome for each question, and no reason is not known. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', 'lets a person answer first', and 'says that a person took it: a person resolves it'.",
     limits:
-      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not who ended a question, which Work says: a question that a rule of the line, a run or somebody without an account ended while its agent had it counts for nobody, and neither side has it when a newer question follows. A question that an agent answered stays the agent’s, also when a person resolves its conversation and opens it again. If people then get it, and that news arrives before the answer, the run counts as one that asked a person and stays so. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
+      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not which reason holds, which work-questions-left checks. Not who ended a question, which Work says: a question that a rule of the line, a run or somebody without an account ended while its agent had it counts for nobody, and neither side has it when a newer question follows. A question that an agent answered stays the agent’s, also when a person resolves its conversation and opens it again. If people then get it, and that news arrives before the answer, the run counts as one that asked a person and stays so. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
   },
   owns: [
     'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.with',
     'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.peoples',
+    'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.leftToPeopleAt',
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.handled',
     'src/contexts/insights/application/services/record-task-action.service.ts#RecordTaskAction.asked',
     'src/contexts/insights/application/services/record-asking-run.service.ts#RecordAskingRun.asked',
   ],
-  histories: [...ONE, ...TWO],
-  label: ({ lives, delivered }) =>
-    `${lives.map((life) => life.join(', ')).join('; then ')} (delivered ${delivered.join(' ')})`,
-  resolve: ({ lives, delivered }) => {
-    const events = eventsOf(lives);
+  histories: [...ONE, ...TWO, ...EACH_REASON],
+  label: ({ lives, delivered, reasons }) =>
+    `${lives.map((life) => life.join(', ')).join('; then ')} (delivered ${delivered.join(' ')}${reasons ? `, left as ${Object.values(reasons).join(', ')}` : ''})`,
+  resolve: ({ lives, delivered, reasons }) => {
+    const events = eventsOf(lives, reasons);
 
     return {
       lives,
       delivered,
+      reasons,
       heard: delivered.flatMap((place) => events.slice(place, place + 1)),
     };
   },
-  model: ({ lives, delivered }) =>
+  model: ({ lives, delivered, reasons }) =>
     lives.map((life, place) => {
-      const outcome = outcomeOf(life);
+      const outcome = outcomeOf(life, reasons);
 
       return {
         reached: outcome.reached,
         taken: outcome.taken,
-        passedOn: outcome.passedOn ? outcome.reached : null,
+        left: outcome.left ? outcome.reached : null,
+        leftBecause: outcome.left ? outcome.because : null,
         answeredBeforePeople: outcome.answeredByAgentAlone ? 40 : null,
         answeredByAgent: life.includes('an agent answers') ? 40 : null,
         corrected: outcome.corrected ? 50 : null,
@@ -225,7 +273,8 @@ oracleProperty({
       observed.push({
         reached: after(people?.from),
         taken: people?.taken ?? false,
-        passedOn: after(handling?.passedOnAt),
+        left: after(handling?.leftToPeopleAt),
+        leftBecause: handling?.leftToPeopleAt ? handling.leftBecause : null,
         answeredBeforePeople: after(handling?.answeredBeforePeopleAt),
         answeredByAgent: after(handling?.answeredAt),
         corrected: after(handling?.correctedAt),

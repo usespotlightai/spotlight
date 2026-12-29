@@ -991,6 +991,18 @@ describe('the team’s insights (e2e)', () => {
       answered: 1,
       passedOn: 0,
       corrected: 1,
+      handledShare: 1,
+      reasons: {
+        tooLate: 0,
+        runFailed: 0,
+        saidNothing: 0,
+        atCeiling: 0,
+        paused: 0,
+        agentGone: 0,
+        stopped: 0,
+        needsAPerson: 0,
+        notKnown: 0,
+      },
     });
     expect(body.adoption).toMatchObject({
       activeCount: 1,

@@ -1,4 +1,6 @@
 // What the pages of Insights read about questions that agents had, for every way in which a question can go.
+import { isDeepStrictEqual } from 'node:util';
+
 import { FactRecorder } from '@insights/application/services/fact-recorder.service';
 import { RecordAskingRun } from '@insights/application/services/record-asking-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
@@ -41,6 +43,9 @@ import {
   QUESTION_LIVES,
   type QuestionLife,
   type QuestionOutcome,
+  REASONS,
+  type SaidReason,
+  SOME_REASONS,
 } from './support/question-lives';
 
 const NOW = new Date('2026-12-29T12:00:00.000Z');
@@ -159,6 +164,7 @@ const heard = async (
   lives: readonly QuestionLife[],
   firstAskedAt = FIRST_ASKED,
   stationId = STATION,
+  reasons = SOME_REASONS,
 ): Promise<void> => {
   for (const [place, life] of lives.entries()) {
     const events = heardOf(
@@ -166,6 +172,7 @@ const heard = async (
         life,
         askedAt: new Date(+firstAskedAt + place * 120 * MINUTE),
         runId: `${taskId}_run_${place}`,
+        reasons,
       },
       { taskId, workspaceId: WORKSPACE.value, stationId },
     );
@@ -192,6 +199,14 @@ const spreadOf = (minutes: readonly number[]) => {
   };
 };
 
+const leftBy = (outcomes: readonly QuestionOutcome[]) =>
+  Object.fromEntries(
+    REASONS.map((reason) => [
+      reason,
+      outcomes.filter((each) => each.left && each.because === reason).length,
+    ]),
+  );
+
 const expectedOf = (outcomes: readonly QuestionOutcome[]) => {
   const people = outcomes.filter((each) => each.reached !== null);
   const waits = people.flatMap((each) =>
@@ -210,7 +225,9 @@ const expectedOf = (outcomes: readonly QuestionOutcome[]) => {
     waited: waits.reduce((sum, each) => sum + each, 0) * MINUTE,
     agentAnswers: {
       answered: outcomes.filter((each) => each.answeredByAgentAlone).length,
-      passedOn: outcomes.filter((each) => each.passedOn).length,
+      left: leftBy(outcomes),
+      leftUnknown: outcomes.filter((each) => each.left && each.because === null)
+        .length,
       corrected: outcomes.filter((each) => each.corrected).length,
     },
   };
@@ -356,7 +373,7 @@ describe('questions that agents of the team had, on the pages of Insights', () =
       );
       const shown = await shownOf(teamId);
 
-      if (JSON.stringify(shown) !== JSON.stringify(expected)) {
+      if (!isDeepStrictEqual(shown, expected)) {
         wrong.push({ first, shown, expected });
       }
     }
@@ -384,7 +401,12 @@ describe('questions that agents of the team had, on the pages of Insights', () =
       askedTaskIds: ['task_period'],
       toAnswer: { p50: 15 * MINUTE, count: 1 },
     });
-    expect(agentAnswers).toEqual({ answered: 0, passedOn: 1, corrected: 0 });
+    expect(agentAnswers).toEqual({
+      answered: 0,
+      left: { ...leftBy([]), 'too-late': 1 },
+      leftUnknown: 0,
+      corrected: 0,
+    });
   });
 
   describe('at the edge of a period', () => {
@@ -428,7 +450,8 @@ describe('questions that agents of the team had, on the pages of Insights', () =
 
         expect((await reader.peopleCounts(team)).agentAnswers).toEqual({
           answered,
-          passedOn: 0,
+          left: leftBy([]),
+          leftUnknown: 0,
           corrected,
         });
       },
@@ -452,7 +475,7 @@ describe('questions that agents of the team had, on the pages of Insights', () =
           part.inbox.map((each) => each.asks);
 
         expect([load.previous.asks, load.current.asks]).toEqual([before, now]);
-        expect(agentAnswers.passedOn).toBe(now);
+        expect(agentAnswers.left['too-late']).toBe(now);
         expect(asksIn(flow.previous)).toEqual(before ? [1] : []);
         expect(asksIn(flow.current)).toEqual(now ? [1] : []);
       },
@@ -483,6 +506,83 @@ describe('questions that agents of the team had, on the pages of Insights', () =
           to: new Date(+reached + 1),
         }),
       ).toEqual(found);
+    });
+  });
+
+  // Each as often as its place, so that no two are taken for each other.
+  it('counts each question once, by why people got it', async () => {
+    const teamId = 'team_reasons';
+    const life: QuestionLife = [
+      'asks its agent',
+      'the agent leaves it to people',
+      'a person answers',
+    ];
+    const said: readonly SaidReason[] = [
+      ...REASONS,
+      'a reason of a newer server',
+      null,
+    ];
+    const outcomes: QuestionOutcome[] = [];
+
+    for (const [place, reason] of said.entries()) {
+      const reasons = {
+        ...SOME_REASONS,
+        'the agent leaves it to people': reason,
+      };
+
+      for (let time = 0; time <= place; time++) {
+        const taskId = `task_reason_${place}_${time}`;
+
+        await opened(taskId, teamId);
+        await heard(taskId, [life], FIRST_ASKED, STATION, reasons);
+        outcomes.push(outcomeOf(life, reasons));
+      }
+    }
+
+    const { waited: _waited, ...expected } = expectedOf(outcomes);
+    const shown = await shownOf(teamId);
+
+    expect(shown).toEqual(expected);
+    expect(shown.agentAnswers.leftUnknown).toBe(21);
+    expect(
+      Object.values(shown.agentAnswers.left).reduce(
+        (sum, each) => sum + each,
+        shown.agentAnswers.leftUnknown,
+      ),
+    ).toBe(66);
+  });
+
+  it('knows no reason for what was stored before there was one', async () => {
+    await opened('task_before', 'team_before');
+    await heard('task_before', [
+      ['asks its agent', 'the agent leaves it to people'],
+    ]);
+    await database.db.execute(sql`
+      update task_action
+      set question_handlings = jsonb_build_array((question_handlings->0) - 'leftBecause')
+      where task_id = 'task_before'
+    `);
+    // It is read and written again.
+    for (const event of heardOf(
+      {
+        life: ['a person sends the work back'],
+        askedAt: FIRST_ASKED,
+        runId: 'run_before',
+      },
+      {
+        taskId: 'task_before',
+        workspaceId: WORKSPACE.value,
+        stationId: STATION,
+      },
+    )) {
+      await deliver(event);
+    }
+
+    expect((await shownOf('team_before')).agentAnswers).toEqual({
+      answered: 0,
+      left: leftBy([]),
+      leftUnknown: 1,
+      corrected: 0,
     });
   });
 
@@ -565,7 +665,12 @@ describe('questions that agents of the team had, on the pages of Insights', () =
       unanswered: waits.unanswered,
       toAnswer: spreadOf(waits.answers),
       inbox: spreadOf(waits.answers),
-      agentAnswers: { answered: 0, passedOn: 0, corrected: 0 },
+      agentAnswers: {
+        answered: 0,
+        left: leftBy([]),
+        leftUnknown: 0,
+        corrected: 0,
+      },
     });
   });
 });

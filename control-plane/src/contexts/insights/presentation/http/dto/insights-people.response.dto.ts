@@ -211,6 +211,78 @@ export class AdoptionResponseDto {
   }
 }
 
+// Why people got questions that an agent had first and did not pass on itself.
+export class QuestionsLeftResponseDto {
+  @ApiProperty({
+    example: 1,
+    description: 'It did not answer within 15 minutes',
+  })
+  readonly tooLate: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Its run failed, or none could start',
+  })
+  readonly runFailed: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Its run ended and it had not answered',
+  })
+  readonly saidNothing: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'It had reached its monthly ceiling',
+  })
+  readonly atCeiling: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'It was paused. Does not count against the agent',
+  })
+  readonly paused: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'It was deleted. Does not count against the agent',
+  })
+  readonly agentGone: number;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'A person stopped the run of the task or of the agent. Does not count against the agent',
+  })
+  readonly stopped: number;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'Only a person could answer it by then, as after the same failure again. Does not count against the agent',
+  })
+  readonly needsAPerson: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Nobody knows why, as for questions from before Spotlight noted it. Does not count against the agent',
+  })
+  readonly notKnown: number;
+
+  constructor({ left, leftUnknown }: AgentAnswersDto) {
+    this.tooLate = left['too-late'];
+    this.runFailed = left['run-failed'];
+    this.saidNothing = left['said-nothing'];
+    this.atCeiling = left['at-ceiling'];
+    this.paused = left.paused;
+    this.agentGone = left['agent-gone'];
+    this.stopped = left.stopped;
+    this.needsAPerson = left['needs-a-person'];
+    this.notKnown = leftUnknown;
+  }
+}
+
 export class AgentAnswersResponseDto {
   @ApiProperty({
     example: 12,
@@ -221,7 +293,7 @@ export class AgentAnswersResponseDto {
   @ApiProperty({
     example: 3,
     description:
-      'Questions an agent had first and that then went to people, because it passed them on or did not answer in time',
+      'Questions an agent had first and passed on to people. From an older server, also those that people got for another reason',
   })
   readonly passedOn: number;
 
@@ -232,9 +304,28 @@ export class AgentAnswersResponseDto {
   })
   readonly corrected: number;
 
+  @ApiProperty({
+    type: QuestionsLeftResponseDto,
+    nullable: true,
+    description:
+      'Why people got the other questions that an agent had first. An older server does not send it',
+  })
+  readonly reasons: QuestionsLeftResponseDto | null;
+
+  @ApiProperty({
+    type: Number,
+    example: 0.8,
+    nullable: true,
+    description:
+      'Share of the questions that agents answered or passed on, of these and those they did not get to: too late, run failed, said nothing or at the ceiling. Null when there is none. An older server does not send it',
+  })
+  readonly handledShare: number | null;
+
   constructor(answers: AgentAnswersDto) {
     this.answered = answers.answered;
-    this.passedOn = answers.passedOn;
+    this.passedOn = answers.left['passed-on'];
+    this.reasons = new QuestionsLeftResponseDto(answers);
+    this.handledShare = answers.handledShare;
     this.corrected = answers.corrected;
   }
 }

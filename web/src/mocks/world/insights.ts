@@ -665,10 +665,29 @@ const agentAnswersOf = (runs: readonly HistoryRun[]) => {
     runs.filter((run) => run.humanAction === null).length / 5,
   );
 
+  const passedOn = Math.floor(answered / 4);
+  const reasons = {
+    tooLate: Math.floor(answered / 8),
+    runFailed: Math.floor(answered / 12),
+    saidNothing: 0,
+    atCeiling: Math.floor(answered / 15),
+    paused: Math.floor(answered / 10),
+    agentGone: 0,
+    stopped: Math.floor(answered / 20),
+    needsAPerson: 0,
+    notKnown: 0,
+  };
+  const handled = answered + passedOn;
+
   return {
     answered,
-    passedOn: Math.floor(answered / 4),
+    passedOn,
     corrected: Math.floor(answered / 10),
+    reasons,
+    handledShare: shareOf(
+      handled,
+      handled + reasons.tooLate + reasons.runFailed + reasons.atCeiling,
+    ),
   };
 };
 

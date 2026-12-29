@@ -8,4 +8,15 @@ export type TaskAskLeftToPeopleIntegrationEvent = {
   readonly at: string;
   /** When the task asked it. Absent on events recorded before it was added. */
   readonly askedAt?: string;
+  /** Why its agent no longer has it. Absent when nobody knows, and on events recorded before it was added. */
+  readonly because?:
+    | 'passed-on'
+    | 'too-late'
+    | 'run-failed'
+    | 'said-nothing'
+    | 'paused'
+    | 'at-ceiling'
+    | 'agent-gone'
+    | 'stopped'
+    | 'needs-a-person';
 };

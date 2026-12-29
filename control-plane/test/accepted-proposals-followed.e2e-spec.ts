@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import type { TeamAgent } from '@agents/application/ports/agents.port';
-import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type {
+  RequestedWakeUp,
+  WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { RunsPort } from '@runs/application/ports/runs.port';
@@ -169,10 +172,10 @@ const acceptances = () =>
     juno(),
   );
 
-const questions = (answer: 'waiting' | 'refused' = 'waiting') => {
+const questions = (answer: RequestedWakeUp = 'waiting') => {
   const wakeUps = partial<WakeUpsPort>({
     request: async ({ agentId, place, cause }) => {
-      if (answer === 'refused') {
+      if (answer !== 'waiting') {
         return answer;
       }
 
@@ -266,7 +269,7 @@ const acceptedIn = async (
 
 const asks = async (
   task: Task,
-  answer: 'waiting' | 'refused' = 'waiting',
+  answer: RequestedWakeUp = 'waiting',
 ): Promise<Task> => {
   await tasks.save(
     task.askedAbout(
@@ -358,7 +361,9 @@ describe('a task that an agent proposed and a person accepted', () => {
   });
 
   it('asks people when the agent cannot start, or the chat has none', async () => {
-    const refused = await asks(await acceptedIn(privateChat(JUNO)), 'refused');
+    const refused = await asks(await acceptedIn(privateChat(JUNO)), {
+      refused: 'paused',
+    });
 
     expect(refused.follower?.id).toEqual(JUNO);
     expect(refused.firstResponder).toBeNull();

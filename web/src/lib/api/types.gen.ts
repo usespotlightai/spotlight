@@ -9214,19 +9214,66 @@ export type HumanLoadDeltasResponseDto = {
   dismissed: DeltaResponseDto | null;
 };
 
+export type QuestionsLeftResponseDto = {
+  /**
+   * It did not answer within 15 minutes
+   */
+  tooLate: number;
+  /**
+   * Its run failed, or none could start
+   */
+  runFailed: number;
+  /**
+   * Its run ended and it had not answered
+   */
+  saidNothing: number;
+  /**
+   * It had reached its monthly ceiling
+   */
+  atCeiling: number;
+  /**
+   * It was paused. Does not count against the agent
+   */
+  paused: number;
+  /**
+   * It was deleted. Does not count against the agent
+   */
+  agentGone: number;
+  /**
+   * A person stopped the run of the task or of the agent. Does not count against the agent
+   */
+  stopped: number;
+  /**
+   * Only a person could answer it by then, as after the same failure again. Does not count against the agent
+   */
+  needsAPerson: number;
+  /**
+   * Nobody knows why, as for questions from before Spotlight noted it. Does not count against the agent
+   */
+  notKnown: number;
+};
+
 export type AgentAnswersResponseDto = {
   /**
    * Questions an agent answered before people got them
    */
   answered: number;
   /**
-   * Questions an agent had first and that then went to people, because it passed them on or did not answer in time
+   * Questions an agent had first and passed on to people. From an older server, also those that people got for another reason
    */
   passedOn: number;
   /**
    * Answers of agents that a person corrected, also answers to questions that people already had
    */
   corrected: number;
+  /**
+   * Why people got the other questions that an agent had first. An older server does not send it
+   */
+  reasons: QuestionsLeftResponseDto | null;
+  /**
+   * Share of the questions that agents answered or passed on, of these and those they did not get to: too late, run failed, said nothing or at the ceiling. Null when there is none. An older server does not send it
+   */
+  handledShare: number | null;
 };
 
 export type PersonUseResponseDto = {

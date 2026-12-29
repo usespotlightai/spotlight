@@ -365,7 +365,7 @@ describe('AdmitWakeUps', () => {
 
   it.each([
     ['refused', (each: WakeUp) => each.refuse('paused', NOON)],
-    ['cancelled', (each: WakeUp) => each.cancel(NOON)],
+    ['cancelled', (each: WakeUp) => each.cancel('conversation-gone', NOON)],
   ])(
     'reserves nothing for one that another server %s after it was read, and lets the next one go',
     async (_, closed) => {

@@ -14,6 +14,7 @@ import {
   humanLoadDeltasOf,
   humanLoadFrom,
 } from '@insights/domain/services/human-load';
+import { handledShareOf } from '@insights/domain/services/people-counts';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -56,7 +57,10 @@ export class ReadInsightsPeopleHandler implements QueryHandlerPort<
           load,
           humanLoadFrom(counts.load.previous),
         ),
-        agentAnswers: counts.agentAnswers,
+        agentAnswers: {
+          ...counts.agentAnswers,
+          handledShare: handledShareOf(counts.agentAnswers),
+        },
         adoption: adoptionDtoOf(adoption, names),
       };
     } catch (error) {
