@@ -275,7 +275,7 @@ oracleProperty({
     authority:
       'Routine.countTurns: ‘It pauses after three failures, and asks after ten turns with nothing to say.’ RoutineTurns.count: ‘The news of several can come late, twice or out of order, so it counts all that ended by now and were not counted yet, in the order in which they took place.’ Routine.resume: ‘Lets it go on after it paused itself.’ The routine spec: ‘pauses after three failures in a row, and goes on when somebody resumes it’.',
     limits:
-      'The wake-ups that ended come from the oracle; that the database finds those after the last one that counted is a test on the database, and that a turn waits for an older one that is still open is a unit test. One wake-up has one turn. Whether a changed routine must forget its failures is written down nowhere.',
+      'The wake-ups that ended come from the oracle; that the database finds those after the last one that counted is a test on the database, and that a turn waits for an older one that is still open is a unit test. One wake-up has one turn. The order comes from the clocks of the servers: where those of two differ, a turn that one asked for later can look older than the last one that counted, and is then passed over. Whether a changed routine must forget its failures is written down nowhere.',
   },
   owns: [
     'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.count',

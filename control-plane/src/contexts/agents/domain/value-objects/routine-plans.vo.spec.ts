@@ -29,7 +29,16 @@ describe('RoutinePlans', () => {
       'The routines of an agent must be at most 50.',
     );
     expect(declaring(12, 0, 39)).toThrow(
-      'The routines of an agent must be at most 38. An agent can have 50 routines and follow-ups, and 12 of this one were planned in the app. Declare fewer, or cancel some in the app.',
+      'The routines of an agent must be at most 38. An agent can have 50 routines and follow-ups, and this one already has 12 from the app. Declare fewer, or cancel some in the app. Only the person in a private chat can cancel what’s planned there.',
+    );
+  });
+
+  it('names as many as now when there are too many already', () => {
+    expect(declaring(0, 53, 55)).toThrow(
+      'The routines of an agent must be at most 53, as many as now. An agent can have 50 routines and follow-ups.',
+    );
+    expect(declaring(20, 40, 41)).toThrow(
+      'must be at most 40, as many as now.',
     );
   });
 });

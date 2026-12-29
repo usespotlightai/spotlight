@@ -188,7 +188,7 @@ oracleProperty({
     statement:
       'An agent can have 50 routines and follow-ups: those of its team, of private chats and of Terraform count, also while they are paused. One that is cancelled, or a follow-up that took its turn, makes room. When there is no room, nothing is planned. An apply that declares more routines than before, and more than there is room for, fails and changes nothing. An agent that has too many already keeps them, and Terraform can declare as many as before or fewer.',
     authority:
-      'TooManyRoutinesError: ‘An agent can have 50 routines and follow-ups. Cancel one first.’ RoutinePlans: ‘How many routines and follow-ups an agent has when it gets another one.’ RoutineRepository.ofAgent: ‘without those that are finished’. RoutinePlans.assertMayDeclare: ‘An agent that has too many already keeps them, but Terraform cannot declare more than it did before.’',
+      'TooManyRoutinesError: ‘An agent can have 50 routines and follow-ups. Cancel one first.’ RoutinePlans: ‘How many routines and follow-ups an agent has: those planned in the app, and those that Terraform declares.’ RoutineRepository.ofAgent: ‘without those that are finished’. RoutinePlans.assertMayDeclare: ‘An agent that has too many already keeps them, but Terraform cannot declare more than it did before.’',
     limits:
       'Terraform counts by number: it may replace one routine by another when there are too many. An agent that is new with Terraform is a unit test. A follow-up that gets its turn back while others took its room is let in too. That several planned at once stay within 50 is a test on the database.',
   },

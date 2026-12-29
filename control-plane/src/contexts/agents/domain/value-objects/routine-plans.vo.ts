@@ -28,12 +28,7 @@ export class RoutinePlans {
       return;
     }
 
-    throw new InvalidAgentError(
-      ['routines'],
-      this.planned === 0
-        ? `must be at most ${MOST}`
-        : `must be at most ${Math.max(MOST - this.planned, this.declared)}. An agent can have ${MOST} routines and follow-ups, and ${this.planned} of this one were planned in the app. Declare fewer, or cancel some in the app`,
-    );
+    throw new InvalidAgentError(['routines'], this.whyNotMore());
   }
 
   equals(other: RoutinePlans): boolean {
@@ -42,5 +37,17 @@ export class RoutinePlans {
       this.planned === other.planned &&
       this.declared === other.declared
     );
+  }
+
+  private whyNotMore(): string {
+    const most = Math.max(MOST - this.planned, this.declared);
+
+    if (this.planned + this.declared > MOST) {
+      return `must be at most ${most}, as many as now. An agent can have ${MOST} routines and follow-ups`;
+    }
+
+    return this.planned === 0
+      ? `must be at most ${most}`
+      : `must be at most ${most}. An agent can have ${MOST} routines and follow-ups, and this one already has ${this.planned} from the app. Declare fewer, or cancel some in the app. Only the person in a private chat can cancel what’s planned there`;
   }
 }
