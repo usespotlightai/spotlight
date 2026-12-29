@@ -72,6 +72,17 @@ describe('WakeUp', () => {
     ).toHaveLength(3);
   });
 
+  it('takes the lane of a question only with one, and has none until it is let go', () => {
+    const asked = waiting().join(causeOf('asked', 'task-asked'), NOON);
+
+    expect(asked.lane).toBeNull();
+    expect(asked.admit(2, NOON).lane).toBe(2);
+    expect(admitted().lane).toBe(0);
+    expect(() => waiting().admit(1, NOON)).toThrow(
+      'cannot take the lane of a question without one',
+    );
+  });
+
   it('never looks back in the same run as other work', () => {
     const look = causeOf('look', 'team-task-ended');
     const looking = WakeUp.request({

@@ -31,8 +31,8 @@ interface Props {
   readonly place: WakeUpPlace;
   readonly causes: readonly WakeUpCause[];
   readonly state: WakeUpState;
-  // Until it is let go, it has none of its own yet.
-  readonly lane: WakeUpLane;
+  // Null until it is let go. Once it is over, the lane is free again.
+  readonly lane: WakeUpLane | null;
   // Its newest run. Work replaces one that a person's message overtook.
   readonly runId: RunId | null;
   readonly outcome: WakeUpResult | null;
@@ -65,7 +65,7 @@ export class WakeUp extends EventRecorder {
       place: input.place,
       causes: [input.cause],
       state: 'waiting',
-      lane: OTHER_LANE,
+      lane: null,
       runId: null,
       outcome: null,
       requestedAt: input.at,
@@ -131,6 +131,13 @@ export class WakeUp extends EventRecorder {
   }
 
   admit(lane: WakeUpLane, at: Date): WakeUp {
+    if (lane !== OTHER_LANE && !this.hasQuestion) {
+      throw new InconsistentStateError(
+        'wake-up',
+        'cannot take the lane of a question without one',
+      );
+    }
+
     const admitted = this.with({
       lane,
       state: WAKE_UP_LIFECYCLE.next('admit', this.state),
@@ -331,7 +338,7 @@ export class WakeUp extends EventRecorder {
     return this.props.state;
   }
 
-  get lane(): WakeUpLane {
+  get lane(): WakeUpLane | null {
     return this.props.lane;
   }
 

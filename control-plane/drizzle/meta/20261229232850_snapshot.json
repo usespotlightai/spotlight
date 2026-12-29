@@ -1,5 +1,5 @@
 {
-  "id": "51d2ca10-88fc-4a39-ba56-1b4d87d7eb17",
+  "id": "1e29c1c3-c2d3-4687-a653-3f1677bdffa9",
   "prevId": "71033862-b5a5-4803-aecf-06f8ec3f0209",
   "version": "7",
   "dialect": "postgresql",
@@ -1485,6 +1485,10 @@
         "wake_up_known_values": {
           "name": "wake_up_known_values",
           "value": "\"wake_up\".\"state\" in ('waiting', 'admitted', 'started', 'ended', 'refused', 'cancelled', 'lapsed') and \"wake_up\".\"place_kind\" in ('main', 'thread', 'private', 'outside', 'question')"
+        },
+        "wake_up_known_lane": {
+          "name": "wake_up_known_lane",
+          "value": "\"wake_up\".\"lane\" between 0 and 3"
         },
         "wake_up_outcome_when_ended": {
           "name": "wake_up_outcome_when_ended",

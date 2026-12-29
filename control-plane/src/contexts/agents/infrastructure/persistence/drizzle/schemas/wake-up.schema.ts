@@ -38,7 +38,7 @@ export const wakeUp = pgTable(
     // The queue it waits in: its place as one word, so that no part of it is null in an index.
     placeKey: text('place_key').notNull(),
     state: text('state', { enum: WAKE_UP_STATES }).notNull(),
-    // A server of an older release lets one go at a time, and leaves it here.
+    // Says something only while it is in flight. A server of an older release lets one go at a time, and leaves it here.
     lane: integer('lane').$type<WakeUpLane>().notNull().default(0),
     runId: text('run_id'),
     outcome: text('outcome', { enum: WAKE_UP_RESULTS }),
@@ -60,6 +60,7 @@ export const wakeUp = pgTable(
       'wake_up_known_values',
       sql`${table.state} in (${literals(WAKE_UP_STATES)}) and ${table.placeKind} in (${literals(WAKE_UP_PLACES)})`,
     ),
+    check('wake_up_known_lane', sql`${table.lane} between 0 and 3`),
     check(
       'wake_up_outcome_when_ended',
       sql`(${table.state} = 'ended') = (${table.outcome} is not null)`,

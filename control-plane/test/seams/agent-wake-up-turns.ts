@@ -165,14 +165,15 @@ const wayOf = (
   waking: Waking,
   working: readonly Working[],
 ): Pick<Working, 'beside'> | null => {
-  const others = working.filter((each) => !each.beside).length;
+  const questions = working.filter((each) => each.beside).length;
 
-  if ((forAPerson(waking) || !isAsked(waking)) && others === 0) {
-    return { beside: false };
+  if (isAsked(waking) && questions < QUESTIONS_AT_ONCE) {
+    return { beside: true };
   }
 
-  return isAsked(waking) && working.length - others < QUESTIONS_AT_ONCE
-    ? { beside: true }
+  return (forAPerson(waking) || !isAsked(waking)) &&
+    questions === working.length
+    ? { beside: false }
     : null;
 };
 

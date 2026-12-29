@@ -29,21 +29,23 @@ const rankOf = (wakeUp: WakeUp): number => {
   return wakeUp.isLookBack ? 3 : 2;
 };
 
-// A question never takes the lane of the other work, so neither holds the other back. One that a person waits for too
-// takes whichever is free.
+// A question never takes the lane of the other work, so neither holds the other back. Only one that a person waits for too
+// takes it, when all lanes of questions are taken.
 const laneFor = (
   wakeUp: WakeUp,
-  taken: ReadonlySet<WakeUpLane>,
+  taken: ReadonlySet<WakeUpLane | null>,
 ): WakeUpLane | null => {
-  const mayTakeOther = wakeUp.isAnswer || !wakeUp.hasQuestion;
+  const ofQuestions = wakeUp.hasQuestion
+    ? QUESTION_LANES.find((each) => !taken.has(each))
+    : undefined;
 
-  if (mayTakeOther && !taken.has(OTHER_LANE)) {
-    return OTHER_LANE;
+  if (ofQuestions !== undefined) {
+    return ofQuestions;
   }
 
-  return wakeUp.hasQuestion
-    ? (QUESTION_LANES.find((each) => !taken.has(each)) ?? null)
-    : null;
+  const mayTakeOther = wakeUp.isAnswer || !wakeUp.hasQuestion;
+
+  return mayTakeOther && !taken.has(OTHER_LANE) ? OTHER_LANE : null;
 };
 
 /** What a person asked for goes first, and neither a pause nor the ceiling holds it back. A look back goes last. */
@@ -60,6 +62,7 @@ export const WakeUpAdmission = {
     const lanes = new Set(inFlight.map((each) => each.lane));
     const places = new Set(inFlight.map((each) => each.place.key));
 
+    // The order of two of the same rank stays, so the oldest goes first.
     for (const wakeUp of [...waiting].sort((a, b) => rankOf(a) - rankOf(b))) {
       const lane = laneFor(wakeUp, lanes);
 
@@ -67,6 +70,7 @@ export const WakeUpAdmission = {
         return { wakeUp, lane };
       }
 
+      // It has to wait, so what comes after it in its place does too.
       places.add(wakeUp.place.key);
     }
 

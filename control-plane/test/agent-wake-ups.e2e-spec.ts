@@ -213,7 +213,7 @@ describe('what an agent starts by itself (e2e)', () => {
     await seat.unseat();
   });
 
-  it('lets one go at a time, and gathers what comes meanwhile in the next', async () => {
+  it('works on one at a time in each chat, and gathers what comes meanwhile in the next', async () => {
     const chat = chatOf(seat.member);
 
     expect(await wakeFor('first', chat)).toBe('waiting');

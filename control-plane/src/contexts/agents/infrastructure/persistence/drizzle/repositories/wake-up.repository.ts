@@ -4,7 +4,9 @@ import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repos
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import { OTHER_LANE } from '@agents/domain/value-objects/wake-up-lane';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import type { WakeUpState } from '@agents/domain/value-objects/wake-up-state';
 import {
   wakeUp,
   wakeUpCause,
@@ -38,6 +40,9 @@ import {
 
 const IN_FLIGHT = ['admitted', 'started'] as const;
 
+const isInFlight = (state: WakeUpState): boolean =>
+  IN_FLIGHT.some((each) => each === state);
+
 const causeOf = (row: typeof wakeUpCause.$inferSelect): WakeUpCause =>
   WakeUpCause.of({
     ...row,
@@ -62,7 +67,7 @@ const rehydrated = (
     }),
     causes,
     state: row.state,
-    lane: row.lane,
+    lane: isInFlight(row.state) ? row.lane : null,
     runId: row.runId === null ? null : RunId.of(row.runId),
     outcome: row.outcome,
     requestedAt: row.requestedAt,
@@ -187,7 +192,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
   private async stored(saved: WakeUp): Promise<void> {
     const progress = {
       state: saved.state,
-      lane: saved.lane,
+      lane: saved.lane ?? OTHER_LANE,
       runId: saved.runId?.value ?? null,
       outcome: saved.outcome,
       movedAt: saved.movedAt,

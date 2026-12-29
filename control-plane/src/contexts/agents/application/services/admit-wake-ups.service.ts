@@ -70,6 +70,7 @@ export class AdmitWakeUps {
     }
   }
 
+  // The one that goes next, and the lane it takes. Null: none waits, or each has to wait for a lane or for its chat.
   private async nextOf(agentId: AgentId): Promise<NextWakeUp | null> {
     return WakeUpAdmission.nextOf(
       await this.wakeUps.waitingOf(agentId),
@@ -157,8 +158,8 @@ export class AdmitWakeUps {
     return agent !== null && WakeUpAdmission.mayGo(waiting, spend, agent);
   }
 
-  // Judged: as it was when it was looked at. When that changed, its room did, or another one goes next, it looks again.
-  // Once it had its turn, another lane may still be free for the one after it.
+  // Gives the one that was judged its turn, if it is still as it was then. When it changed, its room did, or another one
+  // goes next, it looks again. It also does once that had its turn, as a lane may be free for the one after it.
   private async turn(
     judged: WakeUp,
     turn: (waiting: WakeUp, at: Date, lane: WakeUpLane) => WakeUp,
