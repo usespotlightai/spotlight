@@ -342,8 +342,7 @@ oracleProperty({
           'a run is offered each way that is followed, and no other',
           seen(observations, 'offered'),
           expected.asked ||
-            (history.handed !== null &&
-              wayOf(history, wordOf(history.handed)) !== 'to a person'),
+            wayOf(history, wordOf(history.handed)) !== 'to a person',
         )
       : null) ??
     pass,
