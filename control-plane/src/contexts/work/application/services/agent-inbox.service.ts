@@ -79,7 +79,7 @@ export class AgentInbox {
         link: pageOf(chat, agent.id),
         linkLabel: AgentNotices.reply,
         externalLink: null,
-        headline: AgentNotices.asks(agent.name),
+        headline: AgentNotices.asks(agent.name, 'person'),
         points: [words],
         autoResolve: false,
         cameBackAt: at,
@@ -113,16 +113,18 @@ export class AgentInbox {
       return;
     }
 
+    const addressee = addresseeOf(chat, proposal);
+
     await this.notices.create({
       workspaceId: chat.workspaceId,
       teamId: chat.teamId,
-      addressee: addresseeOf(chat, proposal),
+      addressee,
       form: 'asked',
       subject: AgentQuestion.toDecide(chat.id, position),
       link: pageOf(chat, agent.id),
       linkLabel: AgentNotices.openChat,
       externalLink: null,
-      headline: AgentNotices.asks(agent.name),
+      headline: AgentNotices.asks(agent.name, addressee ? 'person' : 'team'),
       points: [proposal.proposal.title.value],
       autoResolve: false,
       cameBackAt: this.clock.now(),
@@ -139,16 +141,18 @@ export class AgentInbox {
       return;
     }
 
+    const addressee = addresseeOf(chat, asked);
+
     await this.notices.create({
       workspaceId: chat.workspaceId,
       teamId: chat.teamId,
-      addressee: addresseeOf(chat, asked),
+      addressee,
       form: 'asked',
       subject: AgentQuestion.toDecide(chat.id, position),
       link: pageOf(chat, agent.id),
       linkLabel: AgentNotices.openChat,
       externalLink: null,
-      headline: AgentNotices.asks(agent.name),
+      headline: AgentNotices.asks(agent.name, addressee ? 'person' : 'team'),
       points: [AgentNotices.approve(asked.approval.subject.name)],
       autoResolve: false,
       cameBackAt: this.clock.now(),

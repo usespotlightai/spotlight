@@ -8,6 +8,7 @@ const namedAs = (mood: AgentMood): string =>
     mainChatId: null,
     mood,
     doing: null,
+    inThread: null,
     waitsFor: null,
     unread: false,
   }).mood;

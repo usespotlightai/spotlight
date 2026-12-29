@@ -6,6 +6,7 @@ import type {
 import { formatHarness, type NamedHarness } from '@/lib/harness-name';
 import { t } from '@/lib/i18n';
 import { counted, type RunJournal } from '@/lib/inbox';
+import { nonEmpty } from '@/lib/non-empty';
 import { type RunWaiting, type WaitingWork, workName } from '@/lib/run-waiting';
 
 export type Run = TaskRunResponseDto;
@@ -26,6 +27,12 @@ const REFUSED: Partial<Record<YourMessage, string>> = {
 
 export const messageRefusal = (yours: YourMessage): string | null =>
   REFUSED[yours] ?? null;
+
+/** Whose reply a task waits for, when that is not the person who reads it. */
+export const waitingForReply = (assignee: string | undefined): string =>
+  nonEmpty(assignee)
+    ? t('runs.run.waitingForPerson', { person: assignee })
+    : t('runs.run.waitingForTeam');
 
 export const WRITE_A_MESSAGE = t('runs.run.messagePlaceholder');
 

@@ -264,14 +264,22 @@ describe('who can resolve or reopen a notice', () => {
 });
 
 describe('what an agent asks', () => {
-  const shownTo = (joined: boolean, form: 'asked' | 'advice' = 'asked') =>
+  const JOINED = new Date('2026-12-01T09:00:00.000Z');
+  const BEFORE = new Date('2026-11-30T09:00:00.000Z');
+  const shownTo = (
+    joined: boolean,
+    form: 'asked' | 'advice' = 'asked',
+    raisedAt = JOINED,
+    addressee: UserId | null = null,
+  ) =>
     Notice.shownTo({
+      raisedAt,
       form,
       teamId: 'team_1',
-      addressee: null,
+      addressee,
       person: UserId.of('user_1'),
       teamsSeen: new Set(['team_1']),
-      teamsJoined: new Set(joined ? ['team_1'] : []),
+      teamsJoined: new Map(joined ? [['team_1', JOINED]] : []),
       isAdmin: true,
     });
 
@@ -279,6 +287,12 @@ describe('what an agent asks', () => {
     expect(shownTo(true)).toBe(true);
     expect(shownTo(false)).toBe(false);
     expect(shownTo(false, 'advice')).toBe(true);
+  });
+
+  it('is not for who joined after it asked the team, unless it names them', () => {
+    expect(shownTo(true, 'asked', BEFORE)).toBe(false);
+    expect(shownTo(true, 'asked', BEFORE, UserId.of('user_1'))).toBe(true);
+    expect(shownTo(true, 'advice', BEFORE)).toBe(true);
   });
 });
 
@@ -310,7 +324,8 @@ describe('a notice about the whole workspace', () => {
         addressee: null,
         person: UserId.of('user_1'),
         teamsSeen: new Set(['team_1']),
-        teamsJoined: new Set(),
+        teamsJoined: new Map(),
+        raisedAt: new Date(0),
         isAdmin,
       });
 

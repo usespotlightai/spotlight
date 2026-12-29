@@ -5,6 +5,14 @@ const MAX_LENGTH = 80;
 const SHORTEST_WORD_CUT = MAX_LENGTH / 2;
 const TRAILING_PUNCTUATION = /[\s,;:.\-–—]+$/u;
 
+// A message is Markdown, and a title is plain text.
+const plain = (line: string): string =>
+  line
+    .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+    .replace(/\[([^\]]+)\]\([^)\s]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .trim();
+
 const cut = (text: string): string => {
   const characters = Array.from(text);
 
@@ -35,7 +43,7 @@ export class ChatTitle {
   static openedWith(body: string): ChatTitle {
     const first = body
       .split('\n')
-      .map((line) => line.trim())
+      .map(plain)
       .find((line) => line.length > 0);
 
     return ChatTitle.of(first ?? body);

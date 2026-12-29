@@ -171,6 +171,21 @@ export class Notice extends EventRecorder {
     return form === 'asked';
   }
 
+  // What an agent asked the whole team before a person joined was for the people of then. What it asks a person by name always reaches them.
+  private static askedInTime(input: {
+    readonly teamId: string;
+    readonly addressee: UserId | null;
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+    readonly raisedAt: Date;
+  }): boolean {
+    const joinedAt = input.teamsJoined.get(input.teamId);
+
+    return (
+      joinedAt !== undefined &&
+      (input.addressee !== null || input.raisedAt >= joinedAt)
+    );
+  }
+
   // A person's inbox shows a team notice addressed to them, or to the team, of a team they see, and a notice about the whole workspace to its owners and admins.
   static shownTo(input: {
     readonly form: NoticeForm;
@@ -178,16 +193,23 @@ export class Notice extends EventRecorder {
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
-    readonly teamsJoined: ReadonlySet<string>;
+    // And since when.
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+    readonly raisedAt: Date;
     readonly isAdmin: boolean;
   }): boolean {
-    return input.teamId === null
-      ? input.isAdmin
-      : (Notice.comesFromTeamChat(input.form)
-          ? input.teamsJoined
-          : input.teamsSeen
-        ).has(input.teamId) &&
-          Notice.addressedTo(input.addressee, input.person);
+    const { teamId } = input;
+
+    if (teamId === null) {
+      return input.isAdmin;
+    }
+
+    return (
+      Notice.addressedTo(input.addressee, input.person) &&
+      (Notice.comesFromTeamChat(input.form)
+        ? Notice.askedInTime({ ...input, teamId })
+        : input.teamsSeen.has(teamId))
+    );
   }
 
   // What it is about goes on, and Spotlight resolves it once that ends: a person who read it has not settled it. One that a person reopened after its cause ended has nothing left to end.

@@ -11,6 +11,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
+  AgentAsk,
   AgentPresence,
   AgentPresenceReaderPort,
 } from '@work/application/ports/agent-presence-reader.port';
@@ -45,6 +46,14 @@ const latest = (times: readonly (Date | null)[]): Date | null =>
       each !== null && (newest === null || each > newest) ? each : newest,
     null,
   );
+
+const askOf = (
+  id: string | null,
+  people: Awaited<ReturnType<PersonReaderPort['findMany']>>,
+): AgentAsk => ({
+  of: nonEmpty(id) ? UserId.of(id) : null,
+  name: nonEmpty(id) ? (people.get(id)?.name ?? null) : null,
+});
 
 @Injectable()
 export class DrizzleAgentPresenceReader implements AgentPresenceReaderPort {
@@ -94,6 +103,9 @@ export class DrizzleAgentPresenceReader implements AgentPresenceReaderPort {
       this.progress,
       rows.map((row) => row.chat.currentRunId),
     );
+    const starters = await this.peopleOf(
+      rows.map((row) => row.chat.startedById),
+    );
     const asks = await this.asksIn([
       ...new Set(rows.map((row) => row.chat.teamId)),
     ]);
@@ -121,13 +133,11 @@ export class DrizzleAgentPresenceReader implements AgentPresenceReaderPort {
                 ? [
                     {
                       progress,
-                      about:
+                      about: this.aboutOf(row),
+                      thread:
                         row.chat.scope === 'thread'
-                          ? row.chat.title
-                          : row.chat.currentRunPurpose === 'waking'
-                            ? (firstOf(row.wokenBy?.causes ?? [])?.subject ??
-                              null)
-                            : null,
+                          ? askOf(row.chat.startedById, starters)
+                          : null,
                     },
                   ]
                 : [];
@@ -158,13 +168,7 @@ export class DrizzleAgentPresenceReader implements AgentPresenceReaderPort {
                 isNull(notice.resolvedAt),
               ),
             );
-    const people = await this.people.findMany(
-      distinct(
-        open.flatMap(({ addressee }) =>
-          nonEmpty(addressee) ? [UserId.of(addressee)] : [],
-        ),
-      ),
-    );
+    const people = await this.peopleOf(open.map(({ addressee }) => addressee));
     const byChat = new Map<string, AgentPresence['asks']>();
 
     for (const { subject, addressee } of open) {
@@ -173,16 +177,33 @@ export class DrizzleAgentPresenceReader implements AgentPresenceReaderPort {
       if (nonEmpty(chatId)) {
         byChat.set(chatId, [
           ...(byChat.get(chatId) ?? []),
-          {
-            of: nonEmpty(addressee) ? UserId.of(addressee) : null,
-            name: nonEmpty(addressee)
-              ? (people.get(addressee)?.name ?? null)
-              : null,
-          },
+          askOf(addressee, people),
         ]);
       }
     }
 
     return byChat;
+  }
+
+  // Not what a person wrote: the title of a thread that somebody started can be their own words.
+  private aboutOf(row: {
+    readonly chat: typeof chat.$inferSelect;
+    readonly wokenBy: WakeUpRow | null;
+  }): string | null {
+    if (row.chat.scope === 'thread' && row.chat.startedById === null) {
+      return row.chat.title;
+    }
+
+    return row.chat.scope === 'main' && row.chat.currentRunPurpose === 'waking'
+      ? (firstOf(row.wokenBy?.causes ?? [])?.subject ?? null)
+      : null;
+  }
+
+  private peopleOf(
+    ids: readonly (string | null)[],
+  ): ReturnType<PersonReaderPort['findMany']> {
+    return this.people.findMany(
+      distinct(ids.flatMap((id) => (nonEmpty(id) ? [UserId.of(id)] : []))),
+    );
   }
 }

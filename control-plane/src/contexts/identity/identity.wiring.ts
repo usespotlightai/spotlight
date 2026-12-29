@@ -112,6 +112,7 @@ import {
 import { SUSPENDED_MEMBERS } from '@identity/application/ports/suspended-members.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
+import { TEAM_JOIN_DATES } from '@identity/application/ports/team-join-dates.port';
 import {
   USER_EMAIL_MAIL,
   type UserEmailMailPort,
@@ -234,6 +235,7 @@ import { DrizzleMemberReader } from '@identity/infrastructure/persistence/drizzl
 import { DrizzleOidcTrustReader } from '@identity/infrastructure/persistence/drizzle/readers/oidc-trust.reader';
 import { DrizzlePersonReader } from '@identity/infrastructure/persistence/drizzle/readers/person.reader';
 import { DrizzleSuspendedMembers } from '@identity/infrastructure/persistence/drizzle/readers/suspended-members.reader';
+import { DrizzleTeamJoinDatesReader } from '@identity/infrastructure/persistence/drizzle/readers/team-join-dates.reader';
 import { DrizzleUserEmailReader } from '@identity/infrastructure/persistence/drizzle/readers/user-email.reader';
 import { DrizzleWorkspaceDirectory } from '@identity/infrastructure/persistence/drizzle/readers/workspace-directory.reader';
 import { DrizzleWorkspaceRecords } from '@identity/infrastructure/persistence/drizzle/readers/workspace-records.reader';
@@ -380,6 +382,7 @@ const adapters: Provider[] = [
   },
   { provide: PERSON_READER, useClass: DrizzlePersonReader },
   { provide: MEMBER_READER, useClass: DrizzleMemberReader },
+  { provide: TEAM_JOIN_DATES, useClass: DrizzleTeamJoinDatesReader },
   { provide: WORKSPACE_DIRECTORY, useClass: DrizzleWorkspaceDirectory },
   { provide: OIDC_TRUST_READER, useClass: DrizzleOidcTrustReader },
   { provide: MEMBER_DIRECTORY, useClass: DrizzleMemberDirectory },

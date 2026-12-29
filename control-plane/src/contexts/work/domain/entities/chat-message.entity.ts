@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -600,6 +601,18 @@ export class ChatMessage {
         this.kind === 'decided' ||
         this.kind === 'wake-up') &&
       this.acknowledgedAt === null
+    );
+  }
+
+  // What it is about, in the first words that say it. Null where it has none, as with a message that is only a file.
+  get subject(): string | null {
+    return (
+      [
+        this.proposal?.title.value,
+        this.taskEnding?.title.value,
+        this.body.value,
+        this.wakeUp?.causes[0]?.subject,
+      ].find((words) => nonEmpty(words?.trim())) ?? null
     );
   }
 

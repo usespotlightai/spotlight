@@ -394,6 +394,7 @@ const workIn = (world: World) => {
         ),
     }),
     partial({}),
+    partial({}),
   );
   const chat = {
     startedBy: BEA,

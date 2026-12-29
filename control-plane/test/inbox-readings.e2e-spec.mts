@@ -169,7 +169,7 @@ const scopeOf = (viewer: Viewer): InboxScope => ({
   viewer: UserId.of(viewer.person),
   teamsSeen: new Set(viewer.sees),
   teamsActedOn: new Set(viewer.actsOn),
-  teamsJoined: new Set(viewer.joined),
+  teamsJoined: new Map(viewer.joined.map((each) => [each, new Date(0)])),
   isAdmin: viewer.isAdmin,
   teamActors: new Map([
     [TEAM, TeamActors.of(viewer.actors.map((each) => UserId.of(each)))],

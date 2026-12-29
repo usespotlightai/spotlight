@@ -620,6 +620,7 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
       renewal: null,
       skippedLook: null,
       approval: null,
+      waitsFor: null,
     },
   ],
 });

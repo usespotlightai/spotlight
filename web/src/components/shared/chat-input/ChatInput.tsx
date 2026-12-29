@@ -27,11 +27,19 @@ import type { Mention } from '@/lib/mention';
 import { cn } from '@/lib/utils';
 
 type Sending =
-  | { disabled: true; pending?: never; locked?: never; onSend?: never }
+  | {
+      disabled: true;
+      pending?: never;
+      locked?: never;
+      heldBecause?: never;
+      onSend?: never;
+    }
   | {
       disabled?: false;
       pending: boolean;
       locked?: string | null;
+      /** Why what is written cannot be sent yet. */
+      heldBecause?: (written: string) => string | null;
       onSend: (message: Outgoing, restore: (error?: unknown) => void) => void;
     };
 
@@ -63,6 +71,7 @@ export function ChatInput({
   placeholder,
   pending = false,
   locked = null,
+  heldBecause,
   running = false,
   onStop,
   initialReferences = NO_REFERENCES,
@@ -87,6 +96,7 @@ export function ChatInput({
   );
   useFileDropTarget(message.attach, { disabled: disabled || inline });
   useReplyKey(message.editor, focusOnReply && !disabled);
+  const held = locked ?? heldBecause?.(message.written.text) ?? null;
   const lifted = message.images.length > 0;
   const { inner, writing, height, expanded, snaps } = useOneLineFit(
     message.written,
@@ -97,7 +107,7 @@ export function ChatInput({
     message,
     shared,
     disabled,
-    pending: pending || locked !== null,
+    pending: pending || held !== null,
     running,
     onStop,
     onSend,
@@ -188,7 +198,7 @@ export function ChatInput({
             <SendOrStop
               onStop={stopping}
               unsendable={unsendable}
-              heldBecause={locked}
+              heldBecause={held}
             />
           </ChatInputArea>
         </div>

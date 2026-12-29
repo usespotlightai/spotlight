@@ -3,6 +3,7 @@ import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { AgentWaitsForDto } from '@work/application/dto/agent-presence.dto';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type { RunWaitingDto } from '@work/application/dto/run-waiting.dto';
 import type { InboxApproval } from '@work/application/ports/inbox-reader.port';
@@ -140,6 +141,8 @@ interface ChatMessageView {
   readonly skippedLook: ChatSkippedLookView | null;
   // The call that waits for a person, or what they decided.
   readonly approval: ChatApprovalView | null;
+  // Whom an open proposal or approval waits for. Null where nobody was asked.
+  readonly waitsFor: AgentWaitsForDto | null;
 }
 
 export interface ChatView extends ChatSummary {

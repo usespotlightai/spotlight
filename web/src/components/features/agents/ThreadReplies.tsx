@@ -19,11 +19,17 @@ export function ThreadReplies({ thread }: { thread: ChatSummaryResponseDto }) {
         className="size-3.5 shrink-0 text-muted-foreground"
       />
       <span className="min-w-0 truncate font-medium text-foreground underline-offset-2 group-hover/replies:underline">
-        {thread.title}
+        {t('agents.threadReplies.label')}
       </span>
-      <span className="shrink-0 text-muted-foreground">
-        {since(thread.updatedAt)}
-      </span>
+      {thread.progress === 'in-progress' ? (
+        <span className="shrink-0 step-shine">
+          {t('agents.threadReplies.working')}
+        </span>
+      ) : (
+        <span className="shrink-0 text-muted-foreground">
+          {since(thread.updatedAt)}
+        </span>
+      )}
       {(thread.unread || thread.waitingForYou) && (
         <span
           aria-hidden

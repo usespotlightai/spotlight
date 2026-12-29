@@ -1,5 +1,9 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type {
+  TeamJoinDates,
+  TeamJoinDatesPort,
+} from '@identity/application/ports/team-join-dates.port';
+import type {
   TeamAccessOfPerson,
   WorkspaceAccessPort,
   WorkspaceTeamAccess,
@@ -40,6 +44,7 @@ const teamActorsIn = (
 const inboxScopeOf = (
   access: WorkspaceTeamAccess,
   viewer: UserId,
+  joinDates: TeamJoinDates,
   teamActors = teamActorsIn(access),
 ): InboxScope => ({
   workspaceId: access.workspaceId.value,
@@ -50,8 +55,14 @@ const inboxScopeOf = (
   teamsActedOn: new Set(
     access.teams.filter((each) => each.actsOn).map((each) => each.teamId.value),
   ),
-  teamsJoined: new Set(
-    access.teams.filter((each) => each.joined).map((each) => each.teamId.value),
+  teamsJoined: new Map(
+    access.teams
+      .filter((each) => each.joined)
+      .map(({ teamId }) => [
+        teamId.value,
+        // Joined between the two reads: nothing was asked before that.
+        joinDates.get(teamId.value)?.get(viewer.value) ?? new Date(),
+      ]),
   ),
   teamActors,
   isAdmin: access.isAdmin,
@@ -62,6 +73,7 @@ export class WorkAccess {
     private readonly access: WorkspaceAccessPort,
     private readonly workspaces: WorkspaceReaderPort,
     private readonly teams: TeamDirectoryPort,
+    private readonly joined: TeamJoinDatesPort,
   ) {}
 
   seenTeam(teamId: TeamId, viewer: UserId): Promise<SeenTeam | null> {
@@ -156,7 +168,11 @@ export class WorkAccess {
         ? teamActorsIn(members[0])
         : new Map<string, TeamActors>();
 
-    return members.map((each) => inboxScopeOf(each, each.viewer, teamActors));
+    const joinDates = await this.joined.in(workspaceId);
+
+    return members.map((each) =>
+      inboxScopeOf(each, each.viewer, joinDates, teamActors),
+    );
   }
 
   async inboxOfMember(
@@ -165,12 +181,16 @@ export class WorkAccess {
   ): Promise<InboxScope | null> {
     const access = await this.access.teamAccessOfMember(workspaceId, viewer);
 
-    return access ? inboxScopeOf(access, viewer) : null;
+    return access
+      ? inboxScopeOf(access, viewer, await this.joined.in(access.workspaceId))
+      : null;
   }
 
   async inboxOf(slug: string, viewer: UserId): Promise<InboxScope | null> {
     const access = await this.access.teamAccessIn(slug, viewer);
 
-    return access ? inboxScopeOf(access, viewer) : null;
+    return access
+      ? inboxScopeOf(access, viewer, await this.joined.in(access.workspaceId))
+      : null;
   }
 }

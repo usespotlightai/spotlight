@@ -51,6 +51,7 @@ const presenceOf = (agent: TeamAgentResponseDto): AgentPresenceResponseDto => ({
   mainChatId: mainOf(agent).chat.id,
   mood: agent.standing === 'active' ? 'idle' : 'asleep',
   doing: null,
+  inThread: null,
   waitsFor: null,
   unread: false,
   ...agentPages().presence[agent.id],

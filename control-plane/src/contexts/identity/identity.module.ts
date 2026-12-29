@@ -7,6 +7,7 @@ import { PERSON_READER } from '@identity/application/ports/person-reader.port';
 import { SUSPENDED_MEMBERS } from '@identity/application/ports/suspended-members.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
+import { TEAM_JOIN_DATES } from '@identity/application/ports/team-join-dates.port';
 import { WORKSPACE_ACCESS } from '@identity/application/ports/workspace-access.port';
 import { WORKSPACE_DEPENDENTS } from '@identity/application/ports/workspace-dependents.port';
 import { WORKSPACE_DIRECTORY } from '@identity/application/ports/workspace-directory.port';
@@ -27,6 +28,7 @@ import { Module } from '@nestjs/common';
   exports: [
     WORKSPACE_ACCESS,
     TEAM_DIRECTORY,
+    TEAM_JOIN_DATES,
     TEAM_DEPENDENTS,
     WORKSPACE_DEPENDENTS,
     WORKSPACE_DIRECTORY,

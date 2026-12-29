@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -145,10 +146,27 @@ const asked = (over: Partial<Note> = {}) =>
 const itemWith = (notes: Note[]) =>
   partial<InboxItemView>({ resolved: false, notes });
 
-const shown = () =>
+vi.mock('@/components/features/runs/RunComposer', () => ({
+  RunComposer: ({ runId }: { runId: string }) => (
+    <div role="textbox" aria-label={`Answer ${runId}`} />
+  ),
+}));
+
+const shown = (
+  task: Pick<
+    ComponentProps<typeof TaskActivity>,
+    'yourMessage' | 'assignee'
+  > = {},
+) =>
   render(
     <MemoryRouter>
-      <TaskActivity slug="acme" teamId="team_1" taskId="task_1" hold={null} />
+      <TaskActivity
+        slug="acme"
+        teamId="team_1"
+        taskId="task_1"
+        hold={null}
+        {...task}
+      />
     </MemoryRouter>,
   );
 
@@ -167,6 +185,28 @@ describe('TaskActivity', () => {
     shown();
 
     expect(screen.queryByText('Waiting for you')).not.toBeInTheDocument();
+  });
+
+  it('takes the answer below the question', () => {
+    runs.mockReturnValue([{ ...run(PENDING, true), yourMessage: 'answer' }]);
+    shown({ yourMessage: 'answer' });
+
+    expect(
+      screen.getByRole('textbox', { name: 'Answer run_1' }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Ana Test', 'Waiting for Ana Test to reply.'],
+    [undefined, 'Waiting for the team to reply.'],
+  ])('says that it waits for someone else: %s', (assignee, words) => {
+    runs.mockReturnValue([
+      { ...run(PENDING, false), yourMessage: 'awaits-another' },
+    ]);
+    shown({ yourMessage: 'awaits-another', assignee });
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('shows an answered question to everyone', () => {

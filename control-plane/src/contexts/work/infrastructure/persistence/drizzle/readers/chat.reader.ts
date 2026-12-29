@@ -25,6 +25,7 @@ import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { AgentWaitsForDto } from '@work/application/dto/agent-presence.dto';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type {
   ChatAuthorView,
@@ -34,6 +35,7 @@ import type {
   ChatView,
   OwnedChat,
 } from '@work/application/ports/chat-reader.port';
+import { agentWaitsFor } from '@work/application/read-models/agent-waits-for';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
 import { proposalBlocks } from '@work/domain/entities/task-proposal.entity';
@@ -41,8 +43,9 @@ import {
   chatInboxStanding,
   chatProgress,
 } from '@work/domain/services/chat-inbox';
+import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
-import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import {
   chatInboxFacts,
@@ -64,6 +67,7 @@ import {
   chatMessage,
   chatReading,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
+import { notice } from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
 import {
   task,
   taskHold,
@@ -358,10 +362,22 @@ export class DrizzleChatReader implements ChatReaderPort {
       currentRunsOf(this.progress, [row.currentRunId]),
     ]);
 
+    const asked = await this.askedAbout(
+      teamId,
+      chatId,
+      messages
+        .filter(
+          (each) =>
+            each.proposal?.state === 'open' ||
+            (each.approval && !nonEmpty(each.approval.decidedBy)),
+        )
+        .map((each) => MessagePosition.of(each.position)),
+    );
     const authors = await this.people.findMany(
       distinct(
         messages.flatMap((each) =>
           [
+            asked.get(each.position),
             each.authorId,
             each.taskEnding?.by,
             each.approval?.askedOf,
@@ -515,8 +531,65 @@ export class DrizzleChatReader implements ChatReaderPort {
             decidedBy: authorOf(authors.get(message.approval?.decidedBy ?? '')),
             reason: message.approval?.reason ?? null,
           },
+          waitsFor: this.waitsFor(asked.get(message.position), authors, viewer),
         };
       }),
     };
+  }
+
+  private waitsFor(
+    asked: string | null | undefined,
+    people: ReadonlyMap<string, PersonSummary>,
+    viewer: UserId,
+  ): AgentWaitsForDto | null {
+    if (asked === undefined) {
+      return null;
+    }
+
+    return agentWaitsFor(
+      [
+        {
+          of: nonEmpty(asked) ? UserId.of(asked) : null,
+          name: nonEmpty(asked) ? (people.get(asked)?.name ?? null) : null,
+        },
+      ],
+      viewer,
+    );
+  }
+
+  // Whom the inbox asks to decide each of them, by position. Who wrote in the chat since does not change that.
+  private async askedAbout(
+    teamId: TeamId,
+    chatId: ChatId,
+    positions: readonly MessagePosition[],
+  ): Promise<ReadonlyMap<number, string | null>> {
+    if (positions.length === 0) {
+      return new Map();
+    }
+
+    const bySubject = new Map(
+      positions.map((each) => [
+        AgentQuestion.toDecide(chatId, each),
+        each.value,
+      ]),
+    );
+    const found = await this.db
+      .select({ subject: notice.subject, addressee: notice.addresseeId })
+      .from(notice)
+      .where(
+        and(
+          eq(notice.teamId, teamId.value),
+          eq(notice.form, 'asked'),
+          inArray(notice.subject, [...bySubject.keys()]),
+        ),
+      );
+
+    return new Map(
+      found.flatMap(({ subject, addressee }) => {
+        const position = bySubject.get(subject);
+
+        return position === undefined ? [] : [[position, addressee]];
+      }),
+    );
   }
 }

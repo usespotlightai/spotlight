@@ -12,7 +12,10 @@
     "atCeiling": "At its ceiling",
     "waitingForPerson": "Waiting for {{person}}",
     "waitingForTeam": "Waiting for the team",
-    "unread": "Unread"
+    "unread": "Unread",
+    "inYourThread": "Working in your thread",
+    "inThreadWith": "Working in a thread with {{person}}",
+    "inThread": "Working in a thread"
   },
   "agentPage": {
     "about": "About {{name}}",
@@ -110,7 +113,9 @@
   },
   "loadErrorSubject": "Couldn’t load the agent.",
   "threadReplies": {
-    "open": "Open thread: {{title}}"
+    "open": "Open thread: {{title}}",
+    "label": "Open thread",
+    "working": "Working…"
   },
   "replyLink": {
     "to": "Reply to {{name}}, {{time}}",

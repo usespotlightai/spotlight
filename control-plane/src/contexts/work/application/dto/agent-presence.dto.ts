@@ -13,6 +13,8 @@ export interface AgentPresenceDto {
   readonly mainChatId: string | null;
   readonly mood: AgentMood;
   readonly doing: string | null;
+  // The thread that it works in, if any. It says whose, not what they wrote.
+  readonly inThread: AgentWaitsForDto | null;
   readonly waitsFor: AgentWaitsForDto | null;
   readonly unread: boolean;
 }

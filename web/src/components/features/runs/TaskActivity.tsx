@@ -7,6 +7,7 @@ import { WordsToAgent } from '@/components/features/inbox/conversation/WordsToAg
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
 import { ReviewMarker } from '@/components/features/runs/ReviewMarker';
 import { ReviewNote } from '@/components/features/runs/ReviewNote';
+import { RunComposer } from '@/components/features/runs/RunComposer';
 import { RunRow } from '@/components/features/runs/RunRow';
 import { useAgentNotes } from '@/hooks/api/useAgentNotes';
 import { useTaskMoves } from '@/hooks/api/useTaskMoves';
@@ -22,7 +23,7 @@ import {
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { runPath } from '@/lib/run';
+import { runPath, waitingForReply, type YourMessage } from '@/lib/run';
 import {
   replacementIn,
   type TaskProposal,
@@ -34,6 +35,8 @@ type TaskActivityProps = {
   teamId: string | undefined;
   taskId: string;
   hold: TaskHoldResponseDto | null;
+  yourMessage?: YourMessage;
+  assignee?: string;
 };
 
 type Entry = { readonly at: string; readonly rows: ReactNode[] };
@@ -63,6 +66,8 @@ export function TaskActivity({
   teamId,
   taskId,
   hold,
+  yourMessage,
+  assignee,
 }: TaskActivityProps) {
   const { data: runs } = useTaskRuns(teamId, taskId);
   const { data: moves } = useTaskMoves(teamId, taskId);
@@ -110,6 +115,24 @@ export function TaskActivity({
               runId={run.id}
               conversationId={run.review.conversationId}
             />
+          ),
+        run.review?.state === 'pending' &&
+          run.yourMessage === 'answer' &&
+          nonEmpty(slug) &&
+          nonEmpty(teamId) && (
+            <li key={`${run.id}-reply`} className="pt-1 pb-3">
+              <RunComposer
+                slug={slug}
+                teamId={teamId}
+                runId={run.id}
+                taskId={taskId}
+                station={
+                  run.station?.name ?? t('runs.runFooter.unnamedStation')
+                }
+                stoppable={false}
+                yourMessage="answer"
+              />
+            </li>
           ),
         <RunRow
           key={run.id}
@@ -162,6 +185,12 @@ export function TaskActivity({
       <h2 className="font-semibold text-foreground text-sm">
         {t('runs.taskActivity.title')}
       </h2>
+
+      {yourMessage === 'awaits-another' && (
+        <p className="text-muted-foreground text-sm">
+          {waitingForReply(assignee)}
+        </p>
+      )}
 
       <ul className="flex flex-col gap-0.5">
         {taggedAtWork(agentNotes).map((agent) => (

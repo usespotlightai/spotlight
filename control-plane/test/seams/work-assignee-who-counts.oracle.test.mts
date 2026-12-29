@@ -244,6 +244,7 @@ const accessIn = ({ mo, pat }: Moment): WorkAccess => {
           : null,
     }),
     partial({}),
+    partial({}),
   );
 };
 

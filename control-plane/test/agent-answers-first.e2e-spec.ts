@@ -133,7 +133,7 @@ const inboxHas = async (task: Task): Promise<boolean> => {
     viewer: member,
     teamsSeen: teams,
     teamsActedOn: teams,
-    teamsJoined: teams,
+    teamsJoined: new Map([...teams].map((each) => [each, new Date(0)])),
     isAdmin: false,
     teamActors: new Map([[line.teamId.value, TeamActors.of([member])]]),
   };

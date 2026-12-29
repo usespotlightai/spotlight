@@ -8,6 +8,7 @@ import {
   doingOf,
   needsViewer,
   stateOf,
+  waitsForWords,
 } from '@/lib/team-agent';
 import { teamAgent } from '@/mocks/world/agents';
 
@@ -18,6 +19,7 @@ const presence = (
   mainChatId: 'chat_1',
   mood: 'idle',
   doing: null,
+  inThread: null,
   waitsFor: null,
   unread: false,
   ...over,
@@ -47,6 +49,34 @@ describe('stateOf', () => {
     const agent = juno({ mood: 'working', doing: 'Reading the builds' });
 
     expect(doingOf(agent)).toBe('Reading the builds');
+  });
+});
+
+describe('doingOf', () => {
+  it.each([
+    [{ kind: 'you', name: null }, 'Working in your thread'],
+    [{ kind: 'person', name: 'Maya' }, 'Working in a thread with Maya'],
+    [{ kind: 'team', name: null }, 'Working in a thread'],
+  ] as const)('says whose thread it works in: %o', (inThread, words) => {
+    expect(doingOf(juno({ mood: 'working', inThread }))).toBe(words);
+  });
+
+  it('leaves out the ellipsis of a title that was cut', () => {
+    expect(doingOf(juno({ mood: 'working', doing: 'Fix the lo…' }))).toBe(
+      'Fix the lo',
+    );
+  });
+});
+
+describe('waitsForWords', () => {
+  it.each([
+    [{ kind: 'you', name: null }, false, 'Waiting for you'],
+    [{ kind: 'person', name: 'Maya' }, false, 'Waiting for Maya'],
+    [{ kind: 'team', name: null }, false, 'Waiting for the team'],
+    [null, false, 'Waiting for the team'],
+    [null, true, 'Waiting for you'],
+  ] as const)('names whom %o waits for', (waitsFor, isPrivate, words) => {
+    expect(waitsForWords(waitsFor, isPrivate)).toBe(words);
   });
 });
 

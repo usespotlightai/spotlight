@@ -210,7 +210,7 @@ const inboxOf = (workspaceId: string, teamId: string) => {
     viewer,
     teamsSeen: new Set([teamId]),
     teamsActedOn: new Set([teamId]),
-    teamsJoined: new Set<string>(),
+    teamsJoined: new Map(),
     isAdmin: false,
     teamActors: new Map([[teamId, TeamActors.of([viewer])]]),
   });

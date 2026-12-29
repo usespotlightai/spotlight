@@ -94,6 +94,7 @@ const thread = (
 );
 
 const openedPullRequest = (state: 'held' | 'line'): Partial<Chat> => ({
+  scope: 'private',
   messages: [
     ...chat().messages,
     partial<ChatMessageResponseDto>({

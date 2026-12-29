@@ -17,6 +17,7 @@ import {
 import type { DecisionTray, DockedDecision } from '@/lib/decision-tray';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
+import { waitsForWords } from '@/lib/team-agent';
 
 type ChatDecisions = {
   readonly tray: DecisionTray;
@@ -75,6 +76,9 @@ export function useChatDecisions(
     }
   };
 
+  const waitsFor = ({ message }: DecisionMoment): string =>
+    waitsForWords(message.waitsFor, chat?.scope === 'private');
+
   const tray = useDecisionTray(
     `chat-${chat?.id ?? 'new'}`,
     moments.flatMap((moment): DockedDecision[] => {
@@ -84,6 +88,7 @@ export function useChatDecisions(
             id: moment.key,
             kind: t('agent.chatThread.taskProposal'),
             label: moment.proposal.title,
+            waitsFor: waitsFor(moment),
             groupId: 'tasks',
             group: t('agent.chatThread.tasksProposed'),
             content: cardOf(moment),
@@ -97,6 +102,7 @@ export function useChatDecisions(
             id: moment.key,
             kind: t('agent.chatThread.pullRequestOnHold'),
             label: moment.message.body,
+            waitsFor: waitsFor(moment),
             groupId: 'pull-requests',
             group: t('agent.chatThread.pullRequestsOnHold'),
             content: cardOf(moment),
@@ -112,6 +118,7 @@ export function useChatDecisions(
             label: nonEmpty(moment.approval.intent)
               ? titleOf(moment.approval)
               : moment.approval.name,
+            waitsFor: waitsFor(moment),
             groupId: 'approvals',
             group: t('inbox.noteDecisions.approvals'),
             content: cardOf(moment),

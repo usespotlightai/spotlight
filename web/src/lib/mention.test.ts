@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Mention, mentionsFor, typedMention } from '@/lib/mention';
+import {
+  type Mention,
+  mentionsAny,
+  mentionsFor,
+  typedMention,
+} from '@/lib/mention';
 
 const agent = (name: string): Mention => ({
   kind: 'agent',
@@ -48,4 +53,20 @@ describe('mentionsFor', () => {
     expect(namesFor('jim')).toEqual(['Juan Jimenez']);
     expect(namesFor('uno')).toEqual([]);
   });
+});
+
+describe('mentionsAny', () => {
+  it.each(['@Juno', 'Can you look, @juno?', '(@Zoë-2)'])(
+    'finds an agent in “%s”',
+    (text) => {
+      expect(mentionsAny(text, TEAM)).toBe(true);
+    },
+  );
+
+  it.each(['', 'Juno', '@Jun', '@Junos', 'ada@juno', '@Milo'])(
+    'finds none in “%s”',
+    (text) => {
+      expect(mentionsAny(text, TEAM)).toBe(false);
+    },
+  );
 });

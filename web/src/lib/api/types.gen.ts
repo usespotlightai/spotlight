@@ -5640,6 +5640,14 @@ export type ChatApprovalResponseDto = {
   reason: string | null;
 };
 
+export type AgentWaitsForResponseDto = {
+  kind: 'you' | 'person' | 'team';
+  /**
+   * Only for a person other than the caller
+   */
+  name: string | null;
+};
+
 export type ChatMessageResponseDto = {
   position: number;
   /**
@@ -5687,6 +5695,10 @@ export type ChatMessageResponseDto = {
    * The tool call the agent asked approval for, on an approval message
    */
   approval: ChatApprovalResponseDto | null;
+  /**
+   * Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat
+   */
+  waitsFor: AgentWaitsForResponseDto | null;
 };
 
 export type ChatResponseDto = {
@@ -5928,14 +5940,6 @@ export type OnboardingResponseDto = {
   steps: Array<SetupStepResponseDto>;
 };
 
-export type AgentWaitsForResponseDto = {
-  kind: 'you' | 'person' | 'team';
-  /**
-   * Only for a person other than the caller
-   */
-  name: string | null;
-};
-
 export type AgentPresenceResponseDto = {
   agentId: string;
   /**
@@ -5950,6 +5954,10 @@ export type AgentPresenceResponseDto = {
    * What it works on right now, where Spotlight can say it
    */
   doing: string | null;
+  /**
+   * Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team
+   */
+  inThread: AgentWaitsForResponseDto | null;
   waitsFor: AgentWaitsForResponseDto | null;
   /**
    * Whether something in its main chat is new to the caller

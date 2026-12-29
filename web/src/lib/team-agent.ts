@@ -18,6 +18,8 @@ export type TeamAgent = {
   readonly mood: AgentMood;
   // What it does right now, in its own words.
   readonly doing: string | null;
+  // Whose thread it works in. Null in its team chat.
+  readonly inThread?: AgentWaitsForResponseDto | null;
   // Stopped by a person: it answers, but starts nothing by itself.
   readonly paused?: boolean;
   // It answers, but starts nothing by itself until the next month.
@@ -49,7 +51,7 @@ export const needsViewer = ({ mood, waitsFor }: TeamAgent): boolean =>
 
 const RESTING: ReadonlySet<AgentMood> = new Set(['idle', 'merged', 'asleep']);
 
-const waitingWords = ({ waitsFor }: TeamAgent): string => {
+const waitingWords = ({ waitsFor }: Pick<TeamAgent, 'waitsFor'>): string => {
   if (waitsFor?.kind === 'team') {
     return t('agents.mood.waitingForTeam');
   }
@@ -78,8 +80,33 @@ export const stateOf = (agent: TeamAgent): string => {
     : MOOD_WORDS[agent.mood];
 };
 
+const threadWords = ({ inThread }: TeamAgent): string | null => {
+  if (!inThread) {
+    return null;
+  }
+
+  if (inThread.kind === 'you') {
+    return t('agents.mood.inYourThread');
+  }
+
+  return nonEmpty(inThread.name)
+    ? t('agents.mood.inThreadWith', { person: inThread.name })
+    : t('agents.mood.inThread');
+};
+
+// Without the ellipsis of a title that was cut: where it is shown adds its own.
 export const doingOf = (agent: TeamAgent): string =>
-  agent.doing ?? stateOf(agent);
+  agent.doing?.replace(/…$/u, '') ?? threadWords(agent) ?? stateOf(agent);
+
+/** Whom something in a chat waits for. */
+export const waitsForWords = (
+  waitsFor: AgentWaitsForResponseDto | null,
+  // Only one person reads a private chat, so it needs no name.
+  isPrivate: boolean,
+): string =>
+  waitingWords({
+    waitsFor: waitsFor ?? { kind: isPrivate ? 'you' : 'team', name: null },
+  });
 
 type AgentInTeam = { readonly team: Team; readonly agent: TeamAgent };
 

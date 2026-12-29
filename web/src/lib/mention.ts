@@ -36,3 +36,18 @@ export const mentionsFor = (
     ...matching.filter((each) => each.kind === 'person'),
   ].slice(0, SHOWN);
 };
+
+// As the server reads the tags of a message.
+const TAGGED = /(?<![\p{L}\p{N}_@/.<-])@(\p{L}[\p{L}\p{M}\p{N}-]*)/gu;
+
+/** Whether the text names one of them with an @. */
+export const mentionsAny = (
+  text: string,
+  among: readonly Mention[],
+): boolean => {
+  const names = new Set(among.map(({ name }) => folded(name)));
+
+  return [...text.matchAll(TAGGED)].some(([, name = '']) =>
+    names.has(folded(name)),
+  );
+};

@@ -17627,6 +17627,28 @@
           "reason"
         ]
       },
+      "AgentWaitsForResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "you",
+              "person",
+              "team"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Only for a person other than the caller"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
       "ChatMessageResponseDto": {
         "type": "object",
         "properties": {
@@ -17762,6 +17784,16 @@
                 "$ref": "#/components/schemas/ChatApprovalResponseDto"
               }
             ]
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "Whom an open proposal or approval waits for. Null where nobody was asked, as in a private chat",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -17780,7 +17812,8 @@
           "wakeUp",
           "renewal",
           "skippedLook",
-          "approval"
+          "approval",
+          "waitsFor"
         ]
       },
       "ChatResponseDto": {
@@ -18267,28 +18300,6 @@
           "steps"
         ]
       },
-      "AgentWaitsForResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "you",
-              "person",
-              "team"
-            ]
-          },
-          "name": {
-            "type": "string",
-            "nullable": true,
-            "description": "Only for a person other than the caller"
-          }
-        },
-        "required": [
-          "kind",
-          "name"
-        ]
-      },
       "AgentPresenceResponseDto": {
         "type": "object",
         "properties": {
@@ -18318,6 +18329,16 @@
             "nullable": true,
             "description": "What it works on right now, where Spotlight can say it"
           },
+          "inThread": {
+            "nullable": true,
+            "description": "Who started the thread that it works in: team where nobody on the team did. Null when it works in its main chat, and when the caller is not on the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentWaitsForResponseDto"
+              }
+            ]
+          },
           "waitsFor": {
             "nullable": true,
             "type": "object",
@@ -18337,6 +18358,7 @@
           "mainChatId",
           "mood",
           "doing",
+          "inThread",
           "waitsFor",
           "unread"
         ]

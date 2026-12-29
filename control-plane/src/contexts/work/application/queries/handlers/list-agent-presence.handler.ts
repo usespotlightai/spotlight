@@ -6,17 +6,15 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { AgentPresenceDto } from '@work/application/dto/agent-presence.dto';
 import type {
-  AgentPresenceDto,
-  AgentWaitsForDto,
-} from '@work/application/dto/agent-presence.dto';
-import type {
-  AgentAsk,
   AgentPresence,
   AgentPresenceReaderPort,
 } from '@work/application/ports/agent-presence-reader.port';
 import type { ListAgentPresenceQuery } from '@work/application/queries/list-agent-presence.query';
+import { agentWaitsFor } from '@work/application/read-models/agent-waits-for';
 import { agentMood } from '@work/domain/services/agent-mood';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -27,24 +25,6 @@ const NOTHING: AgentPresence = {
   asks: [],
   failedAt: null,
   mergedAt: null,
-};
-
-// Whoever reads it comes first, then a person by name, then the whole team.
-const waitsFor = (
-  asks: readonly AgentAsk[],
-  viewer: UserId,
-): AgentWaitsForDto | null => {
-  if (asks.some((each) => each.of?.equals(viewer))) {
-    return { kind: 'you', name: null };
-  }
-
-  const person = asks.find((each) => each.of !== null && each.name !== null);
-
-  if (person) {
-    return { kind: 'person', name: person.name };
-  }
-
-  return asks.length > 0 ? { kind: 'team', name: null } : null;
 };
 
 /** How each agent is that the person sees. What it says to its team stays with the team. */
@@ -108,7 +88,9 @@ export class ListAgentPresenceHandler implements QueryHandlerPort<
     presence: AgentPresence,
     viewer: UserId,
   ): AgentPresenceDto {
-    const running = presence.atWork.find((each) => each.progress !== 'queued');
+    const runs = presence.atWork.filter((each) => each.progress !== 'queued');
+    // What it does in its main chat comes first: everybody on the team waits for that.
+    const running = runs.find((each) => each.thread === null) ?? firstOf(runs);
 
     return {
       agentId: agent.id.value,
@@ -124,7 +106,11 @@ export class ListAgentPresenceHandler implements QueryHandlerPort<
         this.clock.now(),
       ),
       doing: reads ? (running?.about ?? null) : null,
-      waitsFor: waitsFor(presence.asks, viewer),
+      inThread:
+        reads && running?.thread
+          ? agentWaitsFor([running.thread], viewer)
+          : null,
+      waitsFor: agentWaitsFor(presence.asks, viewer),
       unread: reads && presence.unread,
     };
   }

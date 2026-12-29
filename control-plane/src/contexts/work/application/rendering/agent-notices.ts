@@ -28,8 +28,8 @@ const raising = ({ managedBy }: Ceiling): string =>
     : 'A workspace admin can raise the ceiling.';
 
 export const AgentNotices = {
-  asks(name: string): string {
-    return `${name} asks you`;
+  asks(name: string, whom: 'person' | 'team'): string {
+    return whom === 'person' ? `${name} asks you` : `${name} asks the team`;
   },
 
   approve(tool: string): string {

@@ -61,6 +61,7 @@ export const teamAgentOf = (
       : 'asleep',
   // An old server also says what a queued run is about.
   doing: presence?.mood === 'thinking' ? null : (presence?.doing ?? null),
+  inThread: presence?.mood === 'thinking' ? null : (presence?.inThread ?? null),
   paused: agent.standing === 'paused',
   atCeiling: agent.standing === 'at-ceiling',
   waitsFor: presence?.waitsFor ?? null,

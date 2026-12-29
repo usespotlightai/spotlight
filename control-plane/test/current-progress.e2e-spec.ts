@@ -175,7 +175,7 @@ const inboxWith = async (
     viewer: UserId.of(viewer),
     teamsSeen: new Set(['team_1']),
     teamsActedOn: new Set(actsOnTeam ? ['team_1'] : []),
-    teamsJoined: new Set(onTeam ? ['team_1'] : []),
+    teamsJoined: new Map(onTeam ? [['team_1', new Date(0)]] : []),
     isAdmin: false,
     teamActors: new Map([['team_1', TeamActors.of([UserId.of(viewer)])]]),
   });
@@ -530,7 +530,7 @@ const movedOnWith = async (
     viewer: UserId.of(viewer),
     teamsSeen: new Set(['team_1']),
     teamsActedOn: new Set(),
-    teamsJoined: new Set(),
+    teamsJoined: new Map(),
     isAdmin: false,
     teamActors: new Map([['team_1', TeamActors.of([UserId.of(viewer)])]]),
   });

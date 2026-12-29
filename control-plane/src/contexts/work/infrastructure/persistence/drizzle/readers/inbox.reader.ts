@@ -302,7 +302,7 @@ const openAsksOf = async (
 
 const inTeamsJoined = (scope: InboxScope): SQL =>
   scope.teamsJoined.size > 0
-    ? inArray(workStation.teamId, [...scope.teamsJoined])
+    ? inArray(workStation.teamId, [...scope.teamsJoined.keys()])
     : sql`false`;
 
 const teamStandingOf = (scope: InboxScope, teamId: string): TeamStanding =>
@@ -1755,6 +1755,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
           person: scope.viewer,
           teamsSeen: scope.teamsSeen,
           teamsJoined: scope.teamsJoined,
+          raisedAt: row.notice.createdAt,
           isAdmin: scope.isAdmin,
         }),
       )

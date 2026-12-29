@@ -9,6 +9,13 @@ const AT_REST: TeamAgent = { ...JUNO, mood: 'idle', doing: null };
 
 const STATES: readonly TeamAgent[] = [
   JUNO,
+  { ...AT_REST, mood: 'working', inThread: { kind: 'you', name: null } },
+  {
+    ...AT_REST,
+    mood: 'working',
+    inThread: { kind: 'person', name: 'Priya Nair' },
+  },
+  { ...AT_REST, mood: 'working', inThread: { kind: 'team', name: null } },
   { ...AT_REST, mood: 'thinking' },
   { ...AT_REST, mood: 'queued' },
   { ...AT_REST, mood: 'waiting', waitsFor: { kind: 'you', name: null } },
@@ -52,6 +59,9 @@ export const EveryState: Story = {
       [...canvasElement.querySelectorAll('p')].map((line) => line.textContent),
     ).toEqual([
       'Reading last night’s failed builds…',
+      'Working in your thread…',
+      'Working in a thread with Priya Nair…',
+      'Working in a thread…',
       'Thinking…',
       'Queued',
       'Waiting for you',

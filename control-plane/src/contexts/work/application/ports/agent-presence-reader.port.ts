@@ -6,12 +6,14 @@ export const AGENT_PRESENCE_READER = Symbol('AGENT_PRESENCE_READER');
 
 interface AgentAtWork {
   readonly progress: Progress;
-  // What woke it, or what the thread is about. Null for an answer in its main chat.
+  // What woke it, or what came in from outside. Null for an answer to somebody on the team.
   readonly about: string | null;
+  // Who started the thread that it works in. Null in its main chat.
+  readonly thread: AgentAsk | null;
 }
 
 export interface AgentAsk {
-  // Null when it waits for anyone on the team.
+  // Null when it is for anyone on the team.
   readonly of: UserId | null;
   readonly name: string | null;
 }

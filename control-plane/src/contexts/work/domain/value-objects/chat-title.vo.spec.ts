@@ -78,4 +78,20 @@ describe('ChatTitle', () => {
   it('refuses an empty title', () => {
     expect(() => ChatTitle.of('   ')).toThrow(InvalidChatMessageError);
   });
+
+  it('reads the Markdown of a first line as plain text', () => {
+    const titled = (body: string) => ChatTitle.openedWith(body).value;
+
+    expect(titled('\n## **Builds** this week\nAll green.')).toBe(
+      'Builds this week',
+    );
+    expect(titled('- See [the log](https://ci.example.test/1) of `main`')).toBe(
+      'See the log of main',
+    );
+    expect(titled('Is 3 * 4 in snake_case_name?')).toBe(
+      'Is 3 * 4 in snake_case_name?',
+    );
+    expect(() => ChatTitle.openedWith('  ')).toThrow(InvalidChatMessageError);
+    expect(titled('**')).toBe('**');
+  });
 });

@@ -24,7 +24,8 @@ export function AgentRunNow({
   journals,
   progress,
 }: AgentRunNowProps) {
-  const here = chat?.scope === 'main' && busy(agent.mood);
+  // Work in a thread shows there. Here it would read as an answer to the last message.
+  const here = chat?.scope === 'main' && busy(agent.mood) && !agent.inThread;
 
   if (!chat || progress === null) {
     return here && <AgentNow agent={agent} />;
@@ -33,7 +34,7 @@ export function AgentRunNow({
   // What its team sees it do is what it does in the team chat.
   const now = here
     ? agent
-    : { ...agent, mood: 'thinking' as const, doing: null };
+    : { ...agent, mood: 'thinking' as const, doing: null, inThread: null };
 
   return (
     <AgentWorking

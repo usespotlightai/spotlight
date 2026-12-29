@@ -35,7 +35,7 @@ const readBy = async (actors: readonly UserId[], since: string | null) => {
         viewer,
         teamsSeen: teams,
         teamsActedOn: teams,
-        teamsJoined: teams,
+        teamsJoined: new Map([...teams].map((each) => [each, new Date(0)])),
         teamActors: new Map([['team_1', TeamActors.of(actors)]]),
         isAdmin: false,
       }),

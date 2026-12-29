@@ -23,7 +23,7 @@ const rightsIn = (scope: InboxScope): string =>
     scope.workspaceId,
     scope.isAdmin,
     ...[scope.teamsSeen, scope.teamsActedOn, scope.teamsJoined].map((teams) =>
-      [...teams].sort(),
+      [...teams.keys()].sort(),
     ),
     [...scope.teamActors]
       .map(([teamId, each]) => [teamId, ...each.ids].join())
