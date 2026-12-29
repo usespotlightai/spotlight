@@ -140,17 +140,20 @@ describe('Routine', () => {
       (_cron: string, _timezone: string, from: Date) => from,
     ],
     ['no time at all', () => new Date(NaN)],
-  ])(
-    'is not due again at once when the calendar answers with %s',
-    (_, nextAfter) => {
-      const taken = repeating().takeTurn(true, minutesAfter(1), { nextAfter });
+  ])('is not due at once when the calendar answers with %s', (_, nextAfter) => {
+    const taken = repeating().takeTurn(true, minutesAfter(1), { nextAfter });
 
-      expect(taken.turns).toBe(1);
-      expect(taken.nextDueAt?.getTime()).toBeGreaterThan(
-        minutesAfter(24 * 60).getTime(),
-      );
-    },
-  );
+    const resumed = after(repeating(), 'failed', 'failed', 'failed').resume(
+      NOON,
+      { nextAfter },
+    );
+
+    expect(resumed.nextDueAt).toEqual(minutesAfter(24 * 60));
+    expect(taken.turns).toBe(1);
+    expect(taken.nextDueAt?.getTime()).toBeGreaterThan(
+      minutesAfter(24 * 60).getTime(),
+    );
+  });
 
   it('goes on a day later when the calendar was wrong only once', () => {
     let asked = 0;
