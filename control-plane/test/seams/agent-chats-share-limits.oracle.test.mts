@@ -414,7 +414,7 @@ oracleProperty({
   owns: [
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.onAdmitted',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.trustIn',
-    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasTextFromOutside',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasReadTextFromOutside',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.findsOtherChatsUntil',
   ],
   histories: HISTORIES,

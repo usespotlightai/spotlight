@@ -209,7 +209,7 @@ export class AgentWakeUps {
 
     const main = await this.chats.find(await this.standIns.holderOf(chat));
 
-    return main?.hasTextFromOutside ? 'external' : trust;
+    return main?.hasReadTextFromOutside ? 'external' : trust;
   }
 
   private stored(chat: Chat, isNew: boolean): Promise<void> {

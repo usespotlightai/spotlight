@@ -767,11 +767,12 @@ export class Chat extends EventRecorder {
   // Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for
   // each later run too, until a person asks for something: that run works for them, with their access.
   get followsTextFromOutside(): boolean {
-    return this.actsOnItsOwn && this.hasTextFromOutside;
+    return this.actsOnItsOwn && this.hasReadTextFromOutside;
   }
 
-  // Whether a run that nobody asked for would have only such text to go by, also while there is none.
-  get hasTextFromOutside(): boolean {
+  // Whether its agent has read text from outside here that still limits a run that nobody asked for, also while there is
+  // none. What waits doesn't count: no run can know it.
+  get hasReadTextFromOutside(): boolean {
     return this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson;
   }
 
@@ -790,14 +791,12 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Whether a run that starts here by itself would have only that text to go by. It would read what no run read yet.
+  // Whether a run that starts here by itself would have only such text to go by. It would also read what waits.
   get wouldFollowTextFromOutside(): boolean {
     return (
-      this.toldFromOutsideSinceAPerson ||
+      this.hasReadTextFromOutside ||
       this.messages.some(
-        (message) =>
-          message.wakeUp?.fromOutside ||
-          (message.tellsFromOutside && message.unacknowledged),
+        (message) => message.tellsFromOutside && message.unacknowledged,
       )
     );
   }
