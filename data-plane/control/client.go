@@ -103,6 +103,7 @@ type Client struct {
 	credential Credential
 	token      string
 	http       *http.Client
+	renewals   renewalConnections
 
 	runnerID string
 }
@@ -559,7 +560,7 @@ func (c *Client) RenewLease(ctx context.Context, runID string) (bool, error) {
 	var out struct {
 		Stop bool `json:"stop"`
 	}
-	if err := c.do(ctx, http.MethodPost, path, nil, &out); err != nil {
+	if err := c.renew(ctx, http.MethodPost, path, nil, &out); err != nil {
 		return false, fmt.Errorf("renew lease: %w", err)
 	}
 
@@ -766,7 +767,7 @@ func (c *Client) RenewCheckLease(ctx context.Context, stackID string, recheck bo
 	var out struct {
 		Stop bool `json:"stop"`
 	}
-	if err := c.do(ctx, http.MethodPost, path, nil, &out); err != nil {
+	if err := c.renew(ctx, http.MethodPost, path, nil, &out); err != nil {
 		return false, fmt.Errorf("renew the lease of a change stack check: %w", err)
 	}
 
@@ -781,7 +782,7 @@ func (c *Client) RenewPushDiffLease(ctx context.Context, diffID string) (bool, e
 	var out struct {
 		Stop bool `json:"stop"`
 	}
-	if err := c.do(ctx, http.MethodPost, pushDiffPath(diffID, "lease"), nil, &out); err != nil {
+	if err := c.renew(ctx, http.MethodPost, pushDiffPath(diffID, "lease"), nil, &out); err != nil {
 		return false, fmt.Errorf("renew the lease of a push diff: %w", err)
 	}
 
