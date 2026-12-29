@@ -36,31 +36,46 @@ export class ReleaseSuspendedHolds {
   private async releaseSuspendedAmong(
     open: readonly OpenChatHold[],
   ): Promise<void> {
-    const suspended = await this.members.suspendedAmong(open);
-    const errors: unknown[] = [];
+    const failed: { readonly hold: OpenChatHold; readonly error: unknown }[] =
+      [];
 
-    for (const hold of open.filter((each) =>
+    for (const hold of await this.suspendedAmong(open)) {
+      await this.release(hold).catch((error: unknown) => {
+        failed.push({ hold, error });
+      });
+    }
+
+    if (failed.length > 0) {
+      throw new AggregateError(
+        failed.map((each) => each.error),
+        `Could not release tasks that suspended members hold from a chat: ${failed.map((each) => each.hold.taskId.value).join(', ')}`,
+      );
+    }
+  }
+
+  private async suspendedAmong(
+    open: readonly OpenChatHold[],
+  ): Promise<readonly OpenChatHold[]> {
+    const suspended = await this.members.suspendedAmong(open);
+
+    return open.filter((each) =>
       suspended.some(
         (member) =>
           member.workspaceId.equals(each.workspaceId) &&
           member.userId.equals(each.userId),
       ),
-    )) {
-      await this.release(hold).catch((error: unknown) => {
-        errors.push(error);
-      });
-    }
-
-    if (errors.length > 0) {
-      throw new AggregateError(
-        errors,
-        `Could not release ${errors.length} tasks that suspended members hold from a chat`,
-      );
-    }
+    );
   }
 
-  private async release({ taskId, userId }: OpenChatHold): Promise<void> {
+  private async release(hold: OpenChatHold): Promise<void> {
+    const { taskId, userId } = hold;
+
     await this.transaction.inTransaction(async () => {
+      // Somebody can take the person back while the tasks before this one are released.
+      if ((await this.suspendedAmong([hold])).length === 0) {
+        return;
+      }
+
       const task = await this.tasks.find(taskId);
       const line = task ? await this.lines.findByStation(task.stationId) : null;
 

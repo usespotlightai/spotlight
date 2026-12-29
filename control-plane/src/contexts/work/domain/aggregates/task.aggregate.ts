@@ -939,6 +939,7 @@ export class Task extends EventRecorder {
       ending.ended,
       'finish',
       line,
+      null,
     );
 
     finished.record(
@@ -3035,6 +3036,7 @@ export class Task extends EventRecorder {
         ...input,
         into,
         mover: input.run ? BY_A_RUN : byAPerson(input.by),
+        by: hold.by,
       },
     ).toldChatItLeft(hold, input.line, input.at);
   }
@@ -3070,7 +3072,7 @@ export class Task extends EventRecorder {
     return this.backOnTheLine(
       hold,
       { ...ending, newNote },
-      { ...input, next, into, mover: byTheLine() },
+      { ...input, next, into, mover: byTheLine(), by: null },
     ).toldChatItLeft(hold, input.line, input.at, (station) =>
       TaskNoteBody.releasedFromChat(station),
     );
@@ -3085,6 +3087,7 @@ export class Task extends EventRecorder {
       into: Station | null;
       rank: TaskRank | null;
       mover: Mover;
+      by: UserId | null;
     },
   ): Task {
     const resumed = input.into
@@ -3102,7 +3105,13 @@ export class Task extends EventRecorder {
           .withHeldNotesFor(hold)
           .continuedAfter(input.line, ending.newNote, this.moveKeptBy(hold));
 
-    return this.recordedResume(resumed, ending.ended, input.next, input.line);
+    return this.recordedResume(
+      resumed,
+      ending.ended,
+      input.next,
+      input.line,
+      input.by,
+    );
   }
 
   private toldChatItLeft(
@@ -3185,6 +3194,7 @@ export class Task extends EventRecorder {
     ended: Hold,
     next: HoldEnd,
     line: LineMap,
+    by: UserId | null = ended.by,
   ): Task {
     const at = ended.endedAt ?? ended.startedAt;
 
@@ -3209,7 +3219,7 @@ export class Task extends EventRecorder {
         line.teamId,
         ended.id,
         this.stationId,
-        ended.by,
+        by,
         ended.from,
         ended.verdict,
         next,

@@ -305,6 +305,7 @@ describe('a task a chat opens a pull request for', () => {
     expect(merged.finished).toBe(true);
     expect(merged.openHold).toBeNull();
     expect(resumed?.end).toBe('finish');
+    expect(resumed?.by).toBeNull();
     expect(merged.holds.map((each) => each.end)).toEqual(['finish']);
     expect(resumptionsOf(merged)).toEqual([['finish', 'completed']]);
     expect(
@@ -440,6 +441,17 @@ describe('a task a chat opens a pull request for', () => {
       expect(
         released(noted).unacknowledged.map((each) => each.body.value),
       ).toContain('Use the Film icon.');
+    });
+
+    it('publishes that the line resumed, and that nobody let it go', () => {
+      const back = released(opened());
+
+      expect(
+        back
+          .pullEvents()
+          .filter((each) => each instanceof LineResumed)
+          .map((each) => [each.end, each.by]),
+      ).toEqual([['continue', null]]);
     });
 
     it('changes nothing for another person, or when it is said again', () => {

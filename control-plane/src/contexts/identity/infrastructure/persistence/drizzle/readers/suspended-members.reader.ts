@@ -3,16 +3,15 @@ import type {
   SuspendedMembersPort,
 } from '@identity/application/ports/suspended-members.port';
 import { workspaceMember } from '@identity/infrastructure/persistence/drizzle/schemas/workspace.schema';
-import { Inject, Injectable } from '@nestjs/common';
-import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { and, inArray, isNotNull } from 'drizzle-orm';
 
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
 
 @Injectable()
 export class DrizzleSuspendedMembers implements SuspendedMembersPort {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
+  constructor(private readonly context: DrizzleContext) {}
 
   async suspendedAmong(
     members: readonly MemberOfWorkspace[],
@@ -21,7 +20,7 @@ export class DrizzleSuspendedMembers implements SuspendedMembersPort {
       return [];
     }
 
-    const rows = await this.db
+    const rows = await this.context.db
       .select({
         workspaceId: workspaceMember.workspaceId,
         userId: workspaceMember.userId,

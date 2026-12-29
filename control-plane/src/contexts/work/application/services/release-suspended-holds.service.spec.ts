@@ -24,13 +24,16 @@ const HOLDS = ['task_1', 'task_2'].map((id) => ({
 const taskNamed = (id: TaskId) =>
   partial<Task>({ id, stationId: stationAt('implementation').id });
 
-const releasing = (over: { readonly save?: (task: Task) => Promise<void> }) => {
+const releasing = (over: {
+  readonly save?: (task: Task) => Promise<void>;
+  readonly suspendedAmong?: SuspendedMembersPort['suspendedAmong'];
+}) => {
   const save = vi.fn(over.save ?? (async () => {}));
   const open = vi.fn(async () => HOLDS);
   const service = new ReleaseSuspendedHolds(
     { open },
     partial<SuspendedMembersPort>({
-      suspendedAmong: async (members) => members,
+      suspendedAmong: over.suspendedAmong ?? (async (members) => members),
     }),
     { find: async (id) => taskNamed(id), save },
     { findByStation: async () => LINE },
@@ -62,8 +65,22 @@ describe('ReleaseSuspendedHolds', () => {
     });
 
     await expect(service.everywhere()).rejects.toThrow(
-      'Could not release 1 tasks',
+      /^Could not release tasks that suspended members hold from a chat: task_1$/,
     );
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the later tasks of a person who is taken back while it releases the first', async () => {
+    let suspended = true;
+    const { service, save } = releasing({
+      save: async () => {
+        suspended = false;
+      },
+      suspendedAmong: async (members) => (suspended ? members : []),
+    });
+
+    await service.everywhere();
+
+    expect(save.mock.calls.map(([task]) => task.id.value)).toEqual(['task_1']);
   });
 });

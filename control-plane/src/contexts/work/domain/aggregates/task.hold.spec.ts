@@ -1240,7 +1240,7 @@ describe('a task whose line resumes', () => {
       .pullEvents()
       .find((each): each is TaskHeld => each instanceof TaskHeld);
 
-    expect(event?.by.equals(LEON)).toBe(true);
+    expect(event?.by?.equals(LEON)).toBe(true);
     expect(event?.from?.equals(LINE_RUN)).toBe(true);
   });
 });
