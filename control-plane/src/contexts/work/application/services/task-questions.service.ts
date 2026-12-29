@@ -1,6 +1,5 @@
 import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
 import type { AgentsPort } from '@agents/application/ports/agents.port';
-import { QUESTION_RUN_MINUTES } from '@agents/application/ports/question-runs.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -26,7 +25,6 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
-import { FIRST_RESPONSE_MINUTES } from '@work/domain/value-objects/first-responder.vo';
 import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';

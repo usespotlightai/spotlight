@@ -69,6 +69,22 @@ describe('WakingUp', () => {
     ).not.toContain('give it with answer-task');
   });
 
+  it('says how long there is for an answer, only where the agent can give one', () => {
+    const asked = { ...PLAN, kind: 'task-asked', instruction: null } as const;
+
+    expect(wokenBy('internal', asked)).toContain(
+      'Answer soon: people get a question 15 minutes after it was asked, and Spotlight can stop you after 10 minutes of work. Once people have it, your answer reaches them as advice.',
+    );
+
+    for (const told of [
+      wokenBy('external', asked),
+      wokenBy('internal', PLAN),
+      wokenBy('internal', { ...asked, kind: 'task-tagged' }),
+    ]) {
+      expect(told).not.toMatch(/minutes|soon/);
+    }
+  });
+
   it.each([
     'task-asked',
     'task-ended',

@@ -4,7 +4,7 @@ import type {
   WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -472,16 +472,6 @@ describe('TaskQuestions', () => {
 
     expect(markReply.mock.calls).toEqual([[RUN, asked, 'take-over']]);
     expect(stored()).not.toBe(asked);
-  });
-
-  it('tells the agent how long it has', async () => {
-    const { asks, request } = questionsOf();
-
-    await asks();
-
-    expect(firstOf(request.mock.calls)?.[0].cause.instruction).toContain(
-      'Answer soon: people get the question 15 minutes after it was asked, and Spotlight can stop you after 10 minutes of work. Once people have it, your answer reaches them as advice.',
-    );
   });
 
   it('wakes nobody whom an agent names in its reply', async () => {

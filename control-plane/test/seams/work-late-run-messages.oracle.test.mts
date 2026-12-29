@@ -30,6 +30,7 @@ import {
   runStopped,
 } from '@work/application/ports/runs.fake-spec';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -274,6 +275,7 @@ const becomes = async (
     }),
     partial({}),
     partial({}),
+    standInsAmong(() => [chat]),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );
