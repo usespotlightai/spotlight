@@ -28,9 +28,14 @@ export interface StartedWakeUp {
   readonly causes: readonly WakeUpCauseView[];
 }
 
+// Why is null when it was refused before and nobody kept why.
+export type RequestedWakeUp =
+  | 'waiting'
+  | { readonly refused: 'paused' | 'at-ceiling' | 'gone' | null };
+
 export interface WakeUpsPort {
   // Refused while the agent is paused, at its ceiling or gone, and for anything but a question also while it is close to its ceiling. A person's tag is only refused when it is gone. A look back too: it waits for its turn, and WakeUpRefused says why it may not go. A cause joins the wake-up that waits in the same place, except that a look back only joins another one.
-  request(request: WakeUpRequest): Promise<'waiting' | 'refused'>;
+  request(request: WakeUpRequest): Promise<RequestedWakeUp>;
 
   // Before its run is enqueued. Doing it again with the same run changes nothing. Over: it lapsed, was cancelled, ended,
   // or went with its agent, so no run may begin for it.

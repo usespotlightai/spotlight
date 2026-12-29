@@ -1,3 +1,4 @@
+import type { RequestedWakeUp } from '@agents/application/ports/wake-ups.port';
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
@@ -26,30 +27,30 @@ export class RequestWakeUps {
     agentId: AgentId,
     place: WakeUpPlace,
     cause: WakeUpCause,
-  ): Promise<'waiting' | 'refused'> {
+  ): Promise<RequestedWakeUp> {
     const earlier = await this.wakeUps.withCause(agentId, cause.key);
 
     if (earlier) {
-      return earlier.state === 'refused' ? 'refused' : 'waiting';
+      return earlier.state === 'refused' ? { refused: null } : 'waiting';
     }
 
     const agent = await this.agents.withId(agentId);
 
-    if (
-      !agent ||
-      WakeUpAdmission.turnsAway(
-        cause.isOwnWork
-          ? await this.ceiling.resting(agent)
-          : await this.ceiling.stopping(agent),
-        cause,
-      )
-    ) {
-      return 'refused';
+    if (!agent) {
+      return { refused: 'gone' };
+    }
+
+    const stopping = cause.isOwnWork
+      ? await this.ceiling.resting(agent)
+      : await this.ceiling.stopping(agent);
+
+    if (WakeUpAdmission.turnsAway(stopping, cause)) {
+      return { refused: stopping };
     }
 
     return this.transaction.inTransaction(async () => {
       if (!(await this.agents.locked(agentId))) {
-        return 'refused';
+        return { refused: 'gone' };
       }
 
       await this.wakeUps.lockOf(agentId);

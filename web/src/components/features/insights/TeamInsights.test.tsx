@@ -829,7 +829,23 @@ describe('TeamInsights', () => {
       sentBackRate: null,
       dismissed: null,
     },
-    agentAnswers: { answered: 12, passedOn: 3, corrected: 1 },
+    agentAnswers: {
+      answered: 12,
+      passedOn: 3,
+      corrected: 1,
+      handledShare: 0.75,
+      reasons: {
+        tooLate: 2,
+        runFailed: 1,
+        saidNothing: 1,
+        atCeiling: 1,
+        paused: 4,
+        agentGone: 0,
+        stopped: 0,
+        needsAPerson: 0,
+        notKnown: 6,
+      },
+    },
     adoption: {
       activeCount: 1,
       activeChange: null,
@@ -848,7 +864,9 @@ describe('TeamInsights', () => {
 
     expect(screen.getByText('Conversations per task')).toBeInTheDocument();
     expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
-    expect(screen.getByText('3 passed on, 1 corrected')).toBeInTheDocument();
+    expect(screen.getByText('Handled by agents')).toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('12 answered, 3 passed on')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',
@@ -863,6 +881,54 @@ describe('TeamInsights', () => {
     );
   });
 
+  it('says why people got the questions that agents did not handle, and only what happened', () => {
+    answers.people = queried(people);
+
+    showing('?tab=people');
+
+    expect(
+      screen.getByRole('img', {
+        description:
+          'Share of questions from stations that agents answered or passed on to your team. Only late or missing answers, failed runs and a reached monthly ceiling lower it. Corrected by your team: 1. Too late: 2. Run failed (check the agent’s chat): 1. Run ended without an answer: 1. At the monthly ceiling (raise it): 1. Agent paused (resume it): 4. Reason not known: 6.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no share while agents had no question', () => {
+    answers.people = queried({
+      ...people,
+      agentAnswers: {
+        ...people.agentAnswers,
+        answered: 0,
+        passedOn: 0,
+        handledShare: null,
+      },
+    });
+
+    showing('?tab=people');
+
+    expect(screen.getByText('0 answered, 0 passed on')).toBeInTheDocument();
+    expect(screen.queryByText('0%')).not.toBeInTheDocument();
+  });
+
+  it('shows what agents answered from an old server, which gives no reasons', () => {
+    const { answered, passedOn, corrected } = people.agentAnswers;
+
+    for (const old of [
+      { answered, passedOn, corrected },
+      { answered, passedOn, corrected, reasons: null, handledShare: null },
+    ]) {
+      answers.people = queried({ ...people, agentAnswers: old });
+
+      const { unmount } = showing('?tab=people');
+
+      expect(screen.getByText('Answered by agents')).toBeInTheDocument();
+      expect(screen.getByText('3 passed on, 1 corrected')).toBeInTheDocument();
+      expect(screen.queryByText('Handled by agents')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('shows people’s load from an old server, which does not say what agents answered', () => {
     const { agentAnswers: _unknown, ...old } = people;
 
@@ -873,6 +939,7 @@ describe('TeamInsights', () => {
 
       expect(screen.getByText('Conversations per task')).toBeInTheDocument();
       expect(screen.queryByText('Answered by agents')).not.toBeInTheDocument();
+      expect(screen.queryByText('Handled by agents')).not.toBeInTheDocument();
       unmount();
     }
   });

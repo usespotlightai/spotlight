@@ -562,6 +562,23 @@ describe('Chat', () => {
     expect(failed.unacknowledged).toHaveLength(0);
   });
 
+  it('says that a run failed only of the one that did, not of one that proposed something', () => {
+    const chat = proposing();
+    const run = RunId.of('run_1');
+
+    expect(chat.messages.some((each) => each.runId?.equals(run))).toBe(true);
+    expect(chat.hasFailed(run)).toBe(false);
+
+    const failed = chat.runFailed(
+      run,
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(failed.hasFailed(run)).toBe(true);
+    expect(failed.hasFailed(RunId.of('run_2'))).toBe(false);
+  });
+
   it('records no failure of a run it has moved past', () => {
     const unchanged = working().runFailed(
       RunId.of('run_2'),

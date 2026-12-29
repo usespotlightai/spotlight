@@ -8,6 +8,7 @@ import {
 } from '@insights/domain/services/line-work';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
+import { leftBecauseOf } from '@insights/domain/value-objects/left-because';
 import { actionKindOf } from '@insights/domain/value-objects/person-action.vo';
 import {
   QuestionHandling,
@@ -109,8 +110,13 @@ export class RecordTaskAction {
     });
   }
 
-  leftToPeople(event: QuestionReceived): Promise<void> {
-    return this.handled(event, { leftAt: new Date(event.at) });
+  leftToPeople(
+    event: QuestionReceived & { readonly because?: string },
+  ): Promise<void> {
+    return this.handled(event, {
+      leftAt: new Date(event.at),
+      leftBecause: leftBecauseOf(event.because),
+    });
   }
 
   taken(event: QuestionReceived): Promise<void> {

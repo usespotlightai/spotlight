@@ -2,6 +2,7 @@ import type { WakeUpOutcome } from '@agents/application/contracts/wake-up.contra
 import { WakeUpCauseMapper } from '@agents/application/mappers/wake-up-cause.mapper';
 import { WakeUpPlaceMapper } from '@agents/application/mappers/wake-up-place.mapper';
 import type {
+  RequestedWakeUp,
   StartedWakeUp,
   WakeUpRequest,
   WakeUpsPort,
@@ -25,11 +26,7 @@ export class AgentWakeUps implements WakeUpsPort {
     private readonly clock: ClockPort,
   ) {}
 
-  request({
-    agentId,
-    place,
-    cause,
-  }: WakeUpRequest): Promise<'waiting' | 'refused'> {
+  request({ agentId, place, cause }: WakeUpRequest): Promise<RequestedWakeUp> {
     return this.requests.request(
       agentId,
       WakeUpPlaceMapper.toPlace(place),
@@ -69,7 +66,10 @@ export class AgentWakeUps implements WakeUpsPort {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
 
     if (wakeUp) {
-      await this.saved(wakeUp, wakeUp.cancel(this.clock.now()));
+      await this.saved(
+        wakeUp,
+        wakeUp.cancel('conversation-gone', this.clock.now()),
+      );
     }
   }
 

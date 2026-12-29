@@ -210,6 +210,7 @@ import type { TaskRunDetached } from '@work/domain/events/task-run-detached.even
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 
 const newTeam = (event: TeamCreatedIntegrationEvent): NewTeam => ({
   teamId: TeamId.of(event.teamId),
@@ -239,6 +240,25 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
   const at = event.stateAt ?? event.reopenedAt;
 
   return nonEmpty(at) ? new Date(at) : null;
+};
+
+// Why the agent of a wake-up that got no run no longer has the question it was for.
+const lostBecause = (
+  event:
+    | WakeUpRefusedIntegrationEvent
+    | WakeUpLapsedIntegrationEvent
+    | WakeUpCancelledIntegrationEvent,
+): LeftBecause | null => {
+  switch (event.kind) {
+    case WAKE_UP_REFUSED:
+      return event.because;
+    case WAKE_UP_LAPSED:
+      return 'run-failed';
+    case WAKE_UP_CANCELLED:
+      return event.because === 'conversation-gone'
+        ? 'run-failed'
+        : (event.because ?? null);
+  }
 };
 
 export const workSubscribers = (reactions: {
@@ -419,6 +439,7 @@ export const workSubscribers = (reactions: {
       reactions.taskQuestions.wakeUpOver(
         AgentId.of(event.agentId),
         event.causes,
+        lostBecause(event),
       ),
     { callsOut: true },
   ),
@@ -447,7 +468,13 @@ export const workSubscribers = (reactions: {
       );
 
       if (wakeUp) {
-        await reactions.taskQuestions.wakeUpOver(wakeUp.agent, wakeUp.causes);
+        await reactions.taskQuestions.wakeUpOver(
+          wakeUp.agent,
+          wakeUp.causes,
+          event.kind === 'chat.run-ended' && event.keptSession && !wakeUp.failed
+            ? 'said-nothing'
+            : 'run-failed',
+        );
       }
     },
     { callsOut: true },

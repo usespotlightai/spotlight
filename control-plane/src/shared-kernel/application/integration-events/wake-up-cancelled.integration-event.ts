@@ -5,7 +5,7 @@ import type {
 
 export const WAKE_UP_CANCELLED = 'agents.wake-up-cancelled.v1';
 
-/** The conversation that a wake-up belongs to is gone, so it does not run. */
+/** The conversation that a wake-up belongs to is gone, or its agent, so it does not run. */
 export type WakeUpCancelledIntegrationEvent = {
   readonly kind: typeof WAKE_UP_CANCELLED;
   readonly wakeUpId: string;
@@ -14,4 +14,6 @@ export type WakeUpCancelledIntegrationEvent = {
   readonly teamId: string;
   readonly place: WakeUpPlaceReference;
   readonly causes: readonly WakeUpCause[];
+  /** Absent on events recorded before it was added. */
+  readonly because?: 'agent-gone' | 'conversation-gone';
 };

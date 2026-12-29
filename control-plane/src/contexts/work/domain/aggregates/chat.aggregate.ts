@@ -1620,6 +1620,14 @@ export class Chat extends EventRecorder {
     });
   }
 
+  // Whether the chat says so. A run that failed can have kept its session.
+  hasFailed(runId: RunId): boolean {
+    return this.messages.some(
+      (message) =>
+        message.kind === 'failed' && (message.runId?.equals(runId) ?? false),
+    );
+  }
+
   runEndedWithoutSession(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId)) {
       return this;

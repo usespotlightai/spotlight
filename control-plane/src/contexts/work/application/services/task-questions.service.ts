@@ -22,6 +22,7 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -125,8 +126,13 @@ export class TaskQuestions {
       },
     });
 
-    if (answer === 'refused') {
-      await this.leave(task.id, event.agent, event.ask);
+    if (answer !== 'waiting') {
+      await this.leave(
+        task.id,
+        event.agent,
+        event.ask,
+        answer.refused === 'gone' ? 'agent-gone' : answer.refused,
+      );
     }
   }
 
@@ -171,8 +177,8 @@ export class TaskQuestions {
         },
       });
 
-      if (answer === 'refused') {
-        await this.wakeUpOver(agent.id, [{ key, kind: TAGGED }]);
+      if (answer !== 'waiting') {
+        await this.wakeUpOver(agent.id, [{ key, kind: TAGGED }], null);
       }
     }
   }
@@ -253,12 +259,16 @@ export class TaskQuestions {
   }
 
   // A wake-up of this agent is over. A question that it still has goes to people.
-  async wakeUpOver(agent: AgentId, causes: Causes): Promise<void> {
+  async wakeUpOver(
+    agent: AgentId,
+    causes: Causes,
+    because: LeftBecause | null,
+  ): Promise<void> {
     for (const cause of causes) {
       const question = questionIn(cause.key);
 
       if (question) {
-        await this.leave(question.task, agent, question.ask);
+        await this.leave(question.task, agent, question.ask, because);
       }
 
       const tag = tagIn(cause.key);
@@ -283,7 +293,7 @@ export class TaskQuestions {
       SWEEPS_AT_MOST,
     )) {
       await this.changed(place.id, (task) =>
-        task.leftToPeople(null, this.clock.now()),
+        task.leftToPeople(null, this.clock.now(), 'too-late'),
       );
     }
   }
@@ -342,8 +352,11 @@ export class TaskQuestions {
     id: TaskId,
     agent: AgentId,
     ask: NotePosition,
+    because: LeftBecause | null,
   ): Promise<void> {
-    await this.changed(id, (task) => task.leftBy(agent, ask, this.clock.now()));
+    await this.changed(id, (task) =>
+      task.leftBy(agent, ask, this.clock.now(), because),
+    );
   }
 
   private async changed(

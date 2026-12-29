@@ -115,7 +115,7 @@ describe('WakeUp', () => {
 
     expect(ended.outcome).toBe('spoke');
     expect(ended.end('failed', NOON)).toBe(ended);
-    expect(ended.cancel(NOON)).toBe(ended);
+    expect(ended.cancel('conversation-gone', NOON)).toBe(ended);
     expect(ended.lapse({ began: false, at: NOON })).toBe(ended);
     expect(kinds(ended)).toEqual([
       'wake-up.requested',
@@ -135,7 +135,7 @@ describe('WakeUp', () => {
         waiting().refuse('paused', NOON),
         started.end('spoke', NOON),
         admitted().lapse({ began: false, at: NOON }),
-        started.cancel(NOON),
+        started.cancel('conversation-gone', NOON),
       ].map((each) => each.isClosed),
     ).toEqual([true, true, true, true]);
   });
@@ -147,7 +147,7 @@ describe('WakeUp', () => {
 
   it('is cancelled at any time before it ends', () => {
     for (const each of [waiting(), admitted(), admitted().start(FIRST, NOON)]) {
-      expect(each.cancel(NOON).state).toBe('cancelled');
+      expect(each.cancel('conversation-gone', NOON).state).toBe('cancelled');
     }
   });
 

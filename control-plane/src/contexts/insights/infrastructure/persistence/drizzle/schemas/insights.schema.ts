@@ -98,6 +98,8 @@ export interface StoredQuestionHandling {
   readonly askedAt: string;
   readonly agentFirst: boolean;
   readonly leftAt: string | null;
+  // Missing in rows from before it was kept. Null when nobody knows.
+  readonly leftBecause?: string | null;
   readonly takenAt: string | null;
   readonly answeredAt: string | null;
   readonly correctedAt: string | null;
@@ -106,7 +108,7 @@ export interface StoredQuestionHandling {
   readonly reachedPeopleAt: string | null;
   // A person took it while the agent had it, so nobody waited for that person.
   readonly takenByAPerson: boolean;
-  // Null unless its agent had it first and left it to people.
+  // Null unless its agent had it first and left it to people, for whatever reason.
   readonly passedOnAt: string | null;
   // Null unless an agent answered it and people never got it.
   readonly answeredBeforePeopleAt: string | null;

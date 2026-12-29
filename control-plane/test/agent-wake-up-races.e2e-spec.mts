@@ -340,7 +340,10 @@ const raced = async (history: History): Promise<Outcome> => {
       lost,
     );
 
-    answers.set(key, [...(answers.get(key) ?? []), answer]);
+    answers.set(key, [
+      ...(answers.get(key) ?? []),
+      answer === 'waiting' ? answer : 'refused',
+    ]);
   };
 
   // Both servers deliver each event at the same time, as after a lease that ran out.

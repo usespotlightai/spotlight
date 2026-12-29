@@ -139,7 +139,9 @@ const happens = async ({ chat, steps }: History) => {
         await server.lose(about[3]);
         break;
       case 'its chat is gone':
-        await server.loseConversation(new WakeUpCancelled(...about, world.now));
+        await server.loseConversation(
+          new WakeUpCancelled(...about, 'conversation-gone', world.now),
+        );
         break;
     }
   }

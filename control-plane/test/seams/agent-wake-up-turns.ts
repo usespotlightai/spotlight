@@ -1,5 +1,7 @@
 // What wakes Juno, and what becomes of each wake-up. The model and the driver of the oracles of its wake-ups.
+import type { RequestedWakeUp } from '@agents/application/ports/wake-ups.port';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
+import type { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 
@@ -163,14 +165,16 @@ const woken = (juno: Juno, by: Occurrence): Juno => {
   const { place, by: whom } = OCCURRENCES[by];
 
   if (before) {
+    // Nobody kept why it was refused before.
     return answered(before === 'refused' ? 'refused' : 'waiting');
   }
 
-  if (
-    juno.gone ||
-    (juno.paused && whom !== 'a person' && whom !== 'a look back')
-  ) {
-    return answered('refused');
+  if (juno.gone) {
+    return answered('refused as gone');
+  }
+
+  if (juno.paused && whom !== 'a person' && whom !== 'a look back') {
+    return answered('refused as paused');
   }
 
   // A look back may only read and propose, so it shares a run with no other work.
@@ -211,7 +215,7 @@ export const afterTurn = (juno: Juno, step: TurnStep): Juno => {
     case 'its run ends unheard, and hours pass':
       return over(juno, 'lapsed');
     case 'its chat is gone':
-      return over(juno, 'cancelled');
+      return over(juno, 'cancelled as its chat is gone');
     case 'somebody pauses it':
       return { ...juno, paused: true };
     case 'somebody resumes it':
@@ -222,7 +226,7 @@ export const afterTurn = (juno: Juno, step: TurnStep): Juno => {
       return {
         ...saying(
           juno,
-          'cancelled',
+          'cancelled as it is gone',
           juno.working ? [juno.working, ...juno.waiting] : juno.waiting,
         ),
         gone: true,
@@ -272,15 +276,21 @@ const SAID: Partial<Record<string, string>> = {
   'wake-up.admitted': 'goes',
   'wake-up.ended': 'ended',
   'wake-up.lapsed': 'lapsed',
-  'wake-up.cancelled': 'cancelled',
 };
 
 const wordsOf = (work: AgentWork): readonly string[] =>
   work.told.flatMap((event) => {
     const refused = event.kind === 'wake-up.refused';
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const { because } = event as WakeUpRefused;
-    const how = refused ? `refused as ${because}` : SAID[event.kind];
+    const { because } = event as WakeUpRefused | WakeUpCancelled;
+    const how =
+      event.kind === 'wake-up.cancelled'
+        ? because === 'agent-gone'
+          ? 'cancelled as it is gone'
+          : 'cancelled as its chat is gone'
+        : refused
+          ? `refused as ${because}`
+          : SAID[event.kind];
 
     if (how === undefined) {
       return [];
@@ -293,6 +303,13 @@ const wordsOf = (work: AgentWork): readonly string[] =>
       `${how} in ${place.kind === 'question' ? `question ${place.reference}` : place.kind}: ${causes.map((each) => each.key).join(' + ')}`,
     ];
   });
+
+const answerOf = (answer: RequestedWakeUp): string =>
+  answer === 'waiting'
+    ? answer
+    : answer.refused === null
+      ? 'refused'
+      : `refused as ${answer.refused}`;
 
 /** One server, or several of which each dies or repeats itself where a test says so. */
 export class Turning {
@@ -322,7 +339,7 @@ export class Turning {
     work.now = new Date(work.now.getTime() + MINUTE);
 
     if (isOccurrence(step)) {
-      this.answers.push(await this.repeated(() => this.wakes(step)));
+      this.answers.push(answerOf(await this.repeated(() => this.wakes(step))));
       return;
     }
 

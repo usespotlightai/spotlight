@@ -5,10 +5,15 @@ import type {
 } from '@insights/domain/services/adoption';
 import type { HumanLoadCounts } from '@insights/domain/services/human-load';
 import { NO_SPREAD, type Spread } from '@insights/domain/services/measures';
+import { NEVER_LEFT } from '@insights/domain/services/people-counts';
 import type {
   AgentAnswers,
   PeopleCounts,
 } from '@insights/domain/services/people-counts';
+import {
+  LEFT_BECAUSE,
+  type LeftBecause,
+} from '@insights/domain/value-objects/left-because';
 import { inboxWaits } from '@insights/infrastructure/persistence/drizzle/readers/insights/inbox.sql';
 import {
   asUtc,
@@ -44,7 +49,8 @@ interface AsksRow extends Record<string, unknown> {
 
 interface AgentAnswersRow extends Record<string, unknown> {
   readonly answered: number;
-  readonly passed_on: number;
+  readonly left_to_people: number;
+  readonly left_because: Readonly<Record<LeftBecause, number>>;
   readonly corrected: number;
 }
 
@@ -112,14 +118,20 @@ const agentAnswersIn = async (
   const { current } = team.period;
   const at = (fact: string): SQL =>
     sql`(handling.value->>${fact})::timestamptz`;
+  const left = atWithin(at('passedOnAt'), current);
   const result = await db.execute<AgentAnswersRow>(sql`
     select
       count(*) filter (
         where ${atWithin(at('answeredBeforePeopleAt'), current)}
       )::int as answered,
-      count(*) filter (
-        where ${atWithin(at('passedOnAt'), current)}
-      )::int as passed_on,
+      count(*) filter (where ${left})::int as left_to_people,
+      jsonb_build_object(${sql.join(
+        LEFT_BECAUSE.map(
+          (each) =>
+            sql`${each}::text, count(*) filter (where ${left} and handling.value->>'leftBecause' = ${each})`,
+        ),
+        sql`, `,
+      )}) as left_because,
       count(*) filter (where ${atWithin(at('correctedAt'), current)})::int as corrected
     from ${taskAction}
     cross join lateral jsonb_array_elements(${taskAction.questionHandlings}) as handling(value)
@@ -131,10 +143,14 @@ const agentAnswersIn = async (
       )
   `);
   const row = firstOf(result.rows);
+  const because = row?.left_because ?? NEVER_LEFT;
 
   return {
     answered: row?.answered ?? 0,
-    passedOn: row?.passed_on ?? 0,
+    left: because,
+    leftUnknown:
+      (row?.left_to_people ?? 0) -
+      Object.values(because).reduce((sum, each) => sum + each, 0),
     corrected: row?.corrected ?? 0,
   };
 };

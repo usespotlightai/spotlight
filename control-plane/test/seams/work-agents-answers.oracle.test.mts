@@ -36,6 +36,7 @@ import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
@@ -547,9 +548,25 @@ interface Seen {
 // only a person takes one from the agent that has it, never an agent that takes the task over.
 interface Heard {
   readonly what: Told;
+  // Why the agent no longer has it.
+  readonly why: LeftBecause | null;
   readonly askedAt: number;
   readonly at: number;
 }
+
+// Everything else that takes it from an agent means that no agent may answer it any more.
+const WHY_LEFT: Partial<Record<Step, LeftBecause>> = {
+  'juno passes it on': 'passed-on',
+  'milo passes it on': 'passed-on',
+  // An agent that was too late itself takes it from one that still had time.
+  'juno takes over': 'too-late',
+  'milo takes over': 'too-late',
+  'the wake-up of juno for the question ends': 'run-failed',
+};
+
+// Whoever has it when its time is over was too late, whatever happens then and whenever the timer runs.
+const whyLeft = (before: Said, step: Step, now: number): LeftBecause =>
+  now >= before.until ? 'too-late' : (WHY_LEFT[step] ?? 'needs-a-person');
 
 const heardOf = (
   before: Said,
@@ -557,8 +574,13 @@ const heardOf = (
   next: Said,
   asked: { readonly now: number; readonly lastAnswered: number },
 ): readonly Heard[] => {
-  const of = (what: Told, askedAt: number): Heard => ({
+  const of = (
+    what: Told,
+    askedAt: number,
+    why: LeftBecause | null = null,
+  ): Heard => ({
     what,
+    why,
     askedAt,
     at: next.now,
   });
@@ -568,7 +590,9 @@ const heardOf = (
     ...(!before.asks && next.asks
       ? [of(next.first ? 'asks its agent' : 'asks people', next.now)]
       : []),
-    ...(had && next.asks ? [of('left', asked.now)] : []),
+    ...(had && next.asks
+      ? [of('left', asked.now, whyLeft(before, step, next.now))]
+      : []),
     ...(had && !next.asks && step.startsWith('maya')
       ? [of('taken', asked.now)]
       : []),
@@ -775,12 +799,12 @@ const changed = async (
     case 'the 15 minutes pass':
       return task;
     case 'the timer runs':
-      return task.leftToPeople(null, now);
+      return task.leftToPeople(null, now, null);
     case 'the wake-up of juno for the question ends': {
       const { pendingAsk } = task;
 
       return pendingAsk
-        ? task.leftBy(SPEAKING.juno.id, pendingAsk.position, now)
+        ? task.leftBy(SPEAKING.juno.id, pendingAsk.position, now, 'run-failed')
         : task;
     }
   }
@@ -794,7 +818,7 @@ oracleProperty({
   id: 'work-agents-answers',
   law: {
     statement:
-      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the station fails again in the same kind of way, or Spotlight finds the same problem again, after the work went on in the conversation that is open there, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. For an answer it must be known who the person is. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. The 15 minutes bind the agent that had the question first, and are over for it once people have the question, whoever gets time for it later. One that could answer before it took the task over still can afterwards. When the wake-up of an agent ends, it leaves only a question that this agent has. What the task tells others of a question keeps to that: it says that an agent has it first only where one does, that it was left to people when an agent no longer has it, and that a person took it only when a person ended it while an agent had it, never when an agent takes the task over or answers. Where an agent would have been first, people read why the question is theirs under it, and not under one that they get back from an agent.',
+      'What a task asks goes first to the agent that follows it, which has 15 minutes for it, counted by the time of its answer and not by when a timer runs. It goes to people at once, and no agent can answer it, after a person stopped the run, when the station fails again in the same kind of way, or Spotlight finds the same problem again, after the work went on in the conversation that is open there, until a person has answered a question after they corrected an agent, and when agents gave the last three answers, whichever agents they were. An answer, a message or a correction of a person starts that count again. For an answer it must be known who the person is. A move of the line to another station does not. Only an agent that a person tags on the task after the question, or after the stop, can answer in spite of all that, and that agent alone. An agent that takes the task over gets no new time for the open question unless a person tagged it there since. The 15 minutes bind the agent that had the question first, and are over for it once people have the question, whoever gets time for it later. One that could answer before it took the task over still can afterwards. When the wake-up of an agent ends, it leaves only a question that this agent has. What the task tells others of a question keeps to that: it says that an agent has it first only where one does, that it was left to people when an agent no longer has it, and why: the agent passed it on, was too late, or people have to answer it now, and once its 15 minutes are over always that it was too late, and that a person took it only when a person ended it while an agent had it, never when an agent takes the task over or answers. Where an agent would have been first, people read why the question is theirs under it, and not under one that they get back from an agent.',
     authority:
       "The owner's decisions on the limits of what agents answer. task.first-responder.spec.ts, 'Task that limits what agents answer'.",
     limits:
@@ -876,6 +900,8 @@ oracleProperty({
           ? [
               {
                 what: what[0],
+                why:
+                  event instanceof TaskAskLeftToPeople ? event.because : null,
                 askedAt: +what[1] - +START,
                 at: +what[2] - +START,
               },

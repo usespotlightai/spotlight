@@ -182,7 +182,10 @@ export interface AdoptionDto {
   readonly people: readonly PersonUseDto[];
 }
 
-export type AgentAnswersDto = AgentAnswers;
+export interface AgentAnswersDto extends AgentAnswers {
+  // Null while there is no question that counts for or against agents.
+  readonly handledShare: number | null;
+}
 
 export interface InsightsPeopleDto {
   readonly period: PeriodDto;

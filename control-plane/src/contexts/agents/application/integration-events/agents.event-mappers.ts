@@ -236,6 +236,7 @@ export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
     (event): WakeUpCancelledIntegrationEvent => ({
       kind: WAKE_UP_CANCELLED,
       ...aboutWakeUp(event),
+      because: event.because,
     }),
   ),
   mapping<RoutinePaused>(

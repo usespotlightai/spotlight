@@ -89,7 +89,7 @@ describe('AGENTS_EVENT_MAPPERS', () => {
     const kinds = (wakeUp: WakeUp) =>
       published(wakeUp.pullEvents()).map((each) => each?.kind);
 
-    expect(kinds(admitted().cancel(NOON))).toContain(
+    expect(kinds(admitted().cancel('agent-gone', NOON))).toContain(
       'agents.wake-up-cancelled.v1',
     );
     expect(kinds(admitted().lapse({ began: false, at: NOON }))).toContain(

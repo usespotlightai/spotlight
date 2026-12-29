@@ -146,6 +146,7 @@ describe('RoutineTurns', () => {
         JUNO,
         chat,
         [FIRST_TURN],
+        'conversation-gone',
         NOON,
       ),
     );

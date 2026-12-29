@@ -433,7 +433,7 @@ export const lived = async (steps: readonly MoneyStep[]): Promise<Money> => {
             },
           });
 
-          if (answer === 'refused') {
+          if (answer !== 'waiting') {
             said.push('not woken');
           }
           break;

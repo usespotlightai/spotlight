@@ -413,6 +413,7 @@ export const WORK_EVENT_MAPPERS = [
       workspaceId: event.workspaceId.value,
       at: event.at.toISOString(),
       askedAt: event.askedAt.toISOString(),
+      ...(event.because ? { because: event.because } : {}),
     }),
   ),
   mapping<TaskQuestionTaken>(

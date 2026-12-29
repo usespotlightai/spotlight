@@ -1,5 +1,8 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
-import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type {
+  RequestedWakeUp,
+  WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -69,7 +72,7 @@ const tagging =
     );
 
 const questionsOf = (
-  answer: 'waiting' | 'refused' = 'waiting',
+  answer: RequestedWakeUp = 'waiting',
   teamId: TeamId = TEAM_ID,
   origin: Chat | null = null,
 ) => {
@@ -338,7 +341,7 @@ describe('TaskQuestions', () => {
   });
 
   it('leaves the question to people when the agent cannot start', async () => {
-    const { asks, stored } = questionsOf('refused');
+    const { asks, stored } = questionsOf({ refused: 'paused' });
 
     await asks();
 
@@ -349,17 +352,23 @@ describe('TaskQuestions', () => {
   it('leaves the question to people when its wake-up ends without an answer', async () => {
     const { questions, stored } = questionsOf();
 
-    await questions.wakeUpOver(JUNO, [
-      { kind: 'routine', key: 'routine:routine_1:1' },
-      { kind: 'task-asked', key: 'task-asked:task_1:4' },
-      { kind: 'task-asked' },
-    ]);
+    await questions.wakeUpOver(
+      JUNO,
+      [
+        { kind: 'routine', key: 'routine:routine_1:1' },
+        { kind: 'task-asked', key: 'task-asked:task_1:4' },
+        { kind: 'task-asked' },
+      ],
+      'said-nothing',
+    );
 
     expect(stored().firstResponder).not.toBeNull();
 
-    await questions.wakeUpOver(JUNO, [
-      { kind: 'task-asked', key: 'task-asked:task_1:0' },
-    ]);
+    await questions.wakeUpOver(
+      JUNO,
+      [{ kind: 'task-asked', key: 'task-asked:task_1:0' }],
+      'said-nothing',
+    );
 
     expect(stored().firstResponder).toBeNull();
   });
@@ -374,17 +383,17 @@ describe('TaskQuestions', () => {
         voice: Voice.agent(MILO),
       }),
     );
-    await questions.wakeUpOver(JUNO, causes);
+    await questions.wakeUpOver(JUNO, causes, 'said-nothing');
 
     expect(stored().firstResponder?.is(MILO.id)).toBe(true);
 
-    await questions.wakeUpOver(MILO.id, causes);
+    await questions.wakeUpOver(MILO.id, causes, 'said-nothing');
 
     expect(stored().firstResponder).toBeNull();
   });
 
   it('leaves the question with the agent that took it over when the one before it cannot start', async () => {
-    const { asks, changes, stored } = questionsOf('refused');
+    const { asks, changes, stored } = questionsOf({ refused: 'paused' });
 
     await changes((task) =>
       tagging(MILO)(task).takenOver({
@@ -443,7 +452,7 @@ describe('TaskQuestions', () => {
   });
 
   it('shows people when a tagged agent said nothing', async () => {
-    const { changes, stored } = questionsOf('refused');
+    const { changes, stored } = questionsOf({ refused: 'paused' });
 
     await changes(tagging(MILO));
 
