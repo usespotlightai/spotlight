@@ -673,6 +673,16 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whether the run in progress answers what a task asked, or a wake-up for that waits behind it, as behind a summary.
+  get waitedForByAQuestion(): boolean {
+    return (
+      (this.currentWakeUp?.answersAQuestion ?? false) ||
+      this.unacknowledged.some(
+        (message) => message.wakeUp?.answersAQuestion ?? false,
+      )
+    );
+  }
+
   // Whether the queued run in progress must make room for a person who waits behind it. A session that is full must be summarized first, also
   // for a person: then only the first who writes moves the run forward.
   get delaysAPerson(): boolean {

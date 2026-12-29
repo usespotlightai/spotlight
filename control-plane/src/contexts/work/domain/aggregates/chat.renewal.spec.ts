@@ -19,6 +19,7 @@ import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import {
   ChatWakeUp,
+  type WakeUpCause,
   type WakeUpTrust,
 } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
@@ -69,13 +70,17 @@ const idle = (size?: SessionSize) => {
   return size ? chat.recordSessionSize(run(1), size) : chat;
 };
 
-const wakeUp = (reference = 'wake_1', trust: WakeUpTrust = 'internal') =>
+const wakeUp = (
+  reference = 'wake_1',
+  trust: WakeUpTrust = 'internal',
+  kind: WakeUpCause['kind'] = 'routine',
+) =>
   ChatWakeUp.of({
     reference,
     trust,
     causes: [
       {
-        kind: 'routine',
+        kind,
         subject: 'Weekly dependency check',
         instruction: 'Look for old packages',
         late: false,
@@ -240,6 +245,33 @@ describe('a wake-up', () => {
     expect(chat.currentWakeUp?.reference).toBe('wake_1');
     expect(chat.waitedForByAPerson).toBe(false);
     expect(chat.requester).toBeNull();
+  });
+
+  it('is waited for by a question that it answers, or that waits behind a summary', () => {
+    const asked = wakeUp('wake_2', 'internal', 'task-asked');
+    const waiting = idle().woken(asked, SOON);
+    const both = idle().woken(wakeUp(), SOON).woken(asked, SOON);
+
+    expect(waiting.assignRun(run(2), SOON).waitedForByAQuestion).toBe(true);
+    expect(waiting.summarize(run(2), 'size').waitedForByAQuestion).toBe(true);
+    expect(both.wakeUpOver('wake_2', SOON).waitedForByAQuestion).toBe(false);
+    expect(
+      answered(waiting.assignRun(run(2), SOON), run(2)).waitedForByAQuestion,
+    ).toBe(false);
+  });
+
+  it.each([
+    'task-tagged',
+    'task-ended',
+    'routine',
+    'follow-up',
+    'resumed',
+  ] as const)('is waited for by no question when it is for %s', (kind) => {
+    const chat = idle()
+      .woken(wakeUp('wake_1', 'internal', kind), SOON)
+      .assignRun(run(2), SOON);
+
+    expect(chat.waitedForByAQuestion).toBe(false);
   });
 
   it('counts once, however often the chat hears of it', () => {
