@@ -13,6 +13,7 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { buildLogging } from '@platform/logging/logger.config';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import { subscribing } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -154,7 +155,11 @@ class FakeContext {
 const effectScope = new AsyncLocalEffectScope();
 
 const delivering = (
-  handle: (event: unknown, record?: unknown) => Promise<void>,
+  handle: (
+    event: unknown,
+    record?: unknown,
+    stopping?: AbortSignal,
+  ) => Promise<void>,
   attempts = 0,
   options: Parameters<typeof subscribing>[3] = { callsOut: false },
   clock = { now: () => NOW },
@@ -525,6 +530,7 @@ describe('EventDelivery', () => {
     expect(handle).toHaveBeenCalledExactlyOnceWith(
       {},
       { id: 'event_1', recordedAt: NOW },
+      undefined,
     );
   });
 
@@ -817,6 +823,170 @@ describe('EventDelivery', () => {
         expect.objectContaining({ err: new Error('connection terminated') }),
         'Renewing the lease of a domain event delivery; another instance may take it over while it still runs',
       );
+    });
+
+    describe('at a stop', () => {
+      const AGAIN_AFTER_MS = 10 * 60 * 1000;
+
+      const leaving = (attempts = 0) => {
+        const process = new AbortController();
+        const given = delivering(
+          async (_event, _record, stopping) => {
+            process.abort();
+
+            if (stopping?.aborted) {
+              throw new LeftAtStopError(AGAIN_AFTER_MS);
+            }
+          },
+          attempts,
+          CALLS_OUT,
+        );
+
+        return { ...given, stopping: process.signal };
+      };
+
+      it('gives back a delivery its subscriber left halfway: due when it says, with no attempt, error or report', async () => {
+        const { delivery, context, logger, reports, telemetry, stopping } =
+          leaving(DEFAULT_RETRY.maxAttempts - 1);
+
+        expect(await delivery.processDue('contexts', { stopping })).toBe(1);
+
+        expect(context.updates).toEqual([
+          LEASED,
+          { dueAt: new Date(NOW.getTime() + AGAIN_AFTER_MS) },
+        ]);
+        expect(context.leasesGuarded).toContainEqual(LEASED.dueAt);
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(reports.report).not.toHaveBeenCalled();
+        expect(telemetry.count).toHaveBeenCalledExactlyOnceWith(
+          'spotlight.outbox.deliveries',
+          expect.objectContaining({ 'spotlight.delivery.outcome': 'left' }),
+        );
+      });
+
+      it('leaves the delivery to its lease when it cannot be given back', async () => {
+        const { delivery, context, logger, reports, stopping } = leaving();
+        context.failingUpdateAt = 1;
+
+        await delivery.processDue('contexts', { stopping });
+
+        expect(context.updates).toEqual([LEASED]);
+        expect(reports.report).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ err: new Error('connection terminated') }),
+          'Giving back a domain event delivery at a stop; it is delivered again once its lease ends',
+        );
+      });
+
+      it('gives nothing back where another instance took the delivery over', async () => {
+        const { delivery, context, logger, telemetry, stopping } = leaving();
+        context.settledElsewhere = true;
+
+        await delivery.processDue('contexts', { stopping });
+
+        expect(context.updates).toEqual([LEASED]);
+        expect(telemetry.count).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ eventId: 'event_1' }),
+          'Another instance took over this domain event delivery after its lease ended',
+        );
+      });
+
+      it.each([
+        {
+          how: 'finishes',
+          failure: null,
+          settled: { deliveredAt: NOW, attempts: 1 },
+        },
+        {
+          how: 'fails',
+          failure: new Error('nobody home'),
+          settled: {
+            attempts: 1,
+            lastError: 'nobody home',
+            dueAt: new Date(NOW.getTime() + 2000),
+            deadLetteredAt: null,
+          },
+        },
+      ])(
+        'records a call that $how all the same after the stop',
+        async ({ failure, settled }) => {
+          const process = new AbortController();
+          const { delivery, context } = delivering(
+            async () => {
+              process.abort();
+
+              if (failure) {
+                throw failure;
+              }
+            },
+            0,
+            CALLS_OUT,
+          );
+
+          await delivery.processDue('contexts', { stopping: process.signal });
+
+          expect(context.updates).toEqual([LEASED, settled]);
+        },
+      );
+
+      it('counts a subscriber that leaves while nothing stops as failed', async () => {
+        const { delivery, context } = delivering(
+          async () => {
+            throw new LeftAtStopError();
+          },
+          0,
+          CALLS_OUT,
+        );
+
+        await delivery.processDue('contexts', {
+          stopping: new AbortController().signal,
+        });
+
+        expect(context.updates[1]).toMatchObject({ attempts: 1 });
+      });
+
+      it('gives back a delivery whose lease was renewed', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        let now = NOW;
+        const process = new AbortController();
+        const { delivery, context } = delivering(
+          async () => {
+            now = new Date(NOW.getTime() + LEASE_RENEWAL_MS);
+            await vi.advanceTimersByTimeAsync(LEASE_RENEWAL_MS);
+            process.abort();
+            throw new LeftAtStopError();
+          },
+          0,
+          CALLS_OUT,
+          { now: () => now },
+        );
+
+        await delivery.processDue('contexts', { stopping: process.signal });
+        vi.useRealTimers();
+
+        const renewed = new Date(now.getTime() + LEASE_MS);
+
+        expect(context.updates).toEqual([
+          LEASED,
+          { dueAt: renewed },
+          { dueAt: now },
+        ]);
+        expect(context.leasesGuarded.slice(-1)).toEqual([renewed]);
+      });
+
+      it('tells no subscriber of a stop that is handled in the claiming transaction', async () => {
+        const told: unknown[] = [];
+        const { delivery } = delivering(async (_event, _record, stopping) => {
+          told.push(stopping);
+        });
+
+        await delivery.processDue('contexts', {
+          stopping: new AbortController().signal,
+        });
+
+        expect(told).toEqual([undefined]);
+      });
     });
   });
 });

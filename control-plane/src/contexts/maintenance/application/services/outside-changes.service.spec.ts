@@ -185,6 +185,18 @@ describe('following outside changes of a line (R11-P2-82)', () => {
     expect(saved).toEqual([]);
   });
 
+  it('follows no pattern of a changed line after the one it is at once the process stops', async () => {
+    const { outside, saved } = following({
+      pattern: refusedPattern(),
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+    });
+
+    await outside.lineChanged(LINE, AbortSignal.abort());
+
+    expect(saved).toEqual([]);
+  });
+
   it('has a refused pattern wait a week at most on a scheduled search’s change, crediting its pull request', async () => {
     const waiting = await waitingPattern();
 

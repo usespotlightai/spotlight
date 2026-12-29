@@ -270,14 +270,18 @@ export class PatternFiling {
   }
 
   // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
-  async lineChanged(lineId: LineId): Promise<void> {
+  async lineChanged(lineId: LineId, stopping?: AbortSignal): Promise<void> {
     await this.refusalsLifted(lineId, () => true);
-    await this.fillSlots(lineId);
+    await this.fillSlots(lineId, stopping);
   }
 
   // The same, for the station patterns of one station, once a replay let go of the station's replay set.
-  async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
-    await this.refusalsAskedAgain({ lineId, stationId });
+  async stationReleased(
+    lineId: LineId,
+    stationId: StationId,
+    stopping?: AbortSignal,
+  ): Promise<void> {
+    await this.refusalsAskedAgain({ lineId, stationId }, stopping);
   }
 
   // What a station's refusal was decided on may have changed: a search settled, a calibration was read, a month was committed or freed, or Spotlight started with rules that may decide otherwise. Each refusal it may touch is asked again at once, so the station says afresh whether, and why, it still refuses; a refusal never outlives what it was decided on (R11-P3-27).
@@ -309,26 +313,32 @@ export class PatternFiling {
       return [at.lineId];
     }
 
-    const refused = (
+    const now = this.clock.now();
+    const asking = (
       await this.patterns.ofWorkspace(at.workspaceId, 'skip')
-    ).filter((each) => each.searchRefusal !== null);
+    ).filter(
+      (each) => each.searchRefusal !== null || each.searchAskCutOff(now),
+    );
 
     return [
       ...new Map(
-        refused.map((each) => [each.lineId.value, each.lineId]),
+        asking.map((each) => [each.lineId.value, each.lineId]),
       ).values(),
     ];
   }
 
-  // Whether any refusal was lifted. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
+  // Whether the line has searches to ask for again: a refusal was lifted here, or a stop cut off the filling after an earlier lift, which left the claim of its ask behind. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
   private async refusalsLifted(
     lineId: LineId,
     at: (pattern: Pattern) => boolean,
   ): Promise<boolean> {
     const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
+    const onLine = await this.patterns.ofLine(lineId, 'skip');
 
-    if (!(await this.patterns.ofLine(lineId, 'skip')).some(lifted)) {
-      return false;
+    if (!onLine.some(lifted)) {
+      const now = this.clock.now();
+
+      return onLine.some((each) => each.searchAskCutOff(now));
     }
 
     await this.transaction.inTransaction(async () => {
