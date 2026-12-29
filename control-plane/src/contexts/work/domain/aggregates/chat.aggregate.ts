@@ -771,7 +771,7 @@ export class Chat extends EventRecorder {
   }
 
   // Whether its agent has read text from outside here that still limits a run that nobody asked for, also while there is
-  // none. What waits doesn't count: no run can know it.
+  // none. A note that waits doesn't count, as no run can know it. A wake-up from outside counts from the start.
   get hasReadTextFromOutside(): boolean {
     return this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson;
   }

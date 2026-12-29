@@ -576,6 +576,19 @@ describe('the chats of an agent', () => {
       'Friday, elsewhere',
       'Please deploy on Friday',
     ]);
+
+    // Also what people wrote.
+    expect(
+      await replies.search(
+        [
+          { id: chat.id, until: NOW },
+          { id: other.id, until: null },
+        ],
+        SearchWords.of('friday'),
+        null,
+        10,
+      ),
+    ).toMatchObject([{ body: 'Friday, elsewhere' }]);
     expect(await replies.latest([chat.id], null, 10)).toEqual([
       {
         chatId: chat.id.value,

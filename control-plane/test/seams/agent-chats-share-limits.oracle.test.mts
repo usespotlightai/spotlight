@@ -57,6 +57,8 @@ const LATER_STEPS = [
   'another question’s thread speaks',
   'the wake-up again',
   'a person writes there',
+  // The run goes on, and works for them from then on. A limited one takes nobody in.
+  'a person joins the run there',
   'it works on there',
 ] as const;
 
@@ -140,6 +142,8 @@ interface Now {
   readonly finds: readonly string[];
   // What the team turned down.
   readonly learns: readonly string[];
+  // Whose words a run finds that the main chat starts by itself.
+  readonly mainFinds: readonly string[];
 }
 
 // What the run there may do, and whose words it finds, once the wake-up started it and after each later step.
@@ -147,6 +151,8 @@ const owed = (history: History): readonly Now[] => {
   const { place, before, later } = history;
   const alone = isLimitedAt(history) ? LIMITED : ALL;
   let forAPerson = false;
+  // A person wrote to a limited run, which takes nobody in. The next run works for them.
+  let personWaits = false;
   const said = new Set<Words>(
     before.some((step) => step === 'hears a person' || step === 'works alone')
       ? ['main, before']
@@ -163,6 +169,9 @@ const owed = (history: History): readonly Now[] => {
         (each === 'proposed before' || place !== 'question' || forAPerson),
     ),
     may: forAPerson ? ALL : alone,
+    mainFinds: WORDS.filter(
+      (each) => said.has(each) && (each !== 'here' || place === 'question'),
+    ),
     finds: WORDS.filter(
       (each) =>
         said.has(each) &&
@@ -178,8 +187,13 @@ const owed = (history: History): readonly Now[] => {
         case 'a person writes there':
         case 'it works on there':
           // The run before it is over, and said something.
-          forAPerson = step === 'a person writes there';
+          forAPerson = step === 'a person writes there' || personWaits;
+          personWaits = false;
           said.add('here');
+          break;
+        case 'a person joins the run there':
+          personWaits = !forAPerson && isLimitedAt(history);
+          forAPerson = !personWaits;
           break;
         case 'hears a person':
           said.add('main, later');
@@ -365,18 +379,18 @@ const lived = async ({ place, before, later }: History) => {
     }),
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
   );
-  const asking = (): AgentToolContext =>
+  const asking = (chat = there()): AgentToolContext =>
     partial<AgentToolContext>({
-      runId: present(there().currentRunId).value,
+      runId: present(chat.currentRunId).value,
       agentId: 'juno',
       workspaceId: WORKSPACE.value,
-      chatId: there().id.value,
+      chatId: chat.id.value,
       teamId: TEAM.value,
       requester: null,
     });
-  const found = async (): Promise<readonly string[]> => {
+  const found = async (chat = there()): Promise<readonly string[]> => {
     const answer = JSON.stringify(
-      await searching.call(asking(), { words: 'friday' }),
+      await searching.call(asking(chat), { words: 'friday' }),
     );
 
     return WORDS.filter((each) => answer.includes(JSON.stringify(each)));
@@ -400,7 +414,19 @@ const lived = async ({ place, before, later }: History) => {
 
     return PROPOSALS.filter((each) => answer.includes(JSON.stringify(each)));
   };
+  const foundInMain = async (): Promise<readonly string[]> => {
+    const idle = main();
+
+    await keep(planned(idle).assignRun(RunId.of('run_main'), now()));
+
+    const finds = await found(main());
+
+    await keep(idle);
+
+    return finds;
+  };
   const seenNow = async (): Promise<Now> => ({
+    mainFinds: await foundInMain(),
     learns: await learned(),
     may: allowedIn(there()),
     finds: await found(),
@@ -427,6 +453,18 @@ const lived = async ({ place, before, later }: History) => {
         speaks(there().id.value, 'here');
         await keep(starts(ends(hears(there(), true, false))));
         break;
+      case 'a person joins the run there': {
+        const joined = says(there());
+
+        await keep(
+          joined.acknowledgeUpTo(
+            present(joined.currentRunId),
+            present(joined.messages[joined.messages.length - 1]).position,
+            now(),
+          ),
+        );
+        break;
+      }
       case 'is told':
       case 'hears a person':
         await inMain(step);
@@ -451,9 +489,9 @@ oracleProperty({
   id: 'agent-chats-share-limits',
   law: {
     statement:
-      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. The same goes for the proposals that the team turned down, wherever they were made. A run for a person finds all of it. A thread about something outside is always limited, and a private chat never is because of the main chat.',
+      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. The same goes for the proposals that the team turned down, wherever they were made. A run for a person finds all of it, also once the person joins a run that woke by itself. A limited run takes nobody in, and the next one works for them. A run of the main chat finds all that was said in the threads of questions. A thread about something outside is always limited, and a private chat never is because of the main chat.',
     authority:
-      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsFromElsewhereUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
+      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' Chat.joiningRun: 'One that reads text from outside stays closed to people.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsFromElsewhereUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
     limits:
       'One agent with one question, four tools, and runs in the main chat that end before the question comes. Of the other ways to read what a chat left behind, as artifacts, open tasks and the notebook, nothing is said here. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
   },

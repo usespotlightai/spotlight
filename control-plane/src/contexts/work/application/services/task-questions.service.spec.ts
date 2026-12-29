@@ -324,27 +324,36 @@ describe('TaskQuestions', () => {
     });
   });
 
-  it('asks in the team chat, not in a thread that only heard from outside, so that the agent can answer', async () => {
-    const { asks, changes, request } = questionsOf(
-      'waiting',
-      TEAM_ID,
-      chatIn(THREAD).heard({
-        task: TaskId.of('task_9'),
-        body: ChatMessageBody.of('A reviewer from outside commented.'),
-        at: START,
-        wakes: false,
-        fromOutside: true,
-      }),
-    );
+  it.each([
+    ['heard', false],
+    // Its next run would read it.
+    ['still has to read', true],
+  ])(
+    'asks in the team chat, not in a thread that %s only text from outside, so that the agent can answer',
+    async (_, wakes) => {
+      const { asks, changes, request } = questionsOf(
+        'waiting',
+        TEAM_ID,
+        chatIn(THREAD).heard({
+          task: TaskId.of('task_9'),
+          body: ChatMessageBody.of('A reviewer from outside commented.'),
+          at: START,
+          wakes,
+          fromOutside: true,
+        }),
+      );
 
-    await asks();
-    await changes(tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' })));
+      await asks();
+      await changes(
+        tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' })),
+      );
 
-    expect(request.mock.calls.map(([each]) => each.place)).toEqual([
-      { kind: 'main' },
-      { kind: 'main' },
-    ]);
-  });
+      expect(request.mock.calls.map(([each]) => each.place)).toEqual([
+        { kind: 'main' },
+        { kind: 'main' },
+      ]);
+    },
+  );
 
   it('leaves the question to people when the agent cannot start', async () => {
     const { asks, stored } = questionsOf({ refused: 'paused' });
