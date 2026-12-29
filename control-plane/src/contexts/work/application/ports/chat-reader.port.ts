@@ -15,6 +15,7 @@ import type { ChatRunPurpose } from '@work/domain/value-objects/chat-run-purpose
 import type { ChatScopeKind } from '@work/domain/value-objects/chat-scope.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { LookSkippedReason } from '@work/domain/value-objects/skipped-look.vo';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 
 export const CHAT_READER = Symbol('CHAT_READER');
@@ -107,6 +108,14 @@ interface ChatRenewalView {
   readonly summary: string;
 }
 
+interface ChatSkippedLookView {
+  readonly because: LookSkippedReason;
+  readonly tasks: readonly {
+    readonly id: string;
+    readonly title: string;
+  }[];
+}
+
 interface ChatApprovalView extends InboxApproval {
   readonly decidedBy: ChatAuthorView | null;
   readonly reason: string | null;
@@ -127,6 +136,8 @@ interface ChatMessageView {
   readonly taskEnding: ChatTaskEndingView | null;
   readonly wakeUp: ChatWakeUpView | null;
   readonly renewal: ChatRenewalView | null;
+  // The completed tasks that the agent did not look at, and why.
+  readonly skippedLook: ChatSkippedLookView | null;
   // The call that waits for a person, or what they decided.
   readonly approval: ChatApprovalView | null;
 }

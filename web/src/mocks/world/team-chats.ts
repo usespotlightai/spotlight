@@ -159,6 +159,7 @@ export const messageBy = (
   taskEnding: null,
   wakeUp: null,
   renewal: null,
+  skippedLook: null,
   approval: null,
 });
 
@@ -191,6 +192,7 @@ export const proposalAt = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   };
 };
@@ -215,6 +217,7 @@ const proposed = (
   taskEnding: null,
   wakeUp: null,
   renewal: null,
+  skippedLook: null,
   approval: null,
 });
 
@@ -527,12 +530,10 @@ const proposalStatesChat = (): ChatRecord => {
           ),
           replacedBy: 4,
         }),
-        proposed(
-          2,
-          'run_chat_proposal_states_1',
-          secondsAfter(proposedAt, 2),
-          proposal('Log every rejected webhook', 'dismissed'),
-        ),
+        proposed(2, 'run_chat_proposal_states_1', secondsAfter(proposedAt, 2), {
+          ...proposal('Log every rejected webhook', 'dismissed'),
+          dismissedBecause: 'Our logs are already too noisy',
+        }),
         messageBy(
           SAM,
           3,
@@ -630,6 +631,7 @@ const pullRequestChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
         {
@@ -647,6 +649,7 @@ const pullRequestChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
       ],
@@ -855,6 +858,7 @@ const failedRunChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
       ],

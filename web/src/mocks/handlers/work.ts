@@ -13,6 +13,7 @@ import type {
   PublicChangeStackResponseDto,
   SendMessageRequestDto,
   TaskResponseDto,
+  DismissProposalRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
@@ -320,20 +321,28 @@ const taskProposalHandlers: RequestHandler[] = [
     return noContent();
   }),
 
-  api.post(`${PROPOSAL}/dismissal`, ({ params }) => {
-    const entry = taskProposalOf(String(params.taskId), Number(params.number));
+  api.post<DismissProposalRequestDto>(
+    `${PROPOSAL}/dismissal`,
+    async ({ params, request }) => {
+      const entry = taskProposalOf(
+        String(params.taskId),
+        Number(params.number),
+      );
 
-    if (!entry) {
-      return notFound();
-    }
-    if (entry.proposal.state !== 'open') {
-      return problem(409, 'Sorry, that proposal was already decided.');
-    }
-    entry.proposal.state = 'dismissed';
-    askedAgain(String(params.taskId), entry.runId);
+      if (!entry) {
+        return notFound();
+      }
+      if (entry.proposal.state !== 'open') {
+        return problem(409, 'Sorry, that proposal was already decided.');
+      }
+      const { because } = await request.json();
+      entry.proposal.state = 'dismissed';
+      entry.proposal.dismissedBecause = nonEmpty(because) ? because : null;
+      askedAgain(String(params.taskId), entry.runId);
 
-    return noContent();
-  }),
+      return noContent();
+    },
+  ),
 
   api.delete(`${PROPOSAL}/dismissal`, ({ params }) => {
     const entry = taskProposalOf(String(params.taskId), Number(params.number));
@@ -349,6 +358,7 @@ const taskProposalHandlers: RequestHandler[] = [
     }
     entry.proposal.state = 'open';
     entry.proposal.replacedBy = null;
+    entry.proposal.dismissedBecause = null;
     askedAgain(String(params.taskId), entry.runId);
 
     return noContent();

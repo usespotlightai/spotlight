@@ -46,6 +46,7 @@ export const taskProposal = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     replacedBy: integer('replaced_by'),
+    dismissedBecause: text('dismissed_because'),
   },
   (table) => [
     primaryKey({ columns: [table.taskId, table.number] }),
@@ -53,6 +54,10 @@ export const taskProposal = pgTable(
     check(
       'task_proposal_created_names_a_task',
       sql`(${table.state}::text = 'created') = (${table.createdTaskId} is not null)`,
+    ),
+    check(
+      'task_proposal_only_dismissed_has_a_reason',
+      sql`${table.dismissedBecause} is null or ${table.state}::text = 'dismissed'`,
     ),
     index('task_proposal_run_idx').on(table.taskId, table.runId),
   ],

@@ -14,6 +14,7 @@ type DismissProposalInput = {
   teamId: string;
   chatId: string;
   position: number;
+  because: string;
 };
 
 export function useDismissProposal(): UseMutationResult<
@@ -25,9 +26,15 @@ export function useDismissProposal(): UseMutationResult<
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ teamId, chatId, position }: DismissProposalInput) => {
+    mutationFn: async ({
+      teamId,
+      chatId,
+      position,
+      because,
+    }: DismissProposalInput) => {
       const { response } = await dismissProposal({
         path: { teamId, chatId, position },
+        body: { because },
         throwOnError: true,
       });
       await refreshAfterWrite(queryClient, response, [

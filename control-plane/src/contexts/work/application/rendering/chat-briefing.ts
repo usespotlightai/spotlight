@@ -8,6 +8,7 @@ import { ConfiguringSpotlight } from '@work/application/rendering/configuring-sp
 import { Learned } from '@work/application/rendering/learned';
 import { Moment } from '@work/application/rendering/moment';
 import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
+import { SkippedLooks } from '@work/application/rendering/skipped-looks';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TaskEndings } from '@work/application/rendering/task-endings';
 import { TeamLines } from '@work/application/rendering/team-lines';
@@ -161,7 +162,7 @@ const proposedSoFar = (
         );
         const station = line?.stationAt(proposal.placement.stationId);
 
-        return `${number}. ${proposal.title.value} (${station?.name.value ?? 'a station that is gone'}, ${proposal.state})`;
+        return `${number}. ${proposal.title.value} (${station?.name.value ?? 'a station that is gone'}, ${proposal.state}${proposal.dismissedBecause ? `: ${JSON.stringify(proposal.dismissedBecause.value)}` : ''})`;
       })
       .join('\n'),
   ].join('\n\n');
@@ -245,6 +246,32 @@ const words = (message: ChatMessage, chat: Chat, people: ChatPeople): string =>
         .filter(Boolean)
         .join('\n\n');
 
+// The looks that it skipped are one message, in the place of the last.
+const allWords = (
+  messages: readonly ChatMessage[],
+  chat: Chat,
+  people: ChatPeople,
+): string[] => {
+  const skipped = messages.filter((message) => message.skippedLook !== null);
+  const last = skipped.slice(-1)[0];
+
+  return messages
+    .filter((message) => message.skippedLook === null || message === last)
+    .map((message) =>
+      message === last
+        ? [
+            cameAt(message, chat),
+            FROM_SPOTLIGHT,
+            SkippedLooks.told(
+              skipped.flatMap(({ skippedLook }) => skippedLook ?? []),
+            ),
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        : words(message, chat, people),
+    );
+};
+
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
 
@@ -279,6 +306,7 @@ export const ChatBriefing = {
           !(message.tellsFromOutside && message.unacknowledged)) ||
         message.kind === 'task-ended' ||
         message.kind === 'noted' ||
+        message.kind === 'look-skipped' ||
         ((message.kind === 'greeting' ||
           message.kind === 'wake-up' ||
           message.kind === 'decided') &&
@@ -312,7 +340,7 @@ export const ChatBriefing = {
       input.startedFrom ? startedFrom(input.startedFrom) : null,
       [
         '## Their messages',
-        ...messages.map((each) => words(each, input.chat, input.people)),
+        ...allWords(messages, input.chat, input.people),
       ].join('\n\n'),
       input.chat.purpose === 'summarizing' ? RenewalBriefing.request : null,
     ]
@@ -331,9 +359,11 @@ export const ChatBriefing = {
     return {
       value: [
         cameAt(message, chat),
-        message.kind === 'noted' ? FROM_SPOTLIGHT : null,
+        message.kind === 'noted' || message.skippedLook ? FROM_SPOTLIGHT : null,
         nonEmpty(author) ? writtenBy(author) : null,
-        message.body.value,
+        message.skippedLook
+          ? SkippedLooks.told([message.skippedLook])
+          : message.body.value,
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -355,7 +385,7 @@ export const ChatBriefing = {
 
     return [
       firstTraces ? Traced.reading : null,
-      ...delivered.map((each) => words(each, chat, people)),
+      ...allWords(delivered, chat, people),
     ]
       .filter(Boolean)
       .join('\n\n');

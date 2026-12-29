@@ -4,6 +4,8 @@ import {
   ChatPullRequestResponseDto,
   ChatApprovalResponseDto,
   ChatRenewalResponseDto,
+  ChatSkippedLookResponseDto,
+  ChatUnseenTaskResponseDto,
   ChatTaskEndingResponseDto,
   ChatWakeUpCauseResponseDto,
   ChatWakeUpResponseDto,
@@ -115,6 +117,13 @@ export const ChatHttpMapper = {
               new ChatRenewalResponseDto(
                 message.renewal.reason,
                 message.renewal.summary,
+              ),
+            message.skippedLook &&
+              new ChatSkippedLookResponseDto(
+                message.skippedLook.because,
+                message.skippedLook.tasks.map(
+                  (each) => new ChatUnseenTaskResponseDto(each.id, each.title),
+                ),
               ),
             message.approval &&
               new ChatApprovalResponseDto(

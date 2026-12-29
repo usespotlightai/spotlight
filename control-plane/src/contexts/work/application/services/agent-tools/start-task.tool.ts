@@ -22,6 +22,8 @@ import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 const BECAUSE: Readonly<Record<InitiativeRefusal, string>> = {
   'woken-from-outside':
     'Text from outside your team started this run, so you can only propose tasks.',
+  'only-looks-back':
+    'You looked back at completed tasks by yourself, so a person decides on each task.',
   'only-proposes':
     'Your team lets you only propose tasks that nobody asked for.',
   'other-line':

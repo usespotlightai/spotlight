@@ -25,7 +25,10 @@ import type { TaskPolicy } from '@work/domain/services/agent-initiative';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import {
+  ChatWakeUp,
+  type WakeUpCause,
+} from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it } from 'vitest';
@@ -83,7 +86,10 @@ const askedBy = (...people: readonly (typeof PEOPLE)['leon'][]) =>
     ),
   );
 
-const woken = (trust: 'internal' | 'external' = 'internal') =>
+const woken = (
+  trust: 'internal' | 'external' = 'internal',
+  kind: WakeUpCause['kind'] = 'routine',
+) =>
   running(
     main().woken(
       ChatWakeUp.of({
@@ -91,7 +97,7 @@ const woken = (trust: 'internal' | 'external' = 'internal') =>
         trust,
         causes: [
           {
-            kind: 'routine',
+            kind,
             subject: 'Check main',
             instruction: null,
             late: false,
@@ -247,5 +253,14 @@ describe('StartAgentTasks', () => {
     expect(proposing.onlyProposed).toBe('only-proposes');
     expect(full.accepted).toBeUndefined();
     expect(full.onlyProposed).toBe('enough-open');
+  });
+
+  it('only proposes what it finds when it looks back at a task, whatever its team allows', async () => {
+    const { accepted, onlyProposed } = await startIn(
+      woken('internal', 'team-task-ended'),
+    );
+
+    expect(onlyProposed).toBe('only-looks-back');
+    expect(accepted).toBeUndefined();
   });
 });

@@ -359,4 +359,24 @@ describe('Task, a close that decides and was told before the last one', () => {
 
     expect(late.ownedPullRequests).toEqual(merged.ownedPullRequests);
   });
+
+  it('calls for a look back when the merge that is told completes it, before the merge is recorded', () => {
+    const completedBy = (merged: boolean) => {
+      const closed = { url: API, merged, at: SECOND };
+
+      return reactedTo(waiting(), {
+        ...NOTE,
+        kind: 'moves',
+        to: LINE.completed,
+        why: 'A pull request closed.',
+        happening: closeHappening(merged),
+        closed,
+        asks: null,
+      });
+    };
+
+    expect(completedBy(true).finished).toBe(true);
+    expect(completedBy(true).callsForALookBack(LINE)).toBe(true);
+    expect(completedBy(false).callsForALookBack(LINE)).toBe(false);
+  });
 });

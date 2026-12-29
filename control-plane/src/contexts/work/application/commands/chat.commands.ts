@@ -72,6 +72,7 @@ export class DismissProposalCommand {
     readonly chatId: string,
     readonly position: number,
     readonly dismissedBy: string,
+    readonly because: string | null = null,
   ) {}
 }
 

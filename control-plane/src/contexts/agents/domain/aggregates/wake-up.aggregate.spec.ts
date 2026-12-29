@@ -50,6 +50,24 @@ describe('WakeUp', () => {
     ]);
   });
 
+  it('never looks back in the same run as other work', () => {
+    const look = causeOf('look', 'team-task-ended');
+    const looking = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: look,
+      at: NOON,
+    });
+
+    expect(looking.queue).not.toBe(waiting().queue);
+    expect(() => waiting().join(look, NOON)).toThrow(/look back/);
+    expect(() => looking.join(causeOf('b'), NOON)).toThrow(/look back/);
+    expect(
+      looking.join(causeOf('more', 'team-task-ended'), NOON).causes,
+    ).toHaveLength(2);
+  });
+
   it('takes no more causes once it may begin', () => {
     expect(() => admitted().join(causeOf('b'), NOON)).toThrow(/while admitted/);
   });

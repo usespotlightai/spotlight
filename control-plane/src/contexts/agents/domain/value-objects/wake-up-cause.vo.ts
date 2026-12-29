@@ -5,6 +5,7 @@ export const WAKE_UP_CAUSES = [
   'task-tagged',
   'task-asked',
   'task-ended',
+  'team-task-ended',
   'routine',
   'follow-up',
   'resumed',
@@ -53,6 +54,11 @@ export class WakeUpCause {
   /** A person asked for it, so it is no work that the agent starts by itself. */
   get isByPerson(): boolean {
     return this.kind === 'task-tagged';
+  }
+
+  /** Its run may only read and propose, so it shares no run with work that may do more. */
+  get isLookBack(): boolean {
+    return this.kind === 'team-task-ended';
   }
 
   equals(other: WakeUpCause): boolean {

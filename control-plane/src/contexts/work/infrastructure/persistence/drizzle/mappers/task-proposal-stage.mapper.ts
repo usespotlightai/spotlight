@@ -3,6 +3,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { ProposalStage } from '@work/domain/entities/task-proposal.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
+import { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 
 export interface StoredProposalStage {
@@ -11,6 +12,7 @@ export interface StoredProposalStage {
   readonly taskId: string | null;
   readonly decidedAt: Date | null;
   readonly replacedBy: number | null;
+  readonly dismissedBecause: string | null;
 }
 
 const inconsistent = (problem: string): InconsistentStateError =>
@@ -52,6 +54,10 @@ export const proposalStageOf = (stored: StoredProposalStage): ProposalStage => {
     throw inconsistent(`is ${state} and names a proposal that replaced it`);
   }
 
+  if (state !== 'dismissed' && nonEmpty(stored.dismissedBecause)) {
+    throw inconsistent(`is ${state} with a reason why it was dismissed`);
+  }
+
   switch (state) {
     case 'open':
       if (decidedAt) {
@@ -76,7 +82,12 @@ export const proposalStageOf = (stored: StoredProposalStage): ProposalStage => {
         replacedBy: laterOf(stored.position, stored.replacedBy),
       };
     case 'accepted':
-    case 'dismissed':
       return { kind: state, decidedAt: decidedAtOf(state, decidedAt) };
+    case 'dismissed':
+      return {
+        kind: state,
+        decidedAt: decidedAtOf(state, decidedAt),
+        because: DismissalReason.fromInput(stored.dismissedBecause),
+      };
   }
 };

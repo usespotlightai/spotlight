@@ -454,6 +454,7 @@ export class DrizzleChatReader implements ChatReaderPort {
                 blockedBy: proposal.blockedBy ?? [],
                 blockedByTasks: proposal.blockedByTasks ?? [],
                 replacedBy: proposal.replacedBy ?? null,
+                dismissedBecause: proposal.dismissedBecause ?? null,
               },
               (position) => {
                 const earlier = messages.find(
@@ -504,6 +505,10 @@ export class DrizzleChatReader implements ChatReaderPort {
           renewal: message.renewal && {
             reason: message.renewal.reason,
             summary: message.renewal.summary,
+          },
+          skippedLook: message.skippedLook && {
+            because: message.skippedLook.because,
+            tasks: message.skippedLook.tasks,
           },
           approval: approval && {
             ...approval,

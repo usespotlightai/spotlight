@@ -26,7 +26,7 @@ export const sharedChatNoticeAt = (
   person: UserId,
   ofPrivate: SQL<Date | null>,
 ): SQL<Date | null> =>
-  sql<Date | null>`case when ${chat.scope} = 'private' then ${ofPrivate} else greatest(${chat.lastWordsAt}, (select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" not in ('greeting', 'noted', 'wake-up', 'renewed', 'decided') and "chat_message"."author_id" is distinct from ${person.value})) end`.mapWith(
+  sql<Date | null>`case when ${chat.scope} = 'private' then ${ofPrivate} else greatest(${chat.lastWordsAt}, (select max("chat_message"."at") from "chat_message" where "chat_message"."chat_id" = "chat"."id" and "chat_message"."kind" not in ('greeting', 'noted', 'wake-up', 'renewed', 'look-skipped', 'decided') and "chat_message"."author_id" is distinct from ${person.value})) end`.mapWith(
     (value: string) => new Date(value),
   );
 

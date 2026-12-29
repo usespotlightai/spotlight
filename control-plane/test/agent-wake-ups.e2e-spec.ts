@@ -205,6 +205,27 @@ describe('what an agent starts by itself (e2e)', () => {
     expect(await inState('waiting')).toHaveLength(0);
   });
 
+  it('keeps a look back at completed tasks apart from other work in the same chat', async () => {
+    const chat = chatOf(seat.member);
+
+    await wakeFor('first', chat);
+    await oneIn('admitted');
+    await wakeFor('plan', chat, 'routine');
+    await wakeFor('look', chat, 'team-task-ended');
+    await wakeFor('another look', chat, 'team-task-ended');
+
+    expect(await inState('waiting')).toHaveLength(2);
+  });
+
+  it('lets a look back of a paused agent wait, so that its refusal is heard with the reason', async () => {
+    const chat = chatOf(seat.member);
+
+    await http(seat.member, 'put', `agents/${agentId.value}/pause`).expect(204);
+    expect(await wakeFor('other work', chat)).toBe('refused');
+    expect(await wakeFor('look', chat, 'team-task-ended')).toBe('waiting');
+    await oneIn('refused');
+  });
+
   it('takes a newer run for a wake-up, and does not end with the run it replaced', async () => {
     await wakeFor('one', chatOf(seat.member));
     const wakeUp = await oneIn('admitted');
@@ -471,6 +492,7 @@ describe('what an agent starts by itself (e2e)', () => {
 
     expect((await settings()).standing).toBe('at-ceiling');
     expect(await wakeFor('still', chat)).toBe('refused');
+    expect(await wakeFor('look', chat, 'team-task-ended')).toBe('waiting');
     expect(
       bodyOf<object>(
         await http(

@@ -13,7 +13,7 @@ import type { JournalledRun, RunJournal } from '@/lib/inbox';
 import type { Person } from '@/lib/person';
 import { busy, type TeamAgent } from '@/lib/team-agent';
 
-type LineKind = 'task-ended' | 'woke' | 'checked' | 'renewed';
+type LineKind = 'task-ended' | 'woke' | 'checked' | 'look-skipped' | 'renewed';
 
 export type AgentMoment = Exclude<
   ChatMoment,
@@ -54,6 +54,7 @@ const isLine = (moment: ChatMoment): moment is LineMoment =>
   moment.kind === 'task-ended' ||
   moment.kind === 'woke' ||
   moment.kind === 'checked' ||
+  moment.kind === 'look-skipped' ||
   moment.kind === 'renewed';
 
 // What an agent says has no place of its own, so a thread about it starts from what it answered.

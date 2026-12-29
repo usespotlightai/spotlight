@@ -3,6 +3,7 @@ import {
   CHAT_MESSAGE_KIND_NAMES,
   CHAT_RENEWAL_REASON_NAMES,
   CHAT_RUN_PURPOSE_NAMES,
+  LOOK_SKIPPED_REASON_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
   CHAT_SCOPE_NAMES,
   TASK_ENDING_STATE_NAMES,
@@ -382,6 +383,37 @@ export class ChatRenewalResponseDto {
   }
 }
 
+export class ChatUnseenTaskResponseDto {
+  @ApiProperty({ example: 'task_1' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Remove the old login' })
+  readonly title: string;
+
+  constructor(id: string, title: string) {
+    this.id = id;
+    this.title = title;
+  }
+}
+
+export class ChatSkippedLookResponseDto {
+  @ApiProperty({
+    enum: LOOK_SKIPPED_REASON_NAMES,
+    example: 'paused',
+    description:
+      'Why the agent did not look: it was paused, or at its monthly ceiling',
+  })
+  readonly because: string;
+
+  @ApiProperty({ type: ChatUnseenTaskResponseDto, isArray: true })
+  readonly tasks: readonly ChatUnseenTaskResponseDto[];
+
+  constructor(because: string, tasks: readonly ChatUnseenTaskResponseDto[]) {
+    this.because = because;
+    this.tasks = tasks;
+  }
+}
+
 export class ChatApprovalResponseDto extends InboxApprovalResponseDto {
   @ApiProperty({
     type: InboxAuthorResponseDto,
@@ -416,7 +448,7 @@ export class ChatMessageResponseDto {
     enum: CHAT_MESSAGE_KIND_NAMES,
     example: 'message',
     description:
-      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, or approval the agent asks for. A failed message holds the reason the run gave in its body.',
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body.',
   })
   readonly kind: string;
 
@@ -486,6 +518,14 @@ export class ChatMessageResponseDto {
   readonly renewal: ChatRenewalResponseDto | null;
 
   @ApiProperty({
+    type: ChatSkippedLookResponseDto,
+    nullable: true,
+    description:
+      'The completed tasks whose related work the agent did not look for, on a look-skipped message',
+  })
+  readonly skippedLook: ChatSkippedLookResponseDto | null;
+
+  @ApiProperty({
     type: ChatApprovalResponseDto,
     nullable: true,
     description:
@@ -508,6 +548,7 @@ export class ChatMessageResponseDto {
     taskEnding: ChatTaskEndingResponseDto | null,
     wakeUp: ChatWakeUpResponseDto | null,
     renewal: ChatRenewalResponseDto | null,
+    skippedLook: ChatSkippedLookResponseDto | null,
     approval: ChatApprovalResponseDto | null,
   ) {
     this.position = position;
@@ -524,6 +565,7 @@ export class ChatMessageResponseDto {
     this.taskEnding = taskEnding;
     this.wakeUp = wakeUp;
     this.renewal = renewal;
+    this.skippedLook = skippedLook;
     this.approval = approval;
   }
 }

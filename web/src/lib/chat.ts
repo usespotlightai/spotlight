@@ -30,6 +30,8 @@ export type ChatApproval = NonNullable<ChatMessage['approval']>;
 
 type ChatWakeUp = NonNullable<ChatMessage['wakeUp']>;
 
+export type ChatSkippedLook = NonNullable<ChatMessage['skippedLook']>;
+
 export type ChatRenewal = NonNullable<ChatMessage['renewal']>;
 
 export type SharedTrace = ChatTraceResponseDto;
@@ -176,6 +178,12 @@ export type ChatMoment =
       readonly checks: readonly QuietCheck[];
     }
   | {
+      readonly kind: 'look-skipped';
+      readonly key: string;
+      readonly at: string;
+      readonly look: ChatSkippedLook;
+    }
+  | {
       readonly kind: 'renewed';
       readonly key: string;
       readonly at: string;
@@ -232,8 +240,15 @@ const wokenMoment = (
     : null;
 };
 
-// Checks in a row are one line.
-const withChecksJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
+// A task that was reopened can be completed more than once.
+const eachOnce = (
+  tasks: ChatSkippedLook['tasks'],
+): ChatSkippedLook['tasks'] => [
+  ...new Map(tasks.map((task) => [task.id, task])).values(),
+];
+
+// Checks in a row are one line, and so are looks skipped for the same reason.
+const withLinesJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
   const joined: ChatMoment[] = [];
 
   for (const moment of moments) {
@@ -243,6 +258,18 @@ const withChecksJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
       joined.splice(-1, 1, {
         ...last,
         checks: last.checks.concat(moment.checks),
+      });
+    } else if (
+      last?.kind === 'look-skipped' &&
+      moment.kind === 'look-skipped' &&
+      last.look.because === moment.look.because
+    ) {
+      joined.splice(-1, 1, {
+        ...last,
+        look: {
+          ...last.look,
+          tasks: eachOnce(last.look.tasks.concat(moment.look.tasks)),
+        },
       });
     } else {
       joined.push(moment);
@@ -254,7 +281,7 @@ const withChecksJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
 
 const momentOf = (message: ChatMessage): ChatMoment | null => {
   const key = `message:${message.position}`;
-  const { at, approval, wakeUp, renewal } = message;
+  const { at, approval, wakeUp, renewal, skippedLook } = message;
 
   if (NOT_SHOWN.has(message.kind)) {
     return null;
@@ -276,6 +303,15 @@ const momentOf = (message: ChatMessage): ChatMoment | null => {
 
   if (wakeUp) {
     return wokenMoment(message, wakeUp);
+  }
+
+  if (skippedLook) {
+    return {
+      kind: 'look-skipped',
+      key,
+      at,
+      look: { ...skippedLook, tasks: eachOnce(skippedLook.tasks) },
+    };
   }
 
   if (renewal) {
@@ -426,7 +462,7 @@ export const momentsOf = (
   // The run in progress, whose journal comes by itself.
   running: string | null = null,
 ): ChatMoment[] =>
-  withChecksJoined(
+  withLinesJoined(
     [
       ...messages.flatMap((message) => momentOf(message) ?? []),
       ...journals.flatMap((journal) => worked(journal, messages, runs)),
@@ -582,6 +618,7 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
       taskEnding: null,
       wakeUp: null,
       renewal: null,
+      skippedLook: null,
       approval: null,
     },
   ],

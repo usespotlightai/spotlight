@@ -13,6 +13,7 @@ export class DismissTaskProposalCommand {
     readonly taskId: string,
     readonly number: number,
     readonly userId: string,
+    readonly because: string | null = null,
   ) {}
 }
 

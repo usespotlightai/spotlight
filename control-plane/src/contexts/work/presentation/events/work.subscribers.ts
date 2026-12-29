@@ -149,6 +149,7 @@ import { NOTICED_TASK_EVENT_KINDS } from '@work/application/mappers/bindable-tas
 import type { AgentChats } from '@work/application/services/agent-chats.service';
 import type { AgentInbox } from '@work/application/services/agent-inbox.service';
 import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import type { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
@@ -188,6 +189,7 @@ import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
+import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -247,6 +249,7 @@ export const workSubscribers = (reactions: {
   agentWakeUps: AgentWakeUps;
   agentInbox: AgentInbox;
   taskQuestions: TaskQuestions;
+  lookBack: LookBackAtTasks;
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   artifacts: LetGoArtifacts;
@@ -391,6 +394,11 @@ export const workSubscribers = (reactions: {
     [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
     (event) => reactions.taskQuestions.wakeUpOver(event.causes),
     { callsOut: true },
+  ),
+  subscribing<WakeUpRefusedIntegrationEvent>(
+    'work.tell-chat-of-skipped-look',
+    [WAKE_UP_REFUSED],
+    (event) => reactions.lookBack.onRefused(event),
   ),
   subscribing<WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent>(
     'work.drop-wake-up-that-is-over',
@@ -751,6 +759,12 @@ export const workSubscribers = (reactions: {
     'work.release-tasks-blocked-by-deleted-task',
     ['task.deleted'],
     (event) => reactions.blockedTasks.onDeleted(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskFinished | TaskPullRequestClosed>(
+    'work.look-back-at-finished-task',
+    ['task.finished', 'task.pull-request-closed'],
+    (event) => reactions.lookBack.onFinishedOrMerged(event),
     { callsOut: true },
   ),
   subscribing<TaskFinished | TaskReopened>(

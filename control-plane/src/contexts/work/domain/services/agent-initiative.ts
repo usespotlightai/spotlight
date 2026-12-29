@@ -1,4 +1,5 @@
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 
 // After this many tasks of its own that nobody touched, an agent asks again.
 export const UNTOUCHED_AT_MOST = 10;
@@ -10,7 +11,7 @@ export interface TaskPolicy {
 }
 
 export type InitiativeRefusal =
-  | 'woken-from-outside'
+  | UnattendedLimit
   | 'only-proposes'
   | 'other-line'
   | 'enough-open'

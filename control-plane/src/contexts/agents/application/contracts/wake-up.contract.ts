@@ -13,6 +13,8 @@ export type WakeUpCauseKind =
   | 'task-tagged'
   | 'task-asked'
   | 'task-ended'
+  // A task that the agent does not follow. It only looks what the task leaves behind.
+  | 'team-task-ended'
   | 'routine'
   | 'follow-up'
   | 'resumed';

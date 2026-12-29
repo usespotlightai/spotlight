@@ -90,6 +90,37 @@ describe('agentEntriesOf', () => {
       moment: { kind: 'checked', checks: [{}, {}] },
     });
   });
+
+  it('joins looks that were skipped for the same reason, and names each task once', () => {
+    const skipped = (
+      position: number,
+      because: 'paused' | 'at-ceiling',
+      task = position,
+    ) => ({
+      ...messageBy(null, position, '', AT),
+      kind: 'look-skipped' as const,
+      skippedLook: {
+        because,
+        tasks: [{ id: `task_${task}`, title: 'Remove the old login' }],
+      },
+    });
+
+    expect(
+      entries(
+        [
+          skipped(0, 'paused'),
+          skipped(1, 'paused'),
+          skipped(3, 'paused', 0),
+          skipped(2, 'at-ceiling'),
+        ],
+        [],
+        true,
+      ),
+    ).toMatchObject([
+      { moment: { look: { tasks: [{ id: 'task_0' }, { id: 'task_1' }] } } },
+      { moment: { look: { tasks: [{ id: 'task_2' }] } } },
+    ]);
+  });
 });
 
 describe('threadPlacesOf', () => {

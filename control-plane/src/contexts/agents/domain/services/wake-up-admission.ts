@@ -1,14 +1,20 @@
 import type { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpRefusal } from '@agents/domain/value-objects/wake-up-state';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
-/** What a person asked for goes first, and neither a pause nor the ceiling holds it back. */
+/** What a person asked for goes first, and neither a pause nor the ceiling holds it back. A look back goes last. */
 export const WakeUpAdmission = {
   /** The one that goes next, from those that wait, oldest first. */
   nextOf(waiting: readonly WakeUp[]): WakeUp | null {
-    return waiting.find((each) => each.isAnswer) ?? firstOf(waiting) ?? null;
+    return (
+      waiting.find((each) => each.isAnswer) ??
+      waiting.find((each) => !each.isLookBack) ??
+      firstOf(waiting) ??
+      null
+    );
   },
 
   /** Why it may not go, when something stops what the agent does by itself. */
@@ -17,6 +23,17 @@ export const WakeUpAdmission = {
     askedByPerson: boolean,
   ): WakeUpRefusal | null {
     return askedByPerson ? null : stopping;
+  },
+
+  /**
+   * Whether it is refused before it waits. A look back waits for its turn, so that whoever hears of its refusal hears
+   * why.
+   */
+  turnsAway(stopping: WakeUpRefusal | null, cause: WakeUpCause): boolean {
+    return (
+      !cause.isLookBack &&
+      WakeUpAdmission.refusal(stopping, cause.isByPerson) !== null
+    );
   },
 
   room(

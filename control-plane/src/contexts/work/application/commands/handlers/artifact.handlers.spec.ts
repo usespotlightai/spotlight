@@ -35,6 +35,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 import { describe, expect, it, vi } from 'vitest';
 
 const AGENT = AgentId.of('agent_1');
@@ -93,7 +94,7 @@ const publishing = (
     readonly existing?: Artifact;
     readonly leased?: boolean;
     readonly inChat?: boolean;
-    readonly wokenFromOutside?: boolean;
+    readonly limit?: UnattendedLimit;
     readonly file?: string;
   } = {},
 ) => {
@@ -105,7 +106,7 @@ const publishing = (
         ? null
         : {
             chatId: ChatId.of('chat_1'),
-            wokenFromOutside: over.wokenFromOutside ?? false,
+            limit: over.limit ?? null,
           },
   });
   const handler = new PublishArtifactHandler(
@@ -204,7 +205,11 @@ describe('PublishArtifactHandler', () => {
     ['a run outside a chat', { inChat: false }],
     ['a chat without an agent', { chat: privateChat(null) }],
     ['a chat that was deleted', { chat: null }],
-    ['a run that an outside event started', { wokenFromOutside: true }],
+    [
+      'a run that an outside event started',
+      { limit: 'woken-from-outside' as const },
+    ],
+    ['a run that only looks back', { limit: 'only-looks-back' as const }],
   ])('refuses %s', async (_what, over) => {
     const { publish, artifacts } = publishing(over);
 

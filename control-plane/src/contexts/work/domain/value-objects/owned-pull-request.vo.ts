@@ -110,6 +110,11 @@ export class OwnedPullRequest {
     );
   }
 
+  // A merge can be told by a happening before it is recorded.
+  get knownMerged(): boolean {
+    return this.merged || this.routedMerged === true;
+  }
+
   // Its last close, as far as it is known: recorded, or told by a happening, or both.
   get lastClose(): KnownClose | null {
     const recorded = {

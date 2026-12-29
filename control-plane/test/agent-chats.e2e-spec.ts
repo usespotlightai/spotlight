@@ -10,6 +10,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -32,6 +33,8 @@ import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -433,6 +436,39 @@ describe('the chats of an agent', () => {
       summary: 'So far',
       notebookRevision: 2,
     });
+  });
+
+  it('keeps and shows which completed tasks an agent did not look at, and does not mark them unread', async () => {
+    const chat = answered(working(main()), NOW);
+    await chats.add(chat);
+    await readings.record(chat.id, ADA, NOW);
+    const look = SkippedLook.of({
+      reference: 'wake_1',
+      because: 'at-ceiling',
+      tasks: [
+        {
+          id: TaskId.of('task_1'),
+          title: TaskTitle.of('Remove the old login'),
+        },
+      ],
+    });
+
+    await chats.save(
+      present(await chats.find(chat.id)).skippedLook(look, LATER),
+    );
+
+    const kept = present(await chats.find(chat.id));
+    const shown = await reader.read(TEAM, chat.id, ADA);
+
+    expect(kept.messages.slice(-1)[0]?.skippedLook).toEqual(look);
+    expect(shown?.messages.slice(-1)[0]).toMatchObject({
+      kind: 'look-skipped',
+      skippedLook: {
+        because: 'at-ceiling',
+        tasks: [{ id: 'task_1', title: 'Remove the old login' }],
+      },
+    });
+    expect(shown?.unread).toBe(false);
   });
 
   it('shows neither a wake-up nor a renewal as unread', async () => {
