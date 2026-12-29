@@ -37,10 +37,7 @@ export class RequestWakeUps {
 
     if (
       !agent ||
-      WakeUpAdmission.refusal(
-        await this.ceiling.stopping(agent),
-        cause.isByPerson,
-      ) !== null
+      WakeUpAdmission.turnsAway(await this.ceiling.stopping(agent), cause)
     ) {
       return 'refused';
     }

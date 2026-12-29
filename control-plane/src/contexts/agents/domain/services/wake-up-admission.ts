@@ -1,6 +1,7 @@
 import type { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpRefusal } from '@agents/domain/value-objects/wake-up-state';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -22,6 +23,17 @@ export const WakeUpAdmission = {
     askedByPerson: boolean,
   ): WakeUpRefusal | null {
     return askedByPerson ? null : stopping;
+  },
+
+  /**
+   * Whether it is refused before it waits. A look back waits for its turn, so that whoever hears of its refusal hears
+   * why.
+   */
+  turnsAway(stopping: WakeUpRefusal | null, cause: WakeUpCause): boolean {
+    return (
+      !cause.isLookBack &&
+      WakeUpAdmission.refusal(stopping, cause.isByPerson) !== null
+    );
   },
 
   room(

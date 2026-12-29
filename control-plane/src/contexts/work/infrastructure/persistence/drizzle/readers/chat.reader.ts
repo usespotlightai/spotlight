@@ -506,6 +506,10 @@ export class DrizzleChatReader implements ChatReaderPort {
             reason: message.renewal.reason,
             summary: message.renewal.summary,
           },
+          skippedLook: message.skippedLook && {
+            because: message.skippedLook.because,
+            tasks: message.skippedLook.tasks,
+          },
           approval: approval && {
             ...approval,
             decidedBy: authorOf(authors.get(message.approval?.decidedBy ?? '')),

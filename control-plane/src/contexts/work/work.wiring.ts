@@ -2873,13 +2873,33 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LookBackAtTasks,
-    inject: [TASK_REPOSITORY, LINE_MAPS, AGENTS, WAKE_UPS],
+    inject: [
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      AGENTS,
+      WAKE_UPS,
+      CHAT_REPOSITORY,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       tasks: TaskRepository,
       lines: LineMapsPort,
       agents: AgentsPort,
       wakeUps: WakeUpsPort,
-    ) => new LookBackAtTasks(tasks, lines, agents, wakeUps),
+      chats: ChatRepository,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new LookBackAtTasks(
+        tasks,
+        lines,
+        agents,
+        wakeUps,
+        chats,
+        transaction,
+        clock,
+      ),
   },
 
   {

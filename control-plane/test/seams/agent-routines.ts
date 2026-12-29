@@ -171,12 +171,12 @@ class WakeUps {
           each.agent.id.equals(agentId) &&
           each.causes.some((cause) => cause.key === key),
       ),
-    waitingAt: async (agentId, place) =>
+    waitingIn: async (agentId, queue) =>
       this.where(
         (each) =>
           each.agent.id.equals(agentId) &&
           each.state === 'waiting' &&
-          each.place.equals(place),
+          each.queue === queue,
       ),
     save: async (saved) => {
       const id = saved.id.value;

@@ -116,6 +116,8 @@ describe('WakingUp', () => {
       expect(told).toContain(LOOKS);
       expect(told).toContain('dismissed-proposals');
       expect(told).toContain('at most 2 tasks for each completed task');
+      expect(told).toContain('Find each place that uses what the task changed');
+      expect(told).toContain('propose one task that names them all');
       expect(told).toContain('Finding nothing is a normal result');
       expect(told).toContain('you can only read and propose tasks');
     });

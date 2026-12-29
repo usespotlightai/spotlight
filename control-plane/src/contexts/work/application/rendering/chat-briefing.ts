@@ -8,6 +8,7 @@ import { ConfiguringSpotlight } from '@work/application/rendering/configuring-sp
 import { Learned } from '@work/application/rendering/learned';
 import { Moment } from '@work/application/rendering/moment';
 import { RenewalBriefing } from '@work/application/rendering/renewal-briefing';
+import { SkippedLooks } from '@work/application/rendering/skipped-looks';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TaskEndings } from '@work/application/rendering/task-endings';
 import { TeamLines } from '@work/application/rendering/team-lines';
@@ -200,6 +201,10 @@ const toldBy = (
     return TaskEndings.told(message.taskEnding);
   }
 
+  if (message.skippedLook) {
+    return `${FROM_SPOTLIGHT}\n\n${SkippedLooks.told(message.skippedLook)}`;
+  }
+
   if (message.kind === 'decided') {
     return message.body.value;
   }
@@ -279,6 +284,7 @@ export const ChatBriefing = {
           !(message.tellsFromOutside && message.unacknowledged)) ||
         message.kind === 'task-ended' ||
         message.kind === 'noted' ||
+        message.kind === 'look-skipped' ||
         ((message.kind === 'greeting' ||
           message.kind === 'wake-up' ||
           message.kind === 'decided') &&
@@ -331,9 +337,11 @@ export const ChatBriefing = {
     return {
       value: [
         cameAt(message, chat),
-        message.kind === 'noted' ? FROM_SPOTLIGHT : null,
+        message.kind === 'noted' || message.skippedLook ? FROM_SPOTLIGHT : null,
         nonEmpty(author) ? writtenBy(author) : null,
-        message.body.value,
+        message.skippedLook
+          ? SkippedLooks.told(message.skippedLook)
+          : message.body.value,
       ]
         .filter(Boolean)
         .join('\n\n'),

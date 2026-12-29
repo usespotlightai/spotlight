@@ -1,8 +1,27 @@
 import type { AgentsPort } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { WakeUpRefusedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+
+const LOOK = 'team-task-ended';
+
+const keyOf = (task: TaskId): string => `${LOOK}:${task.value}`;
+
+const taskIn = (key: string): TaskId | null => {
+  const [kind, task] = key.split(':');
+
+  return kind === LOOK && nonEmpty(task) ? TaskId.of(task) : null;
+};
 
 /** Lets an agent look what a completed task leaves behind: the one that follows it, else the team's oldest. */
 export class LookBackAtTasks {
@@ -11,6 +30,9 @@ export class LookBackAtTasks {
     private readonly lines: Pick<LineMapsPort, 'findByStation'>,
     private readonly agents: Pick<AgentsPort, 'find' | 'oldestOfTeam'>,
     private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
+    private readonly chats: Pick<ChatRepository, 'mainOf' | 'save'>,
+    private readonly transaction: TransactionPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async onFinished(event: TaskFinished): Promise<void> {
@@ -34,12 +56,37 @@ export class LookBackAtTasks {
       agentId: agent.id,
       place: { kind: 'main' },
       cause: {
-        kind: 'team-task-ended',
+        kind: LOOK,
         // Once for each task and agent, also when it is reopened and completed again.
-        key: `team-task-ended:${task.id.value}`,
+        key: keyOf(task.id),
         subject: task.title.value,
         instruction: `The team completed task ${task.id.value}. Read it with \`spotlight tools call open-tasks --task ${task.id.value}\`. It names its pull requests.`,
       },
+    });
+  }
+
+  /** The agent is paused or at its ceiling, so its chat says what it did not look at. */
+  async onRefused(event: WakeUpRefusedIntegrationEvent): Promise<void> {
+    const tasks = event.causes.flatMap((cause) => {
+      const id = taskIn(cause.key);
+
+      return id ? [{ id, title: TaskTitle.of(cause.subject) }] : [];
+    });
+
+    if (tasks.length === 0) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const main = await this.chats.mainOf(AgentId.of(event.agentId));
+      const told = main?.skippedLook(
+        SkippedLook.of(event.because, tasks),
+        this.clock.now(),
+      );
+
+      if (told && told !== main) {
+        await this.chats.save(told);
+      }
     });
   }
 }

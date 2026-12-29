@@ -54,6 +54,7 @@ import {
   LARGE_SESSION,
   SessionSize,
 } from '@work/domain/value-objects/session-size.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
@@ -207,6 +208,15 @@ const toMessage = (
           harness: HarnessId.of(row.renewal.harness),
           kept: row.renewal.kept.map((each) => MessagePosition.of(each)),
         })
+      : null,
+    skippedLook: row.skippedLook
+      ? SkippedLook.of(
+          row.skippedLook.because,
+          row.skippedLook.tasks.map((each) => ({
+            id: TaskId.of(each.id),
+            title: TaskTitle.of(each.title),
+          })),
+        )
       : null,
     timeZone: row.timeZone,
     fromOutside: row.fromOutside,
@@ -652,6 +662,15 @@ export class DrizzleChatRepository implements ChatRepository {
                 harness: message.renewal.harness.value,
                 kept: message.renewal.kept.map((each) => each.value),
                 notebookRevision: message.renewal.notebookRevision,
+              }
+            : null,
+          skippedLook: message.skippedLook
+            ? {
+                because: message.skippedLook.because,
+                tasks: message.skippedLook.tasks.map((each) => ({
+                  id: each.id.value,
+                  title: each.title.value,
+                })),
               }
             : null,
           acknowledgedAt: message.acknowledgedAt,

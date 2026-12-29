@@ -14,6 +14,7 @@ import type { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import type { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -31,6 +32,8 @@ export const CHAT_MESSAGE_KINDS = [
   'noted',
   'wake-up',
   'renewed',
+  // The agent did not look what a completed task left behind.
+  'look-skipped',
   // The agent asks before it calls a tool, and what a person said to it.
   'approval',
   'decided',
@@ -60,6 +63,7 @@ export class ChatMessage {
     readonly approval: Approval | null = null,
     // What happened to a task, in words that anybody can have written.
     private readonly toldFromOutside: boolean = false,
+    readonly skippedLook: SkippedLook | null = null,
   ) {}
 
   static sent(input: {
@@ -307,6 +311,34 @@ export class ChatMessage {
     );
   }
 
+  static lookSkipped(input: {
+    position: MessagePosition;
+    look: SkippedLook;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'look-skipped',
+      ChatMessageBody.of(input.look.subject),
+      input.at,
+      null,
+      null,
+      [],
+      [],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      input.look,
+    );
+  }
+
   static asksApproval(input: {
     position: MessagePosition;
     runId: RunId;
@@ -376,6 +408,7 @@ export class ChatMessage {
     timeZone?: string | null;
     approval?: Approval | null;
     fromOutside?: boolean;
+    skippedLook?: SkippedLook | null;
   }): ChatMessage {
     if (input.body.notice !== null && input.kind !== 'message') {
       throw new InconsistentStateError(
@@ -409,6 +442,13 @@ export class ChatMessage {
       throw new InconsistentStateError(
         'chat message',
         `is a ${input.kind} message ${input.renewal ? 'with' : 'without'} a renewal`,
+      );
+    }
+
+    if ((input.kind === 'look-skipped') !== Boolean(input.skippedLook)) {
+      throw new InconsistentStateError(
+        'chat message',
+        `is a ${input.kind} message ${input.skippedLook ? 'with' : 'without'} a skipped look`,
       );
     }
 
@@ -539,6 +579,7 @@ export class ChatMessage {
       input.timeZone ?? null,
       input.approval ?? null,
       input.fromOutside ?? false,
+      input.skippedLook ?? null,
     );
   }
 
@@ -553,6 +594,7 @@ export class ChatMessage {
         this.kind === 'happened' ||
         this.kind === 'task-ended' ||
         this.kind === 'noted' ||
+        this.kind === 'look-skipped' ||
         this.kind === 'greeting' ||
         this.kind === 'decided' ||
         this.kind === 'wake-up') &&
@@ -563,7 +605,17 @@ export class ChatMessage {
   // Whether it needs a run now. The end of a task is only read by the next run.
   get waitsForRun(): boolean {
     return (
-      this.unacknowledged && this.kind !== 'task-ended' && this.kind !== 'noted'
+      this.unacknowledged &&
+      this.kind !== 'task-ended' &&
+      this.kind !== 'noted' &&
+      this.kind !== 'look-skipped'
+    );
+  }
+
+  // Whether an agent that may start again is to read it. What it skipped stays skipped until a person asks.
+  get isNewsToAgent(): boolean {
+    return (
+      this.unacknowledged && !this.waitsForRun && this.kind !== 'look-skipped'
     );
   }
 
@@ -575,6 +627,7 @@ export class ChatMessage {
       this.kind !== 'noted' &&
       this.kind !== 'wake-up' &&
       this.kind !== 'renewed' &&
+      this.kind !== 'look-skipped' &&
       this.kind !== 'decided' &&
       !(person !== null && (this.taskEnding?.by?.equals(person) ?? false))
     );
@@ -691,6 +744,7 @@ export class ChatMessage {
       this.timeZone,
       part.approval ?? this.approval,
       this.toldFromOutside,
+      this.skippedLook,
     );
   }
 }

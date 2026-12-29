@@ -30,6 +30,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
@@ -492,6 +493,25 @@ describe('ChatBriefing, for a named agent', () => {
     ).toEqual([
       expect.stringContaining('From Spotlight:\n\nLeon cancelled Zone check.'),
     ]);
+  });
+
+  it('says which completed tasks the agent did not look at', () => {
+    const chat = main().skippedLook(
+      SkippedLook.of('paused', [
+        { id: TaskId.of('task_1'), title: TaskTitle.of('Remove the login') },
+      ]),
+      NOW,
+    );
+    const told: unknown = expect.stringMatching(
+      /From Spotlight:\n\nYou did not look .* because you were paused\.[^]*- "Remove the login" \(task_1\)/,
+    );
+
+    expect(briefed(chat)).toEqual(told);
+    expect(
+      chat.messages
+        .slice(-1)
+        .map((message) => ChatBriefing.said(message, chat, new Map()).value),
+    ).toEqual([told]);
   });
 
   describe('with text from outside', () => {

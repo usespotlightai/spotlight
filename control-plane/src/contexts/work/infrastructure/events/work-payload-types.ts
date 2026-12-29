@@ -191,6 +191,7 @@ import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { SecretAwaitingValue } from '@work/domain/value-objects/secret-awaiting-value.vo';
 import { SecretSandboxNotAllowed } from '@work/domain/value-objects/secret-sandbox-not-allowed.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { Station } from '@work/domain/value-objects/station.vo';
@@ -308,6 +309,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskAgentsTagged,
   TaskToldAgent,
   FirstResponder,
+  SkippedLook,
   SpeakingAgent,
   TaskRevision,
   TaskTitle,

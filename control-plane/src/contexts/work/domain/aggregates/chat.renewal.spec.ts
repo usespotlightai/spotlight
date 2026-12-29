@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -34,6 +35,7 @@ import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
@@ -674,6 +676,45 @@ describe('a wake-up', () => {
     expect(chat.wantsFollowUp).toBe(false);
     expect(chat.holdsNews).toBe(true);
     expect(said(chat, 'Hi').assignRun(run(2), SOON).holdsNews).toBe(false);
+  });
+});
+
+describe('a look back that its agent skipped', () => {
+  const unseen = (...ids: string[]) =>
+    SkippedLook.of(
+      'paused',
+      ids.map((id) => ({
+        id: TaskId.of(id),
+        title: TaskTitle.of(`Title of ${id}`),
+      })),
+    );
+
+  it('is in the chat, and wakes nobody, now or when the agent starts again', () => {
+    const chat = idle().skippedLook(unseen('task_1'), SOON);
+
+    expect(chat.messages.slice(-1)[0]).toMatchObject({
+      kind: 'look-skipped',
+      unacknowledged: true,
+    });
+    expect(chat.wantsFollowUp).toBe(false);
+    expect(chat.holdsNews).toBe(false);
+    expect(chat.unread).toBe(idle().unread);
+  });
+
+  it('names a task once, however often it hears of it', () => {
+    const chat = idle().skippedLook(unseen('task_1'), SOON);
+
+    expect(chat.skippedLook(unseen('task_1'), SOON)).toBe(chat);
+    expect(
+      chat
+        .skippedLook(unseen('task_1', 'task_2'), SOON)
+        .messages.slice(-1)[0]
+        ?.skippedLook?.tasks.map((each) => each.id.value),
+    ).toEqual(['task_2']);
+  });
+
+  it('names at least one task', () => {
+    expect(() => unseen()).toThrow(InconsistentStateError);
   });
 });
 

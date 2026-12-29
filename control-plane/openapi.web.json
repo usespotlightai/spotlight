@@ -17485,6 +17485,47 @@
           "summary"
         ]
       },
+      "ChatUnseenTaskResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "task_1"
+          },
+          "title": {
+            "type": "string",
+            "example": "Remove the old login"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "ChatSkippedLookResponseDto": {
+        "type": "object",
+        "properties": {
+          "because": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "at-ceiling"
+            ],
+            "example": "paused",
+            "description": "Why the agent did not look: it was paused, or at its monthly ceiling"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatUnseenTaskResponseDto"
+            }
+          }
+        },
+        "required": [
+          "because",
+          "tasks"
+        ]
+      },
       "ChatApprovalResponseDto": {
         "type": "object",
         "properties": {
@@ -17596,11 +17637,12 @@
               "noted",
               "wake-up",
               "renewed",
+              "look-skipped",
               "approval",
               "decided"
             ],
             "example": "message",
-            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, or approval the agent asks for. A failed message holds the reason the run gave in its body."
+            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body."
           },
           "body": {
             "type": "string",
@@ -17691,6 +17733,16 @@
               }
             ]
           },
+          "skippedLook": {
+            "nullable": true,
+            "description": "The completed tasks whose related work the agent did not look for, on a look-skipped message",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatSkippedLookResponseDto"
+              }
+            ]
+          },
           "approval": {
             "nullable": true,
             "description": "The tool call the agent asked approval for, on an approval message",
@@ -17717,6 +17769,7 @@
           "taskEnding",
           "wakeUp",
           "renewal",
+          "skippedLook",
           "approval"
         ]
       },

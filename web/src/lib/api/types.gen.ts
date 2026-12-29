@@ -5583,6 +5583,19 @@ export type ChatRenewalResponseDto = {
   summary: string;
 };
 
+export type ChatUnseenTaskResponseDto = {
+  id: string;
+  title: string;
+};
+
+export type ChatSkippedLookResponseDto = {
+  /**
+   * Why the agent did not look: it was paused, or at its monthly ceiling
+   */
+  because: 'paused' | 'at-ceiling';
+  tasks: Array<ChatUnseenTaskResponseDto>;
+};
+
 export type ChatApprovalResponseDto = {
   /**
    * Whether a tool call or a harness asking permission waits on a person
@@ -5626,9 +5639,9 @@ export type ChatApprovalResponseDto = {
 export type ChatMessageResponseDto = {
   position: number;
   /**
-   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, or approval the agent asks for. A failed message holds the reason the run gave in its body.
+   * What the message is: message from a person, proposed task, opened pull request, happened on a task, ended task, failed run, skipped look for related work, or approval the agent asks for. A failed message holds the reason the run gave in its body.
    */
-  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting' | 'noted' | 'wake-up' | 'renewed' | 'approval' | 'decided';
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed' | 'task-ended' | 'greeting' | 'noted' | 'wake-up' | 'renewed' | 'look-skipped' | 'approval' | 'decided';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
@@ -5662,6 +5675,10 @@ export type ChatMessageResponseDto = {
    * The summary the chat went on from, on a renewed message
    */
   renewal: ChatRenewalResponseDto | null;
+  /**
+   * The completed tasks whose related work the agent did not look for, on a look-skipped message
+   */
+  skippedLook: ChatSkippedLookResponseDto | null;
   /**
    * The tool call the agent asked approval for, on an approval message
    */

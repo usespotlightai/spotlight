@@ -97,6 +97,14 @@
     "loading": "Loading what it did",
     "loadErrorSubject": "Couldn’t load what it did."
   },
+  "chatSkippedLooks": {
+    "oncePaused": "Didn’t look for work related to <task/> while paused.",
+    "onceAtCeiling": "Didn’t look for work related to <task/> while at its monthly ceiling.",
+    "manyPaused_one": "Didn’t look for work related to {{count}} completed task while paused",
+    "manyPaused_other": "Didn’t look for work related to {{count}} completed tasks while paused",
+    "manyAtCeiling_one": "Didn’t look for work related to {{count}} completed task while at its monthly ceiling",
+    "manyAtCeiling_other": "Didn’t look for work related to {{count}} completed tasks while at its monthly ceiling"
+  },
   "chatRenewed": {
     "agent": "The agent",
     "summarized": "{{name}} summarized the conversation so far",

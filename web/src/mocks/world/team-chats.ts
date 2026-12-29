@@ -159,6 +159,7 @@ export const messageBy = (
   taskEnding: null,
   wakeUp: null,
   renewal: null,
+  skippedLook: null,
   approval: null,
 });
 
@@ -216,6 +217,7 @@ const proposed = (
   taskEnding: null,
   wakeUp: null,
   renewal: null,
+  skippedLook: null,
   approval: null,
 });
 
@@ -629,6 +631,7 @@ const pullRequestChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
         {
@@ -646,6 +649,7 @@ const pullRequestChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
       ],
@@ -854,6 +858,7 @@ const failedRunChat = (): ChatRecord => {
           taskEnding: null,
           wakeUp: null,
           renewal: null,
+          skippedLook: null,
           approval: null,
         },
       ],

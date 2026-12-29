@@ -11,6 +11,7 @@ import type {
   WakeUpCause,
   WakeUpTrust,
 } from '@work/domain/value-objects/chat-wake-up.vo';
+import type { LookSkippedReason } from '@work/domain/value-objects/skipped-look.vo';
 import type { TaskEndingState } from '@work/domain/value-objects/task-ending.vo';
 import type { ApprovalRow } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { sql } from 'drizzle-orm';
@@ -86,6 +87,11 @@ export interface RenewalRow {
   readonly harness: string;
   readonly kept: readonly number[];
   readonly notebookRevision: number | null;
+}
+
+export interface SkippedLookRow {
+  readonly because: LookSkippedReason;
+  readonly tasks: readonly { readonly id: string; readonly title: string }[];
 }
 
 export const chatRunPurpose = pgEnum('chat_run_purpose', CHAT_RUN_PURPOSES);
@@ -188,6 +194,7 @@ export const chatMessage = pgTable(
     taskEnding: jsonb('task_ending').$type<TaskEndingRow>(),
     wakeUp: jsonb('wake_up').$type<WakeUpRow>(),
     renewal: jsonb('renewal').$type<RenewalRow>(),
+    skippedLook: jsonb('skipped_look').$type<SkippedLookRow>(),
     approval: jsonb('approval').$type<ApprovalRow>(),
     timeZone: text('time_zone'),
     fromOutside: boolean('from_outside').notNull().default(false),
@@ -221,6 +228,10 @@ export const chatMessage = pgTable(
     check(
       'chat_message_renewed_has_a_summary',
       sql`(${table.kind}::text = 'renewed') = (${table.renewal} is not null)`,
+    ),
+    check(
+      'chat_message_look_skipped_names_its_tasks',
+      sql`(${table.kind}::text = 'look-skipped') = (${table.skippedLook} is not null)`,
     ),
     check(
       'chat_message_approval_has_its_request',

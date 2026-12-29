@@ -97,6 +97,7 @@ import type { ProposalPlacement } from '@work/domain/value-objects/proposal-plac
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import type { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import type { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
@@ -692,7 +693,7 @@ export class Chat extends EventRecorder {
 
   // Something happened that its agent has not read, and that starts no run by itself.
   get holdsNews(): boolean {
-    return this.unacknowledged.some((message) => !message.waitsForRun);
+    return this.messages.some((message) => message.isNewsToAgent);
   }
 
   // Nobody wrote what the run in progress works on.
@@ -1194,6 +1195,32 @@ export class Chat extends EventRecorder {
       messages: [
         ...this.messages,
         ChatMessage.noted({ position: this.nextPosition, body, at }),
+      ],
+    });
+
+    told.record(new AgentWoken(this.id, this.workspaceId, this.reader));
+
+    return told;
+  }
+
+  // The next run reads it. It starts none. The same task is told of once.
+  skippedLook(look: SkippedLook, at: Date): Chat {
+    const news = look.without(
+      this.messages.flatMap(({ skippedLook }) => skippedLook?.tasks ?? []),
+    );
+
+    if (!news) {
+      return this;
+    }
+
+    const told = this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.lookSkipped({
+          position: this.nextPosition,
+          look: news,
+          at,
+        }),
       ],
     });
 

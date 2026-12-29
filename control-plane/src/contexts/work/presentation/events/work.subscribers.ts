@@ -394,6 +394,11 @@ export const workSubscribers = (reactions: {
     (event) => reactions.taskQuestions.wakeUpOver(event.causes),
     { callsOut: true },
   ),
+  subscribing<WakeUpRefusedIntegrationEvent>(
+    'work.tell-chat-of-skipped-look',
+    [WAKE_UP_REFUSED],
+    (event) => reactions.lookBack.onRefused(event),
+  ),
   subscribing<WakeUpLapsedIntegrationEvent | WakeUpCancelledIntegrationEvent>(
     'work.drop-wake-up-that-is-over',
     [WAKE_UP_LAPSED, WAKE_UP_CANCELLED],

@@ -1,10 +1,13 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   LINE,
   START,
@@ -12,12 +15,16 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const JUNO = AgentId.of('agent_juno');
 const MILO = AgentId.of('agent_milo');
+
+const AT_ONCE: TransactionPort = { inTransaction: (work) => work() };
+const CLOCK: ClockPort = { now: () => START, sleep: async () => {} };
 
 const agent = (id: AgentId) => partial<TeamAgent>({ id, teamId: TEAM_ID });
 
@@ -41,11 +48,68 @@ const finished = async (
     { findByStation: async () => LINE },
     agentsOf(agents),
     { request },
+    { mainOf: async () => null, save: async () => {} },
+    AT_ONCE,
+    CLOCK,
   ).onFinished(
     new TaskFinished(id, LINE.workspaceId, LINE.completed.id, START),
   );
 
   return request.mock.calls.map(([each]) => each);
+};
+
+const refused = async (
+  causes: readonly (readonly [key: string, subject: string])[],
+  times = 1,
+) => {
+  let main = Chat.openMain({
+    workspaceId: LINE.workspaceId,
+    teamId: TEAM_ID,
+    agent: JUNO,
+    title: ChatTitle.of('Juno'),
+    now: START,
+    newId: () => 'chat_1',
+  });
+  const looks = new LookBackAtTasks(
+    { find: async () => null },
+    { findByStation: async () => null },
+    agentsOf([]),
+    { request: async () => 'waiting' },
+    {
+      mainOf: async () => main,
+      save: async (chat) => {
+        main = chat;
+      },
+    },
+    AT_ONCE,
+    CLOCK,
+  );
+
+  for (let time = 0; time < times; time += 1) {
+    await looks.onRefused({
+      kind: 'agents.wake-up-refused.v1',
+      wakeUpId: 'wake_1',
+      agentId: JUNO.value,
+      workspaceId: LINE.workspaceId.value,
+      teamId: TEAM_ID.value,
+      place: { kind: 'main', reference: null },
+      because: 'at-ceiling',
+      causes: causes.map(([key, subject]) => ({
+        kind: 'team-task-ended',
+        key,
+        subject,
+        instruction: null,
+        late: false,
+        happened: null,
+      })),
+    });
+  }
+
+  return main.messages.flatMap(({ skippedLook }) =>
+    skippedLook
+      ? [[skippedLook.because, skippedLook.tasks.map((each) => each.id.value)]]
+      : [],
+  );
 };
 
 describe('LookBackAtTasks', () => {
@@ -84,6 +148,22 @@ describe('LookBackAtTasks', () => {
 
   it('wakes nobody for a task that calls for none', async () => {
     expect(await finished({ callsForALookBack: false })).toEqual([]);
+  });
+
+  it('says once in the team chat which tasks a stopped agent did not look at', async () => {
+    expect(
+      await refused(
+        [
+          ['team-task-ended:task_1', 'Remove the old login'],
+          ['team-task-ended:task_2', 'Turn off the export'],
+        ],
+        2,
+      ),
+    ).toEqual([['at-ceiling', ['task_1', 'task_2']]]);
+  });
+
+  it('says nothing of other work that was refused', async () => {
+    expect(await refused([['routine:1:1', 'Weekly check']])).toEqual([]);
   });
 
   it('wakes nobody on a team without an agent', async () => {

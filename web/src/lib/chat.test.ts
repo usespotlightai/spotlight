@@ -41,6 +41,7 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   taskEnding: null,
   wakeUp: null,
   renewal: null,
+  skippedLook: null,
   approval: null,
   ...over,
 });

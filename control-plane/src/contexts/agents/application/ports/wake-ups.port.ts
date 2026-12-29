@@ -29,7 +29,7 @@ export interface StartedWakeUp {
 }
 
 export interface WakeUpsPort {
-  // Refused while the agent is paused, at its ceiling or gone. A person's tag is only refused when it is gone. A cause joins the wake-up that waits in the same place, except that a look back only joins another one.
+  // Refused while the agent is paused, at its ceiling or gone. A person's tag is only refused when it is gone. A look back too: it waits for its turn, and WakeUpRefused says why it may not go. A cause joins the wake-up that waits in the same place, except that a look back only joins another one.
   request(request: WakeUpRequest): Promise<'waiting' | 'refused'>;
 
   // Before its run is enqueued. Doing it again with the same run changes nothing. Over: it lapsed, was cancelled, ended,
