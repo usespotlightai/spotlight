@@ -4,6 +4,7 @@ import {
   comparedToRest,
   draftRestOf,
   heldTwinsOf,
+  readyToCompare,
   readyTwinOf,
   settledStacks,
   supersededIn,
@@ -145,17 +146,16 @@ describe('held stacks', () => {
       taskStacks: readonly ChangeStack[],
       now: Date,
     ) => {
-      const compared = idsOf(
-        comparedToRest(
-          stack.inLine,
-          taskStacks.map((each) => each.inLine),
-          now,
-        ).map((id) => ({ id })),
-      );
+      const line = taskStacks.map((each) => each.inLine);
+      const read = (ids: readonly { readonly value: string }[]) =>
+        taskStacks.filter((each) =>
+          ids.some(({ value }) => value === each.id.value),
+        );
+      const first = read(comparedToRest(stack.inLine, line, now));
 
       return draftRestOf(
         stack.inLine,
-        taskStacks.filter((each) => compared.includes(each.id.value)),
+        [...first, ...read(readyToCompare(stack.inLine, line, first))],
         now,
       );
     };

@@ -6,10 +6,12 @@ import type {
   DraftingWaitsPort,
   SessionWaitDto,
 } from '@change-review/application/ports/drafting-waits.port';
+import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import {
   comparedToRest,
   draftRestOf,
+  readyToCompare,
 } from '@change-review/domain/services/held-stacks';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { StackInLine } from '@change-review/domain/value-objects/stack-in-line.vo';
@@ -121,17 +123,20 @@ export class StackWaits {
       : { ...wait, stopsAt: null };
   }
 
+  private async changesOf(
+    ids: readonly ChangeStackId[],
+  ): Promise<readonly ChangeStack[]> {
+    return ids.length === 0 ? [] : this.stacks.ofIds(ids);
+  }
+
   private async restOf(
     stack: StackInLine,
     line: readonly StackInLine[],
   ): Promise<StackWaitDto | null> {
     const now = this.clock.now();
-    const compared = comparedToRest(stack, line, now);
-    const rest = draftRestOf(
-      stack,
-      compared.length === 0 ? [] : await this.stacks.ofIds(compared),
-      now,
-    );
+    const first = await this.changesOf(comparedToRest(stack, line, now));
+    const ready = await this.changesOf(readyToCompare(stack, line, first));
+    const rest = draftRestOf(stack, [...first, ...ready], now);
 
     return (
       rest && {

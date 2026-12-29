@@ -296,20 +296,20 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       changeStack.id,
       ids.map((each) => each.value),
     );
+    const tasks = db
+      .select({ taskId: changeStack.taskId })
+      .from(changeStack)
+      .where(wanted);
+    // Each half finds its rows by an index. With `or` between them, Postgres reads the whole table.
     const rows = await db
       .select(IN_LINE)
       .from(changeStack)
-      .where(
-        or(
-          wanted,
-          inArray(
-            changeStack.taskId,
-            db
-              .select({ taskId: changeStack.taskId })
-              .from(changeStack)
-              .where(wanted),
-          ),
-        ),
+      .where(wanted)
+      .union(
+        db
+          .select(IN_LINE)
+          .from(changeStack)
+          .where(inArray(changeStack.taskId, tasks)),
       );
 
     return rows.map(toStackInLine);

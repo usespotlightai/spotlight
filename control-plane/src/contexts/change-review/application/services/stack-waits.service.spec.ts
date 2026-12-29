@@ -240,6 +240,26 @@ describe('StackWaits', () => {
     ]);
   });
 
+  it('reads the change of a ready stack only once another one of the same change could go first', async () => {
+    const stack = wanted('mine').leaseJob(NOON).scheduleRetry(NOON);
+    const other = heldStack('other', { line: 'something else' }).want();
+    const ready = draftedStack(heldStack('ready'));
+    const changesRead = async (...others: ChangeStack[]) => {
+      const { waits, read } = reading([stack, ready, ...others]);
+
+      expect(await waits.of(shownOf(stack))).toMatchObject({
+        reason: 'next-try',
+      });
+      return read.filter((each) => each.startsWith('changes'));
+    };
+
+    expect(await changesRead(other)).toEqual(['changes of mine and other']);
+    expect(await changesRead(other, wanted('fresh'))).toEqual([
+      'changes of mine and other and fresh',
+      'changes of ready',
+    ]);
+  });
+
   it('reads the stacks shown together once, and no change where none is to be compared', async () => {
     const mine = wanted('mine').leaseJob(NOON).scheduleRetry(NOON);
     const api = heldStack('api', { repository: 'api' }).want();
