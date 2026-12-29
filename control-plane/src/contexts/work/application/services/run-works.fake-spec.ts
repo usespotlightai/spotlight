@@ -9,6 +9,7 @@ import type {
 } from '@runs/application/ports/run-leases.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -21,6 +22,7 @@ import {
   recordingRuns,
 } from '@work/application/ports/runs.fake-spec';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -172,6 +174,7 @@ export const runWorksOver = (
   clock: ClockPort,
   runs: RunsPort = recordingRuns(),
   settings: RepositorySettingsPort = defaultBranchIs('main'),
+  effects?: EffectsPort,
 ): RunWorks =>
   new RunWorks(
     leases,
@@ -183,6 +186,7 @@ export const runWorksOver = (
     settings,
     clock,
     namedAgentsOf(),
+    tracesOver(effects),
   );
 
 export const defaultBranchIs = (name: string): RepositorySettingsPort =>

@@ -694,6 +694,10 @@ export class ChatMessage {
     }
   }
 
+  tookTooLong(): ChatMessage {
+    return this.wakeUp ? this.with({ wakeUp: this.wakeUp.endedLate() }) : this;
+  }
+
   staysQuiet(checked: string): ChatMessage {
     if (!this.wakeUp) {
       throw new InconsistentStateError('chat message', 'is no wake-up');

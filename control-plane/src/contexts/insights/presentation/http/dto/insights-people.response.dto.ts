@@ -215,7 +215,7 @@ export class AdoptionResponseDto {
 export class QuestionsLeftResponseDto {
   @ApiProperty({
     example: 1,
-    description: 'It did not answer within 15 minutes',
+    description: 'It did not answer in time',
   })
   readonly tooLate: number;
 

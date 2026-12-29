@@ -4,7 +4,7 @@ import type {
   WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -13,6 +13,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import type { RunTraces } from '@work/application/services/run-traces.service';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
@@ -71,6 +72,8 @@ const tagging =
       TeamMembers.of([PEOPLE.maya]),
     );
 
+const RUN = RunId.of('run_1');
+
 const questionsOf = (
   answer: RequestedWakeUp = 'waiting',
   teamId: TeamId = TEAM_ID,
@@ -117,6 +120,7 @@ const questionsOf = (
   });
   let from = origin;
   const request = vi.fn<WakeUpsPort['request']>(async () => answer);
+  const markReply = vi.fn<RunTraces['markReply']>(async () => undefined);
   const questions = new TaskQuestions(
     partial<TaskRepository>({
       find: async () => stored,
@@ -148,11 +152,13 @@ const questionsOf = (
       find: async (id) =>
         id.equals(PEOPLE.maya) ? { id, name: 'Maya', image: null } : null,
     }),
+    { markReply },
   );
 
   return {
     questions,
     request,
+    markReply,
     stored: () => stored,
     at: (time: Date) => {
       now = time;
@@ -417,7 +423,13 @@ describe('TaskQuestions', () => {
   it('starts the station again with the answer of the agent', async () => {
     const { questions, stored } = questionsOf();
 
-    await questions.answer(JUNO, stored().id, 'The users table.', 'answer');
+    await questions.answer(
+      JUNO,
+      stored().id,
+      'The users table.',
+      'answer',
+      RUN,
+    );
 
     expect(stored().currentRunId).toEqual(RunId.of('run_2'));
     expect(stored().waitsOnAQuestion).toBe(false);
@@ -440,10 +452,33 @@ describe('TaskQuestions', () => {
     expect(second.cause.instruction).toContain('Only add what you know');
   });
 
+  it('has what the run says marked before the task keeps it', async () => {
+    const { questions, stored, markReply } = questionsOf();
+    const asked = stored();
+
+    markReply.mockImplementation(async () => {
+      expect(stored()).toBe(asked);
+    });
+    await questions.answer(JUNO, asked.id, 'I take it.', 'take-over', RUN);
+
+    expect(markReply.mock.calls).toEqual([[RUN, asked, 'take-over']]);
+    expect(stored()).not.toBe(asked);
+  });
+
+  it('tells the agent how long it has', async () => {
+    const { asks, request } = questionsOf();
+
+    await asks();
+
+    expect(firstOf(request.mock.calls)?.[0].cause.instruction).toContain(
+      'Answer soon: people get the question 15 minutes after it was asked, and Spotlight can stop you after 10 minutes of work. Once people have it, your answer reaches them as advice.',
+    );
+  });
+
   it('wakes nobody whom an agent names in its reply', async () => {
     const { questions, request, changes, stored } = questionsOf();
 
-    await questions.answer(JUNO, stored().id, 'Ask @Milo.', 'pass-on');
+    await questions.answer(JUNO, stored().id, 'Ask @Milo.', 'pass-on', RUN);
     await changes((task) => task);
 
     expect(lastOf(stored().notes)?.body.value).toBe('Ask @Milo.');
@@ -482,7 +517,8 @@ describe('TaskQuestions', () => {
   });
 
   it('tells the agent that a person stopped the run of its task, and starts no run', async () => {
-    const { changes, chat, request, questions, stored } = questionsOf();
+    const { changes, chat, request, questions, stored, markReply } =
+      questionsOf();
     const before = chat().messages.length;
 
     await changes((task) => task.runStoppedByAPerson(START));
@@ -493,8 +529,9 @@ describe('TaskQuestions', () => {
     );
     expect(request).not.toHaveBeenCalled();
     await expect(
-      questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+      questions.answer(JUNO, stored().id, 'The users table.', 'answer', RUN),
     ).rejects.toThrow(/A person stopped its run/);
+    expect(markReply).not.toHaveBeenCalled();
   });
 
   it('keeps a late answer as advice, says so, and starts no run', async () => {
@@ -503,7 +540,13 @@ describe('TaskQuestions', () => {
     at(new Date(+START + FIRST_RESPONSE_MS));
 
     expect(
-      await questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+      await questions.answer(
+        JUNO,
+        stored().id,
+        'The users table.',
+        'answer',
+        RUN,
+      ),
     ).toBe('late');
     expect(stored().waitsOnAQuestion).toBe(true);
     expect(stored().firstResponder).toBeNull();
@@ -520,7 +563,7 @@ describe('TaskQuestions', () => {
     at(new Date(+START + FIRST_RESPONSE_MS));
 
     expect(
-      await questions.answer(JUNO, stored().id, 'I take it.', 'take-over'),
+      await questions.answer(JUNO, stored().id, 'I take it.', 'take-over', RUN),
     ).toBe('take-over');
     expect(stored().waitsOnAQuestion).toBe(true);
     expect(stored().firstResponder).toBeNull();
@@ -532,7 +575,13 @@ describe('TaskQuestions', () => {
     at(new Date(+START + FIRST_RESPONSE_MS - 1));
 
     expect(
-      await questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+      await questions.answer(
+        JUNO,
+        stored().id,
+        'The users table.',
+        'answer',
+        RUN,
+      ),
     ).toBe('answer');
     expect(stored().waitsOnAQuestion).toBe(false);
   });
@@ -544,7 +593,7 @@ describe('TaskQuestions', () => {
     );
 
     await expect(
-      questions.answer(JUNO, stored().id, 'The users table.', 'answer'),
+      questions.answer(JUNO, stored().id, 'The users table.', 'answer', RUN),
     ).rejects.toThrow(/task_1/);
   });
 

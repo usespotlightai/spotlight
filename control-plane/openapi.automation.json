@@ -5884,7 +5884,7 @@
           "tooLate": {
             "type": "number",
             "example": 1,
-            "description": "It did not answer within 15 minutes"
+            "description": "It did not answer in time"
           },
           "runFailed": {
             "type": "number",

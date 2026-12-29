@@ -9,6 +9,7 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
@@ -43,6 +44,7 @@ beforeAll(async () => {
     partial<RepositorySettingsPort>({}),
     { now: () => new Date(), sleep: async () => {} },
     namedAgentsOf(),
+    tracesOver(),
   );
 }, 60_000);
 

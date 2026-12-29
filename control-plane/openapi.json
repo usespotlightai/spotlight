@@ -45338,11 +45338,17 @@
             "nullable": true,
             "example": "main",
             "description": "What it checked, when it found nothing worth saying"
+          },
+          "tookTooLong": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether Spotlight ended it because the agent took too long to answer a question"
           }
         },
         "required": [
           "causes",
-          "quiet"
+          "quiet",
+          "tookTooLong"
         ]
       },
       "ChatRenewalResponseDto": {
@@ -53931,7 +53937,7 @@
           "tooLate": {
             "type": "number",
             "example": 1,
-            "description": "It did not answer within 15 minutes"
+            "description": "It did not answer in time"
           },
           "runFailed": {
             "type": "number",

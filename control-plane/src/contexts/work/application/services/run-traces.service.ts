@@ -1,0 +1,90 @@
+import type {
+  Effect,
+  EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import type { RunMarksPort } from '@work/application/ports/run-marks.port';
+import { keyOf } from '@work/application/services/question-key';
+import {
+  type MarkedAct,
+  RunEffectScopes,
+} from '@work/application/services/run-effect-scopes';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
+
+// Its calls alone don't tell what it did: one that did more than answer is marked.
+const ANSWERING = Tool.of('answer-task');
+
+/** What the run of a chat left behind, besides its answer to a task. */
+export class RunTraces {
+  constructor(
+    private readonly effects: EffectsPort,
+    private readonly dispatches: DispatchRepository,
+    private readonly chats: ChatRepository,
+    private readonly marks: RunMarksPort,
+  ) {}
+
+  /** Before the act, so that one whose end nobody hears of counts too. In a transaction, together with the act. */
+  async mark(runId: RunId, act: MarkedAct): Promise<void> {
+    const marked: Effect = {
+      scope: RunEffectScopes.ofAct(runId, act),
+      key: 'marked',
+      request: null,
+    };
+
+    await this.marks.keep(marked);
+  }
+
+  /**
+   * What it says on a task lasts, and so does taking one over. Only its answer to a question that woke it is what it is
+   * there for.
+   */
+  async markReply(
+    runId: RunId,
+    task: Task,
+    how: 'answer' | 'pass-on' | 'take-over',
+  ): Promise<void> {
+    const ask = task.pendingAsk;
+
+    if (
+      how !== 'answer' ||
+      !ask ||
+      !(await this.wasAsked(runId, keyOf(task.id, ask.position)))
+    ) {
+      await this.mark(runId, 'reply');
+    }
+  }
+
+  /**
+   * Whether anything of it lasts: a tool call that may have changed something, a push, an artifact, an approval that it
+   * asked for, words on a task that are no answer to its own question, or a message of a person that it took up. In
+   * doubt it did. What a shell command sent by itself stays unseen.
+   */
+  async leftAnything(runId: RunId): Promise<boolean> {
+    const chat = await this.chatOf(runId);
+
+    if (!chat || chat.wasTouchedBy(runId)) {
+      return true;
+    }
+
+    const answering = RunEffectScopes.ofTool(runId, ANSWERING);
+    const scopes = await this.effects.scopesUnder(RunEffectScopes.ofRun(runId));
+
+    return scopes.some((scope) => scope !== answering);
+  }
+
+  private async wasAsked(runId: RunId, question: string): Promise<boolean> {
+    const wakeUp = (await this.chatOf(runId))?.wakeUpOf(runId);
+
+    return wakeUp?.causes.some(({ key }) => key === question) ?? false;
+  }
+
+  private async chatOf(runId: RunId): Promise<Chat | null> {
+    const subject = (await this.dispatches.find(runId))?.subject;
+
+    return subject?.kind === 'chat' ? this.chats.find(subject.chatId) : null;
+  }
+}

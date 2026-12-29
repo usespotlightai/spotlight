@@ -281,6 +281,19 @@ export class WakeUp extends EventRecorder {
     return this.causes.every((each) => each.isOwnWork);
   }
 
+  /** Nothing else shares it, so it has nothing more to do once people answer. */
+  get onlyAnswersQuestions(): boolean {
+    return this.causes.every((each) => each.isQuestion);
+  }
+
+  /**
+   * It was cancelled because it took too long. Whoever asks has a chat that holds it. One cancelled as its conversation or
+   * its agent is gone never got into a chat, or is deleted.
+   */
+  get endedLate(): boolean {
+    return this.state === 'cancelled' && this.onlyAnswersQuestions;
+  }
+
   /** Something else woke the agent too, so its cost counts against the ceiling. */
   get isCharged(): boolean {
     return !this.causes.every((each) => each.isByPerson);

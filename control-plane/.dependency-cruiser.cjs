@@ -1023,6 +1023,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-run-traces-1",
+      "comment": "Did the run of a chat leave anything behind, besides its answer to a task? is work's to answer; contexts/agents/application/ports/question-runs.port.ts is for work, agents. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(work|agents)/"
+      },
+      "to": {
+        "path": "^src/contexts/agents/application/ports/question-runs\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-agent-routine-1",
       "comment": "What does an agent do by itself, and when is its next turn? is agents's to answer; contexts/agents/application/ports/routines.port.ts is for agents, work, integrations. Add a consumer to src/context-map.ts first.",
       "severity": "error",

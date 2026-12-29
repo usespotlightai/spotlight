@@ -32,6 +32,13 @@ const pastPrefix = (prefix: string): string => {
   return `${prefix.slice(0, -1)}${String.fromCharCode(last + 1)}`;
 };
 
+// Pattern operators, so effect_scope_pattern_idx bounds the scan.
+const under = (scopePrefix: string) =>
+  and(
+    sql`${effectTable.scope} ~>=~ ${scopePrefix}`,
+    sql`${effectTable.scope} ~<~ ${pastPrefix(scopePrefix)}`,
+  );
+
 const matching = (effect: Effect) =>
   and(eq(effectTable.scope, effect.scope), eq(effectTable.key, keyOf(effect)));
 
@@ -105,16 +112,25 @@ export class DrizzleEffects implements EffectsPort {
       );
   }
 
+  async scopesUnder(scopePrefix: string): Promise<readonly string[]> {
+    const found = await this.root
+      .selectDistinct({ scope: effectTable.scope })
+      .from(effectTable)
+      .where(under(scopePrefix));
+
+    return found.map(({ scope }) => scope);
+  }
+
   async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {
-    await this.root.delete(effectTable).where(
-      and(
-        // Pattern operators, so effect_scope_pattern_idx bounds the scan.
-        sql`${effectTable.scope} ~>=~ ${scopePrefix}`,
-        sql`${effectTable.scope} ~<~ ${pastPrefix(scopePrefix)}`,
-        eq(effectTable.state, 'started'),
-        lt(effectTable.startedAt, cutoff),
-      ),
-    );
+    await this.root
+      .delete(effectTable)
+      .where(
+        and(
+          under(scopePrefix),
+          eq(effectTable.state, 'started'),
+          lt(effectTable.startedAt, cutoff),
+        ),
+      );
   }
 
   async prune(before: Date, limit: number): Promise<number> {

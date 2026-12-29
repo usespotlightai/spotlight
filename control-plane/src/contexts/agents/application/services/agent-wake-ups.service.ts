@@ -81,6 +81,12 @@ export class AgentWakeUps implements WakeUpsPort {
     }
   }
 
+  async tookTooLong(wakeUpId: string): Promise<boolean> {
+    const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
+
+    return wakeUp?.endedLate ?? false;
+  }
+
   async ofRun(runId: RunId): Promise<StartedWakeUp | null> {
     const wakeUp = await this.wakeUps.ofRun(runId);
 

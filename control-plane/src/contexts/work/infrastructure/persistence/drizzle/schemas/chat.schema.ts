@@ -81,6 +81,8 @@ export interface WakeUpRow {
   readonly trust: WakeUpTrust;
   readonly causes: readonly WakeUpCause[];
   readonly quiet: string | null;
+  // Absent on rows from before it was kept.
+  readonly tookTooLong?: boolean;
 }
 
 export interface RenewalRow {

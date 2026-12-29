@@ -245,8 +245,13 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
 // Why an agent no longer has the question that its run was for.
 const endedBecause = (
   event: ChatRunEnded | ChatRunNotStarted,
-  failed: boolean,
+  run: { readonly failed: boolean; readonly tookTooLong: boolean },
 ): LeftBecause => {
+  // Spotlight stopped it, and not a person.
+  if (run.tookTooLong) {
+    return 'too-late';
+  }
+
   if (event.kind === 'chat.run-not-started') {
     return 'run-failed';
   }
@@ -255,10 +260,19 @@ const endedBecause = (
     return 'stopped';
   }
 
-  return event.keptSession && !failed ? 'said-nothing' : 'run-failed';
+  return event.keptSession && !run.failed ? 'said-nothing' : 'run-failed';
 };
 
-// Why the agent of a wake-up that got no run no longer has the question it was for.
+const CANCELLED: Record<
+  NonNullable<WakeUpCancelledIntegrationEvent['because']>,
+  LeftBecause
+> = {
+  'agent-gone': 'agent-gone',
+  'conversation-gone': 'run-failed',
+  'took-too-long': 'too-late',
+};
+
+// Why the agent of a wake-up that is over without an answer no longer has the question it was for.
 const lostBecause = (
   event:
     | WakeUpRefusedIntegrationEvent
@@ -271,9 +285,7 @@ const lostBecause = (
     case WAKE_UP_LAPSED:
       return 'run-failed';
     case WAKE_UP_CANCELLED:
-      return event.because === 'conversation-gone'
-        ? 'run-failed'
-        : (event.because ?? null);
+      return event.because ? CANCELLED[event.because] : null;
   }
 };
 
@@ -487,7 +499,7 @@ export const workSubscribers = (reactions: {
         await reactions.taskQuestions.wakeUpOver(
           wakeUp.agent,
           wakeUp.causes,
-          endedBecause(event, wakeUp.failed),
+          endedBecause(event, wakeUp),
         );
       }
     },

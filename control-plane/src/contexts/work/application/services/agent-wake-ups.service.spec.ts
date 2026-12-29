@@ -183,6 +183,86 @@ describe('AgentWakeUps', () => {
     expect(stored()?.wantsFollowUp).toBe(false);
   });
 
+  it('starts nothing for what waits in the chat when a wake-up lapses, late or not', async () => {
+    const event = admitted({ kind: 'main', reference: null });
+    // A stopped run gave back what a person had asked.
+    const behind = idle()
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('Delete the old logs.'),
+        at: NOW,
+      })
+      .assignRun(RUN, NOW, setup)
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'internal',
+          causes: event.causes,
+        }),
+        NOW,
+      )
+      .runEndedWithoutSession(RUN);
+
+    for (const over of [
+      { ...event, kind: 'agents.wake-up-lapsed.v1' as const },
+      { ...event, kind: 'agents.wake-up-cancelled.v1' as const },
+      {
+        ...event,
+        kind: 'agents.wake-up-cancelled.v1' as const,
+        because: 'took-too-long' as const,
+      },
+    ]) {
+      const { waking, chat } = wakeUpsOf(behind);
+
+      await waking.over(over);
+
+      expect(chat()?.running).toBe(false);
+      expect(chat()?.unacknowledged.map(({ kind }) => kind)).toContain(
+        'message',
+      );
+    }
+  });
+
+  it('says in the chat that a wake-up took too long, and tells the next run, once', async () => {
+    const causes = [
+      {
+        kind: 'task-asked' as const,
+        key: 'task-asked:task_1:3',
+        subject: 'Fix the build',
+        instruction: null,
+        late: false,
+        happened: null,
+      },
+    ];
+    const chat = idle().woken(
+      ChatWakeUp.of({ reference: 'wake_1', trust: 'internal', causes }),
+      NOW,
+    );
+    const { waking, chat: stored } = wakeUpsOf(chat);
+    const event = {
+      ...admitted({ kind: 'main', reference: null }),
+      kind: 'agents.wake-up-cancelled.v1' as const,
+      causes,
+      because: 'took-too-long' as const,
+    };
+
+    await waking.over(event);
+    const told = stored();
+    await waking.over(event);
+
+    expect(stored()).toBe(told);
+    expect(told?.wantsFollowUp).toBe(false);
+    expect(
+      told?.messages.flatMap(({ wakeUp }) => wakeUp?.tookTooLong ?? []),
+    ).toEqual([true]);
+
+    const notes = told?.messages.filter(({ kind }) => kind === 'noted') ?? [];
+
+    expect(notes.map(({ body }) => body.value)).toEqual([
+      'Spotlight ended your work on the question of this task, because it took too long: task_1.\n\nWhat is still open there is with people now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on.',
+    ]);
+  });
+
   it('starts no run for a wake-up that is over', async () => {
     const { waking, wakeUps, chat } = wakeUpsOf(idle());
 
@@ -262,6 +342,7 @@ describe('AgentWakeUps', () => {
     expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({
       agent: AgentId.of('agent_juno'),
       causes: [{ kind: 'routine', key: 'routine:routine_1:1' }],
+      tookTooLong: false,
     });
     expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
   });

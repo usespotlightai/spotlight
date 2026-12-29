@@ -1,7 +1,9 @@
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 
-export const FIRST_RESPONSE_MS = 15 * 60 * 1000;
+export const FIRST_RESPONSE_MINUTES = 15;
+
+export const FIRST_RESPONSE_MS = FIRST_RESPONSE_MINUTES * 60 * 1000;
 
 // The agent that gets a task's question before people do, and until when.
 export class FirstResponder {

@@ -102,6 +102,8 @@ interface ChatWakeUpView {
   }[];
   // What it checked, when it found nothing worth saying.
   readonly quiet: string | null;
+  // Spotlight ended it, because the agent did not answer in time.
+  readonly tookTooLong: boolean;
 }
 
 interface ChatRenewalView {

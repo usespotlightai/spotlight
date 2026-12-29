@@ -5574,6 +5574,10 @@ export type ChatWakeUpResponseDto = {
    * What it checked, when it found nothing worth saying
    */
   quiet: string | null;
+  /**
+   * Whether Spotlight ended it because the agent took too long to answer a question
+   */
+  tookTooLong: boolean;
 };
 
 export type ChatRenewalResponseDto = {
@@ -9216,7 +9220,7 @@ export type HumanLoadDeltasResponseDto = {
 
 export type QuestionsLeftResponseDto = {
   /**
-   * It did not answer within 15 minutes
+   * It did not answer in time
    */
   tooLate: number;
   /**

@@ -2,7 +2,10 @@ import type { AgentSpendingPort } from '@agents/application/ports/agent-spending
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
-import type { WakeUpCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
+import {
+  WAKE_UP_CANCELLED,
+  type WakeUpCancelledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/wake-up-cancelled.integration-event';
 import type { WakeUpLapsedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-lapsed.integration-event';
 import type { WakeUpRefusedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-refused.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -12,6 +15,7 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { WithPeople } from '@work/application/rendering/with-people';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -104,12 +108,36 @@ export class AgentWakeUps {
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const chat = await this.placeOf(event);
-      const left = chat?.wakeUpOver(event.wakeUpId, this.clock.now());
+      const now = this.clock.now();
+      const left =
+        event.kind === WAKE_UP_CANCELLED && event.because === 'took-too-long'
+          ? chat?.tookTooLong(
+              event.wakeUpId,
+              WithPeople.told(event.causes),
+              now,
+            )
+          : chat?.wakeUpOver(event.wakeUpId, now);
 
       if (left && left !== chat) {
         await this.chats.save(left);
       }
     });
+  }
+
+  // The end of its run can reach the chat before the news that the wake-up took too long. Whoever hears of the end asks here
+  // first, so that the chat knows why, whichever comes first.
+  async toldOfLate(chat: Chat, runId: RunId): Promise<Chat> {
+    const wakeUp = chat.wakeUpOf(runId);
+
+    return wakeUp?.answersAQuestion &&
+      !wakeUp.tookTooLong &&
+      (await this.wakeUps.tookTooLong(wakeUp.reference))
+      ? chat.tookTooLong(
+          wakeUp.reference,
+          WithPeople.told(wakeUp.causes),
+          this.clock.now(),
+        )
+      : chat;
   }
 
   // The agent stopped before its turn came. A question goes to people, and a look back or a routine is over: only news waits.
@@ -128,7 +156,7 @@ export class AgentWakeUps {
     });
   }
 
-  // Whose wake-up a run was, what for, and whether it failed. Null where no wake-up started it.
+  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it.
   async wakeUpOf(
     chatId: ChatId,
     runId: RunId,
@@ -136,6 +164,7 @@ export class AgentWakeUps {
     readonly agent: AgentId;
     readonly causes: ChatWakeUp['causes'];
     readonly failed: boolean;
+    readonly tookTooLong: boolean;
   } | null> {
     const chat = await this.chats.find(chatId);
     const wakeUp = chat?.wakeUpOf(runId);
@@ -145,6 +174,7 @@ export class AgentWakeUps {
           agent: chat.scope.agent,
           causes: wakeUp.causes,
           failed: chat.hasFailed(runId),
+          tookTooLong: wakeUp.tookTooLong,
         }
       : null;
   }

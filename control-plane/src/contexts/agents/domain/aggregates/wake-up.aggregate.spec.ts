@@ -151,6 +151,28 @@ describe('WakeUp', () => {
     }
   });
 
+  it('ended late only when it was to answer questions and was cancelled, with or without a run', () => {
+    const asked = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: causeOf('task-asked:task_1:3', 'task-asked'),
+      at: NOON,
+    }).admit(NOON);
+    const started = asked.start(FIRST, NOON);
+
+    expect(
+      [
+        asked.cancel('took-too-long', NOON),
+        started.cancel('took-too-long', NOON),
+        started,
+        started.end('failed', NOON),
+        asked.lapse({ began: false, at: NOON }),
+        admitted().cancel('conversation-gone', NOON),
+      ].map((each) => each.endedLate),
+    ).toEqual([true, true, false, false, false, false]);
+  });
+
   it('goes with its agent without telling anybody more', () => {
     const gone = waiting().delete();
 
