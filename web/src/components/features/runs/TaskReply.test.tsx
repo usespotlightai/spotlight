@@ -14,7 +14,7 @@ vi.mock('@/hooks/api/useSendMessage', () => ({
   useMessagesInFlight: () => inFlight(),
 }));
 vi.mock('@/hooks/useMentions', () => ({
-  useMentions: () => [{ kind: 'agent', id: 'juno', name: 'Juno' }],
+  useMentions: () => agents.map((name) => ({ kind: 'agent', id: name, name })),
 }));
 vi.mock('@/hooks/useInboxWrites', () => ({ useInboxWrites: () => kept() }));
 vi.mock('@/components/features/runs/RunComposer', () => ({
@@ -36,6 +36,7 @@ vi.mock('@/components/features/runs/RunComposer', () => ({
 }));
 
 let written = 'Call it events.';
+let agents = ['Juno'];
 
 const onItsWay = (body: string) =>
   partial<MessageInFlight>({ runId: 'run_1', body, sentAt: 0 });
@@ -58,6 +59,7 @@ describe('TaskReply', () => {
     inFlight.mockReturnValue([]);
     kept.mockReturnValue([]);
     written = 'Call it events.';
+    agents = ['Juno'];
   });
 
   it('takes no second reply while the first is on its way, whatever the clock says', () => {
@@ -106,6 +108,30 @@ describe('TaskReply', () => {
     fireEvent.click(composer());
 
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(composer()).toBeEnabled();
+  });
+
+  it('holds an answer that names an agent only in code', () => {
+    written = 'Use `@Juno` as the name.';
+    render(reply(FIRST));
+
+    inFlight.mockReturnValue([onItsWay(written)]);
+    fireEvent.click(composer());
+
+    expect(composer()).toBeDisabled();
+  });
+
+  it('takes the answer again once it knows the new agent that a message tagged', () => {
+    written = '@Milo which name fits?';
+    const { rerender } = render(reply(FIRST));
+
+    inFlight.mockReturnValue([onItsWay(written)]);
+    fireEvent.click(composer());
+    expect(composer()).toBeDisabled();
+
+    agents = ['Juno', 'Milo'];
+    rerender(reply(FIRST));
+
     expect(composer()).toBeEnabled();
   });
 });

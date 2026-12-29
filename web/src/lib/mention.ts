@@ -37,17 +37,43 @@ export const mentionsFor = (
   ].slice(0, SHOWN);
 };
 
-// The server has the last word: a name in code or a quote tags nobody there.
-const TAGGED = /(?<![\p{L}\p{N}_@/.<-])@(\p{L}[\p{L}\p{M}\p{N}-]*)/gu;
+const FENCED = /```[\s\S]*?(?:```|$)/g;
 
-/** Whether the text names one of them with an @. */
+// What somebody else wrote.
+const QUOTED = /^[ \t]*>.*$/gm;
+
+const INLINE = /`[^`\n]*`/g;
+
+// Not after a letter or digit, as in an email address.
+const NAMING = /(?<![\p{L}\p{N}_.])@/gu;
+
+// As in @juno.smith or @juno-smith.
+const continues = (rest: string, name: string): boolean =>
+  /^[._-]?[\p{L}\p{N}]/u.test(rest.slice(name.length));
+
+const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
+
+/** Whether the text names one of them with an @: by the full name, or by a first name that only one of them has.
+ *  Keep in step with `mentioned` in the control plane, which decides whom a message reaches. */
 export const mentionsAny = (
   text: string,
   among: readonly Mention[],
 ): boolean => {
-  const names = new Set(among.map(({ name }) => folded(name)));
+  const prose = text
+    .replace(FENCED, ' ')
+    .replace(QUOTED, ' ')
+    .replace(INLINE, ' ');
 
-  return [...text.matchAll(TAGGED)].some(([, name = '']) =>
-    names.has(folded(name)),
-  );
+  return [...prose.matchAll(NAMING)].some(({ index }) => {
+    const rest = prose.slice(index + 1).toLowerCase();
+    const named = (name: string): boolean =>
+      name !== '' &&
+      rest.startsWith(name.toLowerCase()) &&
+      !continues(rest, name);
+
+    return (
+      among.some((each) => named(each.name)) ||
+      among.filter((each) => named(firstNameOf(each.name))).length === 1
+    );
+  });
 };
