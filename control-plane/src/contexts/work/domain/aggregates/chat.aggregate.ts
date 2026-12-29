@@ -669,22 +669,27 @@ export class Chat extends EventRecorder {
       : this.unacknowledged.filter((message) => message.takenBy('answering'));
   }
 
-  // Whether somebody waits for the run in progress. A run that nobody waits for lets all other work go first.
+  // Whether a person waits for the run in progress: they wrote in the chat, or tagged the agent on a task. A run that nobody waits for lets
+  // all other work go first.
   get waitedForByAPerson(): boolean {
     return (
       this.purpose === 'answering' ||
-      this.unacknowledged.some((message) => message.kind === 'message')
+      this.unacknowledged.some((message) => message.kind === 'message') ||
+      this.wakeUpsAhead.some((wakeUp) => wakeUp.answersAPerson)
     );
   }
 
-  // Whether the run in progress answers what a task asked, or a wake-up for that waits behind it, as behind a summary.
+  // Whether the run in progress answers what a task asked, or a wake-up for that waits behind it.
   get waitedForByAQuestion(): boolean {
-    return (
-      (this.currentWakeUp?.answersAQuestion ?? false) ||
-      this.unacknowledged.some(
-        (message) => message.wakeUp?.answersAQuestion ?? false,
-      )
-    );
+    return this.wakeUpsAhead.some((wakeUp) => wakeUp.answersAQuestion);
+  }
+
+  // The one that the run in progress works on, and those that wait behind it, as behind a summary.
+  private get wakeUpsAhead(): readonly ChatWakeUp[] {
+    return [
+      this.currentWakeUp,
+      ...this.unacknowledged.map((message) => message.wakeUp),
+    ].filter((wakeUp) => wakeUp !== null);
   }
 
   // Whether the queued run in progress must make room for a person who waits behind it. A session that is full must be summarized first, also

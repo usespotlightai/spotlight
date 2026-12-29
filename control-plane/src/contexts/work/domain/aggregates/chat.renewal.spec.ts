@@ -30,7 +30,6 @@ import {
   ChatWakeUp,
   type WakeUpCause,
   type WakeUpTrust,
-  type WakeUpCause,
 } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
@@ -275,17 +274,44 @@ describe('a wake-up', () => {
   });
 
   it.each([
-    'task-tagged',
     'task-ended',
+    'team-task-ended',
     'routine',
     'follow-up',
     'resumed',
-  ] as const)('is waited for by no question when it is for %s', (kind) => {
+  ] as const)('is waited for by nobody when it is for %s', (kind) => {
     const chat = idle()
       .woken(wakeUp('wake_1', 'internal', kind), SOON)
       .assignRun(run(2), SOON);
 
     expect(chat.waitedForByAQuestion).toBe(false);
+    expect(chat.waitedForByAPerson).toBe(false);
+  });
+
+  it('is waited for by a person who tagged the agent on a task, also behind a summary', () => {
+    const tagged = wakeUp('wake_2', 'internal', 'task-tagged');
+    const waiting = idle().woken(tagged, SOON);
+    const both = idle()
+      .woken(wakeUp('wake_1', 'internal', 'task-asked'), SOON)
+      .woken(tagged, SOON);
+
+    expect(waiting.assignRun(run(2), SOON).waitedForByAPerson).toBe(true);
+    expect(waiting.summarize(run(2), 'size').waitedForByAPerson).toBe(true);
+    expect(both.summarize(run(2), 'size').waitedForByAPerson).toBe(true);
+    expect(both.wakeUpOver('wake_2', SOON).waitedForByAPerson).toBe(false);
+    expect(
+      answered(waiting.assignRun(run(2), SOON), run(2)).waitedForByAPerson,
+    ).toBe(false);
+  });
+
+  it('is waited for by nobody when text from outside tagged the agent', () => {
+    const waiting = idle().woken(
+      wakeUp('wake_1', 'external', 'task-tagged'),
+      SOON,
+    );
+
+    expect(waiting.assignRun(run(2), SOON).waitedForByAPerson).toBe(false);
+    expect(waiting.summarize(run(2), 'size').waitedForByAPerson).toBe(false);
   });
 
   it('counts once, however often the chat hears of it', () => {

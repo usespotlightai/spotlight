@@ -83,6 +83,14 @@ export class ChatWakeUp {
     );
   }
 
+  // A person of the team tagged the agent on a task, and waits for its answer. Text from outside puts nobody first.
+  get answersAPerson(): boolean {
+    return (
+      !this.fromOutside &&
+      this.causes.some(({ kind }) => kind === 'task-tagged')
+    );
+  }
+
   // A task asked it something, and is on hold until it is answered.
   get answersAQuestion(): boolean {
     return this.causes.some(({ kind }) => kind === 'task-asked');

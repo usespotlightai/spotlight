@@ -2,6 +2,7 @@
 //
 //   a station run, then an agent's run for a question    // → the question, however far down its line the station is
 //   a question, then a chat that a person wrote in    // → the person
+//   a question, then a run that a person's tag on a task woke    // → the tag
 //   a routine, then a station run    // → the station
 //   the main chat is full: its session is summarized for a question that waits, and a station run waits too
 //   // → the summary
@@ -64,7 +65,10 @@ import { noting, saying, seen, sequences } from './histories';
 type Cause = WakeUpCause['kind'];
 
 // What happens in the main chat of an agent before it gets its run: a person writes, or it wakes up for these causes.
-type Happens = 'a person writes' | readonly Cause[];
+type Happens =
+  | 'a person writes'
+  | readonly Cause[]
+  | { readonly inTextFromOutside: readonly Cause[] };
 
 type Waits =
   | {
@@ -100,6 +104,17 @@ const WAITING = {
     ['routine'],
     ['task-asked'],
   ),
+  'a tag': inChat(['task-tagged']),
+  'a tag, in a full chat': inFullChat(['task-tagged']),
+  'a tag that came with a question': inChat(['task-asked', 'task-tagged']),
+  'a tag behind a question, in a full chat': inFullChat(
+    ['task-asked'],
+    ['task-tagged'],
+  ),
+  'a tag behind a routine, in a full chat': inFullChat(
+    ['routine'],
+    ['task-tagged'],
+  ),
   'the first station': { station: 1 },
   'the second station': { station: 2 },
   'a station far down its line': { station: 700 },
@@ -110,7 +125,11 @@ const WAITING = {
   'a follow-up': inChat(['follow-up']),
   'an ended task': inChat(['task-ended']),
   'an agent that goes on': inChat(['resumed']),
-  'a tag': inChat(['task-tagged']),
+  'a look back at tasks of the team': inChat(['team-task-ended']),
+  'a tag in text from outside': inChat({ inTextFromOutside: ['task-tagged'] }),
+  'a tag in text from outside, in a full chat': inFullChat({
+    inTextFromOutside: ['task-tagged'],
+  }),
   'a chat that was quiet for long': { chat: [], session: 'quiet' },
   'a trial': 'a trial',
 } as const satisfies Record<string, Waits>;
@@ -124,6 +143,7 @@ const EVERYONE = Object.keys(WAITING).filter(
 // One of each rank, for three that wait at once.
 const FEW: readonly Waiting[] = [
   'a person',
+  'a tag',
   'a question',
   'a question, in a full chat',
   'the first station',
@@ -136,6 +156,12 @@ const FEW: readonly Waiting[] = [
 
 const isFor = (waits: Waits, happens: (each: Happens) => boolean): boolean =>
   typeof waits === 'object' && 'chat' in waits && waits.chat.some(happens);
+
+// Only by what the team said: text from outside moves nothing ahead.
+const wokenFor =
+  (cause: Cause) =>
+  (each: Happens): boolean =>
+    Array.isArray(each) && each.includes(cause);
 
 const RANKS = [
   'people',
@@ -151,15 +177,13 @@ const rankOf = (name: Waiting): (typeof RANKS)[number] => {
   if (waits === 'a trial') {
     return 'trials';
   }
-  if (isFor(waits, (each) => each === 'a person writes')) {
+  if (
+    isFor(waits, (each) => each === 'a person writes') ||
+    isFor(waits, wokenFor('task-tagged'))
+  ) {
     return 'people';
   }
-  if (
-    isFor(
-      waits,
-      (each) => each !== 'a person writes' && each.includes('task-asked'),
-    )
-  ) {
+  if (isFor(waits, wokenFor('task-asked'))) {
     return 'questions';
   }
 
@@ -303,8 +327,11 @@ const chatPriority = async (
         : so.woken(
             ChatWakeUp.of({
               reference: `wake_${at}`,
-              trust: 'internal',
-              causes: happens.map((kind) => ({
+              trust: 'inTextFromOutside' in happens ? 'external' : 'internal',
+              causes: ('inTextFromOutside' in happens
+                ? happens.inTextFromOutside
+                : happens
+              ).map((kind) => ({
                 kind,
                 subject: 'Retries',
                 instruction: null,
@@ -463,11 +490,11 @@ oracleProperty({
   id: 'work-who-goes-first',
   law: {
     statement:
-      'Of the runs that wait for a runner, those for people in a chat go first, then those of an agent that a task asked a question, then those of stations, then those that nobody waits for, such as a routine, and trials last. How far down its line a station is only counts among stations: the one nearer the end goes first. Else the run that was asked for first goes first. A full chat is summarized first, and that run goes where the one that waits for it goes.',
+      'Of the runs that wait for a runner, those that a person waits for go first, from a chat or a tag on a task, then those of an agent that a task asked a question, then those of stations, then those that nobody waits for, such as a routine, and trials last. How far down its line a station is only counts among stations: the one nearer the end goes first. Else the run that was asked for first goes first. A full chat is summarized first, and that run goes where the one that waits for it goes.',
     authority:
-      'RunPriority: ‘A task is on hold until it is answered, so it goes before every station’, ‘Nobody waits for it’. Chat.waitedForByAPerson: ‘A run that nobody waits for lets all other work go first.’ claim-order.spec.ts: ‘hands out the station nearest the end of the line first’.',
+      'RunPriority: ‘A task is on hold until it is answered, so it goes before every station’, ‘Nobody waits for it’. WakeUpCause.isByPerson: ‘A person asked for it’. Chat.waitedForByAPerson: ‘A run that nobody waits for lets all other work go first.’ claim-order.spec.ts: ‘hands out the station nearest the end of the line first’.',
     limits:
-      'Up to two of any kind, and three of the main ones, for one runner that takes all. A run keeps the place it was ordered with: a question that comes while a run that nobody waits for is queued in the same chat does not move that run forward. A station that no route leads to has no place in its line, so it counts as one that nobody waits for; that is the code’s own. Stations 499 steps from the backlog and more count alike. That a person’s tag on a task goes behind stations is what the code does; nobody wrote it down.',
+      'Up to two of any kind, and three of the main ones, for one runner that takes all. A run keeps the place it was ordered with: a question that comes while a run that nobody waits for is queued in the same chat does not move that run forward. A station that no route leads to has no place in its line, so it counts as one that nobody waits for; that is the code’s own. Stations 499 steps from the backlog and more count alike. That only the words of a person of the team make a wake-up for a tag is not checked here, but in task.first-responder.spec.ts, task-questions.service.spec.ts and react-to-happenings.service.spec.ts.',
   },
   owns: [
     'src/contexts/work/domain/value-objects/run-priority.vo.ts#RunPriority.forChat',
@@ -503,6 +530,12 @@ oracleProperty({
         'the first station, asked as 1',
         'a question, asked as 2',
       ]),
+    },
+    {
+      name: 'a question goes before a tag',
+      law: 'who goes first',
+      history: { enumerated: 'a question, then a tag' },
+      corrupt: saying('order', ['a question, asked as 1', 'a tag, asked as 2']),
     },
   ],
 });
