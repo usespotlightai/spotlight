@@ -45,6 +45,7 @@ describe('AgentWakeUps', () => {
         ),
     ).toEqual([because]);
   });
+
   it('says what a run is for only while its wake-up is there for it', async () => {
     const run = RunId.of('run_1');
     const waiting = WakeUp.request({

@@ -319,11 +319,11 @@ export class DrizzleWakeUps implements WakeUpRepository {
       )
       .orderBy(asc(wakeUpCause.position));
 
-    return rows.map((row) =>
-      rehydrated(
-        row,
-        causes.filter((each) => each.wakeUpId === row.id).map(causeOf),
-      ),
-    );
+    // One without a cause was deleted between the two reads, as when the only question it was for was closed.
+    return rows.flatMap((row) => {
+      const its = causes.filter((each) => each.wakeUpId === row.id);
+
+      return its.length > 0 ? [rehydrated(row, its.map(causeOf))] : [];
+    });
   }
 }
