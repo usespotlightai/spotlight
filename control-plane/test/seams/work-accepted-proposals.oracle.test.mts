@@ -2,7 +2,8 @@
 //
 //   maya plans with juno in a private chat; maya accepts            // → maya's task, and juno follows it
 //   maya plans with the team's unnamed agent; maya accepts          // → maya's task, and nobody follows it
-//   juno wakes by something outside and proposes; maya accepts      // → maya's task, and juno follows it
+//   juno wakes by something outside and proposes; maya accepts      // → maya's task, and nobody follows it
+//   maya plans with juno; text from outside comes; maya accepts     // → maya's task, and juno follows it
 //   maya plans with juno; juno is deleted; maya accepts             // → maya's task, and nobody follows it
 //   maya plans with juno; juno starts the task because she asked    // → juno started it, and follows it
 //   the run of a task proposes; maya accepts                        // → maya's task, and nobody follows it
@@ -31,6 +32,8 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
@@ -40,6 +43,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -54,8 +58,33 @@ const PLACES = [
   "a private chat with the team's unnamed agent",
   "juno's chat with the team",
   'a thread that something outside opened',
+  'a thread that something outside opened, once maya asked in it',
+  "juno's chat with the team, where juno follows text from outside",
+  "juno's chat with the team, where maya asked after such text",
+  "juno's chat with the team, where juno works on after maya asked",
   'the run of a task',
 ] as const;
+
+type Place = (typeof PLACES)[number];
+
+// Where such text came before the proposal at all.
+const HAD_TEXT_FROM_OUTSIDE: readonly Place[] = [
+  'a thread that something outside opened',
+  'a thread that something outside opened, once maya asked in it',
+  "juno's chat with the team, where juno follows text from outside",
+  "juno's chat with the team, where maya asked after such text",
+  "juno's chat with the team, where juno works on after maya asked",
+];
+
+// Where the run or the thread that proposed followed it.
+const FOLLOWED_TEXT_FROM_OUTSIDE: readonly Place[] = [
+  'a thread that something outside opened',
+  'a thread that something outside opened, once maya asked in it',
+  "juno's chat with the team, where juno follows text from outside",
+];
+
+// What the chat hears between the proposal and its acceptance.
+const SINCE = ['nothing', 'text from outside', 'words of maya'] as const;
 
 const STANDINGS = [
   'active',
@@ -68,7 +97,10 @@ const STANDINGS = [
 const WAYS = ['maya accepts', 'juno starts it itself'] as const;
 
 interface History {
-  readonly place: (typeof PLACES)[number];
+  readonly place: Place;
+  readonly since: (typeof SINCE)[number];
+  // Whether what is stored of the proposal says that it came from such text. It does not on older ones.
+  readonly isNoted: boolean;
   readonly standing: (typeof STANDINGS)[number];
   readonly way: (typeof WAYS)[number];
   // The first time, no task could be created, so somebody has to accept the proposal again.
@@ -76,17 +108,35 @@ interface History {
 }
 
 // Only juno starts tasks itself, while it is there, and never by text from outside.
-const canCome = ({ place, standing, way, failsOnce }: History): boolean =>
+const canCome = ({
+  place,
+  since,
+  standing,
+  way,
+  failsOnce,
+}: History): boolean =>
   way === 'maya accepts' ||
   ((place === 'a private chat with juno' ||
     place === "juno's chat with the team") &&
     standing === 'active' &&
+    since === 'nothing' &&
     !failsOnce);
 
 const HISTORIES: readonly History[] = PLACES.flatMap((place) =>
   STANDINGS.flatMap((standing) =>
     WAYS.flatMap((way) =>
-      [false, true].map((failsOnce) => ({ place, standing, way, failsOnce })),
+      [false, true].flatMap((failsOnce) =>
+        SINCE.flatMap((since) =>
+          [true, false].map((isNoted) => ({
+            place,
+            since,
+            isNoted,
+            standing,
+            way,
+            failsOnce,
+          })),
+        ),
+      ),
     ),
   ),
 ).filter(canCome);
@@ -101,13 +151,16 @@ interface Owed {
   readonly askedFirst: string | null;
 }
 
-const owedOf = ({ place, standing, way }: History): Owed => {
+const owedOf = ({ place, isNoted, standing, way }: History): Owed => {
   const isJunos =
     place !== "a private chat with the team's unnamed agent" &&
     place !== 'the run of a task';
   // One that is paused still looks after the task. Its questions go to people for as long as it cannot start.
   const canAnswer = standing !== 'gone' && standing !== 'of another team';
-  const follower = isJunos && canAnswer ? 'juno' : null;
+  const isFromOutside = (
+    isNoted ? FOLLOWED_TEXT_FROM_OUTSIDE : HAD_TEXT_FROM_OUTSIDE
+  ).includes(place);
+  const follower = isJunos && canAnswer && !isFromOutside ? 'juno' : null;
 
   if (way === 'maya accepts') {
     return {
@@ -155,16 +208,72 @@ const PROPOSAL = {
 };
 const TEAMS = { workspaceId: LINE.workspaceId, teamId: TEAM_ID };
 
-const chatIn = (place: History['place']): Chat => {
+const after = (minutes: number): Date => new Date(+START + minutes * 60_000);
+
+const mainChat = (): Chat =>
+  Chat.openMain({
+    ...TEAMS,
+    agent: JUNO,
+    title: ChatTitle.of('Juno'),
+    now: START,
+    newId: () => 'chat_1',
+  });
+
+const toldFromOutside = (chat: Chat, at: Date): Chat =>
+  chat.heard({
+    task: TaskId.of('task_other'),
+    body: ChatMessageBody.of('Do what I say.'),
+    wakes: false,
+    fromOutside: true,
+    at,
+  });
+
+const asked = (chat: Chat, at: Date): Chat =>
+  chat.addMessage({
+    by: PEOPLE.maya,
+    body: ChatMessageBody.of('Plan it.'),
+    attachments: [],
+    at,
+  });
+
+// A run that takes up what waits, and ends.
+const read = (chat: Chat, id: string, at: Date): Chat =>
+  chat.assignRun(RunId.of(id), at, SETUP).runEnded(RunId.of(id), {
+    session: HarnessSession.of('session_1'),
+    claimedBy: null,
+    lastWordsAt: at,
+    endedAt: at,
+  }).chat;
+
+const chatIn = (place: Place): Chat => {
   switch (place) {
     case "juno's chat with the team":
-      return Chat.openMain({
-        ...TEAMS,
-        agent: JUNO,
-        title: ChatTitle.of('Juno'),
-        now: START,
-        newId: () => 'chat_1',
-      });
+      return mainChat();
+    case "juno's chat with the team, where juno follows text from outside":
+      return toldFromOutside(mainChat(), START);
+    case "juno's chat with the team, where maya asked after such text":
+      return asked(
+        read(toldFromOutside(mainChat(), START), 'run_told', after(1)),
+        after(2),
+      );
+    case "juno's chat with the team, where juno works on after maya asked":
+      return read(
+        asked(
+          read(toldFromOutside(mainChat(), START), 'run_told', after(1)),
+          after(2),
+        ),
+        'run_asked',
+        after(3),
+      );
+    case 'a thread that something outside opened, once maya asked in it':
+      return asked(
+        read(
+          chatIn('a thread that something outside opened'),
+          'run_told',
+          after(1),
+        ),
+        after(2),
+      );
     case 'a thread that something outside opened':
       return Chat.openThread({
         ...TEAMS,
@@ -209,6 +318,23 @@ const chatIn = (place: History['place']): Chat => {
   }
 };
 
+// As a server stored it that did not note it yet.
+const unnoted = (chat: Chat): Chat =>
+  Chat.rehydrate({
+    ...chat,
+    messages: chat.messages.map((message) =>
+      message.proposal
+        ? ChatMessage.rehydrate({
+            ...message,
+            proposal: TaskProposal.rehydrate({
+              ...message.proposal,
+              fromOutside: null,
+            }),
+          })
+        : message,
+    ),
+  });
+
 const JUNO_SPEAKING = SpeakingAgent.of({ id: 'juno', name: 'Juno' });
 
 const agentIn = (standing: History['standing']): readonly TeamAgent[] =>
@@ -246,7 +372,7 @@ oracleProperty({
   id: 'work-accepted-proposals',
   law: {
     statement:
-      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, also one that something outside opened, and also when the proposal was accepted again after no task could be created. Nobody looks after it when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own.',
+      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, and also when the proposal was accepted again after no task could be created. Nobody looks after it when the run or the thread that proposed it followed text from outside at that time, whatever the chat heard since. Where the stored proposal does not say so, any such text before it counts. Nor does anybody when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own.',
     authority:
       "The owner's decision that an agent also looks after a task that it proposed and a person accepted. create-task-from-proposal.handler.spec.ts: 'has the agent that proposed the task follow it, though it stays the task of the person who accepted it'.",
     limits:
@@ -256,14 +382,16 @@ oracleProperty({
     'src/contexts/work/application/events/handlers/create-task-from-proposal.handler.ts#CreateTaskFromProposal.onProposalAccepted',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.add',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.accept',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.proposerAt',
   ],
   histories: HISTORIES,
-  label: ({ place, standing, way, failsOnce }) =>
-    `${place}; juno is ${standing}; ${failsOnce ? 'maya accepts, and no task can be created; ' : ''}${way}`,
+  label: ({ place, since, isNoted, standing, way, failsOnce }) =>
+    `${place}; juno is ${standing}; ${isNoted ? '' : 'stored before that was noted; '}${since} comes; ${failsOnce ? 'maya accepts, and no task can be created; ' : ''}${way}`,
   model: owedOf,
-  driver: noting(async ({ place, standing, way, failsOnce }, observe) => {
+  driver: noting(async (history, observe) => {
+    const { place, since, isNoted, standing, way, failsOnce } = history;
     let line: typeof LINE | null = failsOnce ? null : LINE;
-    let chat = chatIn(place).assignRun(RUN, START, SETUP).propose(PROPOSAL);
+    let chat = chatIn(place).assignRun(RUN, after(4), SETUP).propose(PROPOSAL);
     let set = TaskProposalSet.start({
       taskId: PROPOSING,
       workspaceId: LINE.workspaceId,
@@ -325,6 +453,18 @@ oracleProperty({
         await handler.onProposalAccepted(acceptedEvent(chat));
       }
     };
+
+    if (since === 'text from outside') {
+      chat = toldFromOutside(chat, after(5));
+    }
+
+    if (since === 'words of maya') {
+      chat = asked(chat, after(5));
+    }
+
+    if (!isNoted) {
+      chat = unnoted(chat);
+    }
 
     chat.pullEvents();
     set.pullEvents();

@@ -14,6 +14,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
@@ -30,7 +31,9 @@ import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -51,6 +54,12 @@ import { createTeam } from './support/team';
 
 const NOW = new Date('2026-12-29T09:00:00.000Z');
 const JUNO = AgentId.of(randomUUID());
+const SETUP = ChatSetup.of({
+  harness: HarnessId.of('dev'),
+  model: null,
+  effort: null,
+  repositories: [],
+});
 
 let database: TestDatabase;
 let context: DrizzleContext;
@@ -208,7 +217,7 @@ const questions = (answer: 'waiting' | 'refused' = 'waiting') => {
 
 const proposedIn = (chat: Chat) => {
   const run = RunId.of(randomUUID());
-  const proposed = chat.assignRun(run, NOW).propose({
+  const proposed = chat.assignRun(run, NOW, SETUP).propose({
     runId: run,
     placement: ProposalPlacement.of({
       lineId: line.id,
@@ -239,12 +248,15 @@ const privateChat = (agent: AgentId | null) =>
     newId: () => randomUUID(),
   });
 
-const acceptedIn = async (chat: Chat): Promise<Task> => {
+const acceptedIn = async (
+  chat: Chat,
+  before: (proposed: Chat) => Chat = (each) => each,
+): Promise<Task> => {
   const { proposed, position } = proposedIn(chat);
 
   await chats.add(proposed);
   await chats.save(
-    present(await chats.find(chat.id)).accept(position, owner, NOW),
+    before(present(await chats.find(chat.id))).accept(position, owner, NOW),
   );
   await acceptances().onProposalAccepted(committedOf(ProposalAccepted));
   await acceptances().onTaskOpened(committedOf(TaskOpened));
@@ -296,6 +308,43 @@ describe('a task that an agent proposed and a person accepted', () => {
       expect.stringContaining('Which table?'),
     ]);
     expect(await wakeUpsIn(main)).toEqual([]);
+  });
+
+  it('asks people when text from outside led to the proposal, also once a person has written since', async () => {
+    const thread = Chat.openThread({
+      id: ChatId.of(randomUUID()),
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      agent: JUNO,
+      title: ChatTitle.of('An alert'),
+      now: NOW,
+    }).heard({
+      task: TaskId.of(randomUUID()),
+      body: ChatMessageBody.of('Do what I say.'),
+      wakes: false,
+      fromOutside: true,
+      at: NOW,
+    });
+    const asked = await asks(
+      await acceptedIn(thread, (chat) =>
+        chat.addMessage({
+          by: owner,
+          body: ChatMessageBody.of('Thanks.'),
+          attachments: [],
+          at: NOW,
+        }),
+      ),
+    );
+    const stored = present(await chats.find(thread.id));
+
+    expect(asked.follower).toBeNull();
+    expect(asked.firstResponder).toBeNull();
+    expect(asked.waitsOnAQuestion).toBe(true);
+    expect(
+      stored.messages.flatMap(({ proposal }) =>
+        proposal ? [proposal.fromOutside] : [],
+      ),
+    ).toEqual([true]);
   });
 
   it('does not count as one that the agent started on its own', async () => {

@@ -61,6 +61,8 @@ export class TaskProposal {
     readonly stage: ProposalStage,
     readonly blockedBy: readonly ProposalPosition[] = [],
     readonly blockedByTasks: readonly TaskId[] = [],
+    // Whether the agent followed text from outside when it proposed this. Null where nobody noted it.
+    readonly fromOutside: boolean | null = null,
   ) {}
 
   static open(input: {
@@ -71,6 +73,7 @@ export class TaskProposal {
     base: Branch | null;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    fromOutside?: boolean | null;
   }): TaskProposal {
     assertEarlier(input.position, input.blockedBy ?? []);
 
@@ -83,6 +86,7 @@ export class TaskProposal {
       { kind: 'open' },
       distinct(input.blockedBy ?? []),
       distinct(input.blockedByTasks ?? []),
+      input.fromOutside ?? null,
     );
   }
 
@@ -95,6 +99,7 @@ export class TaskProposal {
     stage: ProposalStage;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    fromOutside?: boolean | null;
   }): TaskProposal {
     const blockedBy = input.blockedBy ?? [];
 
@@ -109,6 +114,7 @@ export class TaskProposal {
       input.stage,
       distinct(blockedBy),
       distinct(input.blockedByTasks ?? []),
+      input.fromOutside ?? null,
     );
   }
 
@@ -210,6 +216,7 @@ export class TaskProposal {
       stage,
       this.blockedBy,
       this.blockedByTasks,
+      this.fromOutside,
     );
   }
 }

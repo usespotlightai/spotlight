@@ -156,16 +156,17 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     }
   }
 
-  // Nobody, where the agent is gone or could not answer a task of this line. The run of a task is no named agent.
+  // Nobody, where text from outside led to the proposal, and where the agent is gone or could not answer a task of this
+  // line. The run of a task is no named agent.
   private async proposerOf(
     origin: ProposalOrigin,
     line: LineMap,
   ): Promise<SpeakingAgent | null> {
-    const chat =
-      origin.kind === 'chat' ? await this.chats.find(origin.chatId) : null;
-    const agent = chat?.scope.agent
-      ? await this.agents.find(chat.scope.agent)
-      : null;
+    const proposer =
+      origin.kind === 'chat'
+        ? (await this.chats.find(origin.chatId))?.proposerAt(origin.position)
+        : null;
+    const agent = proposer ? await this.agents.find(proposer) : null;
 
     return agent?.teamId.equals(line.teamId)
       ? SpeakingAgent.of({ id: agent.id.value, name: agent.name })

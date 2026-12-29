@@ -1795,6 +1795,9 @@ export class Chat extends EventRecorder {
         replaced.chat.proposals,
         input.blockedBy ?? [],
       ),
+      fromOutside:
+        this.followsTextFromOutside ||
+        this.messages.some((each) => each.wakeUp?.fromOutside === true),
     });
     const proposed = replaced.chat
       .with({ messages: [...replaced.chat.messages, message] })
@@ -1884,6 +1887,21 @@ export class Chat extends EventRecorder {
     }
 
     return proposal;
+  }
+
+  // The agent that can look after the task of a proposal. Nobody, when text from outside led to it: whoever accepts it
+  // approves the task, not that such text reaches the agent in a chat where it has all its tools. Where the proposal does
+  // not say so, any such text before it counts.
+  proposerAt(position: MessagePosition): AgentId | null {
+    const fromOutside =
+      this.proposalAt(position).fromOutside ??
+      this.messages.some(
+        (each) =>
+          each.position.value < position.value &&
+          (each.tellsFromOutside || each.wakeUp?.fromOutside === true),
+      );
+
+    return fromOutside ? null : this.scope.agent;
   }
 
   accept(position: MessagePosition, by: UserId, at: Date): Chat {

@@ -39,6 +39,8 @@ import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import {
   repositoryOf,
   lineMapOf,
@@ -285,6 +287,46 @@ describe('CreateTaskFromProposal', () => {
 
       expect(create.mock.calls[0]?.[0].task.follower).toBeNull();
     }
+  });
+
+  it('has nobody follow a task that text from outside led to', () => {
+    const run = RunId.of('run_2');
+    const woken = Chat.openThread({
+      id: ChatId.of('chat_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: JUNO.id,
+      title: ChatTitle.of('An alert'),
+      now: NOW,
+    })
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'external',
+          causes: [
+            {
+              kind: 'routine',
+              subject: 'An alert',
+              instruction: null,
+              late: false,
+              happened: { event: 'sentry.alert', facts: {} },
+            },
+          ],
+        }),
+        NOW,
+      )
+      .assignRun(run, NOW)
+      .propose({
+        runId: run,
+        placement: PLACED,
+        title: TaskTitle.of('Back off exponentially'),
+        description: null,
+        base: null,
+        at: NOW,
+      });
+
+    expect(woken.proposerAt(SECOND)).toBeNull();
+    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual(JUNO.id);
   });
 
   it('has nobody follow a task that the run of another task proposed', async () => {

@@ -120,6 +120,7 @@ const toProposal = (
         blockedByTasks: (row.blockedByTasks ?? []).map((each) =>
           TaskId.of(each),
         ),
+        fromOutside: row.fromOutside ?? null,
       })
     : null;
 
@@ -138,6 +139,7 @@ const fromProposal = (proposal: TaskProposal | null): ProposalRow | null =>
         blockedByTasks: proposal.blockedByTasks.map((each) => each.value),
         replacedBy: proposal.replacedBy?.value ?? null,
         dismissedBecause: proposal.dismissedBecause?.value ?? null,
+        fromOutside: proposal.fromOutside,
       }
     : null;
 
