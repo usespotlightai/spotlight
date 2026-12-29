@@ -90,6 +90,9 @@ const replyingOn = (task: Task, agent: AgentId, now: Date): string => {
     : `The task has no question that you can answer, so ${passing}. ${taking}`;
 };
 
+const placeIn = (origin: Chat | null): WakeUpPlaceView =>
+  (origin && placeOfTasksFrom(origin)) ?? { kind: 'main' };
+
 // Takes the questions of a task to the agent that follows it, and leaves them to people when it does not answer.
 export class TaskQuestions {
   constructor(
@@ -365,9 +368,7 @@ export class TaskQuestions {
 
   // Where the agent works on a task: the chat with it that the task came from, else its main chat.
   private async placeOf(task: Task, agent: AgentId): Promise<WakeUpPlaceView> {
-    const origin = await this.originOf(task, agent);
-
-    return (origin && placeOfTasksFrom(origin)) ?? { kind: 'main' };
+    return placeIn(await this.originOf(task, agent));
   }
 
   // Where it can answer: a thread that heard from outside lets it only read and propose until a person writes there.
@@ -377,9 +378,11 @@ export class TaskQuestions {
   ): Promise<WakeUpPlaceView> {
     const origin = await this.originOf(task, agent);
 
-    return origin?.scope.isShared && origin.wouldFollowTextFromOutside
-      ? { kind: 'main' }
-      : this.placeOf(task, agent);
+    return placeIn(
+      origin?.scope.isShared && origin.wouldFollowTextFromOutside
+        ? null
+        : origin,
+    );
   }
 
   // Anybody on the team can tag an agent, so a private chat does not hear of it.
