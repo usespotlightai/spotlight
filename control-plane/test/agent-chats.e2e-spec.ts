@@ -196,7 +196,12 @@ describe('the chats of an agent', () => {
     const kept = await chats.find(thread.id);
     const replies = new DrizzleChatReplies(context);
     const search = (words: string) =>
-      replies.search([thread.id], SearchWords.of(words), null, 10);
+      replies.search(
+        [{ id: thread.id, until: null }],
+        SearchWords.of(words),
+        null,
+        10,
+      );
 
     expect(shown?.messages.map((each) => each.body)).toEqual([said]);
     expect(shown?.title).toBe(said);
@@ -547,11 +552,30 @@ describe('the chats of an agent', () => {
 
     const words = SearchWords.of('friday deploy');
 
-    expect(await replies.search([chat.id], words, null, 10)).toEqual([
+    const here = [{ id: chat.id, until: null }];
+
+    expect(await replies.search(here, words, null, 10)).toEqual([
       { at: LATER, authorId: null, body: 'I will deploy on Friday' },
       { at: NOW, authorId: ADA.value, body: 'Please deploy on Friday' },
     ]);
-    expect(await replies.search([chat.id], words, LATER, 10)).toHaveLength(1);
+    expect(await replies.search(here, words, LATER, 10)).toHaveLength(1);
+    expect(await replies.search([], words, null, 10)).toEqual([]);
+
+    // Each chat only until its own time.
+    const found = await replies.search(
+      [
+        { id: chat.id, until: LATER },
+        { id: other.id, until: null },
+      ],
+      SearchWords.of('friday'),
+      null,
+      10,
+    );
+
+    expect(found.map((each) => each.body).sort()).toEqual([
+      'Friday, elsewhere',
+      'Please deploy on Friday',
+    ]);
     expect(await replies.latest([chat.id], null, 10)).toEqual([
       {
         chatId: chat.id.value,

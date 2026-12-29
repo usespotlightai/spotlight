@@ -7,13 +7,16 @@ import type {
   ChatReply,
   FoundWords,
   SaidWords,
+  SearchedChat,
 } from '@work/application/ports/chat-replies.port';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import {
   chatMessage,
   chatReply,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import { and, desc, eq, gt, inArray, isNotNull, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, lt, or } from 'drizzle-orm';
+
+type Said = Pick<typeof chatMessage | typeof chatReply, 'chatId' | 'at'>;
 
 @Injectable()
 export class DrizzleChatReplies implements ChatRepliesPort {
@@ -35,12 +38,21 @@ export class DrizzleChatReplies implements ChatRepliesPort {
   }
 
   async search(
-    chatIds: readonly ChatId[],
+    chats: readonly SearchedChat[],
     words: SearchWords,
     before: Date | null,
     limit: number,
   ): Promise<readonly FoundWords[]> {
-    const chats = chatIds.map((each) => each.value);
+    if (chats.length === 0) {
+      return [];
+    }
+
+    const within = ({ chatId, at }: Said) =>
+      or(
+        ...chats.map(({ id, until }) =>
+          and(eq(chatId, id.value), until ? lt(at, until) : undefined),
+        ),
+      );
     const written = await this.context.db
       .select({
         at: chatMessage.at,
@@ -50,7 +62,7 @@ export class DrizzleChatReplies implements ChatRepliesPort {
       .from(chatMessage)
       .where(
         and(
-          inArray(chatMessage.chatId, chats),
+          within(chatMessage),
           eq(chatMessage.kind, 'message'),
           before ? lt(chatMessage.at, before) : undefined,
           holdsEachWord(words, [chatMessage.body]),
@@ -63,7 +75,7 @@ export class DrizzleChatReplies implements ChatRepliesPort {
       .from(chatReply)
       .where(
         and(
-          inArray(chatReply.chatId, chats),
+          within(chatReply),
           before ? lt(chatReply.at, before) : undefined,
           holdsEachWord(words, [chatReply.body]),
         ),

@@ -775,6 +775,15 @@ export class Chat extends EventRecorder {
     return this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson;
   }
 
+  // Until when the run in progress finds what the agent and people said in its other chats. Null when it finds all of it.
+  // A question's thread takes over the limit of the main chat when it opens. Later the main chat, or the thread of another
+  // question, can read text from outside and speak of it. A run here that nobody asked for would find that without a limit.
+  get findsOtherChatsUntil(): Date | null {
+    return this.scope.standsInForMain && this.actsOnItsOwn
+      ? this.createdAt
+      : null;
+  }
+
   private get hasWokenFromOutside(): boolean {
     return this.messages.some(
       (message) => message.wakeUp?.fromOutside === true,

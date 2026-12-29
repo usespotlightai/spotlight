@@ -56,7 +56,7 @@ export class AgentWakeUps {
       const waking = chat.woken(
         ChatWakeUp.of({
           reference: event.wakeUpId,
-          trust: await this.trustIn(chat, event.trust),
+          trust: known ? event.trust : await this.trustIn(chat, event.trust),
           causes: event.causes,
         }),
         this.clock.now(),
@@ -200,15 +200,14 @@ export class AgentWakeUps {
   }
 
   // A question's thread stands in for the main chat, so its run may do by itself what the main chat may do. Otherwise text
-  // from outside that the agent read there could reach all its tools here, through a task that it proposed.
+  // from outside that the agent read there could reach all its tools here, through a task that it proposed. This is decided
+  // once, when the thread opens.
   private async trustIn(chat: Chat, trust: WakeUpTrust): Promise<WakeUpTrust> {
-    const holder = await this.standIns.holderOf(chat);
-
-    if (holder.equals(chat.id)) {
+    if (!chat.scope.standsInForMain) {
       return trust;
     }
 
-    const main = await this.chats.find(holder);
+    const main = await this.chats.find(await this.standIns.holderOf(chat));
 
     return main?.hasTextFromOutside ? 'external' : trust;
   }

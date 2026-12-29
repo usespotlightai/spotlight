@@ -3,6 +3,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const PROPOSALS_PER_COMPLETED_TASK = 2;
 
+// 'external' for a run that has text from outside the team to go by: text that woke it, or text that the main chat had read
+// when the thread of a question opened, so its session does not hold that text itself. Both limit the run alike.
 export type WakeUpTrust = 'internal' | 'external';
 
 type WakeUpCauseKind =

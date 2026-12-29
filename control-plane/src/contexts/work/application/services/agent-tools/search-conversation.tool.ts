@@ -5,7 +5,10 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
-import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
+import type {
+  ChatRepliesPort,
+  SearchedChat,
+} from '@work/application/ports/chat-replies.port';
 import type { ChatToolDeclaration } from '@work/application/ports/chat-tool-extensions.port';
 import { excerptOf } from '@work/application/rendering/excerpt';
 import {
@@ -97,11 +100,11 @@ export class SearchConversationTool extends AgentTool {
     };
   }
 
-  private async readFrom(id: ChatId): Promise<readonly ChatId[]> {
+  private async readFrom(id: ChatId): Promise<readonly SearchedChat[]> {
     const chat = await this.chats.find(id);
 
     if (!chat) {
-      return [id];
+      return [{ id, until: null }];
     }
 
     const { teamId, scope } = chat;
@@ -111,10 +114,14 @@ export class SearchConversationTool extends AgentTool {
         ? await this.mains.questionThreadsOf(teamId, scope.agent)
         : [];
 
-    return [
-      id,
+    const others = [
       ...(main ? [main] : []),
       ...questions.filter((each) => !each.equals(id)),
+    ];
+
+    return [
+      { id, until: null },
+      ...others.map((each) => ({ id: each, until: chat.findsOtherChatsUntil })),
     ];
   }
 }

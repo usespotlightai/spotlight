@@ -5,9 +5,11 @@
 //   ... and a person wrote in the main chat before the question    // → all that it may do
 //   that text waits there, and no run read it yet                  // → all that it may do: it can't know the text
 //   the question, and then the text                                // → the thread goes on as it began
+//   the main chat reads such text later and speaks of it           // → a run of the thread doesn't find that
 //   a person writes in the thread                                  // → all that it may do, for that person
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -16,8 +18,14 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
+import type { AgentToolContext } from '@work/application/services/agent-tools/agent-tool';
+import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
-import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
+import {
+  mainsAmong,
+  standInsAmong,
+} from '@work/application/services/main-chat-stand-ins.fake-spec';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
@@ -41,15 +49,27 @@ const MAIN_STEPS = [
 const LATER_STEPS = [
   'is told',
   'hears a person',
+  // The main chat is told text from outside, and its agent speaks of it.
+  'reads and speaks',
+  // So does the agent in the thread of another question.
+  'another question’s thread speaks',
   'the wake-up again',
   'a person writes there',
   'it works on there',
+] as const;
+
+const WORDS = [
+  'here',
+  'main, before',
+  'main, later',
+  'other question, later',
 ] as const;
 
 const PLACES = ['question', 'outside', 'private'] as const;
 
 type MainStep = (typeof MAIN_STEPS)[number];
 type LaterStep = (typeof LATER_STEPS)[number];
+type Words = (typeof WORDS)[number];
 type Place = (typeof PLACES)[number];
 
 interface History {
@@ -73,7 +93,11 @@ const upTo = <Step,>(
 
 const HISTORIES: readonly History[] = PLACES.flatMap((place) =>
   upTo(MAIN_STEPS, 4).flatMap((before) =>
-    upTo(LATER_STEPS, 2).map((later) => ({ place, before, later })),
+    upTo(LATER_STEPS, before.length > 1 ? 2 : 3).map((later) => ({
+      place,
+      before,
+      later,
+    })),
   ),
 );
 
@@ -106,19 +130,55 @@ const isLimitedAt = ({ place, before }: History): boolean =>
       limited: false,
     }).limited);
 
-// What each run may do there: the one that the wake-up starts, and each later one.
-const owed = (history: History): readonly (readonly string[])[] => {
+interface Now {
+  readonly may: readonly string[];
+  readonly finds: readonly string[];
+}
+
+// What the run there may do, and whose words it finds, once the wake-up started it and after each later step.
+const owed = (history: History): readonly Now[] => {
+  const { place, before, later } = history;
   const alone = isLimitedAt(history) ? LIMITED : ALL;
+  let forAPerson = false;
+  const said = new Set<Words>(
+    before.some((step) => step === 'hears a person' || step === 'works alone')
+      ? ['main, before']
+      : [],
+  );
+  const now = (): Now => ({
+    may: forAPerson ? ALL : alone,
+    finds: WORDS.filter(
+      (each) =>
+        said.has(each) &&
+        (each === 'here' ||
+          (place === 'question' && (each === 'main, before' || forAPerson))),
+    ),
+  });
 
   return [
-    alone,
-    ...history.later.flatMap((step) =>
-      step === 'a person writes there'
-        ? [ALL]
-        : step === 'it works on there'
-          ? [alone]
-          : [],
-    ),
+    now(),
+    ...later.map((step) => {
+      switch (step) {
+        case 'a person writes there':
+        case 'it works on there':
+          // The run before it is over, and said something.
+          forAPerson = step === 'a person writes there';
+          said.add('here');
+          break;
+        case 'hears a person':
+        case 'reads and speaks':
+          said.add('main, later');
+          break;
+        case 'another question’s thread speaks':
+          said.add('other question, later');
+          break;
+        case 'is told':
+        case 'the wake-up again':
+          break;
+      }
+
+      return now();
+    }),
   ];
 };
 
@@ -156,6 +216,8 @@ const PLACED: Record<Place, WakeUpAdmittedIntegrationEvent['place']> = {
 
 const lived = async ({ place, before, later }: History) => {
   const chats = new Map<string, Chat>();
+  const said: { chat: string; at: Date; words: Words }[] = [];
+  let opened = false;
   let minute = 0;
   let runs = 0;
   let plans = 0;
@@ -201,8 +263,15 @@ const lived = async ({ place, before, later }: History) => {
     );
   };
   const main = () => present(chats.get('main'));
+  const speaks = (chat: string, words: Words): void => {
+    said.push({ chat, at: now(), words });
+  };
   const inMain = async (step: MainStep): Promise<void> => {
     minute += 1;
+
+    if (step === 'hears a person' || step === 'works alone') {
+      speaks('main', opened ? 'main, later' : 'main, before');
+    }
 
     switch (step) {
       case 'is told':
@@ -254,10 +323,48 @@ const lived = async ({ place, before, later }: History) => {
   const there = () =>
     present(chats.get(place === 'private' ? 'private' : 'wake_1'));
 
+  const searching = new SearchConversationTool(
+    { find: async (id) => chats.get(id.value) ?? null },
+    mainsAmong(() => chats.values()),
+    partial<ChatRepliesPort>({
+      search: async (places) =>
+        said
+          .filter(({ chat, at }) =>
+            places.some(
+              ({ id, until }) => id.value === chat && (!until || at < until),
+            ),
+          )
+          .map(({ at, words }) => ({ at, authorId: null, body: words })),
+    }),
+    partial<PersonReaderPort>({ findMany: async () => new Map() }),
+  );
+  const found = async (): Promise<readonly string[]> => {
+    const answer = JSON.stringify(
+      await searching.call(
+        partial<AgentToolContext>({
+          runId: present(there().currentRunId).value,
+          agentId: 'juno',
+          workspaceId: WORKSPACE.value,
+          chatId: there().id.value,
+          teamId: TEAM.value,
+          requester: null,
+        }),
+        { words: 'friday' },
+      ),
+    );
+
+    return WORDS.filter((each) => answer.includes(JSON.stringify(each)));
+  };
+  const seenNow = async (): Promise<Now> => ({
+    may: allowedIn(there()),
+    finds: await found(),
+  });
+
   minute += 1;
+  opened = true;
   await goes();
 
-  const allowed = [allowedIn(there())];
+  const went = [await seenNow()];
 
   for (const step of later) {
     minute += 1;
@@ -267,37 +374,48 @@ const lived = async ({ place, before, later }: History) => {
         await goes();
         break;
       case 'a person writes there':
+        speaks(there().id.value, 'here');
         await keep(starts(ends(says(there()))));
-        allowed.push(allowedIn(there()));
         break;
       case 'it works on there':
+        speaks(there().id.value, 'here');
         await keep(starts(ends(hears(there(), true, false))));
-        allowed.push(allowedIn(there()));
         break;
       case 'is told':
       case 'hears a person':
         await inMain(step);
         break;
+      case 'reads and speaks':
+        await inMain('is told');
+        await inMain('works alone');
+        break;
+      case 'another question’s thread speaks':
+        await keep(chatNamed('other question', null));
+        speaks('other question', 'other question, later');
+        break;
     }
+
+    went.push(await seenNow());
   }
 
-  return allowed;
+  return went;
 };
 
 oracleProperty({
   id: 'agent-chats-share-limits',
   law: {
     statement:
-      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A thread about something outside is always limited, and a private chat never is because of the main chat.',
+      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. A run for a person finds all of it. A thread about something outside is always limited, and a private chat never is because of the main chat.',
     authority:
-      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' UnattendedLimit: why a run may only read and propose.",
+      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsOtherChatsUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
     limits:
-      'One agent with one question, four tools, and runs in the main chat that end before the question comes. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
+      'One agent with one question, four tools, and runs in the main chat that end before the question comes. Of the other ways to read what a chat left behind, as artifacts, tasks and the notebook, nothing is said here. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
   },
   owns: [
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.onAdmitted',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.trustIn',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasTextFromOutside',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.findsOtherChatsUntil',
   ],
   histories: HISTORIES,
   label: ({ place, before, later }) =>
@@ -305,14 +423,14 @@ oracleProperty({
   resolve: (history: History) => history,
   model: owed,
   driver: noting(async (history, observe) => {
-    observe('allowed', await lived(history));
+    observe('went', await lived(history));
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
-      'allowed',
-      'each run may do what is owed',
-      seen(observations, 'allowed'),
+      'went',
+      'each run may do and finds what is owed',
+      seen(observations, 'went'),
       expected,
     ) ??
     pass,
@@ -325,9 +443,9 @@ oracleProperty({
     },
     {
       name: 'it may do nothing',
-      law: 'each run may do what is owed',
+      law: 'each run may do and finds what is owed',
       history: { enumerated: 0 },
-      corrupt: saying('allowed', []),
+      corrupt: saying('went', []),
     },
   ],
 });
