@@ -1,13 +1,15 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt, lastOf } from '@shared-kernel/domain/item-at';
 import type { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -22,9 +24,15 @@ import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAgentAnswerCorrected } from '@work/domain/events/task-agent-answer-corrected.event';
+import { TaskAgentSpoke } from '@work/domain/events/task-agent-spoke.event';
+import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAnsweredByAgent } from '@work/domain/events/task-answered-by-agent.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
 import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
+import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
@@ -34,6 +42,7 @@ import { TaskConversationRead } from '@work/domain/events/task-conversation-read
 import { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
@@ -47,6 +56,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -56,8 +66,10 @@ import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.even
 import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
+import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
+import { AssigneeWithoutAccessError } from '@work/domain/exceptions/assignee-without-access.error';
 import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { HeldForAgentChatError } from '@work/domain/exceptions/held-for-agent-chat.error';
@@ -84,6 +96,13 @@ import { UnknownStationError } from '@work/domain/exceptions/unknown-station.err
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import { UnreviewablePullRequestError } from '@work/domain/exceptions/unreviewable-pull-request.error';
 import {
+  AgentsAnswers,
+  type AnswerDenied,
+  deniedWords,
+  toldPeople,
+  type Withheld,
+} from '@work/domain/services/agents-answers';
+import {
   type Conversant,
   ConversationAudience,
   type ConversationStanding,
@@ -91,9 +110,12 @@ import {
 } from '@work/domain/services/conversation-audience';
 import {
   type Conversation,
+  failuresSinceTurnedIn,
+  lastAskIn,
   notesIn,
   openAskIn,
   reopenable,
+  turnsToPeople,
   worksOn,
 } from '@work/domain/services/conversations';
 import {
@@ -130,6 +152,7 @@ import { takesUpRun } from '@work/domain/services/taking-up';
 import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import { anyUnread } from '@work/domain/services/unread';
 import type { ActionKind } from '@work/domain/value-objects/action-kind';
+import type { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type { ApprovalCheck } from '@work/domain/value-objects/approval-check';
 import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
@@ -152,6 +175,8 @@ import type { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
+import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
@@ -194,8 +219,14 @@ import {
   ReviewedPullRequest,
 } from '@work/domain/value-objects/reviewed-pull-request.vo';
 import { RunNotStarted } from '@work/domain/value-objects/run-not-started.vo';
+import type { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import type { SpotlightQuestion } from '@work/domain/value-objects/spotlight-question';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import {
+  TaskEnding,
+  type TaskEndingState,
+} from '@work/domain/value-objects/task-ending.vo';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
@@ -203,6 +234,7 @@ import type { TaskPushRefusal } from '@work/domain/value-objects/task-push-refus
 import type { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -242,7 +274,17 @@ export interface NewNote {
   readonly connectionAsk?: ConnectionAsk | null;
   readonly resumption?: Resumption | null;
   readonly suggestsClosing?: boolean;
+  // A person stopped the run that asks it.
+  readonly stopped?: boolean;
+  // Why Spotlight asks it itself.
+  readonly raisedFor?: SpotlightQuestion | null;
+  readonly tagged?: readonly SpeakingAgent[];
+  // Whether anybody can have written it. Where it is not said, the world speaks from outside, and nobody else does.
+  readonly fromOutside?: boolean;
 }
+
+const isFromOutside = ({ fromOutside, voice }: NewNote): boolean =>
+  fromOutside ?? voice.isWorld;
 
 export interface HandMove {
   readonly mover: UserId;
@@ -277,6 +319,13 @@ export interface HoldStart {
   readonly currentRunStarted: boolean;
   readonly at: Date;
 }
+
+// Services write the same markup in different ways.
+const wordsOnly = (text: string): string =>
+  text
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
 
 export class Task extends EventRecorder {
   private constructor(
@@ -315,6 +364,9 @@ export class Task extends EventRecorder {
     readonly blockedBy: readonly TaskId[] = [],
     readonly completedBlockers: readonly TaskId[] = [],
     readonly agentCommands: readonly AgentCommand[] = [],
+    // The agent that takes care of its questions: it started or proposed the task, or a person handed it over.
+    readonly follower: SpeakingAgent | null = null,
+    readonly firstResponder: FirstResponder | null = null,
   ) {
     super();
   }
@@ -329,6 +381,9 @@ export class Task extends EventRecorder {
     createdBy?: UserId | null;
     receivedFrom?: Happening | null;
     filedByMaintenance?: boolean;
+    startedByAgent?: AgentStart | null;
+    // The agent that proposed it, where a person accepted that. It answers for the task, which stays that person's.
+    proposedByAgent?: SpeakingAgent | null;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -361,6 +416,7 @@ export class Task extends EventRecorder {
 
     const createdBy = input.createdBy ?? null;
     const receivedFrom = input.receivedFrom ?? null;
+    const startedByAgent = input.startedByAgent ?? null;
 
     const task = new Task(
       id,
@@ -377,15 +433,17 @@ export class Task extends EventRecorder {
       input.now,
       station.id,
       createdBy,
-      input.filedByMaintenance === true
-        ? TaskOrigin.maintenance()
-        : receivedFrom
-          ? TaskOrigin.receivedFrom(receivedFrom)
-          : TaskOrigin.person(),
+      startedByAgent
+        ? TaskOrigin.agent(startedByAgent.agent, startedByAgent.onItsOwn)
+        : input.filedByMaintenance === true
+          ? TaskOrigin.maintenance()
+          : receivedFrom
+            ? TaskOrigin.receivedFrom(receivedFrom)
+            : TaskOrigin.person(),
       null,
       [],
       null,
-      createdBy,
+      createdBy ?? startedByAgent?.askedBy ?? null,
       input.attachments ?? [],
       input.proposedIn ?? null,
       DraftGeneration.first(),
@@ -402,6 +460,7 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
+      startedByAgent?.agent ?? input.proposedByAgent ?? null,
     );
 
     task.record(
@@ -532,6 +591,8 @@ export class Task extends EventRecorder {
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
     agentCommands?: readonly AgentCommand[];
+    follower?: SpeakingAgent | null;
+    firstResponder?: FirstResponder | null;
   }): Task {
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
@@ -708,7 +769,16 @@ export class Task extends EventRecorder {
       blockedBy,
       completedBlockers,
       Task.distinct(input.agentCommands ?? []),
+      input.follower ?? null,
+      input.firstResponder ?? null,
     );
+
+    if (task.firstResponder && !task.awaitingReview) {
+      throw new InconsistentStateError(
+        'task',
+        'has an agent to answer first, yet asks nothing',
+      );
+    }
 
     if (
       task.awaitedTurn &&
@@ -886,6 +956,7 @@ export class Task extends EventRecorder {
       ending.ended,
       'finish',
       line,
+      null,
     );
 
     finished.record(
@@ -895,11 +966,78 @@ export class Task extends EventRecorder {
         hold.chat,
         newNote.body.value,
         false,
+        isFromOutside(newNote),
         newNote.at,
       ),
     );
 
     return finished;
+  }
+
+  // Why this agent cannot answer now what the task asks. Null where it can.
+  answerDenied(agent: AgentId, at: Date): AnswerDenied | null {
+    return (
+      this.askDenied(agent) ??
+      (this.isLate(agent, at) ? ('with-people' as const) : null)
+    );
+  }
+
+  // The same, whenever the answer comes.
+  private askDenied(agent: AgentId): AnswerDenied | null {
+    const ask = this.pendingAsk;
+
+    if (!ask) {
+      return 'asks-nothing';
+    }
+
+    if (this.onHold || !this.waitsOnAQuestion) {
+      return 'for-a-person';
+    }
+
+    return AgentsAnswers.wanted(this.notes, ask, agent)
+      ? null
+      : this.answersWithheld;
+  }
+
+  // Why a person answers what the task asks, unless they tag an agent there.
+  private get answersWithheld(): Withheld | null {
+    const ask = this.pendingAsk;
+    const open = this.openConversation;
+
+    return ask && open
+      ? AgentsAnswers.withheld({
+          notes: this.notes,
+          conversation: notesIn(open, this.notes),
+          ask,
+        })
+      : null;
+  }
+
+  // What went wrong again since somebody last let the work go on here.
+  private get troubleAgain(): TaskNote | null {
+    const ask = this.pendingAsk;
+    const open = this.openConversation;
+
+    return ask && open
+      ? AgentsAnswers.troubleAgain(notesIn(open, this.notes), ask)
+      : null;
+  }
+
+  // The 15 minutes bind the agent that had the question first, also once another one follows the task. Whoever takes it
+  // over keeps what it could do before.
+  private isLate(agent: AgentId, at: Date): boolean {
+    const ask = this.pendingAsk;
+
+    // A question from before Spotlight noted that.
+    const first = ask?.askedFirst ?? this.firstResponder;
+
+    return (
+      ask !== null &&
+      first !== null &&
+      first.is(agent) &&
+      first.isOver(at) &&
+      !AgentsAnswers.wanted(this.notes, ask, agent)
+    );
   }
 
   get waitsOnAQuestion(): boolean {
@@ -1052,6 +1190,36 @@ export class Task extends EventRecorder {
       : undefined;
   }
 
+  private toldSinceTurned(failure: TaskFailure): boolean {
+    const open = this.trail.open;
+
+    return (
+      open !== null &&
+      failuresSinceTurnedIn(notesIn(open, this.notes)).some((each) =>
+        each.sameAs(failure),
+      )
+    );
+  }
+
+  private turnedToPeopleSince(earlier: TaskNote): boolean {
+    return this.notes.some(
+      (note) =>
+        turnsToPeople(note.kind) &&
+        !note.position.isAtOrBefore(earlier.position),
+    );
+  }
+
+  private lastAskUnread(): Task {
+    const open = this.trail.open;
+    const asked = open ? lastAskIn(notesIn(open, this.notes)) : null;
+
+    return this.with({
+      notes: this.notes.map((note) =>
+        note === asked ? note.unreadAgain() : note,
+      ),
+    });
+  }
+
   private relocated(
     line: LineMap,
     to: StationId,
@@ -1106,6 +1274,12 @@ export class Task extends EventRecorder {
     moved.record(
       new TaskCompleted(moved.id, moved.workspaceId, into.id, newNote.at),
     );
+
+    if (!this.finished) {
+      moved.reportEnding('completed', newNote.at, {
+        by: handMove?.mover ?? null,
+      });
+    }
 
     return moved.blockedOnlyBy([], handMove?.mover ?? null);
   }
@@ -1173,6 +1347,7 @@ export class Task extends EventRecorder {
       runNotStarted: null,
       ...this.appendNote(newNote, 'passed'),
       revision: this.revision.next(),
+      startedOverByAPerson: true,
     })
       .acknowledgeNotesAt(newNote.at)
       .detachRun(this.currentRunId);
@@ -1195,6 +1370,17 @@ export class Task extends EventRecorder {
     return members.includes(userId) ? this.assign(userId, members) : this;
   }
 
+  // Somebody gives the task to a person on the team. Who has it already keeps it, also while they are suspended.
+  giveTo(userId: UserId, members: TeamMembers, actors: TeamActors): Task {
+    const given = this.assign(userId, members);
+
+    if (given !== this && !actors.includes(userId)) {
+      throw new AssigneeWithoutAccessError();
+    }
+
+    return given;
+  }
+
   assign(userId: UserId, members: TeamMembers): Task {
     if (!members.includes(userId)) {
       throw new NotATeamMemberError();
@@ -1215,12 +1401,18 @@ export class Task extends EventRecorder {
     edits: ApprovalEdits | null = null,
     decides: NotePosition | null = null,
   ): Task {
-    return this.actedOnBy(
+    const answered = this.actedOnBy(
       answerer,
       newNote.voice,
       'answer',
       (team, conversant) => ConversationAudience.mayAnswer(team, conversant),
     ).answer(from, newNote, decision, edits, decides);
+
+    if (this.follower) {
+      answered.record(this.toldAnswer(this.follower, newNote.at));
+    }
+
+    return answered;
   }
 
   resolveAs(
@@ -1272,7 +1464,7 @@ export class Task extends EventRecorder {
     const conversant = this.conversantOf(viewer);
 
     if (!may(viewer.team, conversant)) {
-      throw this.assignee
+      throw viewer.actors.assigneeWhoCounts(this.assignee)
         ? new AssignedToAnotherPersonError(this.id.value)
         : new NotOnTheTeamAskedError(this.id.value, action);
     }
@@ -1293,8 +1485,21 @@ export class Task extends EventRecorder {
     }
   }
 
-  private claimedOnAnswer(person: UserId | null, members: TeamMembers): Task {
-    return person && this.assignee === null
+  // A task on hold stays with the person who holds it, whoever answers.
+  private claimedOnAnswer(
+    person: UserId | null,
+    members: TeamMembers,
+    actors: TeamActors | null,
+  ): Task {
+    if (this.onHold) {
+      return this;
+    }
+
+    const assignee = actors
+      ? actors.assigneeWhoCounts(this.assignee)
+      : this.assignee;
+
+    return person && assignee === null
       ? this.assignedIfMember(person, members)
       : this;
   }
@@ -1508,6 +1713,7 @@ export class Task extends EventRecorder {
       body: TaskNoteBody.branchPullRequest(url),
       at,
       voice: Voice.world(),
+      fromOutside: false,
     });
   }
 
@@ -1861,6 +2067,7 @@ export class Task extends EventRecorder {
       released.reactTo(outcome, {
         at: on.at,
         voice: Voice.world(),
+        fromOutside: false,
         attachments: [],
         ranksAtDestination: on.ranksAtHeldMove,
         members: TeamMembers.of([]),
@@ -1908,6 +2115,7 @@ export class Task extends EventRecorder {
         {
           at: on.at,
           voice: Voice.world(),
+          fromOutside: false,
           attachments: [],
           ranksAtDestination: [],
           members: TeamMembers.of([]),
@@ -1994,6 +2202,17 @@ export class Task extends EventRecorder {
         newestFirst.find((each) => each.open) ??
         newestFirst.find((each) => each.merged)
       )?.url ?? null
+    );
+  }
+
+  /** The pull request a push to the task's branch in the repository adds to. */
+  openPullRequestIn(repository: Repository): PullRequestUrl | null {
+    return (
+      lastOf(
+        this.openPullRequests.filter(
+          (each) => each.repository?.equals(repository) ?? false,
+        ),
+      ) ?? null
     );
   }
 
@@ -2168,6 +2387,34 @@ export class Task extends EventRecorder {
     return this.finishedAt
       ? WorkingCopyRelease.since(this.finishedAt)
       : WorkingCopyRelease.held();
+  }
+
+  // Whether an agent is to look what it left behind. A review changes nothing, and neither does work that was not merged.
+  // One that waits at the end of its line for a merge to move it on is not completed until then.
+  callsForALookBack(line: LineMap | null): boolean {
+    return (
+      this.finished &&
+      this.ownedPullRequests.some((each) => each.knownMerged) &&
+      !(line && this.awaitsMoveOnMerge(line))
+    );
+  }
+
+  // Also while a merge is recorded, and what the line does about it is still to come. Nothing moves it on from Completed.
+  private awaitsMoveOnMerge(line: LineMap): boolean {
+    if (line.completed.id.equals(this.stationId)) {
+      return false;
+    }
+
+    const to = line.reactionTo(closeHappening(true), this.stationId)?.to;
+
+    return (
+      to !== undefined &&
+      !to.equals(this.stationId) &&
+      this.ownedPullRequests.some(
+        (each) =>
+          !each.settled || (each.knownMerged && each.lastClose?.told === false),
+      )
+    );
   }
 
   get isSetup(): boolean {
@@ -2392,9 +2639,13 @@ export class Task extends EventRecorder {
     on: {
       readonly at: Date;
       readonly voice: Voice;
+      // Whether anybody can have written what happened.
+      readonly fromOutside: boolean;
       readonly attachments: readonly Attachment[];
       readonly ranksAtDestination: readonly TaskRank[];
       readonly members: TeamMembers;
+      // Known where a person may have answered.
+      readonly actors?: TeamActors | null;
     },
   ): Task | null {
     if (outcome.kind === 'nothing') {
@@ -2408,6 +2659,7 @@ export class Task extends EventRecorder {
       voice: on.voice,
       anchor: outcome.anchor,
       attachments: on.attachments,
+      fromOutside: on.fromOutside,
     };
 
     switch (outcome.kind) {
@@ -2446,7 +2698,7 @@ export class Task extends EventRecorder {
 
         return aside
           .answer(outcome.to, newNote)
-          .claimedOnAnswer(on.voice.author, on.members);
+          .claimedOnAnswer(on.voice.author, on.members, on.actors ?? null);
       }
       case 'moves': {
         const moved = this.react(
@@ -2483,7 +2735,8 @@ export class Task extends EventRecorder {
     return asked !== null && !ConversationAudience.answeredByMessage(asked);
   }
 
-  private get pendingAsk(): TaskNote | null {
+  // An ask that has its answer stays open until the conversation closes, but is pending no more.
+  get pendingAsk(): TaskNote | null {
     return this.awaitingReview ? this.openAsk : null;
   }
 
@@ -2597,8 +2850,42 @@ export class Task extends EventRecorder {
         newNote.at,
       ),
     );
+    finished.reportEnding('completed', newNote.at);
 
     return finished;
+  }
+
+  // The chat that proposed the task hears how it ended. A task from anywhere else has nobody to tell.
+  private reportEnding(
+    state: TaskEndingState,
+    at: Date,
+    more: {
+      readonly reason?: TaskNoteBody;
+      readonly station?: StationName;
+      readonly by?: UserId | null;
+    } = {},
+  ): void {
+    if (this.proposedIn?.kind !== 'chat') {
+      return;
+    }
+
+    this.record(
+      new TaskEndingReported(
+        this.id,
+        this.workspaceId,
+        this.proposedIn.chatId,
+        TaskEnding.of({
+          task: this.id,
+          title: this.title,
+          state,
+          pullRequests: this.pullRequests,
+          reason: more.reason?.value ?? null,
+          station: more.station ?? null,
+          by: more.by ?? null,
+        }),
+        at,
+      ),
+    );
   }
 
   assignRun(runId: RunId, line: LineMap): Task {
@@ -2805,24 +3092,83 @@ export class Task extends EventRecorder {
     }
 
     const into = this.resumeDestination(input.line, input.next, input.to);
+
+    return this.backOnTheLine(
+      hold,
+      this.endedHold({
+        ...input,
+        hold,
+        into,
+        voice: input.run ? Voice.station(input.run) : Voice.person(input.by),
+      }),
+      {
+        ...input,
+        into,
+        mover: input.run ? BY_A_RUN : byAPerson(input.by),
+        by: hold.by,
+      },
+    ).toldChatItLeft(hold, input.line, input.at);
+  }
+
+  // As if the person had let it go. Nobody else could, so it would wait forever.
+  releasedAsSuspended(
+    person: UserId,
+    input: { line: LineMap; rank: TaskRank | null; at: Date },
+  ): Task {
+    const hold = this.openHold;
+
+    if (!hold?.endsWithAccessOf(person)) {
+      return this;
+    }
+
+    const next = 'continue';
+    const into = this.resumeDestination(input.line, next, null);
     const ending = this.endedHold({
       ...input,
       hold,
+      next,
       into,
-      voice: input.run ? Voice.station(input.run) : Voice.person(input.by),
+      summary: null,
+      verdict: null,
+      turnHeads: [],
+      voice: Voice.world(),
     });
-    const resumed = into
+    const newNote = {
+      ...ending.newNote,
+      body: TaskNoteBody.released(ending.newNote.body),
+    };
+
+    return this.backOnTheLine(
+      hold,
+      { ...ending, newNote },
+      { ...input, next, into, mover: byTheLine(), by: null },
+    ).toldChatItLeft(hold, input.line, input.at, (station) =>
+      TaskNoteBody.releasedFromChat(station),
+    );
+  }
+
+  private backOnTheLine(
+    hold: Hold,
+    ending: { closed: Task; ended: Hold; newNote: NewNote },
+    input: {
+      line: LineMap;
+      next: HoldEnd;
+      into: Station | null;
+      rank: TaskRank | null;
+      mover: Mover;
+      by: UserId | null;
+    },
+  ): Task {
+    const resumed = input.into
       ? ending.closed.relocated(
           input.line,
-          into.id,
+          input.into.id,
           this.rankFor(input.rank),
           ending.newNote,
           null,
           input.next === 'continue'
             ? (this.moveKeptBy(hold)?.mover ?? byTheLine())
-            : input.run
-              ? BY_A_RUN
-              : byAPerson(input.by),
+            : input.mover,
         )
       : ending.closed
           .withHeldNotesFor(hold)
@@ -2833,17 +3179,25 @@ export class Task extends EventRecorder {
       ending.ended,
       input.next,
       input.line,
-    ).toldChatItLeft(hold, input.line, input.at);
+      input.by,
+    );
   }
 
-  private toldChatItLeft(ended: Hold, line: LineMap, at: Date): Task {
+  private toldChatItLeft(
+    ended: Hold,
+    line: LineMap,
+    at: Date,
+    words: (station: Station) => TaskNoteBody = (station) =>
+      TaskNoteBody.leftChat(station),
+  ): Task {
     if (ended.chat) {
       this.record(
         new TaskNotedForChat(
           this.id,
           this.workspaceId,
           ended.chat,
-          TaskNoteBody.leftChat(Task.stationOn(line, this.stationId)).value,
+          words(Task.stationOn(line, this.stationId)).value,
+          false,
           false,
           at,
         ),
@@ -2909,6 +3263,7 @@ export class Task extends EventRecorder {
     ended: Hold,
     next: HoldEnd,
     line: LineMap,
+    by: UserId | null = ended.by,
   ): Task {
     const at = ended.endedAt ?? ended.startedAt;
 
@@ -2933,7 +3288,7 @@ export class Task extends EventRecorder {
         line.teamId,
         ended.id,
         this.stationId,
-        ended.by,
+        by,
         ended.from,
         ended.verdict,
         next,
@@ -3074,7 +3429,7 @@ export class Task extends EventRecorder {
 
   private hasMessageToDrive(hold: Hold): boolean {
     return this.unacknowledged.some(
-      (note) => note.form === 'words' && hold.takesTurnsFrom(note.voice),
+      (note) => note.tellsInWords && hold.takesTurnsFrom(note.voice),
     );
   }
 
@@ -3131,6 +3486,7 @@ export class Task extends EventRecorder {
           chat,
           newNote.body.value,
           true,
+          isFromOutside(newNote),
           newNote.at,
         ),
       );
@@ -3284,6 +3640,7 @@ export class Task extends EventRecorder {
       takesTasks: viewer.team.takesTasks,
       wroteIn: this.wroteIn(viewer.person),
       asked: this.asks(viewer.person),
+      actors: viewer.actors,
     });
   }
 
@@ -3302,10 +3659,10 @@ export class Task extends EventRecorder {
     return anyUnread(this.conversationAt(from));
   }
 
-  read(from: NotePosition, at: Date): Task {
+  read(from: NotePosition, at: Date, by: UserId): Task {
     const read = this.conversationAt(from);
     const notes = this.notes.map((note) =>
-      read.some((each) => each.equals(note)) ? note.read(at) : note,
+      read.some((each) => each.equals(note)) ? note.read(at, by) : note,
     );
 
     if (notes.every((note, index) => note === this.notes[index])) {
@@ -3317,6 +3674,19 @@ export class Task extends EventRecorder {
     seen.record(new TaskConversationRead(this.id, this.workspaceId, from));
 
     return seen;
+  }
+
+  /** Who answers has read what was asked, and nobody else needs to: all of the open conversation up to now. */
+  private askedNotesRead(at: Date, by: UserId | null): Task {
+    const open = this.trail.open;
+
+    return open
+      ? this.with({
+          notes: this.notes.map((note) =>
+            open.from.isAtOrBefore(note.position) ? note.read(at, by) : note,
+          ),
+        })
+      : this;
   }
 
   private conversationAt(from: NotePosition): readonly TaskNote[] {
@@ -3349,7 +3719,10 @@ export class Task extends EventRecorder {
       reviewing: this.reviewedHead?.repository ?? null,
       attachments: this.attachments,
       notes: this.notes
-        .filter((note) => !hold || !this.heldAsideBy(hold, note))
+        .filter(
+          (note) =>
+            note.isForTheLine && (!hold || !this.heldAsideBy(hold, note)),
+        )
         .map((note) => ({
           station: note.station?.value ?? null,
           body: this.tells(note, line).value,
@@ -3445,7 +3818,30 @@ export class Task extends EventRecorder {
     const told = note.toldOn(line);
     const decision = note.form === 'decision' ? this.decisionOf(note) : null;
 
-    return decision ? TaskNoteBody.decided(decision, told) : told;
+    if (decision) {
+      return TaskNoteBody.decided(decision, told);
+    }
+
+    if (note.answeredBy) {
+      return TaskNoteBody.answeredByAgent(note.answeredBy.name, told);
+    }
+
+    const corrected =
+      note.form === 'correction' ? this.agentAnsweredUntil(note) : null;
+
+    return corrected ? TaskNoteBody.corrects(corrected.name, told) : told;
+  }
+
+  private agentAnsweredUntil(note: TaskNote): SpeakingAgent | null {
+    return (
+      [...this.notes]
+        .reverse()
+        .find(
+          (each) =>
+            each.answeredBy !== null &&
+            each.position.isAtOrBefore(note.position),
+        )?.answeredBy ?? null
+    );
   }
 
   private decisionOf(note: TaskNote): ApprovalDecision | null {
@@ -3591,7 +3987,7 @@ export class Task extends EventRecorder {
       currentRunId: waiting,
       assignee: this.assignee ?? this.createdBy,
       ...this.appendNote(newNote, 'asked'),
-    });
+    }).withWhyPeopleAnswer();
 
     const asked =
       waiting === null && this.running
@@ -3608,10 +4004,485 @@ export class Task extends EventRecorder {
         by,
         by ? this.driverOf(by) : 'line',
         runAsked,
+        asked.agentGoesFirst,
+      ),
+    );
+
+    return newNote.stopped
+      ? asked.toldOfStop(newNote.at)
+      : asked.askedAgentFirst(newNote.at);
+  }
+
+  // Only where an agent would have it first otherwise.
+  private withWhyPeopleAnswer(): Task {
+    const ask = this.pendingAsk;
+    const withheld =
+      this.follower && !this.onHold && this.waitsOnAQuestion
+        ? this.answersWithheld
+        : null;
+    const why = withheld && toldPeople(withheld, this.troubleAgain);
+
+    return ask && why !== null
+      ? this.with({
+          notes: this.notes.map((note) =>
+            note.equals(ask) ? note.withNotice(why) : note,
+          ),
+        })
+      : this;
+  }
+
+  // The run ends while the task already waits. From now on only people answer it.
+  runStoppedByAPerson(at: Date): Task {
+    const ask = this.pendingAsk;
+    const last = NotePosition.lastIn(this.notes);
+
+    return ask && last
+      ? this.with({
+          notes: this.notes.map((note) =>
+            note.equals(ask) ? note.runStopped(last) : note,
+          ),
+        })
+          .leftToPeople(null, at)
+          .toldOfStop(at)
+      : this;
+  }
+
+  private toldOfStop(at: Date): Task {
+    const ask = this.pendingAsk;
+
+    if (this.follower && ask) {
+      this.record(
+        new TaskToldAgent(
+          this.id,
+          this.workspaceId,
+          this.follower.id,
+          'stopped',
+          ask.position,
+          at,
+        ),
+      );
+    }
+
+    return this;
+  }
+
+  private get agentGoesFirst(): boolean {
+    return this.follower !== null && this.askDenied(this.follower.id) === null;
+  }
+
+  private askedAgentFirst(at: Date): Task {
+    const ask = this.openAsk;
+
+    if (!this.follower || !ask || !this.agentGoesFirst) {
+      return this;
+    }
+
+    const firstResponder = FirstResponder.askedAt(this.follower, at);
+    const turn = FirstTurn.of(this.follower.id, firstResponder.until);
+
+    const asked = this.with({
+      firstResponder,
+      notes: this.notes.map((note) =>
+        note.equals(ask) ? note.putTo(turn) : note,
+      ),
+    });
+
+    asked.record(
+      new TaskAskedAgent(
+        this.id,
+        this.workspaceId,
+        this.follower.id,
+        ask.position,
+        at,
       ),
     );
 
     return asked;
+  }
+
+  // A person ended the question that `before` still had with its agent.
+  private questionTakenFrom(before: Task, at: Date): Task {
+    const ask = before.openAsk;
+
+    if (ask) {
+      this.record(new TaskQuestionTaken(this.id, this.workspaceId, ask.at, at));
+    }
+
+    return this;
+  }
+
+  // Null leaves whatever it asks now to people. A position leaves only that question.
+  leftToPeople(question: NotePosition | null, at: Date): Task {
+    const ask = this.openAsk;
+
+    if (
+      !this.firstResponder ||
+      !ask ||
+      (question && !ask.position.equals(question))
+    ) {
+      return this;
+    }
+
+    const left = this.with({
+      firstResponder: null,
+      notes: this.notes.map((note) =>
+        note.equals(ask) ? note.leftToPeople(at) : note,
+      ),
+    });
+
+    left.record(
+      new TaskAskLeftToPeople(
+        this.id,
+        this.workspaceId,
+        this.firstResponder.agent.id,
+        ask.position,
+        at,
+        ask.at,
+      ),
+    );
+
+    return left;
+  }
+
+  // A wake-up of that agent is over. Another one can have the question by now.
+  leftBy(agent: AgentId, question: NotePosition, at: Date): Task {
+    return this.firstResponder?.is(agent)
+      ? this.leftToPeople(question, at)
+      : this;
+  }
+
+  // Something new can take from the agent the question that it has.
+  private leftWhereWithheld(at: Date): Task {
+    const { firstResponder } = this;
+
+    return firstResponder &&
+      !this.onHold &&
+      this.askDenied(firstResponder.agent.id) !== null
+      ? this.leftToPeople(null, at)
+      : this;
+  }
+
+  // A person asks an agent to take care of the questions of a task, also of the one it asks now.
+  handedTo(agent: SpeakingAgent, at: Date): Task {
+    const handed = this.with({ follower: agent });
+
+    return handed.awaitingReview && !handed.firstResponder?.is(agent.id)
+      ? handed.askedAgentFirst(at)
+      : handed;
+  }
+
+  // An agent that takes a task over on its own has the open question only as long as the one before it had. People don't wait longer.
+  // One whose own time for it is over cannot take it back, so people get it.
+  private takenFrom(before: Task, agent: SpeakingAgent, at: Date): Task {
+    const ask = this.pendingAsk;
+
+    if (ask && AgentsAnswers.wanted(this.notes, ask, agent.id)) {
+      return this.handedTo(agent, at);
+    }
+
+    const has = before.firstResponder;
+    const first = ask?.askedFirst;
+    const own = first?.is(agent.id) ? first.until : null;
+
+    if (!has) {
+      return this.with({ follower: agent });
+    }
+
+    return has.isOver(at) || this.isLate(agent.id, at)
+      ? this.leftToPeople(null, at).with({ follower: agent })
+      : this.with({
+          follower: agent,
+          firstResponder: has.followedBy(agent, own),
+        });
+  }
+
+  answeredByAgent(newNote: NewNote): Task {
+    this.assertAgentAnswers(newNote);
+
+    const from = this.openConversation?.from;
+    const ask = this.openAsk;
+    const agent = newNote.voice.agent;
+
+    if (!from || !ask || !agent) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} asks nothing now.`,
+      );
+    }
+
+    const answered = this.answer(from, newNote).toldBy(this, newNote.at);
+
+    answered.record(
+      new TaskAnsweredByAgent(
+        this.id,
+        this.workspaceId,
+        agent.id,
+        ask.at,
+        newNote.at,
+      ),
+    );
+
+    return answered;
+  }
+
+  // What an agent just said, as the note after those of `before`.
+  private toldBy(before: Task, at: Date): Task {
+    this.record(
+      new TaskAgentSpoke(
+        this.id,
+        this.workspaceId,
+        NotePosition.nextIn(before.notes),
+        at,
+      ),
+    );
+
+    return this;
+  }
+
+  // The agent cannot answer, or should not. People get the question with what it found.
+  // Also what it advises a person who asked, on anything the task waits for.
+  passedToPeople(newNote: NewNote): Task {
+    this.assertAsked(newNote.voice);
+
+    return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
+      .toldBy(this, newNote.at)
+      .leftToPeople(null, newNote.at);
+  }
+
+  // It goes first on every later question.
+  takenOver(newNote: NewNote): Task {
+    const agent = this.assertAsked(newNote.voice);
+
+    if (this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is completed. It asks nothing more.`,
+      );
+    }
+
+    return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
+      .toldBy(this, newNote.at)
+      .takenFrom(this, agent, newNote.at);
+  }
+
+  // A person asks agents instead of the line. The task keeps waiting, and anybody can still answer it.
+  tagAgents(
+    agents: readonly SpeakingAgent[],
+    newNote: NewNote,
+    sender: ConversationViewer,
+    members: TeamMembers,
+  ): Task {
+    this.assertSends(sender, newNote.voice);
+
+    if (!members.includes(sender.person)) {
+      throw new NotATeamMemberError();
+    }
+
+    const noted = this.noted(
+      { ...newNote, form: 'agent-talk', tagged: agents },
+      'message',
+    );
+    const tagged = this.awaitingReview
+      ? noted.claimedOnAnswer(sender.person, members, sender.actors)
+      : noted;
+
+    tagged.record(
+      new TaskAgentsTagged(
+        this.id,
+        this.workspaceId,
+        agents,
+        NotePosition.nextIn(this.notes),
+        newNote.at,
+      ),
+    );
+
+    return tagged;
+  }
+
+  // What the agent said in that note. Null when no agent wrote it.
+  wordsOfAgentAt(
+    at: NotePosition,
+  ): { readonly agent: SpeakingAgent; readonly body: string } | null {
+    const note = this.notes.find((each) => each.position.equals(at));
+
+    return note?.voice.agent
+      ? { agent: note.voice.agent, body: note.body.value }
+      : null;
+  }
+
+  // Another service can send back what an agent said here, under the agent's name. Nobody else said it then.
+  isEchoOfAgent(text: string): boolean {
+    // A person who writes to the agent starts with its tag.
+    if (/^[^\p{L}\p{N}]*@/u.test(text)) {
+      return false;
+    }
+
+    const heard = wordsOnly(text);
+
+    return this.notes.some(
+      (note) =>
+        note.voice.agent !== null &&
+        wordsOnly(note.body.value) !== '' &&
+        heard === wordsOnly(`${note.voice.agent.name} ${note.body.value}`),
+    );
+  }
+
+  // The wake-up for its tag is over. People see it when it said nothing.
+  tagUnanswered(agent: SpeakingAgent, tag: NotePosition, at: Date): Task {
+    const answered = this.notes.some(
+      (note) =>
+        note.position.value > tag.value &&
+        (note.voice.agent?.id.equals(agent.id) ?? false),
+    );
+
+    return answered
+      ? this
+      : this.noted(
+          {
+            line: null,
+            body: TaskNoteBody.of('I couldn’t answer this.'),
+            at,
+            voice: Voice.agent(agent),
+            form: 'agent-talk',
+          },
+          'message',
+        ).toldBy(this, at);
+  }
+
+  get agentAnswer(): TaskNote | null {
+    return (
+      [...this.notes].reverse().find((note) => note.answeredBy !== null) ?? null
+    );
+  }
+
+  private get questionOfAgentAnswer(): TaskNote | null {
+    const answer = this.agentAnswer;
+
+    return answer
+      ? openAskIn(
+          this.notes.filter(
+            (note) =>
+              note.position.isAtOrBefore(answer.position) &&
+              !note.equals(answer),
+          ),
+        )
+      : null;
+  }
+
+  // A person puts right what an agent answered. The line works on, with the correction. It also answers a question that
+  // the line asks now, if that person may answer it. An approval or a connection still waits for its own decision.
+  corrected(
+    newNote: NewNote,
+    sender: ConversationViewer,
+    members: TeamMembers,
+  ): Task {
+    this.assertSends(sender, newNote.voice);
+
+    const agent = this.agentAnswer?.voice.agent;
+
+    if (!agent || this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has no answer of an agent to correct.`,
+      );
+    }
+
+    if (!members.includes(sender.person)) {
+      throw new NotATeamMemberError();
+    }
+
+    const words: NewNote = { ...newNote, form: 'correction' };
+    const asked =
+      this.waitsOnAQuestion && !this.onHold && this.mayBeAnsweredBy(sender)
+        ? this.pendingConversation
+        : null;
+    const noted = asked
+      ? this.answer(asked.from, words)
+      : this.noted(words, 'message');
+    const corrected = noted.claimedOnAnswer(
+      sender.person,
+      members,
+      sender.actors,
+    );
+
+    corrected.record(
+      new TaskToldAgent(
+        this.id,
+        this.workspaceId,
+        agent.id,
+        'corrected',
+        NotePosition.nextIn(this.notes),
+        newNote.at,
+      ),
+    );
+
+    const question = this.questionOfAgentAnswer;
+
+    if (question) {
+      corrected.record(
+        new TaskAgentAnswerCorrected(
+          this.id,
+          this.workspaceId,
+          agent.id,
+          question.at,
+          newNote.at,
+        ),
+      );
+    }
+
+    if (asked && this.follower && !this.follower.id.equals(agent.id)) {
+      corrected.record(this.toldAnswer(this.follower, newNote.at));
+    }
+
+    return corrected.leftWhereWithheld(newNote.at);
+  }
+
+  private mayBeAnsweredBy(viewer: ConversationViewer): boolean {
+    return ConversationAudience.mayAnswer(
+      viewer.team,
+      this.conversantOf(viewer),
+    );
+  }
+
+  private toldAnswer(follower: SpeakingAgent, at: Date): TaskToldAgent {
+    return new TaskToldAgent(
+      this.id,
+      this.workspaceId,
+      follower.id,
+      'answered',
+      NotePosition.nextIn(this.notes),
+      at,
+    );
+  }
+
+  // It follows the task, or a person tagged it there.
+  private assertAsked(voice: Voice): SpeakingAgent {
+    const { agent } = voice;
+
+    if (
+      !agent ||
+      !(
+        (this.follower?.id.equals(agent.id) ?? false) ||
+        this.notes.some((note) =>
+          note.tagged.some((each) => each.id.equals(agent.id)),
+        )
+      )
+    ) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is not yours. You can answer a task that you started, most tasks that you proposed, and any task where somebody tagged you.`,
+      );
+    }
+
+    return agent;
+  }
+
+  private assertAgentAnswers({ voice, at }: NewNote): void {
+    const agent = this.assertAsked(voice);
+
+    const denied = this.answerDenied(agent.id, at);
+
+    if (denied) {
+      throw new InvalidTaskTransitionError(
+        `You cannot answer task ${this.id.value}. ${deniedWords(denied, this.troubleAgain)}`,
+      );
+    }
   }
 
   supersedesHookFailureAt(station: StationId | null): boolean {
@@ -3654,6 +4525,7 @@ export class Task extends EventRecorder {
     const deferredMoveTo = by || !this.running ? null : this.deferredMoveTo;
 
     if (deferredMoveTo && deferredMoveRank && line.stationAt(deferredMoveTo)) {
+      // It goes on at the next station, so the chat has nothing to hear.
       return this.failing(failure, by, newNote.at, line.teamId)
         .relocated(
           line,
@@ -3674,16 +4546,30 @@ export class Task extends EventRecorder {
         .detachRun(this.currentRunId);
     }
 
-    const free = by ? this : this.stopped(newNote.at);
-    const earlier = free.openFailure;
+    const stopped = by ? this : this.stopped(newNote.at);
+    const earlier = stopped.openFailure;
+    const comesAgain =
+      stopped.awaitingReview && earlier?.failure?.sameAs(failure) === true;
+    // It has happened since people were last asked, with another failure in between, so they know of it. Hooks that fail in
+    // turn would otherwise ask them without an end.
+    const comesInTurn =
+      stopped.awaitingReview && !comesAgain && stopped.toldSinceTurned(failure);
+    const free =
+      stopped.awaitingReview && !comesInTurn
+        ? stopped.lastAskUnread()
+        : stopped;
 
-    if (free.awaitingReview && earlier?.failure?.sameAs(failure)) {
+    // Counted on its own note while that is the last that people heard. After a later question, or once somebody opened the
+    // conversation again, it is said again.
+    if (comesAgain && !free.turnedToPeopleSince(earlier)) {
       const recurred = failure.following(earlier.failure);
 
       return free
         .with({
           notes: free.notes.map((note) =>
-            note.equals(earlier) ? note.recurred(recurred) : note,
+            note.position.equals(earlier.position)
+              ? note.recurred(recurred)
+              : note,
           ),
         })
         .failing(recurred, by, newNote.at, line.teamId);
@@ -3698,9 +4584,20 @@ export class Task extends EventRecorder {
 
     return (
       free.awaitingReview
-        ? free.noted(reported, 'message')
+        ? free.noted(reported, 'message').leftWhereWithheld(newNote.at)
         : free.askedAbout(reported, by)
-    ).failing(following, by, newNote.at, line.teamId);
+    ).failing(
+      following,
+      by,
+      newNote.at,
+      line.teamId,
+      free.awaitingReview && earlier
+        ? null
+        : {
+            reason: newNote.body,
+            station: Task.stationOn(line, this.stationId).name,
+          },
+    );
   }
 
   private failing(
@@ -3708,6 +4605,11 @@ export class Task extends EventRecorder {
     by: RunId | null,
     at: Date,
     team: TeamId,
+    // Null when the chat has nothing new to hear: it already heard of a failure that still waits, or the task moves on.
+    told: {
+      readonly reason: TaskNoteBody;
+      readonly station: StationName;
+    } | null = null,
   ): Task {
     const failing = this.with({});
 
@@ -3723,6 +4625,10 @@ export class Task extends EventRecorder {
         by ? this.driverOf(by) : 'line',
       ),
     );
+
+    if (told) {
+      failing.reportEnding('failed', at, told);
+    }
 
     return failing;
   }
@@ -3912,11 +4818,11 @@ export class Task extends EventRecorder {
 
     if (decision && !by) {
       throw new InvalidApprovalAnswerError(
-        'Only a person can approve or dismiss a request.',
+        'Only a person can approve or dismiss an approval request.',
       );
     }
 
-    const noted = this.noted(
+    const noted = this.askedNotesRead(newNote.at, newNote.voice.author).noted(
       decision ? { ...newNote, form: 'decision' } : newNote,
       'answered',
     );
@@ -4120,6 +5026,11 @@ export class Task extends EventRecorder {
           position: NotePosition.nextIn(this.notes),
           deferredMove,
           move,
+          stoppedAfter:
+            newNote.stopped && kind === 'asked'
+              ? NotePosition.nextIn(this.notes)
+              : null,
+          raisedFor: kind === 'asked' ? (newNote.raisedFor ?? null) : null,
         }),
       ],
       finishedAt: this.reopenedBy(newNote) ? null : this.finishedAt,
@@ -4129,6 +5040,7 @@ export class Task extends EventRecorder {
   private reopenedBy(newNote: NewNote): boolean {
     return (
       !newNote.voice.isStation &&
+      newNote.form !== 'agent-talk' &&
       newNote.line !== null &&
       this.reopenableOn(newNote.line)
     );
@@ -4157,6 +5069,10 @@ export class Task extends EventRecorder {
     base?: Branch | null;
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
+    follower?: SpeakingAgent | null;
+    firstResponder?: FirstResponder | null;
+    // Spotlight writes the note then, so the note itself does not say that a person did it.
+    startedOverByAPerson?: true;
   }): Task {
     const next = new Task(
       this.id,
@@ -4202,12 +5118,25 @@ export class Task extends EventRecorder {
       part.blockedBy ?? this.blockedBy,
       part.completedBlockers ?? this.completedBlockers,
       this.agentCommands,
+      part.follower !== undefined ? part.follower : this.follower,
+      part.firstResponder !== undefined
+        ? part.firstResponder
+        : this.firstResponder,
     );
 
     next.inheritEvents(this);
 
     if (this.finished && !next.finished) {
       next.record(new TaskReopened(this.id, this.workspaceId));
+    }
+
+    if (next.firstResponder && !next.awaitingReview) {
+      const ended = next.with({ firstResponder: null });
+      const ending = NotePosition.lastIn(next.notes)?.noteIn(next.notes);
+
+      return ending && (part.startedOverByAPerson ?? ending.byAPerson)
+        ? ended.questionTakenFrom(this, ending.at)
+        : ended;
     }
 
     const awaited = next.awaitedTurn;
@@ -4489,7 +5418,7 @@ export class Task extends EventRecorder {
     );
   }
 
-  deleted(line: LineMap): Task {
+  deleted(line: LineMap, at: Date, by: UserId | null = null): Task {
     const gone = this.with({ currentRunId: null }).detachRun(this.currentRunId);
 
     gone.record(
@@ -4501,6 +5430,10 @@ export class Task extends EventRecorder {
         this.completedOn(line),
       ),
     );
+
+    if (!this.finished) {
+      gone.reportEnding('deleted', at, { by });
+    }
 
     return gone;
   }

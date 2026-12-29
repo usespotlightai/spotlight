@@ -1,4 +1,5 @@
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
+import type { RunnersPort } from '@runners/application/ports/runners.port';
 import type { RecordHostCallResponseCommand } from '@runs/application/commands/host-call.commands';
 import type { RecordHostCallResponseDto } from '@runs/application/dto/host-call.dto';
 import { InvalidNetworkCallTransitionError } from '@runs/domain/exceptions/invalid-network-call-transition.error';
@@ -18,6 +19,7 @@ export class RecordHostCallResponseHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly authenticator: RunnerAuthenticatorPort,
+    private readonly runners: RunnersPort,
     private readonly calls: NetworkCallRepository,
     private readonly clock: ClockPort,
   ) {}
@@ -41,6 +43,11 @@ export class RecordHostCallResponseHandler implements CommandHandlerPort<
       }
 
       const host = CallingHost.of(command.response.host);
+
+      if (await this.runners.isAnothersHost(authenticated.source, host.value)) {
+        return { outcome: 'not-theirs' };
+      }
+
       const response = NetworkResponse.of({
         status: command.response.status,
         headers: command.response.headers,

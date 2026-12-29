@@ -169,6 +169,9 @@ rest out. Then adapt it:
 - for each observability tool the team uses: a `spotlight_integration` with
   its tools and secrets, and a `webhook` or `poll` that opens a task for a new
   alert
+- a `spotlight_agent` for each agent the export has. Keep it as it is. Do not
+  add an agent unless the person asks for one: only they know its job, and it
+  can spend money by itself.
 - a `README.md` that says what the folder configures, which variables to
   set, and how to plan and apply. With Spotlight's state, Terraform reads its
   token from `TF_HTTP_PASSWORD`:

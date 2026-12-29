@@ -190,7 +190,8 @@ const statedBy = (hold: Hold, refused: boolean) => ({
 const LAWS = {
   states: 'it keeps its turns and the move that waits until it ends once',
   ended: 'it knows when it ended, and only once it has',
-  rights: 'a chat alone works on what it holds, and its person alone ends that',
+  rights:
+    'a chat alone works on what it holds, and its person alone ends that, also by losing access',
 } as const;
 
 const rightsOf = (person: boolean) => ({
@@ -203,6 +204,8 @@ const rightsOf = (person: boolean) => ({
   endedByAnother: person,
   endedByItsPersonLookingOn: false,
   endedByAnotherLookingOn: false,
+  endsWithAccessOfItsPerson: !person,
+  endsWithAccessOfAnother: false,
   turnsFromAPerson: person,
   turnsFromTheWorld: false,
   turnsFromAStation: false,
@@ -212,9 +215,9 @@ oracleProperty({
   id: 'work-holds',
   law: {
     statement:
-      'While a hold is open it counts each run that a person drove as one turn, in order, but never the line’s run that it was held from. It keeps the newest move of the line that waits, but none to the station that it is at. It ends once, and not before it started: then it forgets the move, and takes no turn and no move. It counts against the line unless the person says that they were exploring. A hold for an agent chat has no turns, because the chat does the work, and never counts against the line. People who act on the team’s tasks drive and end a hold of a person; nobody drives one for a chat, and only the person of the chat ends it, and that only while they act on the team’s tasks. A refused step changes nothing.',
+      'While a hold is open it counts each run that a person drove as one turn, in order, but never the line’s run that it was held from. It keeps the newest move of the line that waits, but none to the station that it is at. It ends once, and not before it started: then it forgets the move, and takes no turn and no move. It counts against the line unless the person says that they were exploring. A hold for an agent chat has no turns, because the chat does the work, and never counts against the line. People who act on the team’s tasks drive and end a hold of a person; nobody drives one for a chat, and only the person of the chat ends it, and that only while they act on the team’s tasks. So a hold for a chat ends with the access of its person, and no other hold does. A refused step changes nothing.',
     authority:
-      "hold.entity.spec.ts: 'counts a run once as its turn', 'forgets the move it held when it ends, and keeps the new verdict and the commits', 'takes no turn, holds no move and does not end again once it has ended', 'does not count the line run it held from as a turn', 'holds no move to the station it is at', 'does not end before it started', 'starts as not right', 'takes no turns, because the chat does the work' and 'ends as exploring, and never counts against the line'; hold-rights.spec.ts.",
+      "hold.entity.spec.ts: 'counts a run once as its turn', 'forgets the move it held when it ends, and keeps the new verdict and the commits', 'takes no turn, holds no move and does not end again once it has ended', 'does not count the line run it held from as a turn', 'holds no move to the station it is at', 'does not end before it started', 'starts as not right', 'takes no turns, because the chat does the work' and 'ends as exploring, and never counts against the line'; hold-rights.spec.ts. Owner, 2026-12-29: when a member is suspended, Spotlight releases the tasks that they hold from a private chat.",
     limits:
       'One hold on its own: which messages start one and where its task goes afterwards are laws of the task.',
   },
@@ -275,6 +278,8 @@ oracleProperty({
         person: BOB,
         team: ONLOOKER,
       }),
+      endsWithAccessOfItsPerson: hold.endsWithAccessOf(ADA),
+      endsWithAccessOfAnother: hold.endsWithAccessOf(BOB),
       turnsFromAPerson: hold.takesTurnsFrom(Voice.person(BOB)),
       turnsFromTheWorld: hold.takesTurnsFrom(Voice.world(BOB)),
       turnsFromAStation: hold.takesTurnsFrom(Voice.station()),

@@ -1,5 +1,6 @@
 import { withHunksMovedInto } from '@change-review/domain/services/cohort-hunks';
 import {
+  bindsTogether,
   connectedGroups,
   type DiffFacts,
 } from '@change-review/domain/services/diff-facts';
@@ -25,11 +26,11 @@ interface MovedGroup {
 }
 
 export const movedGroups = (facts: DiffFacts): HunkId[][] => {
-  const moves = facts.links.filter((link) => link.kind === 'moves');
+  const bound = facts.links.filter(bindsTogether);
 
   return connectedGroups(
-    [...new Set(moves.flatMap(({ from, to }) => [from, to]))],
-    moves,
+    [...new Set(bound.flatMap(({ from, to }) => [from, to]))],
+    bound,
   );
 };
 

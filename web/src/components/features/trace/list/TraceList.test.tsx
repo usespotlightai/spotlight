@@ -194,7 +194,7 @@ describe('TraceList', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the traces' }),
+      screen.getByRole('status', { name: 'Loading traces' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Started')).toBeInTheDocument();
     expect(screen.queryByText('No traces')).not.toBeInTheDocument();
@@ -206,7 +206,7 @@ describe('TraceList', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Traces could not be loaded.',
+      'Couldn’t load traces.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 

@@ -27,19 +27,13 @@ export function Secrets() {
 
   return (
     <>
-      <SettingsPage
-        title={t('pages.secrets.title')}
-        description={t('pages.secrets.description')}
-      >
-        <SettingsSection
-          title={t('pages.secrets.title')}
-          count={secrets.data?.length}
-          listLabel={t('pages.secrets.title')}
-        >
+      <SettingsPage title={t('pages.secrets.title')}>
+        <SettingsSection listLabel={t('pages.secrets.title')}>
           {loading(secrets) && (
             <li>
               <LoadingStatus label={t('pages.secrets.loading')}>
                 <IconRowSkeleton
+                  icon={false}
                   nameWidth="w-36"
                   aboutWidth="w-28"
                   trailingWidth="w-24"

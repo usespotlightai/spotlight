@@ -1,0 +1,1 @@
+ALTER TABLE "task_action" ADD COLUMN "question_handlings" jsonb DEFAULT '[]'::jsonb NOT NULL;

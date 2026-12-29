@@ -8,6 +8,7 @@ export const MEMBER_READER = Symbol('MEMBER_READER');
 
 export interface TeamMemberSummary extends PersonRef {
   readonly role: WorkspaceRoleName;
+  readonly suspendedAt: Date | null;
 }
 
 export interface WorkspaceMemberSummary extends PersonRef {

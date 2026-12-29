@@ -4,37 +4,46 @@ import { Translated } from '@/components/shared/Translated';
 import { Checkbox } from '@/components/ui/checkbox';
 import { t } from '@/lib/i18n';
 import {
+  invitesHeading,
   type MadeAccess,
   tokensHeading,
   trustsAbout,
   trustsHeading,
+  type UnreadAccess,
 } from '@/lib/member-access';
 import { nonEmpty } from '@/lib/non-empty';
+import { nameOfRole } from '@/lib/role';
 import { describeCreated, describeExpiry, describeScopes } from '@/lib/token';
 
 type MadeAccessListProps = {
   name: string;
   made: MadeAccess;
-  /** Whether the tokens were just read, and not only not revoked. */
-  certain: boolean;
+  /** What could not be read again after the change. */
+  unread: UnreadAccess | undefined;
+  /** The tokens that are not to be revoked. */
   kept: ReadonlySet<string>;
+  /** The invites that are to be revoked. */
+  unwanted: ReadonlySet<string>;
   disabled: boolean;
   onKeep: (tokenId: string, keep: boolean) => void;
+  onToggleInvite: (inviteId: string) => void;
 };
 
 export function MadeAccessList({
   name,
   made,
-  certain,
+  unread,
   kept,
+  unwanted,
   disabled,
   onKeep,
+  onToggleInvite,
 }: MadeAccessListProps) {
   return (
     <>
       {made.tokens.length > 0 && (
         <Made
-          title={tokensHeading(name, made.tokens.length, certain)}
+          title={tokensHeading(name, made.tokens.length, !unread?.tokens)}
           about={t('members.madeAccessList.tokensDescription')}
         >
           {made.tokens.map((token) => (
@@ -45,7 +54,7 @@ export function MadeAccessList({
               >
                 <Checkbox
                   id={`revoke-${token.id}`}
-                  aria-label={t('members.madeAccessList.revokeTokenLabel', {
+                  aria-label={t('members.madeAccessList.revokeLabel', {
                     name: token.name,
                   })}
                   aria-describedby={`use-${token.id} about-${token.id}`}
@@ -69,6 +78,44 @@ export function MadeAccessList({
                       describeCreated(token.issuedAt),
                       describeExpiry(token.expiresAt),
                     ].join(' · ')}
+                  </About>
+                </span>
+              </label>
+            </li>
+          ))}
+        </Made>
+      )}
+
+      {made.invites.length > 0 && (
+        <Made
+          title={invitesHeading(name, made.invites.length, !unread?.invites)}
+          about={t('members.madeAccessList.invitesDescription')}
+        >
+          {made.invites.map((invite) => (
+            <li key={invite.id}>
+              <label
+                htmlFor={`revoke-${invite.id}`}
+                className="flex items-start gap-2"
+              >
+                <Checkbox
+                  id={`revoke-${invite.id}`}
+                  aria-label={t('members.madeAccessList.revokeLabel', {
+                    name: invite.email,
+                  })}
+                  aria-describedby={`role-${invite.id}`}
+                  checked={unwanted.has(invite.id)}
+                  disabled={disabled}
+                  onCheckedChange={() => onToggleInvite(invite.id)}
+                  className="mt-0.5"
+                />
+                <span className="min-w-0">
+                  <Translated
+                    message="members.madeAccessList.revokeInvite"
+                    values={{ email: invite.email }}
+                    parts={{ invite: <span className="break-all" /> }}
+                  />
+                  <About id={`role-${invite.id}`}>
+                    {nameOfRole[invite.role]}
                   </About>
                 </span>
               </label>

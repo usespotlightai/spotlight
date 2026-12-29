@@ -2,8 +2,6 @@ import type { InviteOutcome } from '@identity/application/dto/invite.dto';
 import {
   INVITE_STATUSES,
   type InviteStatus,
-  WAITING_INVITE_STATUSES,
-  type WaitingInviteStatus,
 } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import { TeamReferenceResponseDto } from '@identity/presentation/http/dto/team-reference.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
@@ -75,22 +73,17 @@ export class WorkspaceInviteResponseDto {
 
   @ApiProperty({ example: '2026-09-26T09:00:00.000Z' })
   readonly expiresAt!: string;
-
-  @ApiProperty({
-    description:
-      'Whether its link works. A stopped one no longer does, until it is resent.',
-    enum: WAITING_INVITE_STATUSES,
-    example: 'pending',
-  })
-  readonly status!: WaitingInviteStatus;
 }
 
 export class InvitePreviewResponseDto {
   @ApiProperty({
-    description: 'The address it was sent to, which is who may accept it.',
-    example: 'ada@example.com',
+    description:
+      'Whether it was sent to the signed-in account, or null when nobody is signed in.',
+    type: Boolean,
+    nullable: true,
+    example: true,
   })
-  readonly email!: string;
+  readonly viewerIsInvitee!: boolean | null;
 
   @ApiProperty({ example: 'Acme' })
   readonly workspaceName!: string;

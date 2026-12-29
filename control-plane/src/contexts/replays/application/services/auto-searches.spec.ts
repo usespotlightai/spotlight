@@ -8,6 +8,7 @@ import {
   InMemoryReplays,
   liveFrom,
   QUIET,
+  refreshingAfterRefusedAsk,
   refreshingFor,
   withAcceptedChanges,
   snapshotsFor,
@@ -211,13 +212,13 @@ const readiness = () =>
     clock,
   );
 
-const auto = () =>
+const auto = (refreshing = refreshingFor(memory, suppliers)) =>
   new AutoSearches(
     memory.scheduleRepository,
     memory.setRepository,
     memory.searchRepository,
     pullRequests,
-    refreshingFor(memory, suppliers),
+    refreshing,
     readiness(),
     new StartSearch(
       snapshotsFor(memory, suppliers),
@@ -1188,6 +1189,19 @@ describe('AutoSearches', () => {
 
     expect(schedule().lastSkip).toBeNull();
     expect(searches()).toHaveLength(1);
+  });
+
+  it('starts on what the judge asks now, though a search was asked for and refused just before', async () => {
+    await auto(
+      await refreshingAfterRefusedAsk(memory, suppliers, 'original_0'),
+    ).processDue();
+
+    expect(searches()).toHaveLength(1);
+    expect(
+      memory.sets
+        .get(schedule().setId.value)
+        ?.referenceOf(RunId.of('original_0'))?.question,
+    ).toBe('handover');
   });
 
   it('looks again at a set too small once tasks accepted since fill it, without waiting out the skip', async () => {

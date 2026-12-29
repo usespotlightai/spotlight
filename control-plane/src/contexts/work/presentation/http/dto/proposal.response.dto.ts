@@ -86,6 +86,15 @@ export class ProposalResponseDto {
   })
   readonly replacedBy: number | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Too risky before the release',
+    description:
+      'Why a person dismissed it. Null unless it is dismissed and they said why',
+  })
+  readonly dismissedBecause: string | null;
+
   constructor(
     lineId: string,
     lineName: string | null,
@@ -101,6 +110,7 @@ export class ProposalResponseDto {
     blockedBy: readonly number[],
     blockedByTasks: readonly ProposalBlockerResponseDto[],
     replacedBy: number | null,
+    dismissedBecause: string | null,
   ) {
     this.lineId = lineId;
     this.lineName = lineName;
@@ -116,5 +126,6 @@ export class ProposalResponseDto {
     this.blockedBy = blockedBy;
     this.blockedByTasks = blockedByTasks;
     this.replacedBy = replacedBy;
+    this.dismissedBecause = dismissedBecause;
   }
 }

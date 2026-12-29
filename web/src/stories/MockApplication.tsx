@@ -23,6 +23,7 @@ export function MockApplication({ at }: MockApplicationProps) {
             retryDelay: 0,
             refetchOnWindowFocus: false,
           },
+          mutations: { networkMode: 'always' },
         },
       }),
   );

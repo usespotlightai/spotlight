@@ -1,4 +1,5 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   AttachmentHolder,
   AttachmentReaderPort,
@@ -8,6 +9,7 @@ import { ReadAttachmentHandler } from '@work/application/queries/handlers/read-a
 import { ReadAttachmentQuery } from '@work/application/queries/read-attachment.query';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const reading = (holder: AttachmentHolder) =>
@@ -100,7 +102,10 @@ describe('ReadAttachmentHandler', () => {
   it('links a chat’s attachment only for the person who started the chat', async () => {
     const chat = {
       kind: 'chat',
-      startedById: 'user_1',
+      ownership: {
+        startedBy: UserId.of('user_1'),
+        scope: ChatScope.private(),
+      },
       teamId: 'team_1',
     } as const;
 

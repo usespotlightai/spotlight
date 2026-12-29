@@ -12,7 +12,7 @@ import type {
   RunWaitingResponseDto,
   StationResponseDto,
 } from '@/lib/api';
-import { formatDate } from '@/lib/date-format';
+import { dateOf, isToday, timeOf } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
@@ -68,6 +68,11 @@ export type RunPrompt = {
 
 export const authorsOf = (note: Note): Person[] =>
   note.author ? [note.author, ...note.coAuthors] : note.coAuthors;
+
+/** Whether a message shows who wrote it, and when, above it. */
+export const hasSignature = (note: Note): boolean =>
+  authorsOf(note).length > 0 ||
+  (note.voice === 'world' && note.source !== null);
 
 export type ConversationItem = {
   readonly id: string;
@@ -165,6 +170,9 @@ const authorOf = (note: Note): string => {
   }
   if (note.voice === 'world') {
     return ANOTHER_TOOL;
+  }
+  if (note.agent) {
+    return note.agent.name;
   }
   return note.station;
 };
@@ -306,35 +314,12 @@ export const amountIn = (amount: number, currency: string | null): string =>
 
 export type JournalStep = RunJournalResponseDto['steps'][number];
 
-export const shortTimeOf = (at: string): string =>
-  formatDate(new Date(at), {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-
 export const openedAt = (at: string): string => {
-  const opened = new Date(at);
-  const time = formatDate(opened, {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const time = timeOf(at);
 
-  const today = new Date();
-  const sameDay = opened.toDateString() === today.toDateString();
-
-  if (sameDay) {
-    return t('inbox.inbox.todayAt', { time });
-  }
-
-  const day = formatDate(opened, {
-    month: 'short',
-    day: 'numeric',
-    ...(opened.getFullYear() === today.getFullYear()
-      ? {}
-      : { year: 'numeric' }),
-  });
-
-  return t('inbox.inbox.dayAt', { day, time });
+  return isToday(at)
+    ? t('inbox.inbox.todayAt', { time })
+    : t('inbox.inbox.dayAt', { day: dateOf(at), time });
 };
 
 export const ARRIVING =
@@ -409,6 +394,10 @@ export const noticeLinkPath = (slug: string, notice: InboxNotice): string =>
 export const followed = (entry: InboxEntry): boolean =>
   (entry.kind === 'task' || entry.kind === 'run') &&
   entry.standing === 'following';
+
+// The server shows a question or a request to somebody it does not ask only while the task has nobody who can act on it. An alert it shows whoever has the task.
+export const asksTheTeam = (item: Pick<InboxItem, 'parts'>): boolean =>
+  item.parts.some(({ open, form }) => open && form !== 'alert');
 
 export const resolvable = (entry: InboxEntry): entry is ResolvableEntry =>
   entry.kind === 'task' || entry.kind === 'notice'

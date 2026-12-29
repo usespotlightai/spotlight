@@ -18,11 +18,11 @@ export type BreadcrumbSegment = {
 const SHORT_LABEL = 10;
 
 const fitOf = (label: string, parent: boolean) => {
-  if (!parent) {
-    return 'min-w-16';
+  if (label.length <= SHORT_LABEL) {
+    return 'shrink-0';
   }
 
-  return label.length <= SHORT_LABEL ? 'shrink-0' : 'min-w-12 shrink-[10000]';
+  return parent ? 'min-w-12 shrink-[10000]' : 'min-w-16';
 };
 
 type CrumbLinkProps = {

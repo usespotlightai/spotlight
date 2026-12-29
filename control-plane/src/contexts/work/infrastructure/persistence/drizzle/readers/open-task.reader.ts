@@ -6,16 +6,29 @@ import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
+  CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
+  WholeCompletedTaskReading,
 } from '@work/application/ports/open-task-reader.port';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import {
   task,
   taskNote,
+  taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  type SQL,
+} from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
@@ -38,6 +51,91 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
     return this.read(rows);
   }
 
+  async completedSince(
+    lineId: LineId,
+    since: Date,
+    limit: number,
+  ): Promise<readonly CompletedTaskReading[]> {
+    return this.readCompleted(
+      await this.completed(
+        and(eq(workStation.lineId, lineId.value), gte(task.finishedAt, since)),
+      )
+        .orderBy(desc(task.finishedAt), desc(task.id))
+        .limit(limit),
+    );
+  }
+
+  async findCompleted(
+    taskId: TaskId,
+  ): Promise<WholeCompletedTaskReading | null> {
+    return (
+      firstOf(
+        await this.readCompleted(
+          await this.completed(eq(task.id, taskId.value)).limit(1),
+        ),
+      ) ?? null
+    );
+  }
+
+  private completed(where: SQL | undefined) {
+    return this.db
+      .select({
+        id: task.id,
+        title: task.title,
+        stationId: task.stationId,
+        description: task.description,
+        completedAt: task.finishedAt,
+      })
+      .from(task)
+      .innerJoin(workStation, eq(workStation.stationId, task.stationId))
+      .where(and(where, isNotNull(task.finishedAt), eq(task.isSetup, false)))
+      .$dynamic();
+  }
+
+  private async readCompleted(
+    rows: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly stationId: string;
+      readonly description: string | null;
+      readonly completedAt: Date | null;
+    }[],
+  ): Promise<readonly WholeCompletedTaskReading[]> {
+    const ids = rows.map((row) => row.id);
+    const [lastNotes, pullRequests] = await Promise.all([
+      this.lastNotes(ids),
+      this.pullRequestsOf(ids),
+    ]);
+
+    return rows.flatMap((row) =>
+      row.completedAt
+        ? [
+            {
+              id: TaskId.of(row.id),
+              title: TaskTitle.of(row.title),
+              stationId: StationId.of(row.stationId),
+              description: row.description,
+              completedAt: row.completedAt,
+              pullRequests: pullRequests
+                .filter((each) => each.taskId === row.id)
+                .map((each) => each.url),
+              lastNote: lastNotes.get(row.id) ?? null,
+            },
+          ]
+        : [],
+    );
+  }
+
+  private async pullRequestsOf(taskIds: readonly string[]) {
+    return taskIds.length === 0
+      ? []
+      : this.db
+          .select({ taskId: taskPullRequest.taskId, url: taskPullRequest.url })
+          .from(taskPullRequest)
+          .where(inArray(taskPullRequest.taskId, [...taskIds]))
+          .orderBy(taskPullRequest.taskId, taskPullRequest.url);
+  }
+
   async find(taskId: TaskId): Promise<OpenTaskReading | null> {
     return (
       firstOf(
@@ -58,7 +156,12 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
       .where(
-        and(where, ne(workStation.kind, 'completed'), eq(task.isSetup, false)),
+        and(
+          where,
+          ne(workStation.kind, 'completed'),
+          isNull(task.finishedAt),
+          eq(task.isSetup, false),
+        ),
       )
       .$dynamic();
   }

@@ -1,7 +1,7 @@
 {
   "addEmailDialog": {
-    "title": "Add an email",
-    "description": "Spotlight will send a verification link to this address. Once verified, Spotlight can recognize you by this email across connected services.",
+    "title": "Add email address",
+    "description": "We’ll email you a verification link. Once verified, this address helps Spotlight identify you across connected services.",
     "emailLabel": "Email",
     "pending": "Sending…",
     "sendVerificationLink": "Send verification link"
@@ -10,6 +10,6 @@
     "label": "Actions for {{email}}",
     "resendVerificationLink": "Resend verification link",
     "verificationLinkSent": "Verification link sent",
-    "remove": "Remove email"
+    "remove": "Remove email address"
   }
 }

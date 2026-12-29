@@ -37,31 +37,33 @@ const diffOf = (line: string, binary = false) =>
     },
   ]);
 
-const stack = (
-  id: string,
-  origin: StackOrigin,
-  over: {
-    minutes: number;
-    line?: string;
-    repository?: string;
-    binary?: boolean;
-  },
-) =>
+interface Started {
+  readonly minutes: number;
+  readonly line?: string;
+  readonly repository?: string;
+  readonly binary?: boolean;
+}
+
+const started = (id: string, origin: StackOrigin, over: Started) => ({
+  id: ChangeStackId.of(id),
+  origin,
+  taskId: TASK,
+  teamOfRun: null,
+  trial: false,
+  checkouts: 1,
+  workspaceId: WorkspaceId.of('ws_1'),
+  owner: 'acme',
+  repository: over.repository ?? 'widgets',
+  base: null,
+  request: null,
+  now: new Date(NOW.getTime() + over.minutes * 60_000),
+});
+
+const stack = (id: string, origin: StackOrigin, over: Started) =>
   ChangeStack.startGeneration({
-    id: ChangeStackId.of(id),
-    origin,
-    taskId: TASK,
-    teamOfRun: null,
-    trial: false,
-    checkouts: 1,
-    workspaceId: WorkspaceId.of('ws_1'),
-    owner: 'acme',
-    repository: over.repository ?? 'widgets',
-    base: null,
+    ...started(id, origin, over),
     diff: diffOf(over.line ?? '+twice', over.binary),
     facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
-    request: null,
-    now: new Date(NOW.getTime() + over.minutes * 60_000),
   });
 
 const pushed = (head: string) => StackOrigin.push(sha(head), Pusher.of('ada'));
@@ -204,6 +206,20 @@ describe('PullRequestChanges', () => {
         failed,
       ]).referenceStacks(RUN),
     ).toEqual(['cs_2']);
+  });
+
+  it('pins no change where the push people accepted was too large to stack', async () => {
+    const tooLarge = ChangeStack.tooLarge(
+      started('cs_3', pushed('c'), { minutes: 2 }),
+    );
+
+    expect(
+      await changesOf([
+        stack('cs_1', StackOrigin.run(RUN), { minutes: 0 }),
+        stack('cs_2', pushed('b'), { minutes: 1 }),
+        tooLarge,
+      ]).referenceStacks(RUN),
+    ).toEqual([]);
   });
 
   it('pins the run’s own change when no one pushed after the run, leaves binary files out, and reads nothing once a pinned stack is gone', async () => {

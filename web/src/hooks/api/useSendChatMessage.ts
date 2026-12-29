@@ -12,14 +12,16 @@ import type { SentMessage } from '@/lib/chat';
 import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
+import { timeZone } from '@/lib/time-zone';
 
 type SendChatMessageInput = {
   teamId: string;
   chatId: string;
   body: string;
   attachments: string[];
-  model: string;
-  effort: string;
+  // Absent for a chat with a named agent, which has its own.
+  model?: string;
+  effort?: string;
   shown: SentMessage;
   // The last message that the person saw.
   after: number;
@@ -43,8 +45,11 @@ export function useSendChatMessage(): UseMutationResult<
       after,
       ...chosen
     }: SendChatMessageInput) => {
-      const model = chosen.model || null;
-      const effort = chosen.effort || null;
+      const settings = {
+        ...(chosen.model !== undefined && { model: chosen.model || null }),
+        ...(chosen.effort !== undefined && { effort: chosen.effort || null }),
+        timeZone: timeZone(),
+      };
 
       return sentOrKept(
         queryClient,
@@ -57,14 +62,13 @@ export function useSendChatMessage(): UseMutationResult<
           chatId,
           body,
           attachments,
-          model,
-          effort,
+          ...settings,
         },
         async (sender) => {
           const { response } = await sendChatMessage({
             ...sender,
             path: { teamId, chatId },
-            body: { body, attachments, model, effort },
+            body: { body, attachments, ...settings },
             throwOnError: true,
           });
           void refreshAfterWrite(queryClient, response, [

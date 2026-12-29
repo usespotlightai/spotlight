@@ -1,0 +1,192 @@
+import { Download, File, Link2, Share, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { useHref, useLocation } from 'react-router';
+
+import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
+import {
+  type ArtifactChange,
+  ArtifactConfirmDialog,
+} from '@/components/features/agents/ArtifactConfirmDialog';
+import { ArtifactContent } from '@/components/features/agents/ArtifactContent';
+import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { MenuPicker } from '@/components/shared/MenuPicker';
+import { Notice } from '@/components/shared/Notice';
+import { RowActions } from '@/components/shared/RowActions';
+import { useDownloadArtifact } from '@/hooks/api/useArtifactContent';
+import { useArtifact } from '@/hooks/api/useArtifacts';
+import { useDeleteArtifact } from '@/hooks/api/useDeleteArtifact';
+import { useShareArtifact } from '@/hooks/api/useShareArtifact';
+import type { ArtifactResponseDto } from '@/lib/api';
+import { versionOf } from '@/lib/artifact';
+import { copyLink } from '@/lib/copy-link';
+import { t } from '@/lib/i18n';
+import { since } from '@/lib/since';
+
+type ArtifactPaneProps = {
+  teamId: string;
+  artifactId: string;
+  // What is already known of it, shown until it is read.
+  known?: ArtifactResponseDto;
+  backTo: string | null;
+  onLeave: () => void;
+};
+
+type ArtifactProps = {
+  teamId: string;
+  artifact: ArtifactResponseDto;
+  backTo: string | null;
+  onLeave: () => void;
+};
+
+function Artifact({ teamId, artifact, backTo, onLeave }: ArtifactProps) {
+  const href = useHref(useLocation());
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [change, setChange] = useState<ArtifactChange | null>(null);
+  const download = useDownloadArtifact();
+  const share = useShareArtifact();
+  const remove = useDeleteArtifact();
+  const { id: artifactId, title } = artifact;
+  const [latest] = artifact.versions;
+  const shown = versionOf(artifact, chosen);
+  const options = artifact.versions.map((each) => ({
+    id: String(each.number),
+    label:
+      each === latest
+        ? t('agents.artifactPane.latest', { version: each.number })
+        : t('agents.artifactCard.version', { version: each.number }),
+    hint: since(each.publishedAt),
+  }));
+  const confirm = () => {
+    if (change === 'share') {
+      share.mutate(
+        { teamId, artifactId },
+        { onSuccess: () => setChange(null) },
+      );
+    } else {
+      remove.mutate({ teamId, artifactId }, { onSuccess: onLeave });
+    }
+  };
+
+  return (
+    <>
+      <AgentPanelHeader
+        title={title}
+        actions={
+          <>
+            <MenuPicker
+              label={t('agents.artifactPane.version')}
+              value={String(shown.number)}
+              options={options}
+              selected={{
+                id: String(shown.number),
+                label: t('agents.artifactCard.version', {
+                  version: shown.number,
+                }),
+              }}
+              onChange={(id) => setChosen(Number(id))}
+            />
+            <RowActions
+              label={t('agents.artifactPane.more')}
+              actions={[
+                artifact.sharedWithTeam
+                  ? {
+                      label: t('agents.artifactPane.copyLink'),
+                      icon: Link2,
+                      onSelect: () =>
+                        void copyLink(
+                          new URL(href, window.location.origin).href,
+                        ),
+                    }
+                  : {
+                      label: t('agents.artifactPane.share'),
+                      icon: Share,
+                      onSelect: () => setChange('share'),
+                    },
+                {
+                  label: t('agents.artifactPane.download'),
+                  icon: Download,
+                  onSelect: () =>
+                    download.mutate({
+                      teamId,
+                      artifactId,
+                      version: shown.number,
+                    }),
+                },
+                {
+                  label: t('agents.artifactPane.delete'),
+                  icon: Trash2,
+                  onSelect: () => setChange('delete'),
+                },
+              ]}
+            />
+          </>
+        }
+        backTo={backTo}
+        onLeave={onLeave}
+      />
+
+      <ArtifactContent
+        key={shown.number}
+        teamId={teamId}
+        artifactId={artifactId}
+        title={title}
+        version={shown}
+      />
+
+      <ArtifactConfirmDialog
+        change={change}
+        title={title}
+        pending={share.isPending || remove.isPending}
+        onConfirm={confirm}
+        onClose={() => setChange(null)}
+      />
+    </>
+  );
+}
+
+/** An artifact in the panel of its agent's page. */
+export function ArtifactPane({
+  teamId,
+  artifactId,
+  known,
+  backTo,
+  onLeave,
+}: ArtifactPaneProps) {
+  const artifact = useArtifact(teamId, artifactId, known);
+
+  if (artifact.data) {
+    return (
+      <Artifact
+        teamId={teamId}
+        artifact={artifact.data}
+        backTo={backTo}
+        onLeave={onLeave}
+      />
+    );
+  }
+
+  return (
+    <>
+      <AgentPanelHeader
+        title={t('agents.artifactPane.title')}
+        backTo={backTo}
+        onLeave={onLeave}
+      />
+      <Notice>
+        {artifact.data === null && (
+          <EmptyState icon={File} title={t('agents.artifactPane.notFound')}>
+            {t('agents.artifactPane.notFoundDescription')}
+          </EmptyState>
+        )}
+        {artifact.isError && (
+          <CouldNotLoad
+            what={t('agents.artifactPane.loadErrorSubject')}
+            retrying={artifact.isFetching}
+            onRetry={() => void artifact.refetch()}
+          />
+        )}
+      </Notice>
+    </>
+  );
+}

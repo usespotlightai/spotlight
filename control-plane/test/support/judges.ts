@@ -27,6 +27,7 @@ export const scoredVerdict = (
 
 export const tiedPairJudge: SideBySideJudgeSessionsPort = {
   roundOf: () => null,
+  withdraw: async () => true,
   judgePair: async (request) => ({
     status: 'judged' as const,
     model: 'stub/pair-judge',

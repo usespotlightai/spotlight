@@ -4,7 +4,7 @@ export class HarnessProfileAlreadyExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(key: string) {
-    super(`Harness profile ${key} already exists. Please choose another key.`);
+    super(`Harness profile ${key} already exists. Choose another key.`);
     this.name = 'HarnessProfileAlreadyExistsError';
   }
 }

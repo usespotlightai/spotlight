@@ -5,9 +5,7 @@ export class ReplayRunDecisionVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(runId: RunId) {
-    super(
-      `The decision on replay run ${runId.value} changed since it was loaded. Please try again.`,
-    );
+    super(`The decision on replay run ${runId.value} has changed. Try again.`);
     this.name = 'ReplayRunDecisionVersionConflictError';
   }
 }

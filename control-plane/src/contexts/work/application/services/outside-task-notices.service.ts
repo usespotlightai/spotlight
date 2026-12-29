@@ -1,7 +1,10 @@
 import type { BindableTaskEvent } from '@work/application/contracts/bindable-task-events.contract';
 import { HappenedMapper } from '@work/application/mappers/happened.mapper';
 import type { InboxRequestFormName } from '@work/application/ports/inbox-requests.port';
-import type { TaskNoticesPort } from '@work/application/ports/task-notices.port';
+import type {
+  AgentWordsDto,
+  TaskNoticesPort,
+} from '@work/application/ports/task-notices.port';
 import type { IntegrationTaskViews } from '@work/application/services/integration-task-views.service';
 import type { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
@@ -15,7 +18,11 @@ const FORMS: Readonly<Record<InboxRequestForm, InboxRequestFormName>> = {
 };
 
 export interface OutboundTaskNotifier {
-  notify(task: Task, event: BindableTaskEvent): Promise<readonly Mark[]>;
+  notify(
+    task: Task,
+    event: BindableTaskEvent,
+    said: AgentWordsDto | null,
+  ): Promise<readonly Mark[]>;
 
   notifyRequest(task: Task, request: InboxRequest): Promise<readonly Mark[]>;
 }
@@ -26,11 +33,15 @@ export class OutsideTaskNotices implements OutboundTaskNotifier {
     private readonly notices: TaskNoticesPort,
   ) {}
 
-  async notify(task: Task, event: BindableTaskEvent): Promise<readonly Mark[]> {
+  async notify(
+    task: Task,
+    event: BindableTaskEvent,
+    said: AgentWordsDto | null,
+  ): Promise<readonly Mark[]> {
     const view = await this.taskViews.of(task);
 
     return view
-      ? (await this.notices.notify(view, event)).map((each) =>
+      ? (await this.notices.notify(view, event, said)).map((each) =>
           HappenedMapper.markOf(each),
         )
       : [];

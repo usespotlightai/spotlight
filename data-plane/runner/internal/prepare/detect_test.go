@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -22,7 +23,7 @@ func detected(t *testing.T, files map[string]string) []prepare.SetupStep {
 		write(t, filepath.Join(tree, filepath.FromSlash(name)), content)
 	}
 
-	steps, err := prepare.DetectSetup(context.Background(), tree)
+	steps, err := prepare.DetectSetup(context.Background(), account.OwnerOf(nil), tree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestSetupAllRunsEveryStepAndNamesTheOnesThatFailed(t *testing.T) {
 	output, failures := prepare.SetupAll(context.Background(), tree, []prepare.SetupStep{
 		{Dir: "web", Command: "echo installed web"},
 		{Dir: "api", Command: "echo broken api; exit 3"},
-	}, nil, time.Minute, nil)
+	}, account.OwnerOf(nil), time.Minute, nil)
 
 	if len(failures) != 2 || failures[0] != nil {
 		t.Fatalf("failures %v, want none for web", failures)
@@ -276,7 +277,7 @@ func TestTheToolchainNamesTheMachineItRunsOn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	toolchain, err := prepare.Toolchain(context.Background(), t.TempDir(), nil, nil)
+	toolchain, err := prepare.Toolchain(context.Background(), t.TempDir(), account.OwnerOf(nil), nil)
 
 	if err != nil || !strings.Contains(toolchain, strings.TrimSpace(string(machine))) {
 		t.Errorf("the toolchain is %q (%v), want it to name %s", toolchain, err, machine)

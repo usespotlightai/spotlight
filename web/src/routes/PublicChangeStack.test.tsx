@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,19 +81,21 @@ const loaded = (data: { stacks: ChangeStack[] } | null): StacksQuery =>
 
 const renderAt = (path: string) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route
-          path="/w/:slug/team/:teamId/tasks/:taskId/changes"
-          element={<PublicChangeStack />}
-        />
-        <Route
-          path="/w/:slug/team/:teamId/runs/:runId/changes"
-          element={<PublicChangeStack />}
-        />
-        <Route path="/login" element={<p>login screen</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/w/:slug/team/:teamId/tasks/:taskId/changes"
+            element={<PublicChangeStack />}
+          />
+          <Route
+            path="/w/:slug/team/:teamId/runs/:runId/changes"
+            element={<PublicChangeStack />}
+          />
+          <Route path="/login" element={<p>login screen</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const TASK_URL = '/w/acme/team/team_1/tasks/task_1/changes';
@@ -136,7 +139,7 @@ describe('PublicChangeStack', () => {
     ).toBeInTheDocument();
     const question = within(screen.getByRole('region', { name: /^Question:/ }));
 
-    expect(question.getByRole('link', { name: 'Log in' })).toHaveAttribute(
+    expect(question.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
       '/login',
     );
@@ -150,7 +153,7 @@ describe('PublicChangeStack', () => {
   it('offers a way to log in in the bar', () => {
     renderAt(TASK_URL);
 
-    expect(screen.getAllByRole('link', { name: 'Log in' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Sign in' })).toHaveLength(2);
   });
 
   it('shows no review controls', () => {
@@ -172,7 +175,7 @@ describe('PublicChangeStack', () => {
     expect(
       screen.getByText('Only team members can answer this question.'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
   });
 
   it('says the stack is not public, or does not exist, on a 404', () => {
@@ -181,9 +184,7 @@ describe('PublicChangeStack', () => {
     renderAt(TASK_URL);
 
     expect(
-      screen.getByText(
-        'This change stack is not public, or it does not exist.',
-      ),
+      screen.getByText('This change stack is private or doesn’t exist.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -202,7 +203,7 @@ describe('PublicChangeStack', () => {
     renderAt(TASK_URL);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The change stack could not be loaded.',
+      'Couldn’t load the change stack.',
     );
   });
 

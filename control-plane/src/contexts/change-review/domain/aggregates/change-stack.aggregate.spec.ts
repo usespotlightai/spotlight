@@ -229,6 +229,7 @@ describe('ChangeStack', () => {
       stack.pullEvents();
 
       expect(kindsOf(stack.deadLetter(LATER))).toEqual([
+        'change-stack.failed',
         'change-stack.trial-settled',
       ]);
     });
@@ -374,11 +375,16 @@ describe('ChangeStack', () => {
       });
     });
 
-    it('says nothing when it could not be generated', () => {
+    it('says only that it failed when it could not be generated', () => {
       const stack = pushed();
       stack.pullEvents();
 
-      expect(stack.deadLetter(LATER).pullEvents()).toEqual([]);
+      expect(
+        stack
+          .deadLetter(LATER)
+          .pullEvents()
+          .map((each) => each.kind),
+      ).toEqual(['change-stack.failed']);
     });
 
     it('is told apart from a run’s stack, which says which run and task it completed for', () => {
@@ -518,7 +524,9 @@ describe('ChangeStack', () => {
 
     expect(failed.state).toBe('failed');
     expect(failed.failure).toBe('broke-rules');
-    expect(failed.pullEvents()).toEqual([]);
+    expect(failed.pullEvents().map((each) => each.kind)).toEqual([
+      'change-stack.failed',
+    ]);
   });
 
   it('completes only once', () => {
@@ -1016,7 +1024,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),
@@ -1043,7 +1051,7 @@ describe('ChangeStack with facts from the code', () => {
             }),
             expect.objectContaining({
               message:
-                'h3 is code moved from h1, so they belong in the same layer',
+                'h3 moves code from h1, so they belong in the same layer',
             }),
           ],
         }),

@@ -5,7 +5,7 @@ export class MemoryInHeldPullRequestError extends DomainError {
 
   constructor(readonly pullRequest: string) {
     super(
-      `This memory is in pull request ${pullRequest}, which a person pushed commits to, so Spotlight no longer changes it. Remove the memory from the pull request by hand, or close the pull request.`,
+      `Someone pushed commits to pull request ${pullRequest}, so Spotlight has stopped updating it. Remove this memory from the pull request manually or close the pull request.`,
     );
     this.name = 'MemoryInHeldPullRequestError';
   }

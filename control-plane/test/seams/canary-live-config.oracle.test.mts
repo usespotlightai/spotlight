@@ -163,7 +163,7 @@ const pullRequestOpened = (): ConfigPullRequest => {
     at: AT,
     by: BY,
   })
-    .commit(CommitSha.of('a'.repeat(40)), AT)
+    .commit(CommitSha.of('a'.repeat(40)), [], AT)
     .open(
       {
         url: PullRequestUrl.of('https://github.com/acme/platform/pull/7'),

@@ -50,7 +50,9 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 import {
   type Constructed,
@@ -466,6 +468,7 @@ export class SpotlightHearing {
       new ThreadedGitHubMarkdown(
         partial<LoggerPort>({ warn: () => undefined }),
       ),
+      { mentionIn: () => Promise.resolve(null) },
     );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),
@@ -672,7 +675,7 @@ export class SpotlightHearing {
       partial<Work[8]>({}),
       processedEventsInMemory(),
       QUIET_LOGGER,
-      partial<Work[11]>({}),
+      partial<Work[11]>({ addresseesOf: () => Promise.resolve([null]) }),
       partial<Work[12]>({
         of: (runs) =>
           Promise.resolve(
@@ -688,9 +691,18 @@ export class SpotlightHearing {
               : [],
           ),
       }),
-      { membersOf: () => Promise.resolve(TeamMembers.of([])) },
+      {
+        membersOf: () => Promise.resolve(TeamMembers.of([])),
+        viewerOn: (_teamId, person) =>
+          Promise.resolve({
+            person,
+            team: TeamStanding.outside(),
+            actors: everybodyActs,
+          }),
+      },
       { lock: () => Promise.resolve() },
       { comment: () => Promise.resolve() },
+      { tagged: () => Promise.resolve(null) },
     );
   }
 }

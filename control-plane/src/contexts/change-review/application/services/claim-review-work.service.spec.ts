@@ -185,7 +185,7 @@ const claimingReserved = (found: StackCheck | null) => {
       partial<ChangeStackRepository>({
         find: async () => completed(),
       }),
-      { patchOf: () => 'diff' },
+      { filesOf: () => [] },
       { inTransaction: (work) => work() },
       NO_DIFFS,
     ),
@@ -238,7 +238,7 @@ describe('ClaimReviewWork', () => {
       partial<ChangeStackRepository>({
         find: async () => completed(),
       }),
-      { patchOf: () => 'diff' },
+      { filesOf: () => [] },
       { inTransaction: (work) => work() },
       NO_DIFFS,
     ).claimNext(WorkspaceId.of('ws_1'), RUNNER, LAPTOP, NOW);
@@ -275,7 +275,7 @@ describe('ClaimReviewWork', () => {
       partial<ChangeStackRepository>({
         find: async () => completed(),
       }),
-      { patchOf: () => 'diff' },
+      { filesOf: () => [] },
       { inTransaction: (work) => work() },
       NO_DIFFS,
     ).claimNext(WorkspaceId.of('ws_1'), RUNNER, LAPTOP, NOW);
@@ -359,7 +359,7 @@ describe('ClaimReviewWork', () => {
             },
           }),
           partial<ChangeStackRepository>({ find: async () => null }),
-          { patchOf: () => 'diff' },
+          { filesOf: () => [] },
           { inTransaction: (work) => work() },
           NO_DIFFS,
         ),
@@ -618,7 +618,7 @@ describe('ClaimReviewWork', () => {
           partial<ChangeStackRepository>({
             find: async () => completed(),
           }),
-          { patchOf: () => 'diff' },
+          { filesOf: () => [] },
           { inTransaction: (work) => work() },
           pushes.repository,
         ),
@@ -778,7 +778,7 @@ describe('ClaimReviewWork', () => {
         new ClaimReviewWork(
           partial<StackCheckRepository>({}),
           partial<ChangeStackRepository>({}),
-          { patchOf: () => 'diff' },
+          { filesOf: () => [] },
           { inTransaction: (work) => work() },
           diffs,
         );

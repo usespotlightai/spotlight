@@ -14,6 +14,16 @@ type LayerFileDiffProps = {
   lines: number;
 };
 
+const withoutLines = (file: LayerFile['file']): string => {
+  if (file.binary) {
+    return t('changes.layerFileDiff.binary');
+  }
+
+  return file.status === 'added' || file.status === 'deleted'
+    ? t('changes.layerFileDiff.empty')
+    : t('changes.layerFileDiff.noLinesChanged');
+};
+
 export function LayerFileDiff({
   file,
   hunks,
@@ -44,11 +54,7 @@ export function LayerFileDiff({
           {hunk.patch ? (
             <HunkReview file={file} hunk={hunk} />
           ) : (
-            <p className="px-3 py-2 text-faint text-xs">
-              {file.binary
-                ? t('changes.layerFileDiff.binary')
-                : t('changes.layerFileDiff.noLinesChanged')}
-            </p>
+            <p className="px-3 py-2 text-faint text-xs">{withoutLines(file)}</p>
           )}
         </li>
       ))}

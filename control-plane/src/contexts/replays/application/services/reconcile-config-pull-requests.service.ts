@@ -4,6 +4,7 @@ import {
   type FollowConfigPullRequests,
   type LiveConfigs,
   REVERT_WATCHED_FOR_MS,
+  seenLiveOrLater,
 } from '@replays/application/services/follow-config-pull-requests.service';
 import type { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -104,28 +105,13 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
         const merged = await this.pullRequests.find(place.id);
         const next =
           merged?.current === 'merged'
-            ? await this.liveSeen(merged, live)
+            ? await seenLiveOrLater(this.follow, this.logger, merged, live)
             : merged;
 
         if (next && next !== merged) {
           await this.saved(next);
         }
       });
-    }
-  }
-
-  private async liveSeen(
-    merged: ConfigPullRequest,
-    live?: LiveConfigs,
-  ): Promise<ConfigPullRequest> {
-    try {
-      return await this.follow.liveSeen(merged, live);
-    } catch (error) {
-      this.logger.warn(
-        { err: error, pullRequestId: merged.id.value },
-        'Could not tell whether a station has a merged config; Spotlight looks again within the hour',
-      );
-      return merged;
     }
   }
 
@@ -151,7 +137,9 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
     });
 
     await this.saved(
-      closed.current === 'merged' ? await this.liveSeen(closed) : closed,
+      closed.current === 'merged'
+        ? await seenLiveOrLater(this.follow, this.logger, closed)
+        : closed,
     );
   }
 

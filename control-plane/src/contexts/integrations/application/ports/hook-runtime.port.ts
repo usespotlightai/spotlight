@@ -102,9 +102,13 @@ export interface PlannedHookDefinition {
   readonly definition: Readonly<Record<string, unknown>> | null;
 }
 
+// It was read, but failed or gave neither true nor false.
+export type ConditionUndecided = 'failed' | 'neither';
+
 export type HookCondition =
   | 'holds'
   | 'does-not-hold'
+  | ConditionUndecided
   // It had no answer because of its time, its size or what it cannot read: "took too long".
   | ConditionUnanswered;
 
@@ -115,9 +119,15 @@ export interface HookRuntimePort {
     planned?: readonly PlannedHookDefinition[],
   ): Promise<readonly ListeningHook[]>;
 
+  /** Names the team's hooks on an event as they stand: another name once one is added, changed or deleted. Null when it has none. */
+  revisionOf(teamId: TeamId, on: HookEventName): Promise<string | null>;
+
   hook(hookId: HookDefinitionId): Promise<ListeningHook | null>;
 
   condition(hook: ListeningHook, instance: HookEventInstance): HookCondition;
+
+  /** Whether its condition is false whatever paths changed, because of a part that reads none of them. In doubt it is not. */
+  isFalseForAnyPaths(hook: ListeningHook, instance: HookEventInstance): boolean;
 
   written(
     hook: ListeningHook,

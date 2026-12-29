@@ -1,0 +1,173 @@
+{
+  "diff": "diff --git a/app.ts b/app.ts\nindex ac9837c..01db27a 100644\n--- a/app.ts\n+++ b/app.ts\n@@ -1,30 +1,31 @@\n line 1\n line 2\n line 3\n-line 4\n+one\n+two\n+three\n line 5\n line 6\n line 7\n line 8\n line 9\n line 10\n line 11\n line 12\n line 13\n line 14\n line 15\n line 16\n line 17\n line 18\n-line 19\n-line 20\n line 21\n line 22\n line 23\n line 24\n line 25\n line 26\n line 27\n line 28\n line 29\n line 30\n+last \"\\ é\ndiff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\nindex 286c5f5..0000000\n--- a/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\ndiff --git a/link b/link\ndeleted file mode 100644\nindex 8e27be7..0000000\n--- a/link\n+++ /dev/null\n@@ -1 +0,0 @@\n-text\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..15f3de2\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+app.ts\n\\ No newline at end of file\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\ndiff --git a/old.ts b/src/new.ts\nsimilarity index 96%\nrename from old.ts\nrename to src/new.ts\nindex ac9837c..256cd5e 100644\n--- a/old.ts\n+++ b/src/new.ts\n@@ -1,30 +1,30 @@\n line 1\n line 2\n line 3\n line 4\n line 5\n line 6\n line 7\n line 8\n line 9\n line 10\n-line 11\n+renamed\n line 12\n line 13\n line 14\n line 15\n line 16\n line 17\n line 18\n line 19\n line 20\n line 21\n line 22\n line 23\n line 24\n line 25\n line 26\n line 27\n line 28\n line 29\n line 30\n",
+  "change": {
+    "files": [
+      {
+        "header": "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n",
+        "hunks": [
+          {
+            "id": "h1",
+            "oldStart": 1,
+            "oldLines": 7,
+            "newLines": 9,
+            "lines": " line 1\n line 2\n line 3\n-line 4\n+one\n+two\n+three\n line 5\n line 6\n line 7"
+          },
+          {
+            "id": "h2",
+            "oldStart": 16,
+            "oldLines": 8,
+            "newLines": 6,
+            "lines": " line 16\n line 17\n line 18\n-line 19\n-line 20\n line 21\n line 22\n line 23"
+          },
+          {
+            "id": "h3",
+            "oldStart": 28,
+            "oldLines": 3,
+            "newLines": 4,
+            "lines": " line 28\n line 29\n line 30\n+last \"\\ é"
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n",
+        "hunks": [
+          {
+            "id": "h4",
+            "oldStart": 1,
+            "oldLines": 1,
+            "newLines": 0,
+            "lines": "-gone"
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/link b/link\ndeleted file mode 100644\n--- a/link\n+++ /dev/null\n",
+        "hunks": [
+          {
+            "id": "h5",
+            "oldStart": 1,
+            "oldLines": 1,
+            "newLines": 0,
+            "lines": "-text"
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/link b/link\nnew file mode 120000\n--- /dev/null\n+++ b/link\n",
+        "hunks": [
+          {
+            "id": "h6",
+            "oldStart": 0,
+            "oldLines": 0,
+            "newLines": 1,
+            "lines": "+app.ts\n\\ No newline at end of file"
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\n",
+        "hunks": [
+          {
+            "id": "h7",
+            "oldStart": 0,
+            "oldLines": 0,
+            "newLines": 0,
+            "lines": ""
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n",
+        "hunks": [
+          {
+            "id": "h8",
+            "oldStart": 0,
+            "oldLines": 0,
+            "newLines": 0,
+            "lines": ""
+          }
+        ]
+      },
+      {
+        "header": "diff --git a/old.ts b/src/new.ts\nrename from old.ts\nrename to src/new.ts\n--- a/old.ts\n+++ b/src/new.ts\n",
+        "hunks": [
+          {
+            "id": "h9",
+            "oldStart": 8,
+            "oldLines": 7,
+            "newLines": 7,
+            "lines": " line 8\n line 9\n line 10\n-line 11\n+renamed\n line 12\n line 13\n line 14"
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "whole",
+        "startsOver": true,
+        "hunks": [
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "h7",
+          "h8",
+          "h9"
+        ],
+        "stopsOnFailure": true,
+        "runsSetup": true
+      },
+      {
+        "id": "c1.l1",
+        "startsOver": true,
+        "hunks": [
+          "h7",
+          "h3"
+        ],
+        "stopsOnFailure": false,
+        "runsSetup": true
+      },
+      {
+        "id": "c1.l2",
+        "startsOver": false,
+        "hunks": [
+          "h2",
+          "h9"
+        ],
+        "stopsOnFailure": false,
+        "runsSetup": false
+      },
+      {
+        "id": "c1.l3",
+        "startsOver": false,
+        "hunks": [
+          "h1",
+          "h4"
+        ],
+        "stopsOnFailure": false,
+        "runsSetup": false
+      },
+      {
+        "id": "c2.l1",
+        "startsOver": true,
+        "hunks": [
+          "h7",
+          "h5",
+          "h6",
+          "h8"
+        ],
+        "stopsOnFailure": false,
+        "runsSetup": false
+      }
+    ]
+  },
+  "patches": [
+    "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1,7 +1,9 @@\n line 1\n line 2\n line 3\n-line 4\n+one\n+two\n+three\n line 5\n line 6\n line 7\n@@ -16,8 +18,6 @@\n line 16\n line 17\n line 18\n-line 19\n-line 20\n line 21\n line 22\n line 23\n@@ -28,3 +28,4 @@\n line 28\n line 29\n line 30\n+last \"\\ é\ndiff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-gone\ndiff --git a/link b/link\ndeleted file mode 100644\n--- a/link\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-text\ndiff --git a/link b/link\nnew file mode 120000\n--- /dev/null\n+++ b/link\n@@ -0,0 +1,1 @@\n+app.ts\n\\ No newline at end of file\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\ndiff --git a/old.ts b/src/new.ts\nrename from old.ts\nrename to src/new.ts\n--- a/old.ts\n+++ b/src/new.ts\n@@ -8,7 +8,7 @@\n line 8\n line 9\n line 10\n-line 11\n+renamed\n line 12\n line 13\n line 14\n",
+    "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -28,3 +28,4 @@\n line 28\n line 29\n line 30\n+last \"\\ é\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\n",
+    "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -16,8 +16,6 @@\n line 16\n line 17\n line 18\n-line 19\n-line 20\n line 21\n line 22\n line 23\n@@ -28,3 +26,4 @@\n line 28\n line 29\n line 30\n+last \"\\ é\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\ndiff --git a/old.ts b/src/new.ts\nrename from old.ts\nrename to src/new.ts\n--- a/old.ts\n+++ b/src/new.ts\n@@ -8,7 +8,7 @@\n line 8\n line 9\n line 10\n-line 11\n+renamed\n line 12\n line 13\n line 14\n",
+    "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1,7 +1,9 @@\n line 1\n line 2\n line 3\n-line 4\n+one\n+two\n+three\n line 5\n line 6\n line 7\n@@ -16,8 +18,6 @@\n line 16\n line 17\n line 18\n-line 19\n-line 20\n line 21\n line 22\n line 23\n@@ -28,3 +28,4 @@\n line 28\n line 29\n line 30\n+last \"\\ é\ndiff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-gone\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\ndiff --git a/old.ts b/src/new.ts\nrename from old.ts\nrename to src/new.ts\n--- a/old.ts\n+++ b/src/new.ts\n@@ -8,7 +8,7 @@\n line 8\n line 9\n line 10\n-line 11\n+renamed\n line 12\n line 13\n line 14\n",
+    "diff --git a/link b/link\ndeleted file mode 100644\n--- a/link\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-text\ndiff --git a/link b/link\nnew file mode 120000\n--- /dev/null\n+++ b/link\n@@ -0,0 +1,1 @@\n+app.ts\n\\ No newline at end of file\ndiff --git a/logo.png b/logo.png\nindex bdc955b7b2e610ad5a72302b139a2e6cb325519a..350ed01038bfaa2fda2722ada23a75bdd971bd68 100644\nGIT binary patch\nliteral 3\nKcmZQzVg>*J3IGNG\n\nliteral 2\nJcmZQz1ONa700IC2\n\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n"
+  ]
+}

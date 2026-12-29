@@ -1,4 +1,3 @@
-import { LogIn } from 'lucide-react';
 import { useState } from 'react';
 
 import { AddEmailDialog } from '@/components/features/emails/AddEmailDialog';
@@ -7,7 +6,6 @@ import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { RowIcon } from '@/components/shared/RowIcon';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
@@ -23,20 +21,21 @@ export function AccountEmails() {
     <>
       <SettingsPage
         title={t('pages.accountEmails.title')}
-        description={t('pages.accountEmails.description')}
+        action={
+          emails.data && (
+            <Button variant="outline" onClick={() => setAdding(true)}>
+              {t('pages.accountEmails.addEmail')}
+            </Button>
+          )
+        }
       >
         {loading(emails) && (
-          <LoadingStatus
-            label={t('pages.accountEmails.loading')}
-            className="contents"
-          >
-            <SettingsSection title={t('pages.accountEmails.signInEmail')}>
-              <IconRowSkeleton nameWidth="w-40" />
-            </SettingsSection>
-            <SettingsSection title={t('pages.accountEmails.additionalEmails')}>
-              <IconRowSkeleton nameWidth="w-48" />
-            </SettingsSection>
-          </LoadingStatus>
+          <SettingsSection>
+            <LoadingStatus label={t('pages.accountEmails.loading')}>
+              <IconRowSkeleton icon={false} nameWidth="w-40" />
+              <IconRowSkeleton icon={false} nameWidth="w-48" />
+            </LoadingStatus>
+          </SettingsSection>
         )}
 
         {failed(emails) && (
@@ -51,35 +50,25 @@ export function AccountEmails() {
         )}
 
         {emails.data && (
-          <>
-            <SettingsSection title={t('pages.accountEmails.signInEmail')}>
-              <SettingsRow
-                label={emails.data.signInEmail}
-                leading={<RowIcon icon={LogIn} />}
-              />
-            </SettingsSection>
+          <SettingsSection listLabel={t('pages.accountEmails.title')}>
+            <li>
+              <SettingsRow label={emails.data.signInEmail}>
+                <span className="text-muted-foreground text-sm">
+                  {t('pages.accountEmails.signInEmail')}
+                </span>
+              </SettingsRow>
+            </li>
 
-            <SettingsSection
-              title={t('pages.accountEmails.additionalEmails')}
-              count={emails.data.additional.length}
-              listLabel={t('pages.accountEmails.additionalEmails')}
-              action={
-                <Button variant="outline" onClick={() => setAdding(true)}>
-                  {t('pages.accountEmails.addEmail')}
-                </Button>
-              }
-            >
-              {emails.data.additional.length === 0 ? (
-                <li className="px-4 py-4 text-muted-foreground text-sm">
-                  {t('pages.accountEmails.empty')}
-                </li>
-              ) : (
-                emails.data.additional.map((email) => (
-                  <EmailRow key={email.id} email={email} />
-                ))
-              )}
-            </SettingsSection>
-          </>
+            {emails.data.additional.length === 0 ? (
+              <li className="px-4 py-4 text-muted-foreground text-sm">
+                {t('pages.accountEmails.empty')}
+              </li>
+            ) : (
+              emails.data.additional.map((email) => (
+                <EmailRow key={email.id} email={email} />
+              ))
+            )}
+          </SettingsSection>
         )}
       </SettingsPage>
 

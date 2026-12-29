@@ -4,20 +4,20 @@ import "usespotlight.ai/data-plane/help"
 
 const docs = "spotlight-command"
 
-var urlFlag = help.Flag{Name: "url", Value: "<address>", Usage: "The Spotlight address. Default: " + urlVar + ", else the address of your one login."}
+var urlFlag = help.Flag{Name: "url", Value: "<address>", Usage: "Spotlight address. Defaults to " + urlVar + " or the address of your only signed-in account."}
 
-var workspaceFlag = help.Flag{Name: "workspace", Value: "<slug>", Usage: "The workspace. Default: " + workspaceVar + ", else your one workspace."}
+var workspaceFlag = help.Flag{Name: "workspace", Value: "<slug>", Usage: "Workspace slug. Defaults to " + workspaceVar + " or your only workspace."}
 
 var env = []help.Flag{
 	{Name: urlVar, Usage: "The Spotlight address, if --url is not set."},
 	{Name: workspaceVar, Usage: "The workspace slug, if --workspace is not set."},
-	{Name: tokenVar, Usage: "A workspace token with the secrets scope. Default: your login."},
+	{Name: tokenVar, Usage: "Workspace token with the secrets scope. Defaults to your signed-in account."},
 }
 
 var secretHelp = help.Command{
 	Path:    "secret",
 	Group:   true,
-	Summary: "See your workspace's secrets, and set the values that Terraform does not set.",
+	Summary: "View workspace secrets and set values that Terraform doesn’t manage.",
 	Usage:   []string{"spotlight secret <command> [flags]"},
 	Examples: []help.Example{
 		{Command: "spotlight secret list"},
@@ -28,7 +28,7 @@ var secretHelp = help.Command{
 
 var listHelp = help.Command{
 	Path:    "secret list",
-	Summary: "List the workspace's secrets: the hosts each one is sent to, and where its value comes from.",
+	Summary: "List workspace secrets, their sources and the hosts that receive them.",
 	Usage:   []string{"spotlight secret list [--workspace <slug>] [--url <address>]"},
 	Flags:   []help.Flag{workspaceFlag, urlFlag},
 	Env:     env,
@@ -41,7 +41,7 @@ var listHelp = help.Command{
 
 var setHelp = help.Command{
 	Path:    "secret set",
-	Summary: "Set the value of a secret. Spotlight encrypts it and sends it to the secret's hosts. With sandbox = \"env\", the runs whose harness profile names it in env also get it in their sandbox.",
+	Summary: "Set a secret’s value. Spotlight encrypts it and sends it to the configured hosts. With sandbox = \"env\", Spotlight also makes it available in sandboxes whose harness profile lists it in env.",
 	Usage:   []string{"spotlight secret set <NAME> [--workspace <slug>] [--url <address>]"},
 	Flags:   []help.Flag{workspaceFlag, urlFlag},
 	Env:     env,

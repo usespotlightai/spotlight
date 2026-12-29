@@ -1,4 +1,16 @@
+import {
+  AGENT_RECORDS,
+  type AgentRecordsPort,
+} from '@agents/application/ports/agent-records.port';
+import {
+  HAPPENINGS,
+  type HappeningsPort,
+} from '@agents/application/ports/happenings.port';
 import { INTEGRATION_CONFIGS } from '@configuration/application/ports/integration-configs.port';
+import {
+  GITHUB_MENTIONS,
+  type GitHubMentionsPort,
+} from '@github/application/ports/github-mentions.port';
 import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
@@ -7,6 +19,10 @@ import {
   MISSED_HOOK_DELIVERIES,
   type MissedHookDeliveriesPort,
 } from '@github/application/ports/missed-hook-deliveries.port';
+import {
+  PULL_REQUESTS,
+  type PullRequestPort,
+} from '@github/application/ports/pull-request.port';
 import { CONFIGURATION_AUDIT } from '@identity/application/ports/configuration-audit.port';
 import {
   PERSON_READER,
@@ -190,6 +206,7 @@ import { ReadIntegrationQuery } from '@integrations/application/queries/read-int
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
 import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { CommentAsAgent } from '@integrations/application/services/comment-as-agent.service';
 import { Connecting } from '@integrations/application/services/connecting.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
@@ -221,7 +238,9 @@ import { RefusedRerunReactions } from '@integrations/application/services/refuse
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
+import { SaysOnce } from '@integrations/application/services/says-once.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
+import { WakingDeliveryReactions } from '@integrations/application/services/waking-delivery-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -428,6 +447,10 @@ import {
   CONNECTION_ASKS,
   type ConnectionAsksPort,
 } from '@work/application/ports/connection-asks.port';
+import {
+  HAPPENING_ORIGINS,
+  type HappeningOriginsPort,
+} from '@work/application/ports/happening-origins.port';
 import {
   HAPPENING_REACTIONS,
   HappeningReactionsPort,
@@ -743,12 +766,18 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EnabledTools,
-    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS, STATION_REFERENCE_LOCKS],
+    inject: [
+      ENABLED_AT_STATIONS,
+      HOOK_TOOLS,
+      AGENT_RECORDS,
+      STATION_REFERENCE_LOCKS,
+    ],
     useFactory: (
       enabledAt: EnabledAtStationsPort,
       hooks: HookToolsPort,
+      agents: AgentRecordsPort,
       locks: StationReferenceLocksPort,
-    ) => new EnabledTools(enabledAt, hooks, locks),
+    ) => new EnabledTools(enabledAt, hooks, agents, locks),
   },
 
   { provide: TOOL_DECLARATIONS, useExisting: IntegrationReader },
@@ -1013,9 +1042,17 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: GitHubWebhookProvider,
-    inject: [GITHUB_WEBHOOKS, LOGGER],
-    useFactory: (github: GitHubWebhooksPort, logger: LoggerPort) =>
-      new GitHubWebhookProvider(github, new ThreadedGitHubMarkdown(logger)),
+    inject: [GITHUB_WEBHOOKS, GITHUB_MENTIONS, LOGGER],
+    useFactory: (
+      github: GitHubWebhooksPort,
+      mentions: GitHubMentionsPort,
+      logger: LoggerPort,
+    ) =>
+      new GitHubWebhookProvider(
+        github,
+        new ThreadedGitHubMarkdown(logger),
+        mentions,
+      ),
   },
 
   { provide: GITHUB_HAPPENINGS, useExisting: GitHubWebhookProvider },
@@ -1069,8 +1106,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CONFIGURED_OAUTH2_CLIENTS,
-    inject: [ENV],
-    useFactory: (env: Env) => OAuth2Clients.from(env.OAUTH_CLIENTS),
+    inject: [ENV, LOGGER],
+    useFactory: (env: Env, logger: LoggerPort) => {
+      const clients = OAuth2Clients.from(env.OAUTH_CLIENTS);
+
+      if (clients.unboundIntegrations.length > 0) {
+        logger.warn(
+          { integrations: clients.unboundIntegrations },
+          'OAUTH_CLIENTS entries without both authorize and token are not used',
+        );
+      }
+
+      return clients;
+    },
   },
 
   {
@@ -1513,6 +1561,16 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: SaysOnce,
+    inject: [EFFECTS, EFFECT_SCOPE, LOGGER],
+    useFactory: (
+      effects: EffectsPort,
+      scope: EffectScopePort,
+      logger: LoggerPort,
+    ) => new SaysOnce(effects, scope, logger),
+  },
+
+  {
     provide: NotifyChannel,
     inject: [
       DEFINED_INTEGRATIONS,
@@ -1521,6 +1579,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
+      PULL_REQUESTS,
+      SaysOnce,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1529,6 +1589,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
+      comments: PullRequestPort,
+      once: SaysOnce,
     ) =>
       new NotifyChannel(
         defined,
@@ -1537,6 +1599,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         callAuthResolver,
         links,
         logger,
+        new CommentAsAgent(comments, links, once),
       ),
   },
 
@@ -1714,9 +1777,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: DELIVERY_REACTIONS,
-    inject: [HAPPENING_REACTIONS],
-    useFactory: (reactions: HappeningReactionsPort) =>
-      new WorkDeliveryReactions(reactions),
+    inject: [HAPPENING_REACTIONS, HAPPENINGS, HAPPENING_ORIGINS, LOGGER],
+    useFactory: (
+      reactions: HappeningReactionsPort,
+      agents: HappeningsPort,
+      origins: HappeningOriginsPort,
+      logger: LoggerPort,
+    ) =>
+      new WakingDeliveryReactions(
+        new WorkDeliveryReactions(reactions),
+        agents,
+        origins,
+        logger,
+      ),
   },
 
   ...bindCommandHandler(ReadDeliveryCommand, ReadDeliveryHandler, [

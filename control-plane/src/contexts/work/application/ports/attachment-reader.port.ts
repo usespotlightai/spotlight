@@ -1,3 +1,5 @@
+import type { ChatOwnership } from '@work/domain/services/chat-access';
+
 export const ATTACHMENT_READER = Symbol('ATTACHMENT_READER');
 
 export interface AttachmentSummary {
@@ -11,7 +13,7 @@ export type AttachmentHolder =
   | { readonly kind: 'task'; readonly taskId: string }
   | {
       readonly kind: 'chat';
-      readonly startedById: string;
+      readonly ownership: ChatOwnership;
       readonly teamId: string;
     };
 

@@ -41,7 +41,8 @@ export const scoredLive = (
   }
 
   return {
-    block,
+    // Hashes tell two forms of an accent apart: a plan that changes nothing else is the live station.
+    block: sameField(block, liveBlock) ? liveBlock : block,
     scoringPinnedToLive: SCORING_FIELDS.filter((field) =>
       changes(planned, liveBlock, field),
     ),

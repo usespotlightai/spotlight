@@ -337,6 +337,7 @@ const URL_OF_A_HOST = new URL('https://audit.example.com/');
 const hookOf = (text: readonly Name[]): ListeningHook => ({
   ...HOOK,
   written: Hook.of({
+    when: null,
     key: HOOK.key,
     event: WRITTEN.event,
     match: WRITTEN.match,

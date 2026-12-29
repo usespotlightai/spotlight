@@ -9,6 +9,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
 import type { TaskLineRunsPort } from '@work/application/ports/task-line-runs.port';
+import type { AgentTags } from '@work/application/services/agent-tags.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import type { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -43,6 +44,8 @@ export interface OutgoingMessage {
   readonly messageId: string | null;
   readonly after: number | null;
   readonly attachments: readonly Attachment[];
+  // It puts right what an agent answered.
+  readonly corrects?: boolean;
 }
 
 export class MessageSending {
@@ -58,6 +61,7 @@ export class MessageSending {
     private readonly ids: IdGeneratorPort,
     private readonly runs: TaskLineRunsPort,
     private readonly processed: ProcessedEventsPort,
+    private readonly tags: AgentTags,
   ) {}
 
   async send(
@@ -72,10 +76,7 @@ export class MessageSending {
       throw new UnknownTaskError(target.named);
     }
 
-    const sender = {
-      person: sentBy,
-      team: await this.access.standingOn(line.teamId, sentBy),
-    };
+    const sender = await this.access.viewerOn(line.teamId, sentBy);
 
     if (!sender.team.seesTasks) {
       throw new UnknownTaskError(target.named);
@@ -118,6 +119,18 @@ export class MessageSending {
       attachments: message.attachments,
     };
     const drafted = task.sendDraft(sent);
+    const aside = message.corrects
+      ? drafted.corrected(
+          newNote,
+          sender,
+          (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
+        )
+      : await this.tags.tagged(drafted, line, newNote, sender);
+
+    if (aside) {
+      return this.saved(aside, line, message, sent);
+    }
+
     const holds = drafted.holdsOnMessage(
       target.runId,
       newNote.voice,
@@ -145,10 +158,19 @@ export class MessageSending {
           target.runId ? null : await this.sentBackRun(drafted, at),
         );
 
-    await this.tasks.save(await handedToRun(this.dispatch, received, line));
+    return this.saved(received, line, message, sent);
+  }
+
+  private async saved(
+    task: Task,
+    line: LineMap,
+    message: OutgoingMessage,
+    sent: DraftGeneration | null,
+  ): Promise<DraftGeneration | null> {
+    await this.tasks.save(await handedToRun(this.dispatch, task, line));
     await this.files.takenIn(task.workspaceId, message.attachments);
 
-    return sent && received.draftGeneration;
+    return sent && task.draftGeneration;
   }
 
   private async sentBackRun(task: Task, at: Date): Promise<RunId | null> {

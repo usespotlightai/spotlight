@@ -51,6 +51,8 @@ type SendingOptions = {
   shared: SharedDraft | null;
   disabled: boolean;
   pending: boolean;
+  locked: string | null;
+  heldBecause?: (written: string) => string | null;
   running: boolean;
   onStop?: () => void;
   onSend?: (message: Outgoing, restore: (error?: unknown) => void) => void;
@@ -61,10 +63,13 @@ export function useChatSending({
   shared,
   disabled,
   pending,
+  locked,
+  heldBecause,
   running,
   onStop,
   onSend,
-}: SendingOptions): ChatSendResult {
+}: SendingOptions): ChatSendResult & { held: string | null } {
+  const held = locked ?? heldBecause?.(message.written.text) ?? null;
   const stillOpen = useStillOpen();
   const generation = shared?.generation;
   const sentText = shared?.sentText;
@@ -73,12 +78,12 @@ export function useChatSending({
     latest.current = { generation, sentText };
   }, [generation, sentText]);
 
-  return useChatSend({
+  const sending = useChatSend({
     outgoing: message.outgoing,
     empty: message.blank,
     attachmentsReadiness: message.attachmentsReadiness,
     disabled,
-    pending,
+    pending: pending || held !== null,
     running,
     onStop,
     onSend:
@@ -89,4 +94,6 @@ export function useChatSending({
         )),
     release: message.release,
   });
+
+  return { ...sending, held };
 }

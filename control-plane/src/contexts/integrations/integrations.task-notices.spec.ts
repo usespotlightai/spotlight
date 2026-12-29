@@ -222,13 +222,45 @@ describe('TaskNotices', () => {
   it('posts a routed line’s ask to its channel, with the ask body and a link', async () => {
     const { notifier, run } = notifying();
 
-    await notifier.notify(asked(), 'task.asked');
+    await notifier.notify(asked(), 'task.asked', null);
 
     const action = run.mock.calls[0]?.[1];
     expect(valueAt(action, 'target', 'channel')).toBe('C0DELIVERY');
     expect(valueAt(action, 'target', 'thread')).toBeUndefined();
     expect(valueAt(action, 'ask', 'body')).toBe('Which queue should I drain?');
     expect(valueAt(action, 'ask', 'link')).toContain('/w/acme/inbox/task_1:');
+  });
+
+  it('gives the action what a named agent said', async () => {
+    const { notifier, run } = notifying(
+      undefined,
+      `
+integration: linear
+actions:
+  comment:
+    request:
+      method: POST
+      url: https://api.linear.app/graphql
+      body: '\${{ {"text": target.text} }}'
+      expect:
+        success: '\${{ response.ok }}'
+on:
+  task.agent-replied:
+    - action: comment
+      to:
+        thread: '\${{ dyn("issue_1") }}'
+        text: '\${{ said.agent + ": " + said.body }}'
+`,
+    );
+
+    await notifier.notify(asked(), 'task.agent-replied', {
+      agent: 'Juno',
+      body: 'On Thursday.',
+    });
+
+    expect(valueAt(run.mock.calls[0]?.[1], 'target', 'text')).toBe(
+      'Juno: On Thursday.',
+    );
   });
 
   it('gives the action the task’s title, address and pull requests', async () => {
@@ -243,6 +275,7 @@ describe('TaskNotices', () => {
         ],
       },
       'task.asked',
+      null,
     );
 
     const action = run.mock.calls[0]?.[1];
@@ -257,7 +290,7 @@ describe('TaskNotices', () => {
   it('tells the service where to approve or reject a tool call, since it cannot be decided there', async () => {
     const { notifier, run } = notifying();
 
-    await notifier.notify(asked({}, true), 'task.asked');
+    await notifier.notify(asked({}, true), 'task.asked', null);
 
     const action = run.mock.calls[0]?.[1];
     expect(valueAt(action, 'ask', 'body')).toBe(
@@ -271,6 +304,7 @@ describe('TaskNotices', () => {
     await notifier.notify(
       asked({ 'slack.thread': '170.1', 'slack.channel': 'C0REQ' }),
       'task.asked',
+      null,
     );
 
     const action = run.mock.calls[0]?.[1];
@@ -281,7 +315,7 @@ describe('TaskNotices', () => {
   it('hands back the thread it captured, for the caller to record', async () => {
     const { notifier } = notifying();
 
-    const marks = await notifier.notify(asked(), 'task.asked');
+    const marks = await notifier.notify(asked(), 'task.asked', null);
 
     expect(marks.map((each) => `${each.kind}:${each.value}`)).toContain(
       'slack.thread:170.9',
@@ -296,7 +330,7 @@ describe('TaskNotices', () => {
       capture: {},
     });
 
-    expect(await notifier.notify(asked(), 'task.asked')).toEqual([]);
+    expect(await notifier.notify(asked(), 'task.asked', null)).toEqual([]);
   });
 
   it('lets the post inject the workspace’s secrets as Spotlight’s own', async () => {
@@ -309,7 +343,11 @@ describe('TaskNotices', () => {
       injection,
     );
 
-    await notifier.notify(asked({ 'slack.thread': '170.1' }), 'task.asked');
+    await notifier.notify(
+      asked({ 'slack.thread': '170.1' }),
+      'task.asked',
+      null,
+    );
 
     const credentials = present(callAt(run)[2]);
     await credentials.injectedFor('https://slack.com/api/chat.postMessage', [
@@ -327,11 +365,11 @@ describe('TaskNotices', () => {
     const { notifier, run } = notifying();
     const opened = asked({ 'slack.thread': '170.1', 'slack.channel': 'C0REQ' });
 
-    await notifier.notify(opened, 'task.opened');
+    await notifier.notify(opened, 'task.opened', null);
     expect(run).toHaveBeenCalledTimes(1);
 
     run.mockClear();
-    await notifier.notify(opened, 'task.failed');
+    await notifier.notify(opened, 'task.failed', null);
     expect(run).not.toHaveBeenCalled();
   });
 });
@@ -563,7 +601,7 @@ describe('TaskNotices uploads', () => {
   it('uploads the ask’s images before it posts, and gives the post what each upload captured', async () => {
     const { notifier, run, upload, open } = uploading();
 
-    await notifier.notify(withFiles([SHOT, LOG]), 'task.asked');
+    await notifier.notify(withFiles([SHOT, LOG]), 'task.asked', null);
 
     expect(open).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledWith('task_1', 'file_1');
@@ -587,7 +625,7 @@ describe('TaskNotices uploads', () => {
   it('posts with nothing uploaded where the ask has no files', async () => {
     const { notifier, run, upload } = uploading();
 
-    await notifier.notify(withFiles([]), 'task.asked');
+    await notifier.notify(withFiles([]), 'task.asked', null);
 
     expect(upload).not.toHaveBeenCalled();
     expect(run).toHaveBeenCalledOnce();
@@ -603,7 +641,7 @@ describe('TaskNotices uploads', () => {
       ),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(open).not.toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
@@ -612,7 +650,7 @@ describe('TaskNotices uploads', () => {
   it('still posts, without files, where an upload fails, and reports the failure', async () => {
     const { notifier, run, warn } = uploading(500);
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(run.mock.calls[run.mock.calls.length - 1]?.[1]).toMatchObject({
       uploaded: [],
@@ -626,7 +664,7 @@ describe('TaskNotices uploads', () => {
   it('posts the question again without its images where Slack refuses them', async () => {
     const { notifier, run, warn } = uploading(200, UPLOADING, 'refused');
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     const posts = run.mock.calls
       .filter(([action]) => 'uploads' in action)
@@ -657,7 +695,7 @@ describe('TaskNotices uploads', () => {
       ),
     );
 
-    await notifier.notify(withFiles([]), 'task.asked');
+    await notifier.notify(withFiles([]), 'task.asked', null);
 
     expect(run).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
@@ -678,7 +716,7 @@ describe('TaskNotices uploads', () => {
       UPLOADING.replace('file.type.startsWith("image/")', () => SLOW),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(run).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(
@@ -696,7 +734,7 @@ describe('TaskNotices uploads', () => {
   it('does not post again where nobody knows whether the post was accepted', async () => {
     const { notifier, run, warn } = uploading(200, UPLOADING, 'undecided');
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(
       run.mock.calls.filter(([action]) => 'uploads' in action),
@@ -718,7 +756,7 @@ describe('TaskNotices uploads', () => {
       ),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(upload).toHaveBeenCalledOnce();
   });
@@ -726,7 +764,7 @@ describe('TaskNotices uploads', () => {
   it('does not post again where the post got no answer, since it may have arrived', async () => {
     const { notifier, run } = uploading(200, UPLOADING, 'lost');
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(
       run.mock.calls.filter(([action]) => 'uploads' in action),
@@ -772,7 +810,7 @@ connection:
       partial<CallAuthResolver>({ of: async () => connected }),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(unauthorized).toHaveBeenCalledOnce();
     expect(upload.mock.calls.map(([, , , , token]) => token?.value)).toEqual([
@@ -790,7 +828,7 @@ connection:
       (_name, check) => (check < 2 ? 'unready' : 'ready'),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     const prepared = {
       url: 'https://files.slack.com/upload/shot.png',
@@ -816,7 +854,7 @@ connection:
         name === 'second.png' && check < 3 ? 'unready' : 'ready',
     );
 
-    await notifier.notify(withFiles([SHOT, SECOND_SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT, SECOND_SHOT]), 'task.asked', null);
 
     expect(readied(run).map((each) => each.file)).toEqual([
       'shot.png',
@@ -839,7 +877,7 @@ connection:
       (_name, check) => (check < 2 ? 'lost' : 'ready'),
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(readied(run)).toHaveLength(2);
     expect(run.mock.calls[run.mock.calls.length - 1]?.[1]).toMatchObject({
@@ -856,7 +894,7 @@ connection:
       () => 'forbidden',
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(readied(run)).toHaveLength(1);
     expect(sleep).not.toHaveBeenCalled();
@@ -884,7 +922,7 @@ connection:
       () => 'unready',
     );
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     expect(readied(run)).toHaveLength(3);
     expect(sleep).toHaveBeenCalledTimes(2);
@@ -906,7 +944,7 @@ connection:
   it('renders the file’s name and size into the request that prepares it', async () => {
     const { notifier, run } = uploading();
 
-    await notifier.notify(withFiles([SHOT]), 'task.asked');
+    await notifier.notify(withFiles([SHOT]), 'task.asked', null);
 
     const [prepare, against] = callAt(run);
     const rendered = new HttpOutbound(partial<OutboundPolicy>({})).rendered(

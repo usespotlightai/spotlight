@@ -65,6 +65,7 @@ export class WorkTaskLookup implements WorkTaskLookupPort {
           pullRequests: task.pullRequests,
           openPullRequests: task.openPullRequests,
           currentRunId: task.currentRunId,
+          working: task.working,
         })
       : null;
   }
@@ -93,6 +94,7 @@ export class WorkTaskLookup implements WorkTaskLookupPort {
       reviewedPullRequest: task.reviewedPullRequest?.url ?? null,
       fromOutside: task.reviewedPullRequest?.fromOutside ?? false,
       currentRunId: task.currentRunId,
+      working: task.working,
     };
   }
 }

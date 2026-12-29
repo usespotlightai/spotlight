@@ -19,7 +19,7 @@ const DefaultSetupTimeout = 15 * time.Minute
 // Setup runs command in tree as the setup of a checkout. Where it fails because the sandbox lacks a tool it needs,
 // it fails with a *MissingToolError that says what to change.
 func Setup(
-	ctx context.Context, tree, command string, as *account.User, timeout time.Duration, env map[string]string,
+	ctx context.Context, tree, command string, as account.Owner, timeout time.Duration, env map[string]string,
 ) (string, error) {
 	if timeout <= 0 {
 		timeout = DefaultSetupTimeout
@@ -27,7 +27,9 @@ func Setup(
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	output, err := shell.Run(ctx, shell.Command{Dir: tree, Env: env, RunAs: as, Name: "/bin/sh", Args: []string{"-c", command}})
+	output, err := shell.Run(ctx, shell.Command{
+		Dir: tree, Env: env, As: as, Name: "/bin/sh", Args: []string{"-c", command}, Keep: shell.ExcerptFrom,
+	})
 	if ctx.Err() != nil {
 		return shell.Excerpt(output), fmt.Errorf("did not finish within %s", timeout)
 	}
@@ -46,11 +48,11 @@ const toolchainProbe = "node --version; python3 --version; uname -m; { ldd --ver
 
 // Toolchain names what a setup run in dir as as, with env, installs for. It fails where the probe could not run
 // to its end.
-func Toolchain(ctx context.Context, dir string, as *account.User, env map[string]string) (string, error) {
+func Toolchain(ctx context.Context, dir string, as account.Owner, env map[string]string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, toolchainTimeout)
 	defer cancel()
 
-	output, err := shell.Run(ctx, shell.Command{Dir: dir, Env: env, RunAs: as, Name: "/bin/sh", Args: []string{"-c", toolchainProbe}})
+	output, err := shell.Run(ctx, shell.Command{Dir: dir, Env: env, As: as, Name: "/bin/sh", Args: []string{"-c", toolchainProbe}})
 	var exited *exec.ExitError
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("the toolchain did not say its versions within %s", toolchainTimeout)

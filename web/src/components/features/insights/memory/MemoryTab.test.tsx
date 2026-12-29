@@ -129,7 +129,7 @@ describe('memory in Insights', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the memory' }),
+      screen.getByRole('status', { name: 'Loading memory' }),
     ).toBeInTheDocument();
   });
 
@@ -172,11 +172,11 @@ describe('memory in Insights', () => {
     );
     expect(active).toHaveTextContent('12');
     expect(
-      within(tiles).getByText('In the briefs of 30 runs'),
+      within(tiles).getByText('Included in the briefs for 30 runs'),
     ).toBeInTheDocument();
 
     const compared = screen.getByRole('list', {
-      name: 'Runs without memories compared with runs with them',
+      name: 'Runs without memories vs. runs with memories',
     });
     expect(
       within(compared).getByText('Accepted rate').closest('li'),
@@ -199,7 +199,9 @@ describe('memory in Insights', () => {
       'href',
       '/w/acme/team/team_1/memory?memory=delivery%2Fuploads',
     );
-    expect(screen.getByText(/This happened in 2 runs/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/In 2 runs, agents accessed memories/),
+    ).toBeInTheDocument();
     expect(screen.queryByText('No benchmark yet')).not.toBeInTheDocument();
   });
 });

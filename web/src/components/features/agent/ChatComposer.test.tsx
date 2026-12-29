@@ -16,6 +16,8 @@ const sent = vi.fn<
   ) => void
 >();
 
+vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({
     data: [

@@ -92,7 +92,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   judgingPart: replay.judgingPart,
 });
 
-const replayAt = (replay: Replay, version: number): Replay =>
+export const replayAt = (replay: Replay, version: number): Replay =>
   Replay.rehydrate({ ...stateOf(replay), version });
 
 const judgingAt = (judging: ChangeJudging, version: number): ChangeJudging =>

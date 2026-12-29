@@ -1,6 +1,9 @@
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type {
+  CommitMark,
+  RepositoryContentsPort,
+} from '@github/application/ports/repository-contents.port';
 import type {
   DraftedPullRequest,
   MemoryPullRequestDraft,
@@ -14,6 +17,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 /** The same text, whichever way its lines end: a checkout may have changed that before the apply that sent it. */
 const sameText = (one: string, other: string): boolean =>
   one.replaceAll('\r\n', '\n') === other.replaceAll('\r\n', '\n');
+
+const markOf = (line: string): CommitMark => ({ line, sealed: false });
 
 export class MemoryPullRequests implements MemoryPullRequestsPort {
   constructor(
@@ -77,7 +82,7 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
         deleting: draft.files.flatMap((each) =>
           each.content === null ? [each.path] : [],
         ),
-        mark: draft.mark,
+        mark: markOf(draft.mark),
       });
     } catch (error) {
       if (error instanceof BranchTakenError) {
@@ -115,14 +120,14 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     branch: string,
     mark: string,
   ): Promise<boolean> {
-    return (
-      (await this.contents.headCarries(
-        workspaceId,
-        repository,
-        branch,
-        mark,
-      )) === false
+    const head = await this.contents.headOfBranch(
+      workspaceId,
+      repository,
+      branch,
+      markOf(mark),
     );
+
+    return head?.isMarked === false;
   }
 
   /** The files the draft deletes that the commit it is written on no longer holds with the text decided on. */

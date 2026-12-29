@@ -29,6 +29,7 @@ import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -87,6 +88,7 @@ const OWNER = {
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 };
 
 const handed = () =>
@@ -226,7 +228,26 @@ describe('TurnDecision', () => {
     ).toBe('route');
   });
 
-  it('routes, asking nobody, a turn whose run a person asked to stop', () => {
-    expect(deciding({ stopRequested: true }).kind).toBe('route');
+  it('lets go of the run, rather than keep it for the answer, when a person asked it to stop', () => {
+    expect(deciding({ stopRequested: true })).toMatchObject({
+      kind: 'route',
+      handover: { kind: 'review', body: { value: 'Which queue?' } },
+    });
+  });
+
+  it('puts the task to a person, and does not pass it on, when they asked its run to stop', () => {
+    expect(
+      deciding({
+        handover: { next: 'ship', note: 'Built.' },
+        stopRequested: true,
+      }),
+    ).toMatchObject({
+      kind: 'route',
+      handover: {
+        kind: 'review',
+        asked: false,
+        account: { value: 'Built.' },
+      },
+    });
   });
 });

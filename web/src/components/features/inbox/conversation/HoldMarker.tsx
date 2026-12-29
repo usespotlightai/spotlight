@@ -34,7 +34,9 @@ export function HoldMarker({ note }: { note: Note }) {
       className="flex flex-col items-center gap-1 text-center text-muted-foreground text-xs"
     >
       <p>
-        {t('inbox.holdMarker.resumedBy', { who })}
+        {note.voice === 'world'
+          ? t('inbox.holdMarker.ended')
+          : t('inbox.holdMarker.resumedBy', { who })}
         {resumption && ` ${WHERE_IT_WENT[resumption.next](resumption.station)}`}
       </p>
       {nonEmpty(resumption?.summary) && (

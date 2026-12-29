@@ -19,6 +19,11 @@ export interface CommentBodiesPort {
 
   changeStack(stack: CommentedStack, link: string): string;
 
+  /** For anybody who reads the pull request, so without why it failed. */
+  changeStackFailed(link: string): string;
+
+  changeStackTooLarge(link: string): string;
+
   decisions(
     found: TaskDecisionsDto,
     repository: Repository,

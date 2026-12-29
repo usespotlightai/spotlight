@@ -1,11 +1,8 @@
 import type { PipeTransform } from '@nestjs/common';
+import { isDeeperThan, MOST_RECEIVED_LEVELS } from '@platform/json/json-depth';
 import { JsonTooDeepError } from '@platform/persistence/json-too-deep.error';
 import { JsonTooLargeError } from '@platform/persistence/json-too-large.error';
-import {
-  isDeeperThan,
-  MOST_RECEIVED_BYTES,
-  MOST_RECEIVED_LEVELS,
-} from '@platform/persistence/received-json';
+import { MOST_RECEIVED_BYTES } from '@platform/persistence/received-json';
 
 /** For a body of any shape that is stored: refuses one that is too large or too deep for it, before anything is done with it. */
 export class ReceivedJsonPipe implements PipeTransform<unknown, unknown> {

@@ -5,7 +5,7 @@ export class TaskProposalVersionConflictError extends DomainError {
 
   constructor(taskId: string) {
     super(
-      `The proposals of task ${taskId} changed since you loaded them. Please reload and try again.`,
+      `The proposals for task ${taskId} have changed. Reload and try again.`,
     );
     this.name = 'TaskProposalVersionConflictError';
   }

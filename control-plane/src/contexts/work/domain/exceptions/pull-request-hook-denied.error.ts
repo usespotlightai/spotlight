@@ -6,7 +6,7 @@ export class PullRequestHookDeniedError extends DomainError {
   constructor(reason: string) {
     super(
       [
-        'A hook stopped the pull request. No pull request was opened.',
+        'A hook blocked the pull request. No pull request was opened.',
         reason.trim(),
       ]
         .filter(Boolean)

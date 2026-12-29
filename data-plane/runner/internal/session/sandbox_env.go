@@ -267,8 +267,14 @@ func (r redactingJournal) UseTool(ctx context.Context, runID, name string, input
 	return r.Journal.UseTool(ctx, runID, name, redactedJSON(r.redactor, input))
 }
 
-func (r redactingJournal) GenerateChangeStack(ctx context.Context, runID, repository, diff, base string) error {
-	return r.Journal.GenerateChangeStack(ctx, runID, repository, r.redactor.Text(diff), base)
+func (r redactingJournal) GenerateChangeStack(
+	ctx context.Context, runID string, request protocol.ChangeStackGenerationRequest,
+) error {
+	if request.Diff != nil {
+		diff, standIns := r.redactor.Swapped(*request.Diff)
+		request.Diff, request.Redacted = &diff, standIns
+	}
+	return r.Journal.GenerateChangeStack(ctx, runID, request)
 }
 
 func (r redactingJournal) ProposeCandidate(

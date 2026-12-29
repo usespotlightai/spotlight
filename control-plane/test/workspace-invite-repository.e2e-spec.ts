@@ -1,13 +1,10 @@
 import { WorkspaceInvite } from '@identity/domain/aggregates/workspace-invite.aggregate';
-import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
 import { AlreadyInvitedError } from '@identity/domain/exceptions/already-invited.error';
 import { InviteVersionConflictError } from '@identity/domain/exceptions/invite-version-conflict.error';
 import { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import { InviteId } from '@identity/domain/value-objects/invite-id.vo';
 import { InviteSpec } from '@identity/domain/value-objects/invite-spec.vo';
-import { WorkspaceName } from '@identity/domain/value-objects/workspace-name.vo';
 import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
-import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
 import { DrizzleWorkspaceInviteRepository } from '@identity/infrastructure/persistence/drizzle/repositories/workspace-invite.repository';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -25,21 +22,6 @@ import * as schema from './support/schema';
 const SENT = new Date('2026-09-12T09:00:00.000Z');
 const NOW = new Date('2026-09-13T09:00:00.000Z');
 const ACME = WorkspaceId.of('ws_1');
-
-const workspaceOf = (invite: WorkspaceInvite) =>
-  Workspace.rehydrate({
-    id: ACME,
-    name: WorkspaceName.of('Acme'),
-    slug: WorkspaceSlug.of('acme'),
-    members: [
-      {
-        userId: present(invite.invitedBy),
-        role: WorkspaceRole.owner,
-        suspendedAt: null,
-      },
-    ],
-    version: 0,
-  });
 
 describe('DrizzleWorkspaceInviteRepository (e2e)', () => {
   let database: TestDatabase;
@@ -72,7 +54,6 @@ describe('DrizzleWorkspaceInviteRepository (e2e)', () => {
     invite.acceptBySomeone({
       who: UserId.of(by),
       signedInAs: EmailAddress.of('ada@example.com'),
-      workspace: workspaceOf(invite),
       now: NOW,
     });
 

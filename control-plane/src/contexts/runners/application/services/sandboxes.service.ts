@@ -234,6 +234,21 @@ export class Sandboxes
     );
   }
 
+  async lostItsImage(
+    sandboxId: string,
+    hostId: string,
+    image: string,
+  ): Promise<boolean> {
+    const found = await this.sandboxes.find(SandboxId.of(sandboxId));
+    const host = found ? await this.hosts.find(HostId.of(hostId)) : null;
+
+    return (
+      found !== null &&
+      host !== null &&
+      found.lostItsImageOn(host, RunnerImage.of(image))
+    );
+  }
+
   holdInSandbox(
     sandboxId: string,
     run: SandboxForRun,

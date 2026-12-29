@@ -32,6 +32,9 @@ export const isClaimMarks = (value: number): value is ClaimMarks =>
 export const claimAttemptsOf = (marks: ClaimMarks): readonly ClaimAttempt[] =>
   CLAIM_ATTEMPTS.slice(0, marks);
 
+export const isClaimAttempt = (value: number): value is ClaimAttempt =>
+  (CLAIM_ATTEMPTS as readonly number[]).includes(value);
+
 export const PROPOSAL_ATTEMPT = 5 satisfies JudgingAttempt;
 
 // A judge proposal marks the runs a second time only to read how often its rewritten claims agree with themselves.

@@ -123,6 +123,8 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
               teamId={teamId}
               taskId={task.id}
               hold={task.hold}
+              yourMessage={task.yourMessage}
+              assignee={task.assignee?.name}
             />
           </div>
         </div>

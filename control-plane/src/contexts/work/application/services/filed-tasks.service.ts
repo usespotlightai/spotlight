@@ -1,6 +1,7 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { onTheLatest } from '@shared-kernel/application/services/on-the-latest';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
@@ -11,6 +12,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { CreateTask } from '@work/application/services/create-task';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import { UnknownLineError } from '@work/domain/exceptions/unknown-line.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Placement } from '@work/domain/services/placement';
@@ -60,7 +62,15 @@ export class FiledTasks implements FiledTasksPort {
     return created.id;
   }
 
+  // The task as it is by then: what its run or a person wrote in between takes nothing from the note.
   async note(taskId: TaskId, text: string): Promise<boolean> {
+    return onTheLatest(
+      (error) => error instanceof TaskVersionConflictError,
+      () => this.noted(taskId, text),
+    );
+  }
+
+  private noted(taskId: TaskId, text: string): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const task = await this.tasks.find(taskId);
       const line = task && (await this.lines.findByStation(task.stationId));

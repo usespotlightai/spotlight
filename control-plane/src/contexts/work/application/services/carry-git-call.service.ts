@@ -6,6 +6,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type {
   GitAnswerDto,
@@ -21,6 +22,7 @@ import type {
   LeasedReviewWork,
 } from '@work/application/ports/review-work-access.port';
 import { unansweredAnswerFor } from '@work/application/services/github-unanswered-answer';
+import type { LaterPushHook } from '@work/application/services/later-push-hook';
 import type { RunWork } from '@work/application/services/run-work';
 import type {
   CheckedRepository,
@@ -32,6 +34,8 @@ import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const PUSH = 'git-receive-pack';
+// A runner from before hooks heard of later pushes does not set it, and its pushes go on as they did.
+const LISTS_FILES_HEADER = 'spotlight-lists-push-files';
 const OK = 200;
 const HEADS_ATTEMPTS = 3;
 const HEADS_PAUSE_MS = 2_000;
@@ -51,6 +55,7 @@ export class CarryGitCall {
     private readonly reviewing: ReviewWorkAccessPort,
     private readonly leases: RunnerLeasesPort,
     private readonly receivePack: ReceivePackPort,
+    private readonly laterPushes: LaterPushHook,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -79,7 +84,7 @@ export class CarryGitCall {
 
     const checked =
       service === PUSH && call.method === 'POST' && allowed.work?.limitsPushes
-        ? await this.checkedPush(allowed.work, allowed.repository, call)
+        ? await this.checkedPush(workId, allowed.work, allowed.repository, call)
         : { kind: 'carry' as const, call, push: null };
 
     if (checked.kind === 'answer') {
@@ -221,6 +226,7 @@ export class CarryGitCall {
   }
 
   private async checkedPush(
+    runId: string,
     work: RunWork,
     repository: Repository,
     call: GitCallDto,
@@ -238,7 +244,17 @@ export class CarryGitCall {
       return { kind: 'answer', answer: read.answer };
     }
 
-    const refusal = await work.pushRefusal(repository, read.push.updates);
+    const { updates } = read.push;
+    const refusal =
+      (await work.pushRefusal(repository, updates)) ??
+      (call.headers[LISTS_FILES_HEADER] !== undefined
+        ? await this.laterPushes.refusal({
+            runId: RunId.of(runId),
+            workspaceId: work.workspaceId,
+            repository,
+            updates,
+          })
+        : null);
 
     return nonEmpty(refusal)
       ? { kind: 'answer', answer: await read.push.refused(refusal) }

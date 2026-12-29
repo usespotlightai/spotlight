@@ -325,7 +325,11 @@ export class CheckSearchReadiness {
     const unheld = setVerdict({ ...verdictInput, calibrating: false });
 
     if (growing && !overMonth && unheld.kind === 'go') {
-      await this.calibrations.grow(set);
+      // The set may be as a refresh would leave it, not saved: the growth takes the same tasks in.
+      await this.calibrations.grow(
+        set,
+        aim && !aim.provesOnCanary ? aim.tasks : [],
+      );
     }
 
     const verdict =

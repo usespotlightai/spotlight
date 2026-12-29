@@ -125,7 +125,7 @@ describe('ReviewThreadCard', () => {
 
     expect(screen.getByText('Names no repository')).toHaveAttribute(
       'title',
-      'The task has more than one pull request. The comment names no repository.',
+      'This task has multiple pull requests. The comment doesn’t specify a repository.',
     );
   });
 

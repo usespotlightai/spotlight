@@ -28,12 +28,15 @@ describe('StationConfigChecks', () => {
           await new Promise((resolve) => setTimeout(resolve, 0));
           reading -= 1;
 
-          return [
-            {
-              repository: 'acme/infra',
-              path: pullRequest.endsWith('/1') ? 'main.tf' : 'lines.tf',
-            },
-          ];
+          return {
+            files: [
+              {
+                repository: 'acme/infra',
+                path: pullRequest.endsWith('/1') ? 'main.tf' : 'lines.tf',
+              },
+            ],
+            complete: true,
+          };
         },
       },
       partial({}),
@@ -82,5 +85,37 @@ describe('StationConfigChecks', () => {
 
     await expect(filesOf(false)).rejects.toThrow('GitHub does not answer');
     expect(await filesOf(true)).toBeNull();
+  });
+
+  it('does not take a list that GitHub cut short for one without files of the config', async () => {
+    const filesOf = (path: string, ...complete: readonly boolean[]) =>
+      new StationConfigChecks(
+        partial<LinesPort>({
+          line: async () =>
+            partial<MaintainedLine>({
+              source: { repository: 'acme/infra', path: 'main.tf' },
+            }),
+        }),
+        {
+          changedIn: async (_workspaceId, pullRequest) => ({
+            files: [{ repository: 'acme/infra', path }],
+            complete: complete[Number(pullRequest.split('/').pop()) - 1],
+          }),
+        },
+        partial({}),
+        partial({}),
+        partial({}),
+        partial({}),
+      ).configFilesOf(
+        aFiledPattern('pattern_1', NOW),
+        complete.map((_, at) => `https://github.com/acme/infra/pull/${at + 1}`),
+        false,
+      );
+
+    expect(await filesOf('src/app.ts', true)).toEqual([]);
+    expect(await filesOf('src/app.ts', false)).toBeNull();
+    expect(await filesOf('src/app.ts', false, true)).toBeNull();
+    expect(await filesOf('src/app.ts', true, false)).toBeNull();
+    expect(await filesOf('main.tf', false)).toEqual(['main.tf']);
   });
 });

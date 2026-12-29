@@ -131,6 +131,7 @@ describe('the public change stack of a task', () => {
     expect(stacks[0]?.repository).toBe(`${OWNER}/open`);
     expect(Object.keys(stacks[0] ?? {}).sort()).toEqual([
       'cohorts',
+      'failure',
       'files',
       'id',
       'removed',

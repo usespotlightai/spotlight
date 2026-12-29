@@ -20,8 +20,6 @@ import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 import { stationShare } from '@/lib/station';
 
-const AVATAR_ROOM = '-mr-2 pr-2';
-
 const runsDuring = (
   runs: readonly JournalledRun[],
   visit: FoldedVisit,
@@ -91,14 +89,14 @@ export function FoldedVisitRow({ visit, item, worked }: FoldedVisitRowProps) {
         <ExpandChevron open={open} className="shrink-0 text-muted-foreground" />
       </button>
 
-      <Collapsible open={open} appear={false} lazy className={AVATAR_ROOM}>
+      <Collapsible open={open} appear={false} lazy>
         <div id={shown}>
           <FoldedVisitNotes visit={visit} item={item} worked={worked} />
         </div>
       </Collapsible>
 
       {answers.length > 0 && (
-        <Collapsible open={!open} appear={false} lazy className={AVATAR_ROOM}>
+        <Collapsible open={!open} appear={false} lazy>
           <ol className="flex flex-col gap-6 pt-2 pb-3 pl-6">
             {answers.map((answer) => (
               <li key={answer.position}>

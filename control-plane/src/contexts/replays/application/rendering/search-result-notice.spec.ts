@@ -140,6 +140,25 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says that no canary runs beside a commit that Spotlight did not write, whatever else would decide', () => {
+    for (const over of [
+      {},
+      { replaysUntrusted: true },
+      { controlUntold: true },
+    ]) {
+      expect(
+        SearchResultWording.opened({
+          ...PICKED,
+          objective: 'pattern',
+          forCanary: { kind: 'person', because: 'other-commit', days: 9 },
+          ...over,
+        }).points[1],
+      ).toBe(
+        'The latest commit of its pull request is not the one Spotlight wrote, so no canary runs. Judge the change yourself.',
+      );
+    }
+  });
+
   it('says in one sentence that replays here can’t be trusted, so a low-risk change tries on live work (R11-P2-61)', () => {
     const second = (forCanary: PickedResult['forCanary']) =>
       SearchResultWording.opened({
@@ -446,7 +465,7 @@ describe('SearchResultWording', () => {
         set: { lack: 'sides' },
       }),
     ).toBe(
-      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',
+      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Review more first runs at this station and accept them or send them back.',
     );
     expect(
       uncalibrated({
@@ -454,7 +473,7 @@ describe('SearchResultWording', () => {
         misses: [{ figure: 'sent-back', count: 5, of: 8, bar: 0.3 }],
       }),
     ).toBe(
-      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(
       uncalibrated({
@@ -470,7 +489,7 @@ describe('SearchResultWording', () => {
         ],
       }),
     ).toBe(
-      'The judge passed every sent-back task it saw: 2 of 2 runs. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'The judge passed every sent-back task it saw: 2 of 2 runs. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(uncalibrated(null)).toMatch(
       /^Replays of the live config did not track/,
@@ -519,8 +538,7 @@ describe('SearchResultWording', () => {
       'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
     ]);
     expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
-      headline:
-        'A candidate for the Build station needs a person before it becomes a config change',
+      headline: 'Review the proposed configuration for the Build station',
       points: [
         'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
         expect.stringContaining(

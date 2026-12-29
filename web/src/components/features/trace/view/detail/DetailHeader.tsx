@@ -2,9 +2,10 @@ import type { ReactNode } from 'react';
 
 import { DetailProperty } from '@/components/features/trace/view/detail/DetailProperty';
 import { DetailSpend } from '@/components/features/trace/view/detail/DetailSpend';
+import { timeOf } from '@/lib/day';
 import { contentsOf, reported } from '@/lib/detail';
 import { t } from '@/lib/i18n';
-import { counted, formatShortDuration, shortTimeOf } from '@/lib/inbox';
+import { counted, formatShortDuration } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { ERROR_LABELS, REASON_LABELS } from '@/lib/run-network';
 import { rawNameOf, type TraceNode, traceLabelOf } from '@/lib/trace';
@@ -56,7 +57,7 @@ export function DetailHeader({
           </DetailProperty>
         )}
         <DetailProperty name={t('trace.detailHeader.started')}>
-          {shortTimeOf(node.startedAt)}
+          {timeOf(node.startedAt)}
         </DetailProperty>
         <DetailProperty name={t('trace.detailHeader.duration')}>
           {formatShortDuration(node.ms)}

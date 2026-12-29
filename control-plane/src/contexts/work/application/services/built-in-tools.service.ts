@@ -4,10 +4,12 @@ import type {
   ResolvedTool,
   ToolContext,
 } from '@work/application/ports/integration-tools.port';
+import { actsAsItsApprover } from '@work/application/rendering/acts-as-its-approver';
 import type { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import {
   BUILT_IN_TOOLS,
   builtInTool,
+  OPEN_PULL_REQUEST,
 } from '@work/domain/value-objects/built-in-tools';
 
 export class BuiltInTools {
@@ -34,7 +36,12 @@ export class BuiltInTools {
 
     return built && use && built.worksOn.includes(context.kind)
       ? {
-          declared: built.declared,
+          declared:
+            context.kind === 'chat' &&
+            !context.requester &&
+            tool.equals(OPEN_PULL_REQUEST)
+              ? built.declared.withApproval(actsAsItsApprover(tool))
+              : built.declared,
           actingAs: null,
           missing: null,
           personRule: null,

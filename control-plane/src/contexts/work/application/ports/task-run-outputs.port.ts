@@ -22,7 +22,11 @@ export interface TaskRunOutput extends AgentRun {
   readonly pullRequestWrites: readonly PullRequestWrite[];
 }
 
+// A run whose station is deleted names the line it was ordered with, and none once that line is deleted too.
 export interface TaskRunOutputsPort {
   // The agent runs of the task, the first ordered first.
   ofTask(taskId: TaskId): Promise<TaskRunOutput[]>;
+
+  // The last agent run of the task ordered before then.
+  runBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
 }

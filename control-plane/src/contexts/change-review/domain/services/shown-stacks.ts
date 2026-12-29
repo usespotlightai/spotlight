@@ -1,6 +1,10 @@
+import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
+import {
+  isFollowed,
+  type StackFailure,
+} from '@change-review/domain/value-objects/stack-progress.vo';
 
 export interface StackStart {
   readonly id: string;
@@ -10,7 +14,16 @@ export interface StackStart {
 export interface ShownStack extends StackStart {
   readonly repository: RepositoryName | null;
   readonly state: ChangeStackState;
+  readonly failure: StackFailure | null;
 }
+
+export const shownStackOf = (stack: ChangeStack): ShownStack => ({
+  id: stack.id.value,
+  startedAt: stack.startedAt,
+  repository: stack.repository,
+  state: stack.state,
+  failure: stack.failure,
+});
 
 export const newestFirst = <T>(
   stacks: readonly T[],
@@ -26,17 +39,25 @@ export const newestFirst = <T>(
     );
   });
 
-export const latestShownPerRepository = <T>(
+export const newestPerRepository = <T>(
   stacks: readonly T[],
   shownOf: (item: T) => ShownStack,
 ): T[] =>
-  newestFirst(stacks, shownOf).reduce<T[]>((latest, item) => {
-    const { repository, state } = shownOf(item);
-
-    return isShownForTask(state) &&
-      !latest.some((each) =>
-        RepositoryName.same(shownOf(each).repository, repository),
+  newestFirst(stacks, shownOf).reduce<T[]>(
+    (newest, item) =>
+      newest.some((each) =>
+        RepositoryName.same(shownOf(each).repository, shownOf(item).repository),
       )
-      ? [...latest, item]
-      : latest;
-  }, []);
+        ? newest
+        : [...newest, item],
+    [],
+  );
+
+export const latestFollowedPerRepository = <T>(
+  stacks: readonly T[],
+  shownOf: (item: T) => ShownStack,
+): T[] =>
+  newestPerRepository(
+    stacks.filter((each) => isFollowed(shownOf(each))),
+    shownOf,
+  );
