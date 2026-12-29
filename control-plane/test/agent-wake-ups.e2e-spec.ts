@@ -209,6 +209,7 @@ describe('what an agent starts by itself (e2e)', () => {
     const chat = chatOf(seat.member);
 
     await wakeFor('first', chat);
+    await oneIn('admitted');
     await wakeFor('plan', chat, 'routine');
     await wakeFor('look', chat, 'team-task-ended');
     await wakeFor('another look', chat, 'team-task-ended');
