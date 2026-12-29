@@ -1,0 +1,279 @@
+// Juno has a routine for each full hour, and its turns end in one way or another. When does it stop, and when does she
+// ask whether to go on?
+//
+//   it fails, it fails, it fails    // → it pauses
+//   it fails, it fails, that is told again    // → it goes on
+//   ten turns with nothing to say    // → she asks once, when she planned it herself
+import { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
+import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
+import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import { JUNO } from '@agents/domain/woken-agent.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { noting, saying, seen, sequences } from './histories';
+
+const ENDS = ['quiet', 'spoke', 'failed', 'no run', 'lost run'] as const;
+
+type End = (typeof ENDS)[number];
+
+const STEPS = [
+  ...ENDS,
+  'told again',
+  'Ann resumes it',
+  'Ann changes it',
+] as const;
+
+type Step = (typeof STEPS)[number];
+
+const BEFORE = {
+  'a new routine': [],
+  'two failures': ['failed', 'failed'],
+  'a paused one': ['failed', 'failed', 'failed'],
+  'eight quiet turns': Array.from({ length: 8 }, () => 'quiet' as const),
+} as const satisfies Record<string, readonly Step[]>;
+
+interface History {
+  readonly by: 'Juno' | 'Ann';
+  readonly before: keyof typeof BEFORE;
+  readonly steps: readonly Step[];
+}
+
+// ---- What must happen ----
+
+interface Expected {
+  readonly failures: number;
+  readonly quiet: number;
+  readonly paused: boolean;
+  readonly toldPaused: number;
+  readonly asked: number;
+  // How the last turn ended, and whether it counted. A paused routine counts nothing.
+  readonly last: { readonly end: End; readonly counted: boolean } | null;
+}
+
+const BEGUN: Expected = {
+  failures: 0,
+  quiet: 0,
+  paused: false,
+  toldPaused: 0,
+  asked: 0,
+  last: null,
+};
+
+const ended = (so: Expected, by: History['by'], end: End): Expected => {
+  if (so.paused) {
+    return { ...so, last: { end, counted: false } };
+  }
+
+  const failed = end !== 'quiet' && end !== 'spoke';
+  const failures = failed ? so.failures + 1 : 0;
+  const quiet = end === 'quiet' ? so.quiet + 1 : 0;
+  const pauses = failures === 3;
+
+  return {
+    failures,
+    quiet,
+    paused: pauses,
+    toldPaused: so.toldPaused + (pauses ? 1 : 0),
+    asked: so.asked + (by === 'Juno' && quiet === 10 ? 1 : 0),
+    last: { end, counted: true },
+  };
+};
+
+const mustBecome = (so: Expected, by: History['by'], step: Step): Expected => {
+  switch (step) {
+    case 'told again':
+      return !so.last || so.last.counted ? so : ended(so, by, so.last.end);
+    case 'Ann resumes it':
+      return so.paused ? { ...so, failures: 0, quiet: 0, paused: false } : so;
+    case 'Ann changes it':
+      return { ...so, failures: 0, quiet: 0, paused: false };
+    case 'quiet':
+    case 'spoke':
+    case 'failed':
+    case 'no run':
+    case 'lost run':
+      return ended(so, by, step);
+  }
+};
+
+// ---- What happens ----
+
+const happens = async ({ by, before, steps }: History) => {
+  const world = new RoutinesOfJuno('2027-01-04T12:00:00Z');
+  const server = world.server();
+  const { id } = await world.app.plan({
+    agentId: JUNO.id,
+    place: { kind: 'main' },
+    title: 'Look',
+    instruction: 'Look at main.',
+    schedule: { cron: '0 * * * *' },
+    timezone: null,
+    by:
+      by === 'Juno'
+        ? { kind: 'agent', runId: RunId.of('run_1') }
+        : { kind: 'person', userId: ANN_ID },
+  });
+  const itself = { agentId: JUNO.id, routineId: id, viewer: ANN_ID };
+  let turn = 0;
+  let last: End | null = null;
+
+  const tell = async (end: End): Promise<void> => {
+    const wakeUp = WakeUpId.of(`wake_${turn}`);
+    const causes = [
+      // Something else woke her with it, which concerns no routine.
+      WakeUpCause.of({
+        kind: 'task-ended',
+        key: `task_${turn}`,
+        subject: 'Drain the queue',
+        instruction: null,
+      }),
+      WakeUpCause.of({
+        kind: 'routine',
+        key: `routine:${id}:${turn}`,
+        subject: 'Look',
+        instruction: 'Look at main.',
+        routine: RoutineId.of(id),
+      }),
+    ];
+
+    if (end === 'no run' || end === 'lost run') {
+      await server.lapse(
+        new WakeUpLapsed(
+          wakeUp,
+          JUNO,
+          WakeUpPlace.main,
+          causes,
+          end === 'lost run',
+          world.now,
+        ),
+      );
+    } else {
+      await server.count(wakeUp, causes, end);
+    }
+  };
+
+  for (const step of [...BEFORE[before], ...steps]) {
+    world.after(60);
+
+    switch (step) {
+      case 'told again':
+        await (last && tell(last));
+        break;
+      case 'Ann resumes it':
+        await world.app.resume(itself);
+        break;
+      case 'Ann changes it':
+        await world.app.change({
+          ...itself,
+          title: `Look after ${world.now.toISOString()}`,
+          by: { kind: 'person', userId: ANN_ID },
+        });
+        break;
+      case 'quiet':
+      case 'spoke':
+      case 'failed':
+      case 'no run':
+      case 'lost run':
+        turn += 1;
+        last = step;
+        await tell(step);
+    }
+  }
+
+  const row = world.routines.rows.get(id);
+  const told = (kind: string): number =>
+    world.routines.told.filter((each) => each.kind === kind).length;
+
+  return {
+    state: row?.state,
+    rests: row?.nextDueAt === null,
+    toldPaused: told('routine.paused'),
+    asked: told('routine.idle'),
+  };
+};
+
+oracleProperty({
+  id: 'agent-routine-counts',
+  law: {
+    statement:
+      'A routine pauses after three turns in a row that failed, and says so once. A turn without a run, or whose run got lost, failed too. After ten turns in a row with nothing to say, an agent asks once whether to go on with a routine that it planned itself, and never about one that a person planned. The end of a turn counts once, also when it is told again. A person who resumes or changes the routine lets it begin anew.',
+    authority:
+      'Routine.countTurn: ‘It pauses after three failures, and asks after ten turns with nothing to say.’ Its field: ‘The last wake-up whose end it counted, so that one told twice counts once.’ Routine.resume: ‘Lets it go on after it paused itself.’ The routine spec: ‘pauses after three failures in a row, and goes on when somebody resumes it’.',
+    limits:
+      'Known fault, left out: only the end of the last turn is known again, so the end of an older one that is told after it counts twice. A turn that ends while the routine is paused does not count then; told again after somebody resumed it, it counts. Whether a changed routine must forget its failures is written down nowhere.',
+  },
+  owns: [
+    'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.count',
+    'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.countTurn',
+    'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.resume',
+  ],
+  histories: (['Juno', 'Ann'] as const).flatMap((by) =>
+    (
+      [
+        'a new routine',
+        'two failures',
+        'a paused one',
+        'eight quiet turns',
+      ] as const
+    ).flatMap((before) =>
+      sequences(STEPS, by === 'Juno' && before !== 'a new routine' ? 4 : 3).map(
+        (steps): History => ({
+          by,
+          before,
+          steps,
+        }),
+      ),
+    ),
+  ),
+  label: ({ by, before, steps }) =>
+    `${before} by ${by}: ${steps.join(', ') || 'nothing more'}`,
+  resolve: (history: History) => history,
+  model: ({ by, before, steps }) => {
+    const { paused, toldPaused, asked } = [...BEFORE[before], ...steps].reduce(
+      (so, step) => mustBecome(so, by, step),
+      BEGUN,
+    );
+
+    return {
+      state: paused ? 'paused' : 'active',
+      rests: paused,
+      toldPaused,
+      asked,
+    };
+  },
+  driver: noting(async (history, observe) => {
+    observe('routine', await happens(history));
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'routine',
+      'it stops and asks when it must',
+      seen(observations, 'routine'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'it pauses without a failure',
+      law: 'it stops and asks when it must',
+      history: { enumerated: 0 },
+      corrupt: saying('routine', {
+        state: 'paused',
+        rests: true,
+        toldPaused: 1,
+        asked: 0,
+      }),
+    },
+  ],
+});

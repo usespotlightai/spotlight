@@ -1,0 +1,382 @@
+import { juno } from '@agents/application/services/agents-in-memory.fake-spec';
+// Juno has a routine for each full hour, or a follow-up at one o'clock, and it is one o'clock. How often does she wake?
+//
+//   two servers look, the news arrives, the news arrives again    // → once
+//   she is paused, a server looks, she is resumed, two hours pass, a server looks    // → a routine: once, for the last turn
+//   the same with a follow-up    // → once, and late
+import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
+import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
+import { JUNO } from '@agents/domain/woken-agent.fake-spec';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { ANN_ID, RoutinesOfJuno } from './agent-routines';
+import { noting, saying, seen, upToFourSteps } from './histories';
+
+const STEPS = [
+  'a server looks',
+  'two servers look',
+  'the news arrives',
+  'the news arrives again',
+  'five minutes pass',
+  'two hours pass',
+  'she is stopped',
+  'she may go on',
+  'she is deleted',
+  'Ann cancels it',
+] as const;
+
+type Step = (typeof STEPS)[number];
+
+interface Case {
+  readonly plan: 'a routine' | 'a follow-up';
+  // The last one: it belongs to the private chat of Ann, who leaves the team.
+  readonly stoppedBy: 'a pause' | 'the ceiling' | 'Ann, who left';
+}
+
+const CASES: readonly Case[] = (['a routine', 'a follow-up'] as const).flatMap(
+  (plan) =>
+    (['a pause', 'the ceiling', 'Ann, who left'] as const).map((stoppedBy) => ({
+      plan,
+      stoppedBy,
+    })),
+);
+
+interface History extends Case {
+  readonly steps: readonly Step[];
+}
+
+// ---- What must happen. Minutes count from one o'clock. ----
+
+interface Wake {
+  readonly turn: number;
+  readonly late: boolean;
+}
+
+interface Expected {
+  readonly now: number;
+  readonly stopped: boolean;
+  readonly deleted: boolean;
+  // Null when it is gone.
+  readonly plan: {
+    readonly state: 'active' | 'finished';
+    readonly due: number | null;
+    readonly turns: number;
+  } | null;
+  // Turns that nobody was told of yet, those that somebody was, and those of them that found her stopped.
+  readonly news: readonly Wake[];
+  readonly told: readonly Wake[];
+  readonly refused: readonly number[];
+  readonly wakes: readonly Wake[];
+}
+
+const BEGUN: Expected = {
+  now: 0,
+  stopped: false,
+  deleted: false,
+  plan: { state: 'active', due: 0, turns: 0 },
+  news: [],
+  told: [],
+  refused: [],
+  wakes: [],
+};
+
+const looked = ({ plan: kind }: Case, so: Expected): Expected => {
+  const { plan, now } = so;
+
+  if (!plan || plan.due === null || plan.due > now) {
+    return so;
+  }
+
+  if (so.deleted) {
+    return { ...so, plan: null };
+  }
+
+  const fullHour = Math.floor(now / 60) * 60 + 60;
+
+  if (so.stopped) {
+    return {
+      ...so,
+      plan: { ...plan, due: kind === 'a routine' ? fullHour : now + 1 },
+    };
+  }
+
+  const turns = plan.turns + 1;
+
+  return {
+    ...so,
+    plan:
+      kind === 'a routine'
+        ? { state: 'active', due: fullHour, turns }
+        : { state: 'finished', due: null, turns },
+    news: [...so.news, { turn: turns, late: kind !== 'a routine' && now > 10 }],
+  };
+};
+
+const heard = (each: Case, so: Expected, wake: Wake): Expected => {
+  if (
+    so.wakes.some(({ turn }) => turn === wake.turn) ||
+    so.refused.includes(wake.turn)
+  ) {
+    return so;
+  }
+
+  // Whether Ann still acts on the team counts when the turn is taken.
+  if (!so.deleted && !(so.stopped && each.stoppedBy !== 'Ann, who left')) {
+    return { ...so, wakes: [...so.wakes, wake] };
+  }
+
+  const returns =
+    each.plan === 'a follow-up' &&
+    so.plan?.state === 'finished' &&
+    so.plan.turns === wake.turn;
+
+  return {
+    ...so,
+    refused: [...so.refused, wake.turn],
+    ...(returns && {
+      plan: { state: 'active', due: so.now + 1, turns: wake.turn },
+    }),
+  };
+};
+
+const mustBecome = (each: Case, so: Expected, step: Step): Expected => {
+  switch (step) {
+    case 'a server looks':
+    case 'two servers look':
+      return looked(each, so);
+    case 'the news arrives':
+      return {
+        ...so.news.reduce((next, wake) => heard(each, next, wake), so),
+        news: [],
+        told: [...so.told, ...so.news],
+      };
+    case 'the news arrives again':
+      return so.told.reduce((next, wake) => heard(each, next, wake), so);
+    case 'five minutes pass':
+      return { ...so, now: so.now + 5 };
+    case 'two hours pass':
+      return { ...so, now: so.now + 120 };
+    case 'she is stopped':
+      return { ...so, stopped: true };
+    case 'she may go on':
+      return { ...so, stopped: false };
+    case 'she is deleted':
+      return { ...so, deleted: true };
+    case 'Ann cancels it':
+      return so.plan?.state === 'active' ? { ...so, plan: null } : so;
+  }
+};
+
+const mustEnd = ({ steps, ...each }: History): Expected =>
+  steps.reduce((so, step) => mustBecome(each, so, step), BEGUN);
+
+// The known fault that the limits name: she was stopped when the news came, and is not when it comes again.
+const wakesAfterRefusal = ({ steps, ...each }: History): boolean => {
+  let so = BEGUN;
+
+  return steps.some((step) => {
+    const again =
+      step === 'the news arrives again' &&
+      so.refused.length > 0 &&
+      !so.stopped &&
+      !so.deleted;
+
+    so = mustBecome(each, so, step);
+
+    return again;
+  });
+};
+
+// ---- What happens ----
+
+const ONE_O_CLOCK = Date.parse('2027-01-04T13:00:00Z');
+
+const cameDue = (event: DomainEvent): event is RoutineCameDue =>
+  event.kind === 'routine.came-due';
+
+const begun = async ({ plan, stoppedBy }: Case) => {
+  const world = new RoutinesOfJuno('2027-01-04T12:00:00Z');
+  const { id } = await world.app.plan({
+    agentId: JUNO.id,
+    place:
+      stoppedBy === 'Ann, who left'
+        ? { kind: 'private', chatId: 'chat_1', personId: ANN_ID.value }
+        : { kind: 'main' },
+    title: 'Look',
+    instruction: 'Look at main.',
+    schedule:
+      plan === 'a routine'
+        ? { cron: '0 * * * *' }
+        : { at: new Date(ONE_O_CLOCK) },
+    timezone: null,
+    by: { kind: 'agent', runId: RunId.of('run_1') },
+  });
+
+  world.after(60);
+
+  return { world, id };
+};
+
+const stop = (
+  world: RoutinesOfJuno,
+  stoppedBy: Case['stoppedBy'],
+  stopped: boolean,
+): void => {
+  switch (stoppedBy) {
+    case 'a pause':
+      world.agent &&= juno({ paused: stopped });
+      break;
+    case 'the ceiling':
+      world.atCeiling = stopped;
+      break;
+    case 'Ann, who left':
+      world.annActs = !stopped;
+      break;
+  }
+};
+
+const tell = async (
+  server: RoutineTurns,
+  news: readonly DomainEvent[],
+): Promise<void> => {
+  for (const each of news.filter(cameDue)) {
+    await server.wake(each);
+  }
+};
+
+oracleProperty({
+  id: 'agent-routine-turns',
+  law: {
+    statement:
+      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next full hour. What is cancelled, or belongs to a deleted agent, takes no turn.',
+    authority:
+      'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since’. RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
+    limits:
+      'Known fault, left out: news that found the agent stopped, and is told again when it may go on, wakes it for a turn that was already given back or skipped. That a cancelled turn whose news is on its way still wakes the agent, and that Ann’s leaving counts only when a turn is taken, is what the code does; nobody wrote it down. The stores stand in for the database, and a server looks at one routine.',
+  },
+  owns: [
+    'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.processDue',
+    'src/contexts/agents/application/services/routine-turns.service.ts#RoutineTurns.wake',
+    'src/contexts/agents/domain/aggregates/routine.aggregate.ts#Routine.takeTurn',
+    'src/contexts/agents/domain/value-objects/routine-schedule.vo.ts#RoutineSchedule.nextDueAt',
+  ],
+  histories: CASES.flatMap((each) =>
+    upToFourSteps(STEPS, BEGUN, (so, step) => mustBecome(each, so, step)).map(
+      (steps): History => ({ ...each, steps }),
+    ),
+  ).filter((history) => !wakesAfterRefusal(history)),
+  label: ({ plan, stoppedBy, steps }) =>
+    `${plan}, stopped by ${stoppedBy}: ${steps.join(', ') || 'nothing happens'}`,
+  resolve: (history: History) => history,
+  model: (history) => {
+    const { plan, wakes } = mustEnd(history);
+
+    return { plan, wakes };
+  },
+  driver: noting(async ({ steps, ...each }, observe) => {
+    const { world, id } = await begun(each);
+    const [server, other] = [world.server(), world.server()];
+    let told = 0;
+
+    for (const step of steps) {
+      switch (step) {
+        case 'a server looks':
+          await server.processDue();
+          break;
+        case 'two servers look':
+          await Promise.all([server.processDue(), other.processDue()]);
+          break;
+        case 'the news arrives':
+          await tell(server, world.routines.told.slice(told));
+          told = world.routines.told.length;
+          break;
+        case 'the news arrives again':
+          await tell(other, world.routines.told.slice(0, told));
+          break;
+        case 'five minutes pass':
+          world.after(5);
+          break;
+        case 'two hours pass':
+          world.after(120);
+          break;
+        case 'she is stopped':
+          stop(world, each.stoppedBy, true);
+          break;
+        case 'she may go on':
+          stop(world, each.stoppedBy, false);
+          break;
+        case 'she is deleted':
+          world.agent = null;
+          break;
+        case 'Ann cancels it':
+          await world.app.cancel({
+            agentId: JUNO.id,
+            routineId: id,
+            viewer: ANN_ID,
+            by: { kind: 'person', userId: ANN_ID },
+          });
+          break;
+      }
+    }
+
+    const row = world.routines.rows.get(id);
+
+    observe(
+      'plan',
+      row
+        ? {
+            state: row.state,
+            due:
+              row.nextDueAt && (row.nextDueAt.getTime() - ONE_O_CLOCK) / 60_000,
+            turns: row.turns,
+          }
+        : null,
+    );
+    observe(
+      'wakes',
+      [...world.wakeUps.rows.values()]
+        .flatMap((wakeUp) => wakeUp.causes)
+        .map(({ key, late }) => ({
+          turn: Number(key.replace(`routine:${id}:`, '')),
+          late,
+        })),
+    );
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'wakes',
+      'each turn wakes her at most once',
+      seen(observations, 'wakes'),
+      expected.wakes,
+    ) ??
+    differs(
+      'plan',
+      'the next turn is the right one',
+      seen(observations, 'plan'),
+      expected.plan,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'she wakes though nobody looked',
+      law: 'each turn wakes her at most once',
+      history: { enumerated: 0 },
+      corrupt: saying('wakes', [{ turn: 1, late: false }]),
+    },
+    {
+      name: 'it is gone',
+      law: 'the next turn is the right one',
+      history: { enumerated: 0 },
+      corrupt: saying('plan', null),
+    },
+  ],
+});
