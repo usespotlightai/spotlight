@@ -17,6 +17,11 @@ const READ_BY_ITS_REPLAY_ALONE: Readonly<Record<JudgingAttempt, boolean>> = {
   7: false,
 };
 
+// Two changes are compared side by side for the config pull request of their search alone: no page, check or other search reads the verdict. A search that is wanted no more picks nothing, so it opens none.
+export const comparisonLeftBy = (
+  search: Pick<Search, 'wantedNoMore'> | null,
+): boolean => search?.wantedNoMore === true;
+
 export const readByItsReplayAlone = (attempt: JudgingAttempt): boolean =>
   READ_BY_ITS_REPLAY_ALONE[attempt];
 

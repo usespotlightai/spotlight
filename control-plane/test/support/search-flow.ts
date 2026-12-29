@@ -875,6 +875,21 @@ const toolCalls = (count: number, status: string, from = 0) =>
     toolChanged({ id: `call_${from + at}`, title: 'Bash', status }),
   );
 
+const edited = () =>
+  toolChanged({
+    id: 'call_edit',
+    title: 'Edit',
+    status: 'completed',
+    files: [
+      {
+        path: '/workspace/api/queue.js',
+        operation: 'update',
+        before: 'stall()\n',
+        after: 'drainInOrder()\n',
+      },
+    ],
+  });
+
 export const finished = async (
   { token, runId }: Claimed,
   score: number,
@@ -882,6 +897,7 @@ export const finished = async (
   errors = 0,
   calls = 0,
   mistake = false,
+  edits = false,
 ): Promise<void> => {
   await bearing(token)
     .post(`/api/runs/${runId}/events`, {
@@ -890,6 +906,7 @@ export const finished = async (
         ...(mistake ? [said(MISTAKE)] : []),
         ...toolCalls(errors, 'failed'),
         ...toolCalls(calls, 'completed', errors),
+        ...(edits ? [edited()] : []),
         spent(cost),
       ),
     })
@@ -921,6 +938,8 @@ interface Planned {
   calls?: number;
   // The run makes the mistake a search's pattern claim is about.
   mistake?: boolean;
+  // The run changes a file, so that its change can be compared.
+  edits?: boolean;
 }
 
 type Plan = (
@@ -1214,6 +1233,7 @@ export const drained = async (plan: Plan): Promise<void> => {
       planned.errors,
       planned.calls,
       planned.mistake,
+      planned.edits,
     );
     await judged();
   }

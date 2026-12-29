@@ -270,18 +270,20 @@ export class AssistChangeJudge implements ChangeJudgeSessionsPort {
     };
   }
 
-  withdraw(asked: AskedRound): Promise<boolean> {
+  async withdraw(asked: AskedRound): Promise<boolean> {
     const { purpose, key } = changeSessionOf(
       asked.round,
       asked.judge,
       asked.judgeProfile,
     );
 
-    return this.sessions.withdraw({
+    const withdrawal = await this.sessions.withdraw({
       workspaceId: asked.workspaceId,
       purpose,
       key,
     });
+
+    return withdrawal === 'withdrawn';
   }
 
   roundOf(session: SettledSession): ChangeJudgingRound | null {

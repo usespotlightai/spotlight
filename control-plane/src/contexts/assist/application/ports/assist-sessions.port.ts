@@ -73,11 +73,14 @@ export interface AssistSessionsPort {
   request(order: AssistOrder): Promise<AssistState>;
 }
 
+/**
+ * What became of a session that was to be taken back: none of it is left to run, so no result comes; a runner took it,
+ * or its result came; or its run is still to be queued, so ask again later.
+ */
+export type Withdrawal = 'withdrawn' | 'under-way' | 'not-queued-yet';
+
 /** For a context that may need a session it ordered no more. */
 export interface AssistWithdrawalsPort {
-  /**
-   * Cancels the run of the session while no runner ever took it, and answers whether none of it is left to run, so that
-   * no result comes. False also while its run is still to be queued: ask again later.
-   */
-  withdraw(ordered: OrderedSession): Promise<boolean>;
+  /** Cancels the run of the session while no runner ever took it. */
+  withdraw(ordered: OrderedSession): Promise<Withdrawal>;
 }
