@@ -25,11 +25,14 @@ const ownWords = (handover: Handover): TaskNoteBody | null =>
 
 // A person looks before the task goes where the run said: they read why, then what the run wrote, then what Spotlight found under that.
 const keptOpen = (
-  noted: Pick<ResolvedHandover, 'account' | 'attachments' | 'notice'>,
+  noted: Pick<
+    ResolvedHandover,
+    'account' | 'attachments' | 'notice' | 'stopped'
+  >,
   because: string,
   suggestsClosing = false,
-): ResolvedHandover =>
-  ResolvedHandover.withNotice(
+): ResolvedHandover => {
+  const kept = ResolvedHandover.withNotice(
     ResolvedHandover.review(
       TaskNoteBody.of(
         noted.account
@@ -42,6 +45,32 @@ const keptOpen = (
     ),
     noted.notice ?? null,
   );
+
+  return noted.stopped ? ResolvedHandover.stoppedByAPerson(kept) : kept;
+};
+
+const ownNote = (handover: Handover) => ({
+  account: ownWords(handover),
+  attachments: handover.attachments,
+});
+
+/** A person who stops the run wants the task to stay where it is, so it waits for them to send it on. One that is done stays too, once `finishing` found nothing else to look at first. */
+const stayingWhereStopped = (
+  resolved: ResolvedHandover,
+  handover: Handover,
+  line: LineMap | null,
+): ResolvedHandover => {
+  if (resolved.kind !== 'pass') {
+    return resolved;
+  }
+
+  const next = line?.stationAt(resolved.stationId)?.name.value ?? handover.next;
+
+  return keptOpen(
+    ownNote(handover),
+    `The run handed over the task to ${next}. A person stopped the run, so the task did not move on. Move the task to ${next}, or answer it to have the station continue.`,
+  );
+};
 
 const UNROUTED =
   'The run finished without saying where the task should go next.';
@@ -73,39 +102,54 @@ const DENIALS: Record<PassDenial, (key: string) => string> = {
     `The run requested station "${key}". Work does not pass there from the task’s station.`,
 };
 
+interface EndedRun {
+  outcome: RunResult;
+  handover: Handover | null;
+  line: LineMap | null;
+  currentStation: StationId;
+  lastWords?: string | null;
+  /** What the run's note or last words claim that its own commands or the task's pull requests do not back. */
+  unbacked?: readonly UnbackedClaim[];
+  /** A person asked the run to stop, though it had handed over or failed by then. */
+  stopRequested?: boolean;
+}
+
+/** What a run that no stop cut short comes to. */
+const endedAs = (input: EndedRun): ResolvedHandover => {
+  if (input.handover && !input.outcome.failed) {
+    const { handover, line, currentStation } = input;
+    const resolved = HandoverFor.resolve(handover, line, currentStation);
+
+    return ResolvedHandover.withNotice(
+      input.stopRequested
+        ? stayingWhereStopped(resolved, handover, line)
+        : resolved,
+      unbackedNotice(input.unbacked ?? []),
+    );
+  }
+
+  const ended = HandoverFor.outcome(
+    input.outcome,
+    input.lastWords ?? null,
+    input.line?.stationAt(input.currentStation)?.name ?? null,
+  );
+
+  return input.outcome.failed
+    ? ended
+    : ResolvedHandover.withNotice(ended, unbackedNotice(input.unbacked ?? []));
+};
+
 export const HandoverFor = {
-  after(input: {
-    outcome: RunResult;
-    handover: Handover | null;
-    line: LineMap | null;
-    currentStation: StationId;
-    lastWords?: string | null;
-    /** What the run's note or last words claim that its own commands or the task's pull requests do not back. */
-    unbacked?: readonly UnbackedClaim[];
-  }): ResolvedHandover {
+  after(input: EndedRun): ResolvedHandover {
     if (input.outcome.stopped) {
       return HandoverFor.stopped();
     }
 
-    if (input.handover && !input.outcome.failed) {
-      return ResolvedHandover.withNotice(
-        HandoverFor.resolve(input.handover, input.line, input.currentStation),
-        unbackedNotice(input.unbacked ?? []),
-      );
-    }
+    const handed = endedAs(input);
 
-    const ended = HandoverFor.outcome(
-      input.outcome,
-      input.lastWords ?? null,
-      input.line?.stationAt(input.currentStation)?.name ?? null,
-    );
-
-    return input.outcome.failed
-      ? ended
-      : ResolvedHandover.withNotice(
-          ended,
-          unbackedNotice(input.unbacked ?? []),
-        );
+    return input.stopRequested
+      ? ResolvedHandover.stoppedByAPerson(handed)
+      : handed;
   },
 
   resolve(
@@ -126,10 +170,7 @@ export const HandoverFor = {
       );
     }
 
-    const noted = {
-      account: ownWords(handover),
-      attachments: handover.attachments,
-    };
+    const noted = ownNote(handover);
 
     if (handover.isDone()) {
       return line?.endsAt(currentStation)
@@ -282,7 +323,15 @@ export const HandoverFor = {
     }
 
     if (abandoned.length === 0) {
-      return HandoverFor.checked(handover, checks, unread);
+      const checked = HandoverFor.checked(handover, checks, unread);
+
+      return checked.kind === 'done' && checked.stopped
+        ? keptOpen(
+            checked,
+            'The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.',
+            true,
+          )
+        : checked;
     }
 
     const named = abandoned.map((each) => each.value).join(', ');
@@ -355,9 +404,11 @@ export const HandoverFor = {
   },
 
   stopped(): ResolvedHandover {
-    return ResolvedHandover.review(
-      TaskNoteBody.of('A person stopped the run. The task is back with you.'),
-      TaskNoteBody.of('A person stopped the run.'),
+    return ResolvedHandover.stoppedByAPerson(
+      ResolvedHandover.review(
+        TaskNoteBody.of('A person stopped the run. The task is back with you.'),
+        TaskNoteBody.of('A person stopped the run.'),
+      ),
     );
   },
 };

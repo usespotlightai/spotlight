@@ -1,5 +1,5 @@
 {
-  "id": "4a649252-dcab-4df9-8f9d-2f0e987a1765",
+  "id": "6c12a830-fa4d-42a1-a2fa-3d7b7087b101",
   "prevId": "d18708a7-fabe-4f3c-a47d-997125fdfd5f",
   "version": "7",
   "dialect": "postgresql",
@@ -27346,12 +27346,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "dismissed_because": {
-          "name": "dismissed_because",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -27411,10 +27405,6 @@
         "task_proposal_created_names_a_task": {
           "name": "task_proposal_created_names_a_task",
           "value": "(\"task_proposal\".\"state\"::text = 'created') = (\"task_proposal\".\"created_task_id\" is not null)"
-        },
-        "task_proposal_only_dismissed_has_a_reason": {
-          "name": "task_proposal_only_dismissed_has_a_reason",
-          "value": "\"task_proposal\".\"dismissed_because\" is null or \"task_proposal\".\"state\"::text = 'dismissed'"
         }
       },
       "isRLSEnabled": false
@@ -28710,6 +28700,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "stopped_after": {
+          "name": "stopped_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "answered_at": {
           "name": "answered_at",

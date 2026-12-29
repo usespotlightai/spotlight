@@ -69,6 +69,7 @@ export class RunRouting {
       at: this.clock.now(),
       voice: Voice.station(run),
       attachments: handover.attachments,
+      stopped: handover.stopped ?? false,
     };
   }
 
@@ -108,11 +109,13 @@ export class RunRouting {
     }
 
     if (routing.kind === 'detach') {
-      return (
+      const left = (
         routing.failure
           ? task.failed(routing.failure, newNote, run, lineOf(task, line))
           : task
       ).leaveRun(run, newNote.at);
+
+      return handover.stopped ? left.runStoppedByAPerson(newNote.at) : left;
     }
 
     if (routing.kind === 'ask') {

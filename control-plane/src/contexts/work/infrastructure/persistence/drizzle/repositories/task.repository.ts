@@ -246,6 +246,8 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     suggestsClosing: row.suggestsClosing,
     move: row.move ? NoteMove.rehydrate(row.move) : null,
     tagged: row.tagged.map((each) => SpeakingAgent.of(each)),
+    stoppedAfter:
+      row.stoppedAfter === null ? null : NotePosition.of(row.stoppedAfter),
   });
 
 const speakingAgentOf = (
@@ -1383,6 +1385,7 @@ export class DrizzleTaskRepository implements TaskRepository {
               }
             : null,
           suggestsClosing: note.suggestsClosing,
+          stoppedAfter: note.stoppedAfter?.value ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )
@@ -1398,6 +1401,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           failure: sql`excluded.failure`,
           connectionAsk: sql`excluded.connection_ask`,
           closesConversation: sql`excluded.closes_conversation`,
+          stoppedAfter: sql`excluded.stopped_after`,
         },
       });
   }

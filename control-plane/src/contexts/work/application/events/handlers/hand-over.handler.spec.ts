@@ -1,3 +1,4 @@
+import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -231,6 +232,7 @@ const handOver = async (
   lastWords: string | null = null,
   checks: PullRequestChecksPort = pullRequestChecks(),
   maps: LineMapsPort = lines(),
+  stopRequested = false,
 ) => {
   const routing = new RunRouting(stored, dispatch, clock, checks);
   const journals = partial<RunJournalReaderPort>({
@@ -244,6 +246,10 @@ const handOver = async (
     journals,
     readings,
     new ClaimEvidence(journals, readings),
+    {
+      of: async (runIds) =>
+        runIds.map((runId) => partial<RunFacts>({ runId, stopRequested })),
+    },
   );
   if (ended.handsOver) {
     return routedAsItsTurn(
@@ -381,6 +387,30 @@ describe('HandOver', () => {
     expect(
       saved?.pullEvents().find((each) => each instanceof TaskAsked),
     ).toMatchObject({ runAsked: false });
+    expect(saved?.pendingAsk?.stoppedAfter).toEqual(NotePosition.of(0));
+  });
+
+  it('leaves a run that failed after a person stopped it to people, and no other one', async () => {
+    const failing = (stopRequested: boolean) =>
+      handOver(
+        run(true),
+        tasks(),
+        null,
+        pullRequestChecks(),
+        lines(),
+        stopRequested,
+      );
+
+    await failing(true);
+
+    expect(saved?.pendingAsk).toMatchObject({
+      form: 'failure',
+      stoppedAfter: NotePosition.of(0),
+    });
+
+    await failing(false);
+
+    expect(saved?.pendingAsk?.stoppedAfter).toBeNull();
   });
 
   it('says the run asked when it put the task to a person itself', async () => {
@@ -712,6 +742,7 @@ describe('HandOver', () => {
       expect(saved?.currentRunId).toBeNull();
       expect(saved?.awaitingReview).toBe(true);
       expect(saved?.notes).toHaveLength(1);
+      expect(saved?.pendingAsk?.stoppedAfter).toEqual(NotePosition.of(0));
     });
 
     it('never finishes or passes on a task whose question is still open', async () => {

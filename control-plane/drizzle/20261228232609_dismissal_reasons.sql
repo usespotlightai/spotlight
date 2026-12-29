@@ -1,2 +1,0 @@
-ALTER TABLE "task_proposal" ADD COLUMN "dismissed_because" text;--> statement-breakpoint
-ALTER TABLE "task_proposal" ADD CONSTRAINT "task_proposal_only_dismissed_has_a_reason" CHECK ("task_proposal"."dismissed_because" is null or "task_proposal"."state"::text = 'dismissed');

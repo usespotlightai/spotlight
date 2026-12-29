@@ -225,6 +225,8 @@ interface Turning {
   readonly files?: FilesLoader;
   readonly attempts?: RunJournal[];
   readonly line?: () => LineMap;
+  // The run is let go of while the hooks are asked.
+  readonly endsMeanwhile?: boolean;
 }
 
 const turning = (over: Turning = {}) => {
@@ -273,6 +275,11 @@ const turning = (over: Turning = {}) => {
       beforePush: async () => ({ denial: null, afterFailure: false }),
       before: async (_task, event) => {
         hookCalls.push(event);
+
+        if (over.endsMeanwhile) {
+          held.hold(null);
+        }
+
         return over.decision ?? { kind: 'allowed' };
       },
       beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
@@ -736,6 +743,41 @@ describe('TakeTurn', () => {
     expect(stopping.runs.finish).toHaveBeenCalledWith(RUN, 1);
     expect(stopping.tasks[0]?.awaitingReview).toBe(true);
     expect(stopping.tasks[0]?.currentRunId).toBeNull();
+  });
+
+  it('keeps the task at its station when a person stopped the run that passes it on', async () => {
+    const turn = turning({ task: claimedByTheRun() });
+
+    await turn.take({ ...handingOver('deploy'), stopRequested: true });
+
+    expect(turn.runs.finish).toHaveBeenCalledWith(RUN, 1);
+    expect(turn.tasks[0]?.stationId.value).toBe('station_1');
+    expect(turn.tasks[0]?.awaitingReview).toBe(true);
+    expect(turn.tasks[0]?.currentRunId).toBeNull();
+    expect(turn.tasks[0]?.notes[0]?.body.value).toContain('Ready for review.');
+  });
+
+  it('leaves the run and its task alone when the turn is over by the time the hooks have answered', async () => {
+    const turn = turning({ task: claimedByTheRun(), endsMeanwhile: true });
+
+    await turn.take(handingOver('deploy'));
+
+    expect(turn.hookCalls).toHaveLength(1);
+    expect(turn.tasks).toEqual([]);
+    expect(turn.runs.finish).not.toHaveBeenCalled();
+    expect(turn.runs.keep).not.toHaveBeenCalled();
+  });
+
+  it('leaves the question of a stopped run to people, whatever it handed over', async () => {
+    for (const next of ['deploy', 'review', 'done', '']) {
+      const turn = turning({ task: claimedByTheRun() });
+
+      await turn.take({ ...handingOver(next), stopRequested: true });
+
+      expect(turn.tasks[0]?.pendingAsk?.stoppedAfter).toEqual(
+        NotePosition.of(0),
+      );
+    }
   });
 
   it('finishes the run, recording nothing on the task, when its task let go of it (R3, R9)', async () => {

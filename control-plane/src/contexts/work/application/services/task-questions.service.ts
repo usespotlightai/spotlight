@@ -62,15 +62,19 @@ const tagIn = (
     : null;
 };
 
-const TOLD = {
+const TOLD: Record<TaskToldAgent['what'], string> = {
   answered: 'answered a question of your task',
   corrected: 'corrected your answer on the task',
-} as const;
+  stopped: 'stopped the run of your task',
+};
+
+const ONLY_PEOPLE =
+  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. People read this on the task:';
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 
 // How an agent replies on a task it is tagged on. Only a task that waits on a question takes an answer.
-const replyingOn = (task: Task): string => {
+const replyingOn = (task: Task, agent: AgentId): string => {
   if (task.finished) {
     return 'The task is completed, so use --how pass-on: people read it, also where the task came from.';
   }
@@ -79,7 +83,7 @@ const replyingOn = (task: Task): string => {
     'use --how pass-on: people read it, also where the task came from';
   const taking = 'When they ask you to take the task, use --how take-over.';
 
-  return task.takesAgentAnswer
+  return task.takesAnswerOf(agent)
     ? `When they ask you to answer the task, use --how answer if you know the answer. When they ask what you think, ${passing}, and the task keeps waiting. ${taking}`
     : `The task has no question that you can answer, so ${passing}. ${taking}`;
 };
@@ -162,7 +166,7 @@ export class TaskQuestions {
                 ]
               : []),
             'Read the task first. Reply with answer-task, because they read your words there.',
-            replyingOn(task),
+            replyingOn(task, agent.id),
             'Then say here in one short sentence what you did, without @, because they read the rest on the task.',
           ].join('\n\n'),
         },
@@ -196,7 +200,7 @@ export class TaskQuestions {
         await this.chats.save(
           chat.noted(
             ChatMessageBody.of(
-              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value}):\n\n${note.body.value}`,
+              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value})${event.what === 'stopped' ? `. ${ONLY_PEOPLE}` : ':'}\n\n${note.body.value}`,
             ),
             event.at,
           ),

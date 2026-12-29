@@ -2,6 +2,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf, itemAt, lastOf } from '@shared-kernel/domain/item-at';
 import type { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -260,6 +261,8 @@ export interface NewNote {
   readonly connectionAsk?: ConnectionAsk | null;
   readonly resumption?: Resumption | null;
   readonly suggestsClosing?: boolean;
+  // A person stopped the run that asks it.
+  readonly stopped?: boolean;
   readonly tagged?: readonly SpeakingAgent[];
   // Whether anybody can have written it. Where it is not said, the world speaks from outside, and nobody else does.
   readonly fromOutside?: boolean;
@@ -953,9 +956,30 @@ export class Task extends EventRecorder {
     return finished;
   }
 
-  // An approval, a connection and a hold wait for a person.
-  get takesAgentAnswer(): boolean {
-    return !this.onHold && this.waitsOnAQuestion;
+  // An approval, a connection and a hold wait for a person. So does a task whose run a person stopped, until one tags the agent.
+  takesAnswerOf(agent: AgentId): boolean {
+    return (
+      !this.onHold &&
+      this.waitsOnAQuestion &&
+      (!this.stoppedByAPerson || this.taggedSinceStopped(agent))
+    );
+  }
+
+  private get stoppedByAPerson(): boolean {
+    return (this.pendingAsk?.stoppedAfter ?? null) !== null;
+  }
+
+  private taggedSinceStopped(agent: AgentId): boolean {
+    const stopped = this.pendingAsk?.stoppedAfter;
+
+    return (
+      !!stopped &&
+      this.notes.some(
+        (note) =>
+          !note.position.isAtOrBefore(stopped) &&
+          note.tagged.some((each) => each.id.equals(agent)),
+      )
+    );
   }
 
   get waitsOnAQuestion(): boolean {
@@ -3846,14 +3870,50 @@ export class Task extends EventRecorder {
       ),
     );
 
-    return asked.askedAgentFirst(newNote.at);
+    return newNote.stopped
+      ? asked.toldOfStop(newNote.at)
+      : asked.askedAgentFirst(newNote.at);
   }
 
-  // Only what words can answer. An approval or a connection always waits for a person, and so does a task that a person holds.
+  // The run ends while the task already waits. From now on only people answer it.
+  runStoppedByAPerson(at: Date): Task {
+    const ask = this.pendingAsk;
+    const last = NotePosition.lastIn(this.notes);
+
+    return ask && last
+      ? this.with({
+          notes: this.notes.map((note) =>
+            note.equals(ask) ? note.runStopped(last) : note,
+          ),
+        })
+          .leftToPeople(null, at)
+          .toldOfStop(at)
+      : this;
+  }
+
+  private toldOfStop(at: Date): Task {
+    const ask = this.pendingAsk;
+
+    if (this.follower && ask) {
+      this.record(
+        new TaskToldAgent(
+          this.id,
+          this.workspaceId,
+          this.follower.id,
+          'stopped',
+          ask.position,
+          at,
+        ),
+      );
+    }
+
+    return this;
+  }
+
   private askedAgentFirst(at: Date): Task {
     const ask = this.openAsk;
 
-    if (!this.follower || !ask || !this.waitsOnAQuestion || this.onHold) {
+    if (!this.follower || !ask || !this.takesAnswerOf(this.follower.id)) {
       return this;
     }
 
@@ -4144,9 +4204,15 @@ export class Task extends EventRecorder {
   }
 
   private assertAgentAnswers(voice: Voice): void {
-    this.assertAsked(voice);
+    const agent = this.assertAsked(voice);
 
-    if (!this.takesAgentAnswer) {
+    if (!this.takesAnswerOf(agent.id)) {
+      if (this.stoppedByAPerson) {
+        throw new InvalidTaskTransitionError(
+          `Task ${this.id.value} waits for a person. A person stopped its run, so only a person can let it go on, or tag you there to answer it.`,
+        );
+      }
+
       throw new InvalidTaskTransitionError(
         this.awaitingReview
           ? `Task ${this.id.value} waits for a person, who must decide it.`
@@ -4696,6 +4762,10 @@ export class Task extends EventRecorder {
           position: NotePosition.nextIn(this.notes),
           deferredMove,
           move,
+          stoppedAfter:
+            newNote.stopped && kind === 'asked'
+              ? NotePosition.nextIn(this.notes)
+              : null,
         }),
       ],
       finishedAt: this.reopenedBy(newNote) ? null : this.finishedAt,

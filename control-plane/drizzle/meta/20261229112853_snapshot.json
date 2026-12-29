@@ -1,6 +1,6 @@
 {
-  "id": "f2f9af1d-2c35-4c5e-9451-4f772bb2a07e",
-  "prevId": "4a649252-dcab-4df9-8f9d-2f0e987a1765",
+  "id": "7d42c815-1941-4111-9714-4d5519d65e87",
+  "prevId": "6c12a830-fa4d-42a1-a2fa-3d7b7087b101",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -28720,6 +28720,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "stopped_after": {
+          "name": "stopped_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "answered_at": {
           "name": "answered_at",
