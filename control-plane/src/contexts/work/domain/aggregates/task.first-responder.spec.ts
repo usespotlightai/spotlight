@@ -723,6 +723,24 @@ describe('Task on which a person tags an agent', () => {
     ).toMatchObject([{ agents: [MILO], note: { value: 1 } }]);
   });
 
+  // Its run goes before those of all stations.
+  it.each([
+    ['an agent', Voice.agent(JUNO)],
+    ['a station or a hook', Voice.station()],
+    ['somebody outside', Voice.world()],
+    ['a member, as an integration heard it', Voice.world(PEOPLE.maya)],
+    ['somebody else', Voice.person(PEOPLE.leon)],
+  ])('is tagged on by nobody in the voice of %s', (_, voice) => {
+    expect(() =>
+      asking(taskOf(null)).tagAgents(
+        [MILO],
+        said('@Milo what would you do?', voice),
+        actingAs(PEOPLE.maya),
+        MEMBERS,
+      ),
+    ).toThrow(/not in the voice of the person who sent it/);
+  });
+
   it('becomes the person’s who tags or corrects an agent while its assignee cannot act on the team', () => {
     const maya = {
       ...actingAs(PEOPLE.maya),

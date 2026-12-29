@@ -96,6 +96,8 @@ const PREFERRED: Readonly<Record<string, 'win' | 'loss' | 'tie'>> = {
   'Drain queue first': 'win',
   'Drain queue second': 'loss',
   'Drain queue third': 'tie',
+  'Drain queue fourth': 'tie',
+  'Drain queue fifth': 'tie',
 };
 
 const attachmentStore = partial<AttachmentStorePort>({
@@ -567,12 +569,14 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('a replay at a station whose judge goes by claims', () => {
+describe('a search’s replay at a station whose judge goes by claims', () => {
   it('judges each run claim by claim, then sets each change blind beside the baseline’s for the same task and tallies wins, losses and ties', async () => {
     const originals = [
       await anOriginal('Drain queue first'),
       await anOriginal('Drain queue second'),
       await anOriginal('Drain queue third'),
+      await anOriginal('Drain queue fourth'),
+      await anOriginal('Drain queue fifth'),
     ];
     const setId = await keptSet(
       app,
@@ -581,7 +585,11 @@ describe('a replay at a station whose judge goes by claims', () => {
     );
     const candidate = await proposed('Build it, draining the queue fast.');
 
-    const started = await startedReplay(app, setId, { candidate, amount: 5 });
+    const started = await startedReplay(app, setId, {
+      candidate,
+      amount: 5,
+      ofSearch: true,
+    });
     const id = started.id;
     const baselineId = present(started.baselineId);
     await eventually(async () => (await replayState(baselineId)) !== undefined);
@@ -674,7 +682,7 @@ describe('a replay at a station whose judge goes by claims', () => {
         .where(inArray(schema.replayEntry.replayId, both));
 
       return (
-        entries.length === 6 &&
+        entries.length === 10 &&
         entries.every((each) => each.succeeded !== null) &&
         entries
           .filter((each) => each.replayId === id)
@@ -703,7 +711,9 @@ describe('a replay at a station whose judge goes by claims', () => {
     const titled = new Map(
       originals.map((each, at) => [
         each.runId,
-        ['Drain queue first', 'Drain queue second', 'Drain queue third'][at],
+        ['first', 'second', 'third', 'fourth', 'fifth'].map(
+          (nth) => `Drain queue ${nth}`,
+        )[at],
       ]),
     );
 
@@ -712,7 +722,7 @@ describe('a replay at a station whose judge goes by claims', () => {
     expect(pairTallyOf(replay.outcome())).toEqual({
       wins: 1,
       losses: 1,
-      ties: 1,
+      ties: 3,
     });
     expect(
       Object.fromEntries(
@@ -722,6 +732,8 @@ describe('a replay at a station whose judge goes by claims', () => {
       'Drain queue first': 'win',
       'Drain queue second': 'loss',
       'Drain queue third': 'tie',
+      'Drain queue fourth': 'tie',
+      'Drain queue fifth': 'tie',
     });
 
     for (const row of comparison) {
@@ -760,7 +772,7 @@ describe('a replay at a station whose judge goes by claims', () => {
     }
 
     expect(requests.every((each) => each.claims.length === 2)).toBe(true);
-    expect(pairRequests).toHaveLength(6);
+    expect(pairRequests).toHaveLength(10);
     expect(
       pairRequests.every(
         (each) =>
@@ -783,7 +795,7 @@ describe('a replay at a station whose judge goes by claims', () => {
         .select()
         .from(schema.sideBySideJudging)
         .where(inArray(schema.sideBySideJudging.runId, runs)),
-    ).toHaveLength(3);
+    ).toHaveLength(5);
 
     await app.get(DeleteSideBySideJudgings).ofTeam(team.teamId);
     expect(
