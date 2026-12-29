@@ -4,6 +4,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
@@ -15,6 +16,7 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
+import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -29,8 +31,16 @@ const CLOCK: ClockPort = { now: () => START, sleep: async () => {} };
 const agent = (id: AgentId) => partial<TeamAgent>({ id, teamId: TEAM_ID });
 
 const finished = async (
-  over: Partial<Pick<Task, 'callsForALookBack' | 'follower'>> = {},
+  over: Partial<
+    Pick<Task, 'callsForALookBack' | 'finishedAt' | 'follower'>
+  > = {},
   agents = [agent(JUNO), agent(MILO)],
+  event: TaskFinished | TaskPullRequestClosed = new TaskFinished(
+    TaskId.of('task_1'),
+    LINE.workspaceId,
+    LINE.completed.id,
+    START,
+  ),
 ) => {
   const request = vi.fn<WakeUpsPort['request']>(async () => 'waiting');
   const id = TaskId.of('task_1');
@@ -40,6 +50,7 @@ const finished = async (
     stationId: LINE.completed.id,
     follower: null,
     callsForALookBack: true,
+    finishedAt: START,
     ...over,
   });
 
@@ -51,9 +62,7 @@ const finished = async (
     { mainOf: async () => null, save: async () => {} },
     AT_ONCE,
     CLOCK,
-  ).onFinished(
-    new TaskFinished(id, LINE.workspaceId, LINE.completed.id, START),
-  );
+  ).onFinishedOrMerged(event);
 
   return request.mock.calls.map(([each]) => each);
 };
@@ -145,6 +154,21 @@ describe('LookBackAtTasks', () => {
     );
 
     expect(asked.agentId).toEqual(JUNO);
+  });
+
+  it('looks as well when the pull request is merged after the task was completed, as the same completion', async () => {
+    const [completed] = await finished();
+    const [merged] = await finished(
+      {},
+      [agent(JUNO)],
+      new TaskPullRequestClosed(
+        TaskId.of('task_1'),
+        LINE.workspaceId,
+        PullRequestUrl.of('https://github.com/acme/app/pull/1'),
+      ),
+    );
+
+    expect(merged.cause.key).toBe(completed.cause.key);
   });
 
   it('wakes nobody for a task that calls for none', async () => {

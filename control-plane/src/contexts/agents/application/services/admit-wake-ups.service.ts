@@ -106,10 +106,10 @@ export class AdmitWakeUps {
         teamId: agent.teamId,
         month,
       });
-    // One that it overtook may hold what it needs, and nothing else would give that back.
+    // Another one that waits may hold what it needs, and nothing else would give that back.
     const spend =
       WakeUpAdmission.room(waiting, before, agent) === 'not-yet'
-        ? await this.withoutOvertaken(waiting, before, now)
+        ? await this.withoutOthersWaiting(waiting, before, now)
         : before;
     const room = WakeUpAdmission.room(waiting, spend, agent);
     const next =
@@ -125,7 +125,7 @@ export class AdmitWakeUps {
   }
 
   // One that still waits reserves anew when its turn comes.
-  private async withoutOvertaken(
+  private async withoutOthersWaiting(
     waiting: WakeUp,
     spend: AgentSpend,
     at: Date,

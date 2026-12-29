@@ -8,6 +8,7 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
+import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
@@ -37,10 +38,13 @@ export class LookBackAtTasks {
     private readonly clock: ClockPort,
   ) {}
 
-  async onFinished(event: TaskFinished): Promise<void> {
+  /** Its pull request can also be merged after it is completed. Both together are one completion. */
+  async onFinishedOrMerged(
+    event: TaskFinished | TaskPullRequestClosed,
+  ): Promise<void> {
     const task = await this.tasks.find(event.taskId);
 
-    if (!task?.callsForALookBack) {
+    if (!task?.finishedAt || !task.callsForALookBack) {
       return;
     }
 
@@ -59,7 +63,7 @@ export class LookBackAtTasks {
       place: { kind: 'main' },
       cause: {
         kind: LOOK,
-        key: keyOf(task.id, event.at),
+        key: keyOf(task.id, task.finishedAt),
         subject: task.title.value,
         instruction: `The team completed task ${task.id.value}. Read it with \`spotlight tools call open-tasks --task ${task.id.value}\`. It names its pull requests.`,
       },

@@ -189,6 +189,7 @@ import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
+import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -760,10 +761,10 @@ export const workSubscribers = (reactions: {
     (event) => reactions.blockedTasks.onDeleted(event),
     { callsOut: true },
   ),
-  subscribing<TaskFinished>(
+  subscribing<TaskFinished | TaskPullRequestClosed>(
     'work.look-back-at-finished-task',
-    ['task.finished'],
-    (event) => reactions.lookBack.onFinished(event),
+    ['task.finished', 'task.pull-request-closed'],
+    (event) => reactions.lookBack.onFinishedOrMerged(event),
     { callsOut: true },
   ),
   subscribing<TaskFinished | TaskReopened>(
