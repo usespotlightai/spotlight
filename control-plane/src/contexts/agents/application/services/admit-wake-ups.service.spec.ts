@@ -123,6 +123,77 @@ describe('AdmitWakeUps', () => {
     expect(wakeUps.state('wake_2')).toBe('admitted');
   });
 
+  it('answers a question of a task before the rest, and after a person', async () => {
+    const { wakeUps, next } = begun();
+
+    await wakeUps.waiting('wake_1');
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('asked', 'task-asked'),
+    );
+    await wakeUps.waiting(
+      'wake_3',
+      minutesAfter(2),
+      causeOf('asked later', 'task-asked'),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+
+    const over = async (id: string): Promise<void> => {
+      const working = wakeUps.one((each) => each.id.value === id);
+
+      if (working) {
+        await wakeUps.port.save(working.end('spoke', NOON));
+      }
+    };
+
+    await over('wake_2');
+    await wakeUps.waiting(
+      'wake_4',
+      minutesAfter(3),
+      causeOf('tag', 'task-tagged'),
+    );
+    await next();
+    expect(wakeUps.state('wake_4')).toBe('admitted');
+
+    await over('wake_4');
+    await next();
+    expect(wakeUps.state('wake_3')).toBe('admitted');
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+  });
+
+  it('gives a question the room that was reserved for one that it goes before', async () => {
+    const { wakeUps, spends, next } = begun(
+      juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+    );
+    const { lockOf } = wakeUps.port;
+    let asked = false;
+
+    await spends.port.save(spentOf(0.1));
+    await wakeUps.waiting('wake_1');
+    wakeUps.port.lockOf = async (agentId) => {
+      if (!asked) {
+        asked = true;
+        await wakeUps.waiting(
+          'wake_2',
+          minutesAfter(1),
+          causeOf('asked', 'task-asked'),
+        );
+      }
+      await lockOf(agentId);
+    };
+    await next();
+
+    expect(wakeUps.state('wake_2')).toBe('admitted');
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+    expect(spends.charges).toEqual([
+      ['earlier', 'settled', 0.1],
+      ['wake_2', 'reserved', 0.5],
+    ]);
+  });
+
   it('looks again when a person asks elsewhere after it was judged', async () => {
     const { wakeUps, next } = begun();
     const { lockOf } = wakeUps.port;

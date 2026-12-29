@@ -7,10 +7,14 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 
 /** What a person asked for goes first, and neither a pause nor the ceiling holds it back. A look back goes last. */
 export const WakeUpAdmission = {
-  /** The one that goes next, from those that wait, oldest first. */
+  /**
+   * The one that goes next, from those that wait, oldest first. What a person asked for goes first, then a question of a
+   * task, then the rest, and a look back last.
+   */
   nextOf(waiting: readonly WakeUp[]): WakeUp | null {
     return (
       waiting.find((each) => each.isAnswer) ??
+      waiting.find((each) => each.hasQuestion) ??
       waiting.find((each) => !each.isLookBack) ??
       firstOf(waiting) ??
       null

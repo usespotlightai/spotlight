@@ -4,6 +4,8 @@
 //   task 1 ends, a person tags Juno before it goes, somebody lowers its ceiling to $1, the answer ends
 //       // → task 1 waits behind the answer, and is refused then, if Juno spent more than $0.50. Its $0.50 are free again
 //   the same without a lower ceiling    // → task 1 goes. Its own $0.50 are not counted twice
+//   there is room for one more, task 2 ends, and a task asks Juno before that goes
+//       // → the question goes, with the $0.50 that task 2 had, and task 2 waits
 //   task 1 ends in the last minute of January, and February begins before it goes    // → it goes, and counts in February
 //   task 1 ends, another server lets it go first, and somebody lowers its ceiling to $1    // → it keeps its $0.50
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
@@ -26,6 +28,8 @@ const WAKING = [
   'task 1 ends',
   'task 2 ends',
   'its plan in a private chat comes due',
+  'a task completes',
+  'a task from a private chat asks it',
   'a person tags it in a private chat',
   'its run ends',
 ] as const satisfies readonly TurnStep[];
@@ -67,6 +71,8 @@ const HISTORIES: readonly History[] = [
   // It spent most of $1, or two open runs reserved all of it.
   ['a chat is summarized', 'the summary costs $0.90'] as const,
   ['a chat is summarized', 'a chat is summarized'] as const,
+  // Room for a single one, and nothing in flight.
+  ['its ceiling is $1', 'task 1 ends', 'its run ends'] as const,
 ].flatMap((before) =>
   WAKING.flatMap((first) =>
     [
@@ -412,9 +418,9 @@ oracleProperty({
   id: 'agent-wake-up-room',
   law: {
     statement:
-      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month, and the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. One that went keeps its charge in the month in which it went, unless it lapses.',
+      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month, and the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. One that went keeps its charge in the month in which it went, unless it lapses.',
     authority:
-      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, oldest first, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
+      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
     limits:
       'One change of the room at a time, and between two calls of the first server, never inside a transaction of it: agent-wake-up-races asks the database for that. When another server refuses a wake-up just before this one reserves money for it, that money stays reserved until the upkeep gives it back after three hours, so for that long the agent may start less than its ceiling allows.',
   },
