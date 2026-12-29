@@ -1,3 +1,4 @@
+import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
 import type { AgentsPort } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -9,6 +10,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
@@ -18,7 +20,6 @@ import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
-import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -146,7 +147,7 @@ export class TaskQuestions {
       const key = `${TAGGED}:${task.id.value}:${event.note.value}:${agent.id.value}`;
       const answer = await this.wakeUps.request({
         agentId: agent.id,
-        place: { kind: 'main' },
+        place: await this.sharedPlaceOf(task, agent.id),
         cause: {
           kind: TAGGED,
           key,
@@ -187,14 +188,12 @@ export class TaskQuestions {
       return;
     }
 
-    const place = await this.placeOf(task, event.agent);
     const writer = await this.writerOf(note);
 
     await this.transaction.inTransaction(async () => {
       const chat =
-        place.kind === 'private'
-          ? await this.chats.find(ChatId.of(place.chatId))
-          : await this.chats.mainOf(event.agent);
+        (await this.originOf(task, event.agent)) ??
+        (await this.chats.mainOf(event.agent));
 
       if (chat) {
         await this.chats.save(
@@ -347,22 +346,43 @@ export class TaskQuestions {
     });
   }
 
-  // Where the task came from. What was planned in a private chat stays there.
-  private async placeOf(task: Task, agent: AgentId) {
+  // Where the agent works on a task: the chat with it that the task came from, else its main chat.
+  private async placeOf(task: Task, agent: AgentId): Promise<WakeUpPlaceView> {
+    const origin = await this.originOf(task, agent);
+
+    if (origin?.scope.isShared) {
+      return { kind: 'thread', chatId: origin.id.value };
+    }
+
+    return origin?.startedBy
+      ? {
+          kind: 'private',
+          chatId: origin.id.value,
+          personId: origin.startedBy.value,
+        }
+      : { kind: 'main' };
+  }
+
+  // Anybody on the team can tag an agent, so a private chat does not hear of it.
+  private async sharedPlaceOf(
+    task: Task,
+    agent: AgentId,
+  ): Promise<WakeUpPlaceView> {
+    const place = await this.placeOf(task, agent);
+
+    return place.kind === 'private' ? { kind: 'main' } : place;
+  }
+
+  // The chat with this agent that the task came from. What was planned there stays there.
+  private async originOf(task: Task, agent: AgentId): Promise<Chat | null> {
     const origin =
       task.proposedIn?.kind === 'chat'
         ? await this.chats.find(task.proposedIn.chatId)
         : null;
 
-    return origin &&
-      origin.startedBy &&
-      !origin.scope.isShared &&
-      origin.scope.agent?.equals(agent)
-      ? {
-          kind: 'private' as const,
-          chatId: origin.id.value,
-          personId: origin.startedBy.value,
-        }
-      : { kind: 'main' as const };
+    return origin?.scope.hearsOfItsTasks &&
+      origin.scope.agent?.equals(agent) === true
+      ? origin
+      : null;
   }
 }

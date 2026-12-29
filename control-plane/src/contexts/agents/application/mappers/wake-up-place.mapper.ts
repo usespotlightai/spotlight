@@ -8,6 +8,8 @@ export const WakeUpPlaceMapper = {
     switch (view.kind) {
       case 'main':
         return WakeUpPlace.main;
+      case 'thread':
+        return WakeUpPlace.thread(view.chatId);
       case 'private':
         return WakeUpPlace.privateChat(view.chatId, UserId.of(view.personId));
       case 'outside':
@@ -18,6 +20,10 @@ export const WakeUpPlaceMapper = {
   toView({ kind, reference, person }: WakeUpPlace): WakeUpPlaceView {
     if (reference === null) {
       return { kind: 'main' };
+    }
+
+    if (kind === 'thread') {
+      return { kind, chatId: reference };
     }
 
     if (kind === 'outside') {

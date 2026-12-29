@@ -162,6 +162,7 @@ export class AgentWakeUps {
         return this.chats.mainOf(AgentId.of(agentId));
       case 'outside':
         return this.chats.find(ChatId.of(wakeUpId));
+      case 'thread':
       case 'private':
         return nonEmpty(place.reference)
           ? this.chats.find(ChatId.of(place.reference))
