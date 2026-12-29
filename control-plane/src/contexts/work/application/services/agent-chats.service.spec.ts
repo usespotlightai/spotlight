@@ -218,6 +218,24 @@ describe('AgentChats', () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it('wakes up in a thread where a run is in progress, as that run can fail', async () => {
+    const working = chatIn(ChatScope.thread(JUNO.id, MessagePosition.of(3)))
+      .assignRun(RunId.of('run_9'), NOW, setup)
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('And why?'),
+        at: NOW,
+      })
+      .missWakeUp(NOW);
+    const { chats, answer, request } = chatsOf(false, [working]);
+    await chats.follow(JUNO);
+    await answer();
+
+    await chats.activeAgain(AGAIN);
+
+    expect(request).toHaveBeenCalledOnce();
+  });
+
   it('asks again as soon as it missed a wake-up, as it may have gone on meanwhile', async () => {
     const missed = chatIn(
       ChatScope.thread(JUNO.id, MessagePosition.of(3)),

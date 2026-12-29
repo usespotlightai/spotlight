@@ -125,7 +125,8 @@ export class AgentChats {
 
   private async wakesIn(id: ChatId, at: string): Promise<void> {
     const chat = await this.chats.find(id);
-    const place = chat?.isOwedWakeUp ? placeOfTasksFrom(chat) : null;
+    // Also while a run is in progress: that run can fail, or end before it reads the news.
+    const place = chat?.missedWakeUp ? placeOfTasksFrom(chat) : null;
 
     if (chat?.scope.agent && place) {
       await this.readsNews(

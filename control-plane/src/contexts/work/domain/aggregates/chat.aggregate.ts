@@ -727,11 +727,6 @@ export class Chat extends EventRecorder {
     return this.messages.some((message) => message.isNewsToAgent);
   }
 
-  // Its agent was to read something here and could not start. It does once it may start work again, unless the run after the one in progress reads it anyway.
-  get isOwedWakeUp(): boolean {
-    return this.missedWakeUp && !(this.running && this.waitsForRun);
-  }
-
   // Nobody wrote what the run in progress works on.
   get actsOnItsOwn(): boolean {
     return (

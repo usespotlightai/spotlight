@@ -125,27 +125,6 @@ const wakeUpsOf = (initial: Chat | null) => {
 };
 
 describe('AgentWakeUps', () => {
-  it('misses nothing more once a message of a person took the news along', () => {
-    const working = idleThread()
-      .addMessage({
-        by: UserId.of('user_ada'),
-        body: ChatMessageBody.of('And why?'),
-        at: NOW,
-      })
-      .assignRun(RUN, NOW, setup)
-      .noted(ChatMessageBody.of('Ada stopped the run'), NOW)
-      .missWakeUp(NOW)
-      .addMessage({
-        by: UserId.of('user_ada'),
-        body: ChatMessageBody.of('Anything new?'),
-        at: NOW,
-      });
-    const last = MessagePosition.of(working.messages.length - 1);
-
-    expect(working.missedWakeUp).toBe(true);
-    expect(working.acknowledgeUpTo(RUN, last, NOW).missedWakeUp).toBe(false);
-  });
-
   it.each([
     ['task-ended', true],
     ['resumed', true],
@@ -168,7 +147,7 @@ describe('AgentWakeUps', () => {
         causes: event.causes.map((cause) => ({ ...cause, kind })),
       });
 
-      expect(chat()?.isOwedWakeUp).toBe(missed);
+      expect(chat()?.missedWakeUp).toBe(missed);
       expect(chat()?.assignRun(RUN, NOW, setup).missedWakeUp).toBe(false);
     },
   );

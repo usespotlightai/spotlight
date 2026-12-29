@@ -37,6 +37,7 @@ import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
@@ -211,6 +212,27 @@ describe('workSubscribers', () => {
     expect(request.mock.calls.map(([asked]) => asked.cause.kind)).toEqual([
       'resumed',
     ]);
+  });
+
+  it('asks again for a wake-up that an agent missed, outside the transaction', async () => {
+    const missedWakeUp = vi.fn(async () => {});
+    const missed = new ChatWakeUpMissed(
+      ChatId.of('chat_1'),
+      WorkspaceId.of('ws_1'),
+      new Date('2026-12-27T09:00:00.000Z'),
+    );
+    const hearing = workSubscribers(
+      partial<Reactions>({
+        agentChats: partial<Reactions['agentChats']>({ missedWakeUp }),
+      }),
+    ).filter((each) => each.kinds.includes(missed.kind));
+
+    for (const each of hearing) {
+      await each.handle(missed, anOutboxRecord());
+    }
+
+    expect(missedWakeUp).toHaveBeenCalledExactlyOnceWith(missed);
+    expect(hearing.map((each) => each.callsOut)).toEqual([true]);
   });
 
   it('starts the tasks blocked by a task when it is completed, and not when it only finished at the end of its line', async () => {
