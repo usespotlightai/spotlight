@@ -405,6 +405,7 @@ const BORDERLINE_NEXT = {
   growing:
     "Spotlight first replays more of the set's tasks to read it again, then searches the station with any caveat that reading leaves",
   measuring: 'A calibration of the station is reading it again now',
+  paused: 'The calibration that reads it again is paused',
 } as const;
 
 // Replays a reading left out because they failed before their agent took a turn, such as on a rejected credential (R11-P3-14).
@@ -453,15 +454,24 @@ export const calibratedWithCaveat = (
     ...leftOutText(warning),
   ].join(' ');
 
+const readingSaid = (progress: CaveatProgress): string | null => {
+  switch (progress) {
+    case 'measuring':
+      return 'A calibration of the station is reading it now.';
+    case 'paused':
+      return 'The calibration that reads it is paused.';
+    case 'growing':
+    case null:
+      return null;
+  }
+};
+
 // What a search says about the calibration of its station, whenever that is not plainly calibrated.
 export const calibrationCaveatText = (
   caveat: CalibrationCaveat,
   progress: CaveatProgress = null,
 ): string => {
-  const reading =
-    progress === 'measuring'
-      ? 'A calibration of the station is reading it now.'
-      : null;
+  const reading = readingSaid(progress);
 
   switch (caveat.kind) {
     case 'replay-borderline':

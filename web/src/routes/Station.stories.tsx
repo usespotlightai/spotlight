@@ -6,11 +6,13 @@ import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
 import {
   calibrateAt,
+  CALIBRATION_PAUSED,
   CALIBRATION_WAITING,
 } from '@/mocks/world/station-running-replays';
 import {
   awaitAcceptedRunsAt,
   holdReplaysAt,
+  pauseCalibrationAt,
 } from '@/mocks/world/station-searchability';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -23,7 +25,7 @@ type StationArgs = {
   readonly canary: 'none' | keyof typeof CANARIES;
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
-  readonly calibration: 'seeded' | 'waiting';
+  readonly calibration: 'seeded' | 'waiting' | 'paused';
 };
 
 const KEPT_RUNS = { few: 3, none: 0 } as const;
@@ -74,6 +76,7 @@ const meta = {
       calibration: choice('Calibration', {
         seeded: 'As seeded',
         waiting: 'Running, and its judging can’t start',
+        paused: 'Paused, and searches wait for it',
       }),
     },
     world: ({ canary, runs, replays, calibration, station }) => {
@@ -88,6 +91,10 @@ const meta = {
       }
       if (calibration === 'waiting') {
         calibrateAt(station, CALIBRATION_WAITING);
+      }
+      if (calibration === 'paused') {
+        calibrateAt(station, CALIBRATION_PAUSED);
+        pauseCalibrationAt(station);
       }
       const shown = canaryOf(canary);
       if (shown) {
@@ -159,6 +166,20 @@ export const ActivityCalibrationWaiting: Story = {
     await expect(
       open.getByText(
         /Connect a compatible pool or host to start this judging run\./,
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const ActivityCalibrationPaused: Story = {
+  args: { tab: 'activity', calibration: 'paused' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Paused: raise its ceiling to $19.00.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(
+        /Searches at this station wait until this calibration finishes/,
       ),
     ).toBeVisible();
   },
