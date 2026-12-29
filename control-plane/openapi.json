@@ -46974,17 +46974,18 @@
             "type": "string",
             "enum": [
               "main",
+              "thread",
               "private",
               "outside"
             ],
             "example": "main",
-            "description": "The team chat, a private chat of the caller, or a thread for what happened outside"
+            "description": "The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside"
           },
           "chatId": {
             "type": "string",
             "nullable": true,
             "example": null,
-            "description": "The private chat"
+            "description": "The thread that somebody started, or the private chat"
           }
         },
         "required": [

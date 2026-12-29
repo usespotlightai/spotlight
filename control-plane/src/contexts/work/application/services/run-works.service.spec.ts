@@ -179,6 +179,7 @@ describe('RunWorks, handing a runner the messages sent to its run', () => {
         dispatches: dispatchesOf(aChatDispatch(RUN, ChatId.of('chat_1'))),
         chat: {
           pendingFor: () => [chatMessage(1, 'And the retries?')],
+          othersWaitingBeside: () => [],
         },
       }).pendingFor('run_1', 'runner_1'),
     ).toEqual([{ position: 1, body: 'And the retries?', attachments: [] }]);

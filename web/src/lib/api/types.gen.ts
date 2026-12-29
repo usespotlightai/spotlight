@@ -6291,11 +6291,11 @@ export type ChangeAgentRequestDto = {
 
 export type WakeUpPlaceResponseDto = {
   /**
-   * The team chat, a private chat of the caller, or a thread for what happened outside
+   * The team chat, a thread that somebody started there, a private chat of the caller, or a thread for what happened outside
    */
-  kind: 'main' | 'private' | 'outside';
+  kind: 'main' | 'thread' | 'private' | 'outside';
   /**
-   * The private chat
+   * The thread that somebody started, or the private chat
    */
   chatId: string | null;
 };

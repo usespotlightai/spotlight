@@ -246,6 +246,32 @@ describe('what an agent starts by itself (e2e)', () => {
     expect(await inState('waiting')).toHaveLength(0);
   });
 
+  it('keeps each thread apart from the team chat, and shows the whole team which one it is', async () => {
+    const thread = { kind: 'thread', chatId: randomUUID() } as const;
+
+    await wakeFor('first', { kind: 'main' });
+    await oneIn('admitted');
+    await wakeFor('for the team', { kind: 'main' });
+    await wakeFor('for the thread', thread);
+    await wakeFor('for the thread too', thread);
+
+    expect(
+      (await inState('waiting')).map((each) => each.placeKey).sort(),
+    ).toEqual(['main', `thread:${thread.chatId}`]);
+
+    for (const person of [seat.member, seat.owner]) {
+      const seen = bodyOf<{ place: object; causes: object[] }[]>(
+        await http(person, 'get', `agents/${agentId.value}/wake-ups`).expect(
+          200,
+        ),
+      );
+
+      expect(seen.find((each) => each.causes.length === 2)?.place).toEqual(
+        thread,
+      );
+    }
+  });
+
   it('keeps a look back at completed tasks apart from other work in the same chat', async () => {
     const chat = chatOf(seat.member);
 

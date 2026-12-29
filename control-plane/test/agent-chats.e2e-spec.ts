@@ -551,6 +551,33 @@ describe('the chats of an agent', () => {
     expect(await replies.latest([chat.id], null, 1)).toHaveLength(1);
   });
 
+  it('finds the threads that an agent missed a wake-up in, until it has a run there', async () => {
+    const agent = AgentId.of(randomUUID());
+    const thread = Chat.startThread({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent,
+      startedFrom: MessagePosition.of(3),
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('Which test was it?'),
+      lines: [],
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    await chats.add(thread);
+
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([]);
+
+    await chats.save(present(await chats.find(thread.id)).missWakeUp(NOW));
+
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([thread.id]);
+
+    await chats.save(working(present(await chats.find(thread.id))));
+
+    expect(await chats.idsOwedWakeUpBy(agent)).toEqual([]);
+  });
+
   it('has one thread for a message, kept apart from the threads that nobody started', async () => {
     const agent = AgentId.of(randomUUID());
     const from = MessagePosition.of(3);

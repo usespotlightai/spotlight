@@ -5,6 +5,7 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
@@ -21,14 +22,20 @@ import {
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
+import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -64,6 +71,7 @@ const tagging =
 const questionsOf = (
   answer: 'waiting' | 'refused' = 'waiting',
   teamId: TeamId = TEAM_ID,
+  origin: Chat | null = null,
 ) => {
   const works = LINE.stations.find((each) => each.harness) ?? LINE.backlog;
   const asked = Task.add({
@@ -74,6 +82,12 @@ const questionsOf = (
     startedByAgent: AgentStart.onItsOwn(
       SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
     ),
+    proposedIn:
+      origin &&
+      ProposalOrigin.inChat({
+        chatId: origin.id,
+        position: MessagePosition.of(0),
+      }),
     now: START,
     newId: () => 'task_1',
   }).askedAbout(
@@ -98,6 +112,7 @@ const questionsOf = (
     now: START,
     newId: () => 'chat_1',
   });
+  let from = origin;
   const request = vi.fn<WakeUpsPort['request']>(async () => answer);
   const questions = new TaskQuestions(
     partial<TaskRepository>({
@@ -110,10 +125,14 @@ const questionsOf = (
       ],
     }),
     partial<ChatRepository>({
-      find: async () => null,
+      find: async (id) => (from?.id.equals(id) ? from : null),
       mainOf: async () => chat,
       save: async (next: Chat) => {
-        chat = next;
+        if (from?.id.equals(next.id)) {
+          from = next;
+        } else {
+          chat = next;
+        }
       },
     }),
     partial<LineMapsPort>({ findByStation: async () => LINE }),
@@ -136,6 +155,7 @@ const questionsOf = (
       now = time;
     },
     chat: () => chat,
+    origin: () => from,
     changes: async (change: (task: Task) => Task) => {
       stored = change(stored);
 
@@ -157,6 +177,22 @@ const questionsOf = (
   };
 };
 
+const chatIn = (scope: ChatScope): Chat =>
+  Chat.rehydrate({
+    ...Chat.openMain({
+      workspaceId: LINE.workspaceId,
+      teamId: TEAM_ID,
+      agent: JUNO,
+      title: ChatTitle.of('Juno'),
+      now: START,
+      newId: () => 'chat_2',
+    }),
+    scope,
+    startedBy: scope.isShared ? null : PEOPLE.maya,
+  });
+
+const THREAD = ChatScope.thread(JUNO, MessagePosition.of(3));
+
 describe('TaskQuestions', () => {
   it('wakes the agent in its team chat with the question', async () => {
     const { asks, request, stored } = questionsOf();
@@ -172,6 +208,133 @@ describe('TaskQuestions', () => {
       'Which table?',
     );
     expect(stored().firstResponder).not.toBeNull();
+  });
+
+  it.each([
+    ['the thread', THREAD, { kind: 'thread', chatId: 'chat_2' }],
+    [
+      'the private chat',
+      ChatScope.private(JUNO),
+      { kind: 'private', chatId: 'chat_2', personId: PEOPLE.maya.value },
+    ],
+    [
+      'the team chat, not a thread of another service',
+      ChatScope.thread(JUNO),
+      { kind: 'main' },
+    ],
+    [
+      'the team chat, not the thread of another agent',
+      ChatScope.thread(MILO.id, MessagePosition.of(3)),
+      { kind: 'main' },
+    ],
+  ])(
+    'asks and tells the agent of its end in %s that the task came from',
+    async (_, scope, place) => {
+      const { asks, questions, request, stored } = questionsOf(
+        'waiting',
+        TEAM_ID,
+        chatIn(scope),
+      );
+
+      await asks();
+      await questions.onEnded(
+        partial<TaskEndingReported>({
+          taskId: stored().id,
+          ending: partial<TaskEnding>({ state: 'completed' }),
+          at: START,
+        }),
+      );
+
+      expect(request.mock.calls.map(([each]) => each)).toMatchObject([
+        { place, cause: { kind: 'task-asked' } },
+        { place, cause: { kind: 'task-ended' } },
+      ]);
+    },
+  );
+
+  it.each([
+    ['waiting', false],
+    ['refused', true],
+  ] as const)(
+    'keeps in the thread whether the agent missed the end of the task: %s, %s',
+    async (answer, missed) => {
+      const { questions, stored, origin } = questionsOf(
+        answer,
+        TEAM_ID,
+        chatIn(THREAD),
+      );
+
+      await questions.onEnded(
+        partial<TaskEndingReported>({
+          taskId: stored().id,
+          ending: partial<TaskEnding>({ state: 'completed' }),
+          at: START,
+        }),
+      );
+
+      expect(origin()?.missedWakeUp).toBe(missed);
+    },
+  );
+
+  it('tells the thread of a task, not the team chat, what a person answered', async () => {
+    const { changes, chat, origin } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      chatIn(THREAD),
+    );
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+
+    expect(lastOf(origin()?.messages ?? [])?.body.value).toContain(
+      'The users table.',
+    );
+    expect(chat().messages.map((each) => each.kind)).toEqual(['greeting']);
+  });
+
+  it.each([
+    ['in the thread of its task', THREAD, { kind: 'thread', chatId: 'chat_2' }],
+    [
+      'in its team chat, not in a private chat',
+      ChatScope.private(JUNO),
+      { kind: 'main' },
+    ],
+  ])('wakes a tagged agent %s', async (_, scope, place) => {
+    const { changes, request } = questionsOf('waiting', TEAM_ID, chatIn(scope));
+
+    await changes(tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' })));
+
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      place,
+      cause: { kind: 'task-tagged' },
+    });
+  });
+
+  it('asks in the team chat, not in a thread that only heard from outside, so that the agent can answer', async () => {
+    const { asks, changes, request } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      chatIn(THREAD).heard({
+        task: TaskId.of('task_9'),
+        body: ChatMessageBody.of('A reviewer from outside commented.'),
+        at: START,
+        wakes: false,
+        fromOutside: true,
+      }),
+    );
+
+    await asks();
+    await changes(tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' })));
+
+    expect(request.mock.calls.map(([each]) => each.place)).toEqual([
+      { kind: 'main' },
+      { kind: 'main' },
+    ]);
   });
 
   it('leaves the question to people when the agent cannot start', async () => {

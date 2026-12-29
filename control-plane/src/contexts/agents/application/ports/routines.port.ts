@@ -36,7 +36,8 @@ export interface RoutineView {
 
 export interface PlannedRoutine {
   readonly agentId: AgentId;
-  readonly place: WakeUpPlaceView;
+  // What is planned in a thread works in the main chat.
+  readonly place: Exclude<WakeUpPlaceView, { kind: 'thread' }>;
   readonly title: string;
   readonly instruction: string;
   readonly schedule: RoutineSchedule;

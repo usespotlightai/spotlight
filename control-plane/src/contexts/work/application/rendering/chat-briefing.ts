@@ -286,6 +286,21 @@ const startedFrom = (start: ThreadStart): string =>
     'Your main conversation does not see what is said here. When you finish or learn something here that matters there too, write it in your notebook.',
   ].join('\n\n');
 
+// A message that joins a run interrupts what the agent does, so it must know who still waits.
+const stillWaiting = (
+  message: ChatMessage,
+  chat: Chat,
+  people: ChatPeople,
+): string | null => {
+  const names = chat
+    .othersWaitingBeside(message)
+    .flatMap((each) => people.get(each.value) ?? []);
+
+  return names.length > 0
+    ? `${FROM_SPOTLIGHT} this message interrupted you. It does not replace what ${names.join(' and ')} asked. If you have not finished that, do it in this turn too. Answer each person by name, without @.`
+    : null;
+};
+
 export const ChatBriefing = {
   brief(input: {
     chat: Chat;
@@ -364,6 +379,7 @@ export const ChatBriefing = {
         message.skippedLook
           ? SkippedLooks.told([message.skippedLook])
           : message.body.value,
+        stillWaiting(message, chat, people),
       ]
         .filter(Boolean)
         .join('\n\n'),

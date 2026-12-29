@@ -69,6 +69,11 @@ export class ChatScope {
     return this.kind !== 'thread' || this.continuesMain;
   }
 
+  // Whether its agent hears here of the tasks that came from it. It hears of all others in the main chat.
+  get hearsOfItsTasks(): boolean {
+    return this.kind === 'private' || this.continuesMain;
+  }
+
   equals(other: ChatScope): boolean {
     return (
       this.kind === other.kind &&
