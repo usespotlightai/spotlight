@@ -56,6 +56,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
@@ -4101,6 +4102,36 @@ export class Task extends EventRecorder {
     return asked;
   }
 
+  /** Whether this agent has that question now, before people do. */
+  isWith(agent: AgentId, question: NotePosition): boolean {
+    return (
+      this.awaitingReview &&
+      this.firstResponder?.is(agent) === true &&
+      this.openAsk?.position.equals(question) === true
+    );
+  }
+
+  // It may still wait for its turn to answer what `before` asked it.
+  private tellAgentWithoutQuestion(before: Task, isDeleted = false): void {
+    const agent = before.firstResponder?.agent.id;
+    const question = agent && before.openAsk?.position;
+
+    if (
+      question &&
+      before.isWith(agent, question) &&
+      (isDeleted || !this.isWith(agent, question))
+    ) {
+      this.record(
+        new TaskQuestionOverForAgent(
+          this.id,
+          this.workspaceId,
+          agent,
+          question,
+        ),
+      );
+    }
+  }
+
   // A person ended the question that `before` still had with its agent.
   private questionTakenFrom(before: Task, at: Date): Task {
     const ask = before.openAsk;
@@ -5161,6 +5192,8 @@ export class Task extends EventRecorder {
       next.record(new TaskReopened(this.id, this.workspaceId));
     }
 
+    next.tellAgentWithoutQuestion(this);
+
     if (next.firstResponder && !next.awaitingReview) {
       const ended = next.with({ firstResponder: null });
       const ending = NotePosition.lastIn(next.notes)?.noteIn(next.notes);
@@ -5461,6 +5494,7 @@ export class Task extends EventRecorder {
         this.completedOn(line),
       ),
     );
+    gone.tellAgentWithoutQuestion(this, true);
 
     if (!this.finished) {
       gone.reportEnding('deleted', at, { by });

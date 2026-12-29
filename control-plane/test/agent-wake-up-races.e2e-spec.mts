@@ -13,6 +13,7 @@ import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { RestBegan } from '@agents/domain/events/rest-began.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
+import { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
@@ -88,8 +89,13 @@ const FIRST_COSTS = 90;
 
 const SECOND_COSTS = 70;
 
+/** Where the questions of tasks are in the list. */
+const QUESTIONS = [5, 6] as const;
+
 type Action =
   | { readonly kind: 'wake'; readonly occurrence: number }
+  /** A question wakes it, and is closed at once. */
+  | { readonly kind: 'ask and close'; readonly question: 0 | 1 }
   | { readonly kind: 'settle'; readonly summary: number }
   | { readonly kind: 'summarize'; readonly summary: number }
   | { readonly kind: 'give up'; readonly summary: number }
@@ -103,6 +109,13 @@ const action: fc.Arbitrary<Action> = fc.oneof(
     arbitrary: fc.record({
       kind: fc.constant('wake' as const),
       occurrence: fc.integer({ min: 0, max: OCCURRENCES.length - 1 }),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant('ask and close' as const),
+      question: fc.constantFrom(0 as const, 1 as const),
     }),
   },
   {
@@ -409,6 +422,16 @@ const raced = async (history: History): Promise<Outcome> => {
     switch (each.kind) {
       case 'wake':
         return wakes(server, OCCURRENCES[each.occurrence]);
+      case 'ask and close': {
+        const asked = OCCURRENCES[QUESTIONS[each.question]];
+
+        await wakes(server, asked);
+
+        return untilDone(
+          () => server.port.questionClosed({ agentId, key: asked.key }),
+          lost,
+        );
+      }
       case 'settle':
         return pays(server, summaries[each.summary], SUMMARIES[each.summary]);
       case 'summarize':
@@ -520,6 +543,15 @@ const holding = (outcome: Outcome, key: string): readonly WakeUp[] =>
     each.causes.some((cause) => cause.key === key),
   );
 
+const closedIn = ({ history }: Outcome): ReadonlySet<string> =>
+  new Set(
+    history.race.flatMap((each) =>
+      each.kind === 'ask and close'
+        ? [OCCURRENCES[QUESTIONS[each.question]].key]
+        : [],
+    ),
+  );
+
 const ENDS = [
   'wake-up.ended',
   'wake-up.lapsed',
@@ -539,9 +571,14 @@ const toldOf = (
     .map((each) => each as WakeUpAdmitted)
     .filter((each) => each.wakeUpId.equals(wakeUp.id));
 
-const keysOf = ({ causes }: Pick<WakeUp, 'causes'>): string =>
+// But for the questions that were closed: those can leave it after it went.
+const keysOf = (
+  { causes }: Pick<WakeUp, 'causes'>,
+  closed: ReadonlySet<string>,
+): string =>
   causes
     .map((each) => each.key)
+    .filter((key) => !closed.has(key))
     .sort()
     .join();
 
@@ -705,7 +742,36 @@ const HELD_BACK = {
   },
 } as const;
 
+const CLOSED = {
+  name: 'questions are closed while other tasks join their wake-up',
+  history: {
+    works: true,
+    heldBack: false,
+    givenUp: false,
+    race: [
+      { kind: 'ask and close', question: 0 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'wake', occurrence: 1 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'ask and close', question: 1 },
+    ],
+  },
+} as const;
+
+/** What became of the wake-ups that a closed question took with it. */
+const goneIn = ({ told, wakeUps }: Outcome): readonly WakeUpCancelled[] =>
+  told
+    .filter((each) => each instanceof WakeUpCancelled)
+    .filter((each) => !wakeUps.some(({ id }) => id.equals(each.wakeUpId)));
+
 const PREMISES = racedPremises<Outcome>({
+  'a question that is closed takes its wake-up with it': (outcome) =>
+    goneIn(outcome).length > 0,
+  'a question that is closed is gone, and other work still waits': (outcome) =>
+    [...closedIn(outcome)].some((key) => holding(outcome, key).length === 0) &&
+    outcome.wakeUps.some((each) => each.state === 'waiting'),
   'two servers wake it at once': ({ history }) =>
     history.race.filter((each) => each.kind === 'wake').length > 1,
   'causes join': ({ wakeUps }) =>
@@ -731,7 +797,7 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached, and once that the own work of the agent rests near it.',
+      'While two servers wake an agent, close its questions, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, unless it was a question that was closed since, and a wake-up that was only for that one is gone with its reservation. None waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached, and once that the own work of the agent rests near it.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached and RestBegan: 'Told once for each ceiling.'",
     limits:
@@ -744,6 +810,7 @@ oracleProperty({
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.overtake',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settleForgotten',
     'src/contexts/agents/application/services/agent-wake-ups.service.ts#AgentWakeUps.start',
+    'src/contexts/agents/application/services/agent-wake-ups.service.ts#AgentWakeUps.questionClosed',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/wake-up.repository.ts#DrizzleWakeUps.save',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository.ts#DrizzleAgentSpends.save',
   ],
@@ -762,6 +829,7 @@ oracleProperty({
       FULL_MEANWHILE,
       OVERTAKEN_AS_PAID,
       HELD_BACK,
+      CLOSED,
     ],
   },
   timeout: 180_000,
@@ -785,7 +853,9 @@ oracleProperty({
 
           return (
             held.length <= 1 &&
-            (held.length === 1 || answers.every((each) => each === 'refused'))
+            (held.length === 1 ||
+              closedIn(outcome).has(key) ||
+              answers.every((each) => each === 'refused'))
           );
         }),
       broken: {
@@ -804,7 +874,11 @@ oracleProperty({
           return (
             went.length === (isWaiting || each.state === 'refused' ? 0 : 1) &&
             ends.length === (each.isClosed ? 1 : 0) &&
-            [...went, ...ends].every((told) => keysOf(told) === keysOf(each))
+            [...went, ...ends].every(
+              (told) =>
+                keysOf(told, closedIn(outcome)) ===
+                keysOf(each, closedIn(outcome)),
+            )
           );
         }),
       broken: {
@@ -812,6 +886,39 @@ oracleProperty({
         shows: (outcome) => ({
           ...outcome,
           told: [...outcome.told, ...outcome.told],
+        }),
+      },
+    },
+    {
+      law: 'one that a closed question took with it told of its end once, and has nothing reserved',
+      holds: (outcome) => {
+        const gone = goneIn(outcome).map((each) => each.wakeUpId.value);
+
+        return (
+          new Set(gone).size === gone.length &&
+          goneIn(outcome).every((each) => each.because === 'question-closed') &&
+          outcome.charges.every((each) => !gone.includes(each.key))
+        );
+      },
+      broken: {
+        history: { fixed: CLOSED.name },
+        shows: (outcome) => ({
+          ...outcome,
+          wakeUps: [],
+          told: [
+            ...outcome.told,
+            ...outcome.wakeUps.map(
+              (each) =>
+                new WakeUpCancelled(
+                  each.id,
+                  each.agent,
+                  each.place,
+                  each.causes,
+                  'conversation-gone',
+                  NOW,
+                ),
+            ),
+          ],
         }),
       },
     },

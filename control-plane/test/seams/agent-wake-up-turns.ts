@@ -37,6 +37,17 @@ export type Occurrence = keyof typeof OCCURRENCES;
 export const isOccurrence = (step: TurnStep): step is Occurrence =>
   step in OCCURRENCES;
 
+/** The agent need not answer the question any more: it has its answer, or somebody else has it. */
+const CLOSINGS: Partial<Record<string, Occurrence>> = {
+  'the question of a task is closed': 'a task asks it',
+  'the question of a task from a private chat is closed':
+    'a task from a private chat asks it',
+  'the question that was asked aside is closed': 'a task asks it aside',
+};
+
+export const closedBy = (step: string): Occurrence | null =>
+  CLOSINGS[step] ?? null;
+
 export const TURN_STEPS = [
   'task 1 ends',
   'task 2 ends',
@@ -50,6 +61,9 @@ export const TURN_STEPS = [
   'another task asks it aside',
   'a person tags it',
   'a person tags it in a private chat',
+  'the question of a task is closed',
+  'the question of a task from a private chat is closed',
+  'the question that was asked aside is closed',
   'its run ends',
   'its run ends unheard, and hours pass',
   'its chat is gone',
@@ -67,6 +81,8 @@ interface Waking {
   readonly place: keyof typeof PLACES;
   readonly causes: readonly Occurrence[];
 }
+
+export const CLOSED = 'cancelled as its question is closed';
 
 interface Juno {
   readonly paused: boolean;
@@ -204,12 +220,55 @@ const over = (juno: Juno, how: string): Juno =>
     ? looked(saying({ ...juno, working: null }, how, [juno.working]))
     : juno;
 
+// It wakes the agent no more, unless the agent works on it already. What else waits there still does. The same question can
+// come again then.
+const closed = (juno: Juno, question: Occurrence): Juno => {
+  const waking = juno.waiting.find((each) => each.causes.includes(question));
+
+  if (!waking) {
+    return juno;
+  }
+
+  const causes = waking.causes.filter((each) => each !== question);
+  const known = { ...juno.known };
+
+  delete known[question];
+
+  return causes.length > 0
+    ? {
+        ...juno,
+        known,
+        waiting: juno.waiting.map((each) =>
+          each === waking ? { ...each, causes } : each,
+        ),
+      }
+    : saying(
+        {
+          ...juno,
+          known,
+          waiting: juno.waiting.filter((each) => each !== waking),
+        },
+        CLOSED,
+        [waking],
+      );
+};
+
 export const afterTurn = (juno: Juno, step: TurnStep): Juno => {
   if (isOccurrence(step)) {
     return woken(juno, step);
   }
 
+  const question = closedBy(step);
+
+  if (question) {
+    return closed(juno, question);
+  }
+
   switch (step) {
+    case 'the question of a task is closed':
+    case 'the question of a task from a private chat is closed':
+    case 'the question that was asked aside is closed':
+      return juno;
     case 'its run ends':
       return over(juno, 'ended');
     case 'its run ends unheard, and hours pass':
@@ -287,7 +346,9 @@ const wordsOf = (work: AgentWork): readonly string[] =>
       event.kind === 'wake-up.cancelled'
         ? because === 'agent-gone'
           ? 'cancelled as it is gone'
-          : 'cancelled as its chat is gone'
+          : because === 'question-closed'
+            ? CLOSED
+            : 'cancelled as its chat is gone'
         : refused
           ? `refused as ${because}`
           : SAID[event.kind];
@@ -343,6 +404,13 @@ export class Turning {
       return;
     }
 
+    const question = closedBy(step);
+
+    if (question) {
+      await this.repeated(() => work.closes(question));
+      return;
+    }
+
     switch (step) {
       case 'its run ends':
         await this.repeated(() => work.ends(run));
@@ -374,6 +442,10 @@ export class Turning {
         return;
       case 'somebody renames it':
         work.changes({ name: AgentName.of('Ada') });
+        return;
+      case 'the question of a task is closed':
+      case 'the question of a task from a private chat is closed':
+      case 'the question that was asked aside is closed':
         return;
       case 'somebody deletes it':
         work.isDeleted();

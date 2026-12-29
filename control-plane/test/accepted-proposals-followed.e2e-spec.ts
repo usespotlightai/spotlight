@@ -217,6 +217,7 @@ const questions = (
 
       return answer;
     },
+    questionClosed: async () => {},
   });
 
   return new TaskQuestions(

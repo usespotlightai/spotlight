@@ -30,6 +30,7 @@ import {
   inArray,
   isNull,
   lt,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -233,9 +234,11 @@ export class DrizzleWakeUps implements WakeUpRepository {
       if (touched.length === 0) {
         throw new WakeUpVersionConflictError();
       }
+
+      await this.withoutClosedQuestions(saved);
     }
 
-    // Causes only join, so those stored before stay as they are.
+    // Those stored before stay as they are.
     await this.context.db
       .insert(wakeUpCause)
       .values(
@@ -255,6 +258,27 @@ export class DrizzleWakeUps implements WakeUpRepository {
       .onConflictDoNothing({
         target: [wakeUpCause.wakeUpId, wakeUpCause.position],
       });
+  }
+
+  // A question that is closed leaves its wake-up. The other causes are stored anew then, as their positions change.
+  private async withoutClosedQuestions(saved: WakeUp): Promise<void> {
+    const ofThis = eq(wakeUpCause.wakeUpId, saved.id.value);
+    const closed = await this.context.db
+      .delete(wakeUpCause)
+      .where(
+        and(
+          ofThis,
+          notInArray(
+            wakeUpCause.key,
+            saved.causes.map((each) => each.key),
+          ),
+        ),
+      )
+      .returning({ key: wakeUpCause.key });
+
+    if (closed.length > 0) {
+      await this.context.db.delete(wakeUpCause).where(ofThis);
+    }
   }
 
   private async first(where: SQL | undefined): Promise<WakeUp | null> {

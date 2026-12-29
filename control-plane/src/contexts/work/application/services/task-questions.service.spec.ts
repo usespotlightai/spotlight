@@ -27,6 +27,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
+import { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -121,6 +122,7 @@ const questionsOf = (
   let from = origin;
   const request = vi.fn<WakeUpsPort['request']>(async () => answer);
   const markReply = vi.fn<RunTraces['markReply']>(async () => undefined);
+  const questionClosed = vi.fn<WakeUpsPort['questionClosed']>(async () => {});
   const questions = new TaskQuestions(
     partial<TaskRepository>({
       find: async () => stored,
@@ -144,7 +146,7 @@ const questionsOf = (
     }),
     partial<LineMapsPort>({ findByStation: async () => LINE }),
     agentsOf([partial<TeamAgent>({ id: JUNO, teamId, name: 'Juno' })]),
-    partial<WakeUpsPort>({ request }),
+    partial<WakeUpsPort>({ request, questionClosed }),
     partial<TaskDispatching>({ runIdFor: async () => RunId.of('run_2') }),
     { inTransaction: (work) => work() },
     { now: () => now, sleep: async () => {} },
@@ -159,6 +161,7 @@ const questionsOf = (
     questions,
     request,
     markReply,
+    questionClosed,
     stored: () => stored,
     at: (time: Date) => {
       now = time;
@@ -217,6 +220,51 @@ describe('TaskQuestions', () => {
       'Which table?',
     );
     expect(stored().firstResponder).not.toBeNull();
+  });
+
+  it('lets the agent sleep once it passed the question on, and wakes it when it gets the question back', async () => {
+    const { asks, changes, questionClosed, questions, request, stored } =
+      questionsOf();
+    const over = new TaskQuestionOverForAgent(
+      stored().id,
+      LINE.workspaceId,
+      JUNO,
+      NotePosition.of(0),
+    );
+
+    await asks();
+    await questions.onOver(over);
+    expect(questionClosed).not.toHaveBeenCalled();
+
+    await changes((task) => task.leftToPeople(null, START, 'passed-on'));
+    await questions.onOver(over);
+    expect(questionClosed.mock.calls).toEqual([
+      [{ agentId: JUNO, key: 'task-asked:task_1:0' }],
+    ]);
+
+    request.mockClear();
+    await changes((task) =>
+      task.handedTo(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }), START),
+    );
+    // The older news comes late.
+    await questions.onOver(over);
+    expect(questionClosed).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nobody a question that another agent took over', async () => {
+    const { asks, changes, request } = questionsOf();
+
+    await changes((task) =>
+      tagging(MILO)(task).takenOver({
+        ...by('I take it.'),
+        voice: Voice.agent(MILO),
+      }),
+    );
+    request.mockClear();
+    await asks();
+
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each([

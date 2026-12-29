@@ -232,7 +232,27 @@ export class WakeUp extends EventRecorder {
     return cancelled;
   }
 
-  /** Its agent is gone. Whoever waits for an open one hears of it when it is cancelled first. */
+  /**
+   * The agent need not answer that question any more, so it does not wake up for it. Without another cause it is cancelled
+   * and deleted, so that the same question can wake the agent again. Once it has a run, that run goes on.
+   */
+  questionClosed(key: string, at: Date): WakeUp {
+    const closed = this.causes.find(
+      (each) => each.isQuestion && each.key === key,
+    );
+
+    if (!closed || this.runId || this.isClosed) {
+      return this;
+    }
+
+    const causes = this.causes.filter((each) => each !== closed);
+
+    return causes.length > 0
+      ? this.with({ causes })
+      : this.cancel('question-closed', at).delete();
+  }
+
+  /** Nobody needs it any more. Whoever waits for an open one hears of it when it is cancelled first. */
   delete(): WakeUp {
     const gone = new WakeUp(this.props, true);
 

@@ -28,7 +28,7 @@ export class DropUnorderedRun {
       const left = chat.runNotStarted(event.runId);
 
       await this.chats.save(
-        chat.followsUpLate(event.runId)
+        chat.followsUpOnceOver(event.runId, event.because === 'withdrawn')
           ? await this.dispatch.takenUp(left)
           : left,
       );
