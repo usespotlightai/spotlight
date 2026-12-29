@@ -10,6 +10,7 @@
 //   task 1 ends, a task asks it aside, another task asks it aside, a task asks it
 //       // → goes for the first two questions at once, while the one for the main chat waits for its place
 //   four tasks ask it aside, task 1 ends    // → goes for three of them and for task 1, while the fourth question waits
+//   three tasks ask it aside, a task asks it, task 1 ends, the question of a task is closed    // → then goes for task 1
 //   task 1 ends, somebody pauses it, a person tags it, its run ends    // → goes for the person
 //   task 1 ends, task 2 ends, somebody pauses it, its run ends    // → task 2 is refused
 //   task 1 ends, task 1 ends    // → goes once
@@ -62,6 +63,7 @@ const BESIDE: readonly TurnStep[] = [
   'a person tags it in a private chat',
   'its run ends',
   'its newest run ends',
+  'the question of a task is closed',
   'somebody pauses it',
   'somebody deletes it',
 ];

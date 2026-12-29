@@ -101,7 +101,13 @@ export class AgentWakeUps implements WakeUpsPort {
       const wakeUp = await this.wakeUps.withCause(agentId, key);
 
       if (wakeUp) {
-        await this.saved(wakeUp, wakeUp.questionClosed(key, this.clock.now()));
+        const left = wakeUp.questionClosed(key, this.clock.now());
+
+        await this.saved(wakeUp, left);
+
+        if (!left.isDeleted && !left.isCharged) {
+          await this.charges.forgo(left.id);
+        }
       }
     });
   }

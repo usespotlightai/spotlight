@@ -54,7 +54,7 @@ describe('AgentWakeUps', () => {
       place: WakeUpPlace.main,
       cause: causeOf('question', 'task-asked'),
       at: NOON,
-    }).admit(NOON);
+    }).admit(1, NOON);
     const started = waiting.start(run, NOON);
     const causesFor = async (wakeUp: WakeUp | null) =>
       (

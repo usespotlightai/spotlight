@@ -767,6 +767,7 @@ const HELD_BACK = {
 const CLOSED = {
   name: 'questions are closed while other tasks join their wake-up',
   history: {
+    ceiling: 2,
     works: true,
     heldBack: false,
     givenUp: false,

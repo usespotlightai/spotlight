@@ -262,9 +262,19 @@ export class WakeUp extends EventRecorder {
 
     const causes = this.causes.filter((each) => each !== closed);
 
-    return causes.length > 0
-      ? this.with({ causes })
-      : this.cancel('question-closed', at).delete();
+    if (causes.length === 0) {
+      return this.cancel('question-closed', at).delete();
+    }
+
+    const left = this.with({ causes });
+
+    // What holds it back can be different now, so somebody must look at it again. One that was let go keeps its lane, so for
+    // a moment two other things can be worked on, within the four.
+    if (this.state === 'waiting' && !left.hasQuestion) {
+      left.record(new WakeUpRequested(this.id, this.agent, at));
+    }
+
+    return left;
   }
 
   /** Nobody needs it any more. Whoever waits for an open one hears of it when it is cancelled first. */

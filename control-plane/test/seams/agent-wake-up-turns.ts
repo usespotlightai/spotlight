@@ -294,23 +294,25 @@ const closed = (juno: Juno, question: Occurrence): Juno => {
 
   delete known[question];
 
-  return causes.length > 0
-    ? {
-        ...juno,
-        known,
-        waiting: juno.waiting.map((each) =>
-          each === waking ? { ...each, causes } : each,
-        ),
-      }
-    : saying(
-        {
+  return looked(
+    causes.length > 0
+      ? {
           ...juno,
           known,
-          waiting: juno.waiting.filter((each) => each !== waking),
-        },
-        CLOSED,
-        [waking],
-      );
+          waiting: juno.waiting.map((each) =>
+            each === waking ? { ...each, causes } : each,
+          ),
+        }
+      : saying(
+          {
+            ...juno,
+            known,
+            waiting: juno.waiting.filter((each) => each !== waking),
+          },
+          CLOSED,
+          [waking],
+        ),
+  );
 };
 
 export const afterTurn = (juno: Juno, step: TurnStep): Juno => {

@@ -4,6 +4,8 @@
 //   question 1 comes, question 1 is closed    // → Juno sleeps on, and its $0.50 are free again
 //   question 1 comes, question 1 is closed, question 1 comes    // → it wakes up for it after all
 //   question 1 comes, its run begins, question 1 is closed    // → the run goes on
+//   a task ends, question 1 comes, a person tags it, its run begins, its run ends, question 1 is closed
+//       // → it goes on for the person alone, and its $0.50 are free again
 //   question 1 comes, question 2 comes, question 1 is closed    // → goes for question 2 now
 //   question 1 comes, its run begins, a task ends, question 2 comes, question 2 is closed    // → only the task waits
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -11,7 +13,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { AgentWork, JUNO, MINUTE } from './agent-work-in-memory';
 import { noting, saying, seen } from './histories';
 
-const CAUSES = ['question 1', 'question 2', 'a task'] as const;
+const CAUSES = ['question 1', 'question 2', 'a task', 'a person'] as const;
 
 type Cause = (typeof CAUSES)[number];
 
@@ -19,6 +21,7 @@ const STEPS = [
   'question 1 comes',
   'question 2 comes',
   'a task ends',
+  'a person tags it',
   'question 1 is closed',
   'question 2 is closed',
   'its run begins',
@@ -31,12 +34,20 @@ const COMES: Partial<Record<Step, Cause>> = {
   'question 1 comes': 'question 1',
   'question 2 comes': 'question 2',
   'a task ends': 'a task',
+  'a person tags it': 'a person',
 };
 
 const CLOSES: Partial<Record<Step, Cause>> = {
   'question 1 is closed': 'question 1',
   'question 2 is closed': 'question 2',
 };
+
+const KINDS = {
+  'question 1': 'task-asked',
+  'question 2': 'task-asked',
+  'a task': 'task-ended',
+  'a person': 'task-tagged',
+} as const;
 
 // ---- What the rule says ----
 
@@ -111,7 +122,10 @@ const after = (juno: Juno, step: Step): Juno => {
 const turnsOf = (steps: readonly Step[]) => {
   const { waits, goes, hasRun, said } = steps.reduce(after, ASLEEP);
 
-  return { waits, goes, hasRun, said, reserved: goes.length > 0 ? 50 : 0 };
+  // What only a person waits for costs the agent nothing.
+  const isCharged = goes.some((each) => each !== 'a person');
+
+  return { waits, goes, hasRun, said, reserved: isCharged ? 50 : 0 };
 };
 
 // Every sequence in which each step but the last changes something.
@@ -156,7 +170,7 @@ class Living {
         agentId: JUNO,
         place: { kind: 'main' },
         cause: {
-          kind: comes === 'a task' ? 'task-ended' : 'task-asked',
+          kind: KINDS[comes],
           key: comes,
           subject: comes,
           instruction: null,
@@ -247,11 +261,11 @@ oracleProperty({
   id: 'agent-closed-questions',
   law: {
     statement:
-      'An agent does not wake up for a question that is closed before the agent has a run for it, also when its turn had come already. Whatever else the same wake-up is for stays. With nothing left the wake-up is cancelled, what was reserved for it is free again, and the next one goes. A run that began goes on. A question that comes again after it was closed wakes the agent again, unless a run had it already.',
+      'An agent does not wake up for a question that is closed before the agent has a run for it, also when its turn had come already. Whatever else the same wake-up is for stays. With nothing left the wake-up is cancelled, what was reserved for it is free again, and the next one goes. With only a person left it goes on, and what was reserved is free again too. A run that began goes on. A question that comes again after it was closed wakes the agent again, unless a run had it already.',
     authority:
-      'The owner’s plan for reliable agents, section 3, of 2026-12-29: when Work hears that the wake-up may go, it is cancelled if people already have the question, and the $0.50 goes back. The glossary of CONTRIBUTING.md on wake-up cause: the same one wakes the agent once.',
+      'The owner’s plan for reliable agents, section 3, of 2026-12-29: when Work hears that the wake-up may go, it is cancelled if people already have the question, and the $0.50 goes back. The glossary of CONTRIBUTING.md on wake-up cause: the same one wakes the agent once. WakeUp.isCharged: “Something else woke the agent too, so its cost counts against the ceiling.”',
     limits:
-      'One agent, its team chat, two questions, one other cause, a ceiling that is far away, one server, and events that come at once. Other places and orders are in agent-wake-ups, several servers in agent-wake-ups-meanwhile and agent-wake-up-crashes. Which questions are closed is in work-closed-questions.',
+      'One agent, its team chat, two questions, one task that ended, one person, a ceiling that is far away, one server, and events that come at once. Other places and orders are in agent-wake-ups, several servers in agent-wake-ups-meanwhile and agent-wake-up-crashes. Which questions are closed is in work-closed-questions.',
   },
   owns: [
     'src/contexts/agents/domain/aggregates/wake-up.aggregate.ts#WakeUp.questionClosed',

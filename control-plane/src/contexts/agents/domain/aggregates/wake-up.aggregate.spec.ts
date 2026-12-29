@@ -209,7 +209,7 @@ describe('WakeUp', () => {
     expect(joined.questionClosed('a', NOON)).toBe(joined);
     expect(joined.questionClosed('another', NOON)).toBe(joined);
 
-    for (const each of [asked, asked.admit(NOON)]) {
+    for (const each of [asked, asked.admit(1, NOON)]) {
       const gone = each.questionClosed('question', NOON);
 
       expect(gone.isDeleted).toBe(true);
@@ -220,11 +220,28 @@ describe('WakeUp', () => {
     }
 
     for (const each of [
-      asked.admit(NOON).start(FIRST, NOON),
+      asked.admit(1, NOON).start(FIRST, NOON),
       asked.refuse('paused', NOON),
     ]) {
       expect(each.questionClosed('question', NOON)).toBe(each);
     }
+  });
+
+  it('asks to be looked at again when its last question is closed, as other work has a lane of its own', () => {
+    const joined = waiting()
+      .join(causeOf('one', 'task-asked'), NOON)
+      .join(causeOf('two', 'task-asked'), NOON);
+    const news = (wakeUp: WakeUp) => {
+      wakeUp.pullEvents();
+
+      return kinds(wakeUp.questionClosed('two', NOON));
+    };
+
+    expect(news(joined)).toEqual([]);
+    expect(news(joined.questionClosed('one', NOON))).toEqual([
+      'wake-up.requested',
+    ]);
+    expect(news(joined.questionClosed('one', NOON).admit(1, NOON))).toEqual([]);
   });
 
   it('goes with its agent without telling anybody more', () => {

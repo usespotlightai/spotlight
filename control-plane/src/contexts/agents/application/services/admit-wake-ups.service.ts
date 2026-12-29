@@ -1,4 +1,5 @@
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
@@ -90,7 +91,7 @@ export class AdmitWakeUps {
     }
 
     if (!waiting.isCharged) {
-      return 'yes';
+      return this.withoutReservation(waiting, agent);
     }
 
     // Nobody would give back what is reserved for one that is closed: its end was heard before.
@@ -131,6 +132,39 @@ export class AdmitWakeUps {
     }
 
     return room;
+  }
+
+  // Its question can be closed while its cost is reserved. Then it is only for people, and nothing else gives that back.
+  private async withoutReservation(
+    waiting: WakeUp,
+    agent: Agent,
+  ): Promise<'yes' | 'over'> {
+    const key = waiting.id.value;
+    const held = await this.spends.holding(key);
+
+    if (!held) {
+      return 'yes';
+    }
+
+    await this.wakeUps.lockOf(agent.id);
+
+    // A question can have joined it since, and another server can have let it go.
+    if ((await this.wakeUps.withId(waiting.id))?.version !== waiting.version) {
+      return 'over';
+    }
+
+    const now = this.clock.now();
+    const freed = held.release(key, now);
+
+    if (freed !== held) {
+      await this.spends.save(
+        held.month.equals(SpendingMonth.at(now))
+          ? freed.weigh(agent, now)
+          : freed,
+      );
+    }
+
+    return 'yes';
   }
 
   // One that still waits reserves anew when its turn comes. The lock on the wake-ups is held.

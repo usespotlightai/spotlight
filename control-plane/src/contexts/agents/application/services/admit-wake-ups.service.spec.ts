@@ -20,6 +20,7 @@ import {
   NOON,
 } from '@agents/domain/woken-agent.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const begun = (agent: Agent | null = juno()) => {
@@ -286,6 +287,55 @@ describe('AdmitWakeUps', () => {
       ['earlier', 'settled', 0.1],
       ['wake_2', 'reserved', 0.5],
     ]);
+  });
+
+  it('gives back what it reserved for a question that is closed meanwhile, when only a person is left', async () => {
+    const { wakeUps, spends, next } = begun();
+    const { lockOf } = wakeUps.port;
+    const both = (
+      await wakeUps.waiting('wake_1', NOON, causeOf('asked', 'task-asked'))
+    ).join(causeOf('tag', 'task-tagged'), NOON);
+    let closed = false;
+
+    await wakeUps.port.save(both);
+    wakeUps.port.lockOf = async (agentId) => {
+      if (!closed) {
+        closed = true;
+        const waiting = await wakeUps.port.withId(both.id);
+
+        await wakeUps.port.save(present(waiting).questionClosed('asked', NOON));
+      }
+      await lockOf(agentId);
+    };
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('admitted');
+    expect(spends.charges).toEqual([]);
+  });
+
+  it('keeps what is reserved when a question joins and another server lets it go meanwhile', async () => {
+    const { wakeUps, spends, next } = begun();
+    const { lockOf } = wakeUps.port;
+    const tagged = await wakeUps.waiting(
+      'wake_1',
+      NOON,
+      causeOf('tag', 'task-tagged'),
+    );
+    let gone = false;
+
+    await spends.port.save(spentOf(0.1).reserve('wake_1', NOON));
+    wakeUps.port.lockOf = async (agentId) => {
+      if (!gone) {
+        gone = true;
+        await wakeUps.port.save(
+          tagged.join(causeOf('asked', 'task-asked'), NOON).admit(1, NOON),
+        );
+      }
+      await lockOf(agentId);
+    };
+    await next();
+
+    expect(spends.charges).toContainEqual(['wake_1', 'reserved', 0.5]);
   });
 
   it('looks again when a person asks elsewhere after it was judged', async () => {
