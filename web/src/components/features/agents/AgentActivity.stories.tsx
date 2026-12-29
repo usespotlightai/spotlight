@@ -10,6 +10,7 @@ const AT_REST: TeamAgent = { ...JUNO, mood: 'idle', doing: null };
 const STATES: readonly TeamAgent[] = [
   JUNO,
   { ...AT_REST, mood: 'thinking' },
+  { ...AT_REST, mood: 'queued' },
   { ...AT_REST, mood: 'waiting', waitsFor: { kind: 'you', name: null } },
   { ...AT_REST, mood: 'waiting', waitsFor: { kind: 'team', name: null } },
   {
@@ -52,6 +53,7 @@ export const EveryState: Story = {
     ).toEqual([
       'Reading last night’s failed builds…',
       'Thinking…',
+      'Queued',
       'Waiting for you',
       'Waiting for the team',
       'Waiting for Priya Nair',
@@ -63,6 +65,7 @@ export const EveryState: Story = {
       'Ready',
     ]);
     await expect(canvas.getByText('Thinking…')).toHaveClass('step-shine');
+    await expect(canvas.getByText('Queued')).not.toHaveClass('step-shine');
     await expect(canvas.getByText('Ready')).not.toHaveClass('step-shine');
   },
 };

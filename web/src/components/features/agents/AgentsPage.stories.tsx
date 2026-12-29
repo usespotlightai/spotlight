@@ -3,6 +3,7 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { agentsPath } from '@/lib/team-agent';
 import { SLUG } from '@/mocks/world';
+import { withQueuedAgent } from '@/mocks/world/agent-pages';
 import { teamAgent, withAgents } from '@/mocks/world/agents';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -41,6 +42,22 @@ export const AllAgents: Story = {
     await expect(
       canvas.getByRole('link', { name: 'All agents' }),
     ).toHaveAttribute('aria-current', 'page');
+  },
+};
+
+export const WithAQueuedAgent: Story = {
+  beforeEach: () => withQueuedAgent(),
+  play: async ({ canvas }) => {
+    const juno = await within(await canvas.findByRole('main')).findByRole(
+      'link',
+      { name: 'Juno' },
+    );
+    const row = juno.closest('li');
+    await expect(row).toHaveTextContent('Queued');
+    await expect(row).not.toHaveTextContent('Thinking');
+    await expect(
+      canvas.getByRole('link', { name: /^Juno Queued/ }),
+    ).toBeVisible();
   },
 };
 

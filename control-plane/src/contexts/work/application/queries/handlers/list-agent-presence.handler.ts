@@ -6,7 +6,6 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   AgentPresenceDto,
@@ -109,6 +108,8 @@ export class ListAgentPresenceHandler implements QueryHandlerPort<
     presence: AgentPresence,
     viewer: UserId,
   ): AgentPresenceDto {
+    const running = presence.atWork.find((each) => each.progress !== 'queued');
+
     return {
       agentId: agent.id.value,
       mainChatId: reads ? presence.mainChatId : null,
@@ -122,7 +123,7 @@ export class ListAgentPresenceHandler implements QueryHandlerPort<
         },
         this.clock.now(),
       ),
-      doing: reads ? (firstOf(presence.atWork)?.about ?? null) : null,
+      doing: reads ? (running?.about ?? null) : null,
       waitsFor: waitsFor(presence.asks, viewer),
       unread: reads && presence.unread,
     };

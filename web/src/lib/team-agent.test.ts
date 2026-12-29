@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { teamAgentOf } from '@/lib/agent-response';
 import type { AgentPresenceResponseDto } from '@/lib/api';
 import {
+  busy,
   chatWithAgentPath,
   doingOf,
   needsViewer,
@@ -32,6 +33,14 @@ describe('stateOf', () => {
     [{ kind: 'team', name: null }, 'Waiting for the team'],
   ] as const)('names who it waits for', (waitsFor, words) => {
     expect(stateOf(juno({ mood: 'waiting', waitsFor }))).toBe(words);
+  });
+
+  it('says that it is queued where the server says that it thinks, and not what about', () => {
+    const agent = juno({ mood: 'thinking', doing: 'Reading the builds' });
+
+    expect([stateOf(agent), doingOf(agent)]).toEqual(['Queued', 'Queued']);
+    expect(busy(agent.mood)).toBe(false);
+    expect(needsViewer(agent)).toBe(false);
   });
 
   it('gives way to what the agent does', () => {

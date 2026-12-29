@@ -46080,7 +46080,8 @@
               "stuck",
               "merged",
               "asleep"
-            ]
+            ],
+            "description": "How it is. thinking says that its runs are queued: all of them still wait for a runner"
           },
           "doing": {
             "type": "string",

@@ -5910,6 +5910,9 @@ export type AgentPresenceResponseDto = {
    * Its chat with its whole team. Null when the caller is not on the team
    */
   mainChatId: string | null;
+  /**
+   * How it is. thinking says that its runs are queued: all of them still wait for a runner
+   */
   mood: 'idle' | 'thinking' | 'working' | 'waiting' | 'stuck' | 'merged' | 'asleep';
   /**
    * What it works on right now, where Spotlight can say it

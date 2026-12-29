@@ -1,4 +1,8 @@
-import { AGENT_COLORS, type AgentLook } from '@/lib/agent-avatar';
+import {
+  AGENT_COLORS,
+  type AgentLook,
+  type AgentMood,
+} from '@/lib/agent-avatar';
 import type {
   AgentAvatarResponseDto,
   AgentPresenceResponseDto,
@@ -38,6 +42,10 @@ export const avatarOf = ({
   return { shape, color: COLOR_NAMES[known] };
 };
 
+// The server says "thinking" of an agent whose runs all still wait for a runner.
+const moodOf = (mood: AgentPresenceResponseDto['mood']): AgentMood =>
+  mood === 'thinking' ? 'queued' : mood;
+
 export const teamAgentOf = (
   agent: TeamAgentResponseDto,
   presence?: AgentPresenceResponseDto,
@@ -46,8 +54,13 @@ export const teamAgentOf = (
   name: agent.name,
   role: agent.role,
   look: lookOf(agent.avatar),
-  mood: presence?.mood ?? (agent.standing === 'active' ? 'idle' : 'asleep'),
-  doing: presence?.doing ?? null,
+  mood: presence
+    ? moodOf(presence.mood)
+    : agent.standing === 'active'
+      ? 'idle'
+      : 'asleep',
+  // An old server also says what a queued run is about.
+  doing: presence?.mood === 'thinking' ? null : (presence?.doing ?? null),
   paused: agent.standing === 'paused',
   atCeiling: agent.standing === 'at-ceiling',
   waitsFor: presence?.waitsFor ?? null,

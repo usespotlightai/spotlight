@@ -29,6 +29,7 @@ export type TeamAgent = {
 
 export const MOOD_WORDS: Record<AgentMood, string> = {
   idle: t('agents.mood.idle'),
+  queued: t('agents.mood.queued'),
   thinking: t('agents.mood.thinking'),
   working: t('agents.mood.working'),
   waiting: t('agents.mood.waiting'),
