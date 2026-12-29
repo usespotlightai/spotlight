@@ -43,7 +43,7 @@ describe('AGENTS_EVENT_MAPPERS', () => {
   it('names the question that a wake-up is for, and trusts its text as the task does', () => {
     expect(
       published(
-        wakeUpAt(WakeUpPlace.question('task_1:3')).admit(NOON).pullEvents(),
+        wakeUpAt(WakeUpPlace.question('task_1:3')).admit(0, NOON).pullEvents(),
       ),
     ).toMatchObject([
       { place: { kind: 'question', reference: 'task_1:3' }, trust: 'internal' },
@@ -52,7 +52,7 @@ describe('AGENTS_EVENT_MAPPERS', () => {
 
   it('publishes an admitted wake-up with its place, its causes and what its text can be trusted with', () => {
     expect(
-      published(wakeUpAt(WakeUpPlace.main).admit(NOON).pullEvents()),
+      published(wakeUpAt(WakeUpPlace.main).admit(0, NOON).pullEvents()),
     ).toEqual([
       {
         kind: 'agents.wake-up-admitted.v1',
@@ -96,7 +96,7 @@ describe('AGENTS_EVENT_MAPPERS', () => {
   );
 
   it('publishes a cancelled and a lapsed wake-up, and none that ended', () => {
-    const admitted = () => wakeUpAt(WakeUpPlace.main).admit(NOON);
+    const admitted = () => wakeUpAt(WakeUpPlace.main).admit(0, NOON);
     const kinds = (wakeUp: WakeUp) =>
       published(wakeUp.pullEvents()).map((each) => each?.kind);
 

@@ -2,6 +2,7 @@ import {
   WAKE_UP_CAUSES,
   type OutsideEvent,
 } from '@agents/domain/value-objects/wake-up-cause.vo';
+import type { WakeUpLane } from '@agents/domain/value-objects/wake-up-lane';
 import { WAKE_UP_PLACES } from '@agents/domain/value-objects/wake-up-place.vo';
 import {
   WAKE_UP_RESULTS,
@@ -37,6 +38,8 @@ export const wakeUp = pgTable(
     // The queue it waits in: its place as one word, so that no part of it is null in an index.
     placeKey: text('place_key').notNull(),
     state: text('state', { enum: WAKE_UP_STATES }).notNull(),
+    // A server of an older release lets one go at a time, and leaves it here.
+    lane: integer('lane').$type<WakeUpLane>().notNull().default(0),
     runId: text('run_id'),
     outcome: text('outcome', { enum: WAKE_UP_RESULTS }),
     requestedAt: timestamptz('requested_at').notNull(),
@@ -48,8 +51,8 @@ export const wakeUp = pgTable(
     uniqueIndex('wake_up_waiting_idx')
       .on(table.agentId, table.placeKey)
       .where(sql`${table.state} = 'waiting'`),
-    uniqueIndex('wake_up_in_flight_idx')
-      .on(table.agentId)
+    uniqueIndex('wake_up_lane_idx')
+      .on(table.agentId, table.lane)
       .where(sql`${table.state} in ('admitted', 'started')`),
     uniqueIndex('wake_up_run_idx').on(table.runId),
     index('wake_up_agent_idx').on(table.agentId, table.requestedAt),

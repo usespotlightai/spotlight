@@ -3,13 +3,17 @@ import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
-import { WakeUpAdmission } from '@agents/domain/services/wake-up-admission';
+import {
+  type NextWakeUp,
+  WakeUpAdmission,
+} from '@agents/domain/services/wake-up-admission';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import type { WakeUpLane } from '@agents/domain/value-objects/wake-up-lane';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 
-/** Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling. */
+/** Lets the wake-ups of an agent go in the order of WakeUpAdmission, as long as a lane is free and there is room under its ceiling. */
 export class AdmitWakeUps {
   constructor(
     private readonly agents: AgentRepository,
@@ -19,15 +23,9 @@ export class AdmitWakeUps {
     private readonly clock: ClockPort,
   ) {}
 
-  /** Changes nothing when none waits or one is in flight, so it can run again at any time. */
+  /** Changes nothing when none that waits may go, so it can run again at any time. */
   async next(agentId: AgentId): Promise<void> {
-    if (await this.wakeUps.inFlightOf(agentId)) {
-      return;
-    }
-
-    const waiting = WakeUpAdmission.nextOf(
-      await this.wakeUps.waitingOf(agentId),
-    );
+    const waiting = (await this.nextOf(agentId))?.wakeUp;
     const agent = waiting && (await this.agents.withId(agentId));
 
     if (!agent) {
@@ -53,7 +51,7 @@ export class AdmitWakeUps {
       case 'yes':
         await this.turn(
           waiting,
-          (one, at) => one.admit(at),
+          (one, at, lane) => one.admit(lane, at),
           (one, at) => this.mayGo(one, at),
         );
         return;
@@ -67,9 +65,16 @@ export class AdmitWakeUps {
         await this.next(agentId);
         return;
       case 'not-yet':
-        // The price of the run in flight brings it here again.
+        // The price of a run in flight brings it here again. What comes after it needs as much room at least.
         return;
     }
+  }
+
+  private async nextOf(agentId: AgentId): Promise<NextWakeUp | null> {
+    return WakeUpAdmission.nextOf(
+      await this.wakeUps.waitingOf(agentId),
+      await this.wakeUps.inFlightOf(agentId),
+    );
   }
 
   // Looks at the room anew each time, also when an earlier look reserved something and the wake-up did not go then.
@@ -153,23 +158,24 @@ export class AdmitWakeUps {
   }
 
   // Judged: as it was when it was looked at. When that changed, its room did, or another one goes next, it looks again.
+  // Once it had its turn, another lane may still be free for the one after it.
   private async turn(
     judged: WakeUp,
-    turn: (waiting: WakeUp, at: Date) => WakeUp,
+    turn: (waiting: WakeUp, at: Date, lane: WakeUpLane) => WakeUp,
     stillMay: (waiting: WakeUp, at: Date) => Promise<boolean> = async () =>
       true,
   ): Promise<void> {
     const agentId = judged.agent.id;
-    const changed = await this.transaction.inTransaction(async () => {
+    const looksAgain = await this.transaction.inTransaction(async () => {
       await this.wakeUps.lockOf(agentId);
 
-      const waiting = WakeUpAdmission.nextOf(
-        await this.wakeUps.waitingOf(agentId),
-      );
+      const next = await this.nextOf(agentId);
 
-      if (!waiting || (await this.wakeUps.inFlightOf(agentId))) {
+      if (!next) {
         return false;
       }
+
+      const { wakeUp: waiting, lane } = next;
 
       if (!waiting.id.equals(judged.id) || waiting.version !== judged.version) {
         return true;
@@ -181,12 +187,12 @@ export class AdmitWakeUps {
         return true;
       }
 
-      await this.wakeUps.save(turn(waiting, now));
+      await this.wakeUps.save(turn(waiting, now, lane));
 
-      return false;
+      return true;
     });
 
-    if (changed) {
+    if (looksAgain) {
       await this.next(agentId);
     }
   }

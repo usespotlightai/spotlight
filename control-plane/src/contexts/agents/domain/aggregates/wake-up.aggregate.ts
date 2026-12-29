@@ -10,6 +10,10 @@ import {
 import { WAKE_UP_LIFECYCLE } from '@agents/domain/lifecycles/wake-up.lifecycle';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import {
+  OTHER_LANE,
+  type WakeUpLane,
+} from '@agents/domain/value-objects/wake-up-lane';
 import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type {
   WakeUpCancellation,
@@ -27,6 +31,8 @@ interface Props {
   readonly place: WakeUpPlace;
   readonly causes: readonly WakeUpCause[];
   readonly state: WakeUpState;
+  // Until it is let go, it has none of its own yet.
+  readonly lane: WakeUpLane;
   // Its newest run. Work replaces one that a person's message overtook.
   readonly runId: RunId | null;
   readonly outcome: WakeUpResult | null;
@@ -59,6 +65,7 @@ export class WakeUp extends EventRecorder {
       place: input.place,
       causes: [input.cause],
       state: 'waiting',
+      lane: OTHER_LANE,
       runId: null,
       outcome: null,
       requestedAt: input.at,
@@ -115,7 +122,7 @@ export class WakeUp extends EventRecorder {
     // Less holds it back than before, or nothing, so somebody must look at it again.
     if (
       (cause.isByPerson && !this.isAnswer) ||
-      (!cause.isOwnWork && this.isOwnWork)
+      (cause.isQuestion && !this.hasQuestion)
     ) {
       joined.record(new WakeUpRequested(this.id, this.agent, at));
     }
@@ -123,8 +130,9 @@ export class WakeUp extends EventRecorder {
     return joined;
   }
 
-  admit(at: Date): WakeUp {
+  admit(lane: WakeUpLane, at: Date): WakeUp {
     const admitted = this.with({
+      lane,
       state: WAKE_UP_LIFECYCLE.next('admit', this.state),
       movedAt: at,
     });
@@ -321,6 +329,10 @@ export class WakeUp extends EventRecorder {
 
   get state(): WakeUpState {
     return this.props.state;
+  }
+
+  get lane(): WakeUpLane {
+    return this.props.lane;
   }
 
   get runId(): RunId | null {

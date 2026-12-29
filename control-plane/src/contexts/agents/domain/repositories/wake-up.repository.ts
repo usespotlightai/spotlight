@@ -22,7 +22,8 @@ export interface WakeUpRepository {
   // At most one in each queue, oldest first.
   waitingOf(agentId: AgentId): Promise<readonly WakeUp[]>;
 
-  inFlightOf(agentId: AgentId): Promise<WakeUp | null>;
+  // At most one in each lane.
+  inFlightOf(agentId: AgentId): Promise<readonly WakeUp[]>;
 
   // Admitted or started last before this moment, oldest first, and those after the last one that was read.
   inFlightSince(

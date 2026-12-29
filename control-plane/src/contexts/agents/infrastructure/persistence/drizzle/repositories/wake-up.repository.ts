@@ -62,6 +62,7 @@ const rehydrated = (
     }),
     causes,
     state: row.state,
+    lane: row.lane,
     runId: row.runId === null ? null : RunId.of(row.runId),
     outcome: row.outcome,
     requestedAt: row.requestedAt,
@@ -125,8 +126,8 @@ export class DrizzleWakeUps implements WakeUpRepository {
     );
   }
 
-  inFlightOf(agentId: AgentId): Promise<WakeUp | null> {
-    return this.first(
+  inFlightOf(agentId: AgentId): Promise<readonly WakeUp[]> {
+    return this.oldestFirst(
       and(
         eq(wakeUp.agentId, agentId.value),
         inArray(wakeUp.state, [...IN_FLIGHT]),
@@ -186,6 +187,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
   private async stored(saved: WakeUp): Promise<void> {
     const progress = {
       state: saved.state,
+      lane: saved.lane,
       runId: saved.runId?.value ?? null,
       outcome: saved.outcome,
       movedAt: saved.movedAt,

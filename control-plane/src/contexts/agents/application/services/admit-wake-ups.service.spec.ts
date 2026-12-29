@@ -12,6 +12,7 @@ import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import {
   causeOf,
   JUNO,
@@ -163,6 +164,98 @@ describe('AdmitWakeUps', () => {
     await next();
     expect(wakeUps.state('wake_3')).toBe('admitted');
     expect(wakeUps.state('wake_1')).toBe('waiting');
+  });
+
+  it('lets three questions go at once, and one other beside them', async () => {
+    const { wakeUps, spends, next } = begun();
+    const aside = (id: string, minutes: number) =>
+      wakeUps.waiting(
+        id,
+        minutesAfter(minutes),
+        causeOf(id, 'task-asked'),
+        WakeUpPlace.question(id),
+      );
+
+    await aside('question_1', 0);
+    await aside('question_2', 1);
+    await aside('question_3', 2);
+    await aside('question_4', 3);
+    await wakeUps.waiting('wake_1', minutesAfter(4));
+    await next();
+
+    expect(
+      wakeUps.stored
+        .filter((each) => each.state === 'admitted')
+        .map((each) => [each.id.value, each.lane]),
+    ).toEqual([
+      ['question_1', 1],
+      ['question_2', 2],
+      ['question_3', 3],
+      ['wake_1', 0],
+    ]);
+    expect(wakeUps.state('question_4')).toBe('waiting');
+    expect(spends.charges).toHaveLength(4);
+  });
+
+  it('counts a question that a server of an older release let go as the other work', async () => {
+    const { wakeUps, next } = begun();
+    const question = await wakeUps.waiting(
+      'question_1',
+      NOON,
+      causeOf('question_1', 'task-asked'),
+      WakeUpPlace.question('question_1'),
+    );
+
+    await wakeUps.port.save(question.admit(0, NOON));
+    await wakeUps.waiting(
+      'question_2',
+      NOON,
+      causeOf('question_2', 'task-asked'),
+      WakeUpPlace.question('question_2'),
+    );
+    await wakeUps.waiting('wake_1');
+    await next();
+
+    expect(wakeUps.state('question_2')).toBe('admitted');
+    expect(wakeUps.state('wake_1')).toBe('waiting');
+  });
+
+  it('works on one thing at a time in each chat', async () => {
+    const { wakeUps, next } = begun();
+
+    await wakeUps.waiting('wake_1');
+    await next();
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('asked', 'task-asked'),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_2')).toBe('waiting');
+  });
+
+  it('lets only as many questions go as there is room for', async () => {
+    const { wakeUps, next } = begun(
+      juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+    );
+
+    for (const id of ['question_1', 'question_2', 'question_3']) {
+      await wakeUps.waiting(
+        id,
+        NOON,
+        causeOf(id, 'task-asked'),
+        WakeUpPlace.question(id),
+      );
+    }
+
+    await next();
+
+    expect(wakeUps.stored.map((each) => each.state)).toEqual([
+      'admitted',
+      'admitted',
+      'waiting',
+    ]);
   });
 
   it('gives a question the room that was reserved for one that it goes before', async () => {

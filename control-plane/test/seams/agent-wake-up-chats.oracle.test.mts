@@ -182,7 +182,7 @@ const admitted = (waking: Waking): WakeUpAdmittedIntegrationEvent => {
     }),
     at: NOW,
   })
-    .admit(NOW)
+    .admit(0, NOW)
     .pullEvents();
 
   for (const event of events) {

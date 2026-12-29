@@ -24,7 +24,7 @@ describe('AgentWakeUps', () => {
       place: WakeUpPlace.main,
       cause: causeOf('question', 'task-asked'),
       at: NOON,
-    }).admit(NOON);
+    }).admit(0, NOON);
     const save = vi.fn<WakeUpRepository['save']>(async () => {});
     const agentWakeUps = new AgentWakeUps(
       partial<RequestWakeUps>({}),

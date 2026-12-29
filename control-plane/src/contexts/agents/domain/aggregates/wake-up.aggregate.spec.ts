@@ -24,7 +24,7 @@ const waiting = () =>
     at: NOON,
   });
 
-const admitted = () => waiting().admit(minutesAfter(1));
+const admitted = () => waiting().admit(0, minutesAfter(1));
 
 const kinds = (wakeUp: WakeUp) => wakeUp.pullEvents().map((each) => each.kind);
 
@@ -62,6 +62,14 @@ describe('WakeUp', () => {
           .join(causeOf('again', 'task-asked'), NOON),
       ),
     ).toHaveLength(2);
+  });
+
+  it('asks to be looked at again when a question joins what a person asked for, as questions have lanes of their own', () => {
+    const tagged = waiting().join(causeOf('tag', 'task-tagged'), NOON);
+
+    expect(
+      kinds(tagged.join(causeOf('asked', 'task-asked'), NOON)),
+    ).toHaveLength(3);
   });
 
   it('never looks back in the same run as other work', () => {
@@ -158,7 +166,7 @@ describe('WakeUp', () => {
       place: WakeUpPlace.main,
       cause: causeOf('task-asked:task_1:3', 'task-asked'),
       at: NOON,
-    }).admit(NOON);
+    }).admit(0, NOON);
     const started = asked.start(FIRST, NOON);
 
     expect(

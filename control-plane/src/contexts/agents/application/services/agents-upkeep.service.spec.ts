@@ -45,7 +45,7 @@ const begun = (now: Date, facts: readonly RunFacts[] = [], agent = juno()) => {
     partial<LateQuestions>({ giveUp: async () => {} }),
   );
   const admitted = async (id: string, run?: string) => {
-    const wakeUp = (await wakeUps.waiting(id)).admit(NOON);
+    const wakeUp = (await wakeUps.waiting(id)).admit(0, NOON);
 
     await wakeUps.port.save(
       run === undefined ? wakeUp : wakeUp.start(RunId.of(run), NOON),
