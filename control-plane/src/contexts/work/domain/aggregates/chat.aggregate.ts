@@ -32,6 +32,7 @@ import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import { ProposalBecameTask } from '@work/domain/events/proposal-became-task.event';
@@ -726,9 +727,9 @@ export class Chat extends EventRecorder {
     return this.messages.some((message) => message.isNewsToAgent);
   }
 
-  // Its agent was to read something here and could not start. It does once it may start work again, unless a person's run reads it first.
+  // Its agent was to read something here and could not start. It does once it may start work again, unless the run after the one in progress reads it anyway.
   get isOwedWakeUp(): boolean {
-    return this.missedWakeUp && !this.wantsFollowUp;
+    return this.missedWakeUp && !(this.running && this.waitsForRun);
   }
 
   // Nobody wrote what the run in progress works on.
@@ -1308,11 +1309,16 @@ export class Chat extends EventRecorder {
     return told;
   }
 
-  /** Its agent could not start for what came in here. */
-  missWakeUp(): Chat {
-    return this.scope.hearsOfItsTasks && !this.missedWakeUp
-      ? this.with({ missedWakeUp: true })
-      : this;
+  /** Its agent could not start for what comes in here. That can arrive after this. */
+  missWakeUp(at: Date): Chat {
+    if (!this.scope.hearsOfItsTasks || this.missedWakeUp) {
+      return this;
+    }
+
+    const missed = this.with({ missedWakeUp: true });
+    missed.record(new ChatWakeUpMissed(this.id, this.workspaceId, at));
+
+    return missed;
   }
 
   woken(wakeUp: ChatWakeUp, at: Date): Chat {
@@ -1782,7 +1788,12 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    const acknowledged = this.with({ messages });
+    const acknowledged = this.with({
+      messages,
+      missedWakeUp:
+        this.missedWakeUp &&
+        (!this.holdsNews || messages.some((message) => message.isNewsToAgent)),
+    });
 
     acknowledged.record(
       new ChatMessagesAcknowledged(

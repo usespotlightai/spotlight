@@ -182,6 +182,7 @@ import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.even
 import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
+import type { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
@@ -354,6 +355,12 @@ export const workSubscribers = (reactions: {
     'work.follow-agent-active-again',
     [AGENT_ACTIVE_AGAIN, AGENT_REST_ENDED],
     (event) => reactions.agentChats.activeAgain(event),
+    { callsOut: true },
+  ),
+  subscribing<ChatWakeUpMissed>(
+    'work.ask-again-for-missed-wake-up',
+    ['chat.wake-up-missed'],
+    (event) => reactions.agentChats.missedWakeUp(event),
     { callsOut: true },
   ),
   subscribing<RoutineCancelledIntegrationEvent>(

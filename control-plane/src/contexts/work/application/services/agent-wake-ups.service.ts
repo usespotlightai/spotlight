@@ -125,7 +125,7 @@ export class AgentWakeUps {
 
     await this.transaction.inTransaction(async () => {
       const chat = await this.placeOf(event);
-      const owed = chat?.missWakeUp();
+      const owed = chat?.missWakeUp(this.clock.now());
 
       if (owed && owed !== chat) {
         await this.chats.save(owed);

@@ -17,6 +17,7 @@ import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { DispatchBriefed } from '@work/domain/events/dispatch-briefed.event';
 import { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
@@ -357,6 +358,7 @@ export const WORK_PAYLOAD_TYPES = [
   ChatApprovalAsked,
   ChatApprovalDecided,
   AgentWoken,
+  ChatWakeUpMissed,
   ChatPullRequestOpened,
   ChatMessageSent,
   ChatMessagesAcknowledged,

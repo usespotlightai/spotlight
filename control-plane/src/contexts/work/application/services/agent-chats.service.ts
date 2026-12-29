@@ -17,6 +17,7 @@ import type { DispatchChat } from '@work/application/services/dispatch-chat.serv
 import type { NamedAgents } from '@work/application/services/named-agents.service';
 import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -113,12 +114,25 @@ export class AgentChats {
 
     // It hears of a task where the task came from, so it can have missed something there too.
     for (const id of await this.chats.idsOwedWakeUpBy(agentId)) {
-      const chat = await this.chats.find(id);
-      const place = chat?.isOwedWakeUp ? placeOfTasksFrom(chat) : null;
+      await this.wakesIn(id, event.at);
+    }
+  }
 
-      if (place) {
-        await this.readsNews(agentId, place, `resumed:${event.at}:${id.value}`);
-      }
+  // The refusal can arrive after its agent went on. One that still may not start is refused again, and the chat waits for the next time.
+  async missedWakeUp(event: ChatWakeUpMissed): Promise<void> {
+    await this.wakesIn(event.chatId, event.at.toISOString());
+  }
+
+  private async wakesIn(id: ChatId, at: string): Promise<void> {
+    const chat = await this.chats.find(id);
+    const place = chat?.isOwedWakeUp ? placeOfTasksFrom(chat) : null;
+
+    if (chat?.scope.agent && place) {
+      await this.readsNews(
+        chat.scope.agent,
+        place,
+        `resumed:${at}:${id.value}`,
+      );
     }
   }
 

@@ -10,6 +10,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
@@ -184,7 +185,7 @@ describe('AgentChats', () => {
     ],
   ])('wakes up in %s where it missed a wake-up', async (_, scope, place) => {
     const { chats, answer, request } = chatsOf(false, [
-      chatIn(scope).missWakeUp(),
+      chatIn(scope).missWakeUp(NOW),
     ]);
     await chats.follow(JUNO);
     await answer();
@@ -194,6 +195,52 @@ describe('AgentChats', () => {
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls).toMatchObject([
       [{ place, cause: { key: `resumed:${AGAIN.at}:chat_2` } }],
+    ]);
+  });
+
+  // As when a run failed for good: the message waits, and nothing else starts the thread.
+  it('wakes up in a thread where a message of a person still waits', async () => {
+    const waiting = chatIn(ChatScope.thread(JUNO.id, MessagePosition.of(3)))
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('Which test was it?'),
+        at: NOW,
+      })
+      .missWakeUp(NOW);
+    const { chats, answer, request } = chatsOf(false, [waiting]);
+    await chats.follow(JUNO);
+    await answer();
+
+    expect(waiting.wantsFollowUp).toBe(true);
+
+    await chats.activeAgain(AGAIN);
+
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('asks again as soon as it missed a wake-up, as it may have gone on meanwhile', async () => {
+    const missed = chatIn(
+      ChatScope.thread(JUNO.id, MessagePosition.of(3)),
+    ).missWakeUp(NOW);
+    const events = missed
+      .pullEvents()
+      .filter((event) => event instanceof ChatWakeUpMissed);
+    const { chats, request } = chatsOf(false, [missed]);
+
+    expect(events).toHaveLength(1);
+    expect(missed.missWakeUp(NOW).pullEvents()).toEqual([]);
+
+    for (const event of events) {
+      await chats.missedWakeUp(event);
+    }
+
+    expect(request.mock.calls).toMatchObject([
+      [
+        {
+          place: { kind: 'thread', chatId: 'chat_2' },
+          cause: { key: `resumed:${NOW.toISOString()}:chat_2` },
+        },
+      ],
     ]);
   });
 

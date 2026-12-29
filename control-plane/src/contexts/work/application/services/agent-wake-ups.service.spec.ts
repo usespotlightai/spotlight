@@ -49,6 +49,27 @@ const idle = () =>
       endedAt: NOW,
     }).chat;
 
+const idleThread = () =>
+  Chat.startThread({
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    startedBy: UserId.of('user_ada'),
+    agent: AgentId.of('agent_juno'),
+    startedFrom: MessagePosition.of(3),
+    harness: HarnessId.of('claude-code'),
+    body: ChatMessageBody.of('Which test was it?'),
+    lines: [],
+    now: NOW,
+    newId: () => 'chat_2',
+  })
+    .assignRun(RunId.of('run_1'), NOW, setup)
+    .runEnded(RunId.of('run_1'), {
+      session: HarnessSession.of('session_1'),
+      claimedBy: null,
+      lastWordsAt: null,
+      endedAt: NOW,
+    }).chat;
+
 const admitted = (
   place: WakeUpAdmittedIntegrationEvent['place'],
 ): WakeUpAdmittedIntegrationEvent => ({
@@ -104,6 +125,27 @@ const wakeUpsOf = (initial: Chat | null) => {
 };
 
 describe('AgentWakeUps', () => {
+  it('misses nothing more once a message of a person took the news along', () => {
+    const working = idleThread()
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('And why?'),
+        at: NOW,
+      })
+      .assignRun(RUN, NOW, setup)
+      .noted(ChatMessageBody.of('Ada stopped the run'), NOW)
+      .missWakeUp(NOW)
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('Anything new?'),
+        at: NOW,
+      });
+    const last = MessagePosition.of(working.messages.length - 1);
+
+    expect(working.missedWakeUp).toBe(true);
+    expect(working.acknowledgeUpTo(RUN, last, NOW).missedWakeUp).toBe(false);
+  });
+
   it.each([
     ['task-ended', true],
     ['resumed', true],
@@ -112,25 +154,7 @@ describe('AgentWakeUps', () => {
   ] as const)(
     'keeps in a thread that the agent missed a wake-up: %s, %s',
     async (kind, missed) => {
-      const thread = Chat.startThread({
-        workspaceId: WorkspaceId.of('ws_1'),
-        teamId: TeamId.of('team_1'),
-        startedBy: UserId.of('user_ada'),
-        agent: AgentId.of('agent_juno'),
-        startedFrom: MessagePosition.of(3),
-        harness: HarnessId.of('claude-code'),
-        body: ChatMessageBody.of('Which test was it?'),
-        lines: [],
-        now: NOW,
-        newId: () => 'chat_2',
-      })
-        .assignRun(RunId.of('run_1'), NOW, setup)
-        .runEnded(RunId.of('run_1'), {
-          session: HarnessSession.of('session_1'),
-          claimedBy: null,
-          lastWordsAt: null,
-          endedAt: NOW,
-        }).chat;
+      const thread = idleThread();
       const { waking, chat } = wakeUpsOf(thread);
       const { trust: _, ...event } = admitted({
         kind: 'thread',

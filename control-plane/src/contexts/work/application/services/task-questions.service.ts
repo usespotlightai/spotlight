@@ -247,7 +247,7 @@ export class TaskQuestions {
   private async missed(task: Task, agent: AgentId): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const origin = await this.originOf(task, agent);
-      const owed = origin?.missWakeUp();
+      const owed = origin?.missWakeUp(this.clock.now());
 
       if (owed && owed !== origin) {
         await this.chats.save(owed);

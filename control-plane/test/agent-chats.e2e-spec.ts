@@ -564,7 +564,7 @@ describe('the chats of an agent', () => {
 
     expect(await chats.idsOwedWakeUpBy(agent)).toEqual([]);
 
-    await chats.save(present(await chats.find(thread.id)).missWakeUp());
+    await chats.save(present(await chats.find(thread.id)).missWakeUp(NOW));
 
     expect(await chats.idsOwedWakeUpBy(agent)).toEqual([thread.id]);
 
