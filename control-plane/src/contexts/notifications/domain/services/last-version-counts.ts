@@ -27,9 +27,21 @@ export const LastVersionCounts = {
     );
   },
 
-  // It noted when the item last moved, which is never before it asked. So only a later time is a new question.
+  // It noted when the item last moved, so only a later time is news. Nothing is as long as the item has not moved since: a
+  // clock behind that of the failure may have written the last note. A server that also noted when the item asked has told of
+  // that question, and of no other.
   hasAskedSince(now: InboxSighting, last: InboxAnnouncement): boolean {
-    return now.askedAt.getTime() > last.movedAt.getTime();
+    const noted = Math.max(
+      now.movedAt.getTime(),
+      last.askedAt === null ? 0 : now.askedAt.getTime(),
+    );
+
+    return (
+      (noted !== last.movedAt.getTime() &&
+        now.toldAt.getTime() > last.movedAt.getTime()) ||
+      (last.askedAt !== null &&
+        now.askedAt.getTime() !== last.askedAt.getTime())
+    );
   },
 
   // It forgets a question that somebody has opened, so of one that was opened before its count nobody knows whether it was

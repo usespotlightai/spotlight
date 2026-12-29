@@ -2,7 +2,7 @@ import type { Progress } from '@work/domain/value-objects/progress';
 
 export const AGENT_MOODS = [
   'idle',
-  'thinking',
+  'queued',
   'working',
   'waiting',
   'stuck',
@@ -37,7 +37,7 @@ export const agentMood = (facts: AgentMoodFacts, now: Date): AgentMood => {
   }
 
   if (facts.runs.length > 0) {
-    return 'thinking';
+    return 'queued';
   }
 
   if (facts.asksSomebody) {

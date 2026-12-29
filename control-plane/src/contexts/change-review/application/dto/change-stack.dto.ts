@@ -3,7 +3,7 @@ import { ANSWER_GRADINGS } from '@change-review/domain/lifecycles/question-answe
 import type { UncheckedFiles } from '@change-review/domain/services/unchecked-files';
 import type { SkipCode } from '@change-review/domain/value-objects/stack-check.vo';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
-import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
+import { RUN_WAIT_REASON_FACTS } from '@runs/application/ports/run-facts.port';
 
 export const CHANGE_STACK_STATE_NAMES = CHANGE_STACK_STATES;
 
@@ -135,6 +135,30 @@ export interface StackCheckDto {
   readonly layers: readonly CheckedStepDto[];
 }
 
+// What a stack still drafting waits for: a runner for its session, as Runs says why a run waits, the draft of another stack of the same change, or its next try.
+export const STACK_WAIT_REASON_NAMES = [
+  ...RUN_WAIT_REASON_FACTS,
+  'shared-draft',
+  'next-try',
+] as const;
+
+export interface StackWaitDto {
+  readonly reason: (typeof STACK_WAIT_REASON_NAMES)[number];
+  // Until when, where that is known: for a usage limit, a rejected credential and the next try.
+  readonly until: string | null;
+  // When Spotlight stops waiting, set in place of `until` where the hold on a harness ends later than that.
+  readonly stopsAt: string | null;
+  // Set for hosts-offline.
+  readonly quiet: {
+    readonly hosts: readonly string[];
+    readonly since: string | null;
+  } | null;
+  // Set for image-unavailable.
+  readonly image: string | null;
+  // The held harness, or the one that no online host has.
+  readonly harness: string | null;
+}
+
 export interface ChangeStackDto {
   readonly id: string;
   readonly repository: string | null;
@@ -148,8 +172,8 @@ export interface ChangeStackDto {
   readonly check: StackCheckDto | null;
   readonly runId: string | null;
   readonly push: PushOriginDto | null;
-  // What a stack still drafting waits for: the hold on the harness that drafts it, at a usage limit or for a rejected credential (R11-P3-4, R11-P3-14).
-  readonly waiting: HarnessHoldContract | null;
+  // Null when it does not wait, as while a session drafts it.
+  readonly waitsFor: StackWaitDto | null;
   // Since when a stack still drafting waits for the session that drafts it. After `MAX_WAIT_MS` it stops waiting.
   readonly awaitingDraftSince: string | null;
   // Whether the person who reads it may ask for one more session, after it failed.
@@ -199,4 +223,5 @@ export interface LatestChangeStackDto {
   readonly checkStatus: (typeof STACK_CHECK_STATUS_NAMES)[number] | null;
   readonly added: number;
   readonly removed: number;
+  readonly waitsFor: StackWaitDto | null;
 }

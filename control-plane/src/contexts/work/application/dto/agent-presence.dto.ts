@@ -1,6 +1,4 @@
-import { AGENT_MOODS, type AgentMood } from '@work/domain/services/agent-mood';
-
-export const AGENT_MOOD_NAMES = AGENT_MOODS;
+import type { AgentMood } from '@work/domain/services/agent-mood';
 
 export const WAITS_FOR_KINDS = ['you', 'person', 'team'] as const;
 

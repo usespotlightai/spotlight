@@ -1,5 +1,6 @@
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
+import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
@@ -25,6 +26,23 @@ const ITSELF = RoutineAuthor.of({ kind: 'agent', id: 'run_1' });
 const TASK = RoutineTask.of({ title: 'Look', instruction: 'Look at main.' });
 
 const ANNS_CHAT = WakeUpPlace.privateChat('chat_1', UserId.of('ann'));
+
+// So that a routine that asks forever fails its test, and does not hang it.
+const askedAtMost = (times: number, calendar: RoutineCalendar) => {
+  let asked = 0;
+
+  return {
+    nextAfter: (cron: string, timezone: string, from: Date): Date => {
+      asked += 1;
+
+      if (asked > times) {
+        throw new Error(`asked the calendar more than ${times} times`);
+      }
+
+      return calendar.nextAfter(cron, timezone, from);
+    },
+  };
+};
 
 const turn = (number: number) =>
   causeOf(`routine:routine_1:${number}`, 'follow-up');
@@ -129,6 +147,48 @@ describe('Routine', () => {
     expect(late.turns).toBe(1);
   });
 
+  it.each([
+    [
+      'a time that has passed',
+      (_cron: string, _timezone: string, from: Date) =>
+        new Date(from.getTime() - 1),
+    ],
+    [
+      'the moment it was asked for',
+      (_cron: string, _timezone: string, from: Date) => from,
+    ],
+    ['no time at all', () => new Date(NaN)],
+  ])('is not due at once when the calendar answers with %s', (_, nextAfter) => {
+    const calendar = askedAtMost(100, { nextAfter });
+    const taken = repeating().takeTurn(true, minutesAfter(1), calendar);
+
+    const resumed = after(repeating(), 'failed', 'failed', 'failed').resume(
+      NOON,
+      calendar,
+    );
+
+    expect(resumed.nextDueAt).toEqual(minutesAfter(24 * 60));
+    expect(taken.turns).toBe(1);
+    expect(taken.nextDueAt?.getTime()).toBeGreaterThan(
+      minutesAfter(24 * 60).getTime(),
+    );
+  });
+
+  it('goes on a day later when the calendar was wrong only once', () => {
+    let asked = 0;
+    const nextAfter = (from: Date): Date => {
+      asked += 1;
+
+      return asked === 1 ? from : new Date(from.getTime() + 60_000);
+    };
+
+    expect(
+      repeating().takeTurn(true, minutesAfter(1), {
+        nextAfter: (_cron, _timezone, from) => nextAfter(from),
+      }).nextDueAt,
+    ).toEqual(minutesAfter(24 * 60 + 2));
+  });
+
   it('gives a follow-up its turn back when the agent was stopped first', () => {
     const lost = followUp()
       .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
@@ -138,6 +198,19 @@ describe('Routine', () => {
     expect(lost.nextDueAt?.getTime()).toBeGreaterThan(
       minutesAfter(10).getTime(),
     );
+  });
+
+  it('knows the turn that a follow-up ended with, and not one that it got back', () => {
+    const taken = followUp().takeTurn(true, minutesAfter(10), EVERY_MINUTE);
+    const back = taken.loseTurn(turn(1), minutesAfter(10));
+    const again = back.takeTurn(true, minutesAfter(11), EVERY_MINUTE);
+    const routine = repeating().takeTurn(true, minutesAfter(1), EVERY_MINUTE);
+
+    expect(taken.endedWith(turn(1))).toBe(true);
+    expect(back.endedWith(turn(1))).toBe(false);
+    expect(again.endedWith(turn(1))).toBe(false);
+    expect(again.endedWith(turn(2))).toBe(true);
+    expect(routine.endedWith(turn(1))).toBe(false);
   });
 
   it('gives no turn back twice, or after a later one', () => {
@@ -272,6 +345,21 @@ describe('Routine', () => {
     expect(kinds(same)).toEqual(['routine.changed']);
     expect(same.redeclare(waitsFor('Look again.'), 4, NOON, EVERY_MINUTE)).toBe(
       same,
+    );
+  });
+
+  it('says which time zone it does not know, also when it has no name', () => {
+    const calendar = {
+      nextAfter: () => {
+        throw new Error('Invalid timezone.');
+      },
+    };
+
+    expect(() =>
+      RoutineSchedule.repeating('0 9 * * *', 'Mars/Base', calendar),
+    ).toThrow(/^Mars\/Base isn’t a known time zone/);
+    expect(() => RoutineSchedule.repeating('0 9 * * *', ' ', calendar)).toThrow(
+      /^An empty name isn’t a known time zone/,
     );
   });
 

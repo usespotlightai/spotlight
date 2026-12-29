@@ -962,6 +962,82 @@ const unsettledReplayEntries = async () =>
     )
     .orderBy(schema.replayEntry.replayId, schema.replayEntry.position);
 
+// The work that settles entries: the events still to deliver, in turn or again after a failure, and the judgings.
+const workToCome = async () => {
+  const [deliveries, judgings] = await Promise.all([
+    db
+      .select({
+        event: schema.eventOutbox.kind,
+        eventId: schema.eventDelivery.eventId,
+        subscriber: schema.eventDelivery.subscriber,
+        tries: schema.eventDelivery.attempts,
+        dueAt: schema.eventDelivery.dueAt,
+        givenUpAt: schema.eventDelivery.deadLetteredAt,
+        lastError: schema.eventDelivery.lastError,
+      })
+      .from(schema.eventDelivery)
+      .innerJoin(
+        schema.eventOutbox,
+        eq(schema.eventOutbox.id, schema.eventDelivery.eventId),
+      )
+      .where(isNull(schema.eventDelivery.deliveredAt))
+      .orderBy(schema.eventDelivery.eventId, schema.eventDelivery.subscriber),
+    db
+      .select({
+        runId: schema.changeJudging.runId,
+        judging: schema.changeJudging.attempt,
+        tries: schema.changeJudging.jobAttempts,
+        dueAt: schema.changeJudging.jobDueAt,
+      })
+      .from(schema.changeJudging)
+      .where(eq(schema.changeJudging.pending, true))
+      .orderBy(schema.changeJudging.runId, schema.changeJudging.attempt),
+  ]);
+
+  return { deliveries, judgings };
+};
+
+type WorkToCome = Awaited<ReturnType<typeof workToCome>>;
+
+const plannedTries = ({ deliveries, judgings }: WorkToCome): Date[] => [
+  ...deliveries.flatMap((each) =>
+    each.givenUpAt === null ? [each.dueAt] : [],
+  ),
+  ...judgings.flatMap((each) => each.dueAt ?? []),
+];
+
+const LINES_SHOWN = 10;
+
+const linesOf = (what: string, rows: readonly object[]): string[] => [
+  `${what}: ${rows.length}`,
+  ...rows.slice(0, LINES_SHOWN).map((each) => `  ${JSON.stringify(each)}`),
+];
+
+const neverSettled = async (
+  open: Awaited<ReturnType<typeof unsettledReplayEntries>>,
+  { deliveries, judgings }: WorkToCome,
+): Promise<Error> => {
+  const runs = await Promise.all(
+    open.slice(0, LINES_SHOWN).map(async (each) => ({
+      ...each,
+      run: nonEmpty(each.runId)
+        ? ((await runRowOf(each.runId))?.state ?? 'gone')
+        : null,
+    })),
+  );
+  // Those that failed say most.
+  const failedFirst = [...deliveries].sort((a, b) => b.tries - a.tries);
+
+  return new Error(
+    [
+      'the replay entries never settled',
+      ...linesOf('open entries', [...runs, ...open.slice(LINES_SHOWN)]),
+      ...linesOf('events to deliver', failedFirst),
+      ...linesOf('judgings to do', judgings),
+    ].join('\n'),
+  );
+};
+
 const REPLAY_STARTS = [
   'replays.start-planned-search-replays',
   'replays.start-replay-of-started-check',
@@ -1076,8 +1152,11 @@ const settled = async (): Promise<boolean> => {
     if (open.length === 0) {
       return true;
     }
-    if (!waitsOnFor(open)) {
-      throw new Error('the replay entries never settled');
+
+    const work = await workToCome();
+
+    if (!waitsOnFor({ open, work }, plannedTries(work))) {
+      throw await neverSettled(open, work);
     }
 
     await new Promise((resolve) => setTimeout(resolve, SETTLE_PAUSE_MS));

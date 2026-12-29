@@ -98,6 +98,7 @@ import {
 } from '@work/domain/services/conversation-audience';
 import {
   type Conversation,
+  failuresSinceTurnedIn,
   lastAskIn,
   notesIn,
   openAskIn,
@@ -1105,6 +1106,17 @@ export class Task extends EventRecorder {
           .reverse()
           .find((note) => note.failure !== null)
       : undefined;
+  }
+
+  private toldSinceTurned(failure: TaskFailure): boolean {
+    const open = this.trail.open;
+
+    return (
+      open !== null &&
+      failuresSinceTurnedIn(notesIn(open, this.notes)).some((each) =>
+        each.sameAs(failure),
+      )
+    );
   }
 
   private turnedToPeopleSince(earlier: TaskNote): boolean {
@@ -4180,7 +4192,14 @@ export class Task extends EventRecorder {
     const earlier = stopped.openFailure;
     const comesAgain =
       stopped.awaitingReview && earlier?.failure?.sameAs(failure) === true;
-    const free = comesAgain ? stopped.lastAskUnread() : stopped;
+    // It has happened since people were last asked, with another failure in between, so they know of it. Hooks that fail in
+    // turn would otherwise ask them without an end.
+    const comesInTurn =
+      stopped.awaitingReview && !comesAgain && stopped.toldSinceTurned(failure);
+    const free =
+      stopped.awaitingReview && !comesInTurn
+        ? stopped.lastAskUnread()
+        : stopped;
 
     // Counted on its own note while that is the last that people heard. After a later question, or once somebody opened the
     // conversation again, it is said again.

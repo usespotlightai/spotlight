@@ -182,6 +182,7 @@ const pieceOf = (facts: PartFacts, follows: boolean): Piece => {
       unreadSince:
         facts.unreadSince === null ? null : new Date(facts.unreadSince),
       arrivedAt: new Date(facts.arrivedAt),
+      toldAt: new Date(facts.arrivedAt),
       interactedAt: new Date(facts.interactedAt),
       resolvedAt: facts.resolvedAt === null ? null : new Date(facts.resolvedAt),
       // Also said of what is closed, which nobody can resolve again.

@@ -237,7 +237,7 @@ export class ArrivalLedger
       }
 
       return (
-        ArrivalLedger.isFresh(each.askedAt, input.readAt) ||
+        ArrivalLedger.isFresh(each.toldAt, input.readAt) ||
         (!each.standsIn &&
           watched.has(
             watcherKey(each.person.value, each.teamId?.value ?? null),
@@ -258,6 +258,7 @@ export class ArrivalLedger
         person: each.person.value,
         itemId: each.itemId,
         askedAt: each.askedAt,
+        toldAt: each.toldAt,
         movedAt: each.movedAt,
         opened: each.opened,
       })),
@@ -276,7 +277,7 @@ export class ArrivalLedger
           each.kind,
           each.title,
           each.summary,
-          each.askedAt,
+          each.toldAt,
         ),
       );
     }
@@ -292,9 +293,9 @@ export class ArrivalLedger
   ): boolean {
     return (
       (last.opened && !now.opened) ||
-      (last.askedAt === null
+      (last.toldAt === null
         ? LastVersionCounts.hasAskedSince(now, last)
-        : now.askedAt.getTime() !== last.askedAt.getTime())
+        : now.toldAt.getTime() !== last.toldAt.getTime())
     );
   }
 
@@ -303,7 +304,7 @@ export class ArrivalLedger
     return (
       LastVersionCounts.mayHaveForgotten(item, this.state) &&
       this.state.sightedAt !== null &&
-      !ArrivalLedger.isFresh(item.askedAt, this.state.sightedAt)
+      !ArrivalLedger.isFresh(item.toldAt, this.state.sightedAt)
     );
   }
 

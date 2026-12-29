@@ -1,6 +1,7 @@
 import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
+  JOB_BACKOFF_MS,
   JOB_LEASE_MS,
   MAX_JOB_ATTEMPTS,
   MAX_WAIT_MS,
@@ -52,6 +53,19 @@ describe('DraftingJob', () => {
     expect(asking.lease(LOST).askedAt).toBeNull();
     expect(waiting.scheduleRetry(LOST).askedAt).toBeNull();
     expect(waiting.scheduleRetry(NOON).lease(LOST).askedAt).toEqual(LOST);
+  });
+
+  it('waits a day for its session, from its first wait on or from when a server asks for it next', () => {
+    const rested = waiting.scheduleRetry(LOST);
+    const next = later(JOB_LEASE_MS + JOB_BACKOFF_MS);
+
+    expect(waiting.waitsUntil(LOST)).toEqual(later(MAX_WAIT_MS));
+    expect(waiting.lease(LOST).waitsUntil(LOST)).toEqual(later(MAX_WAIT_MS));
+    expect(asking.waitsUntil(NOON)).toEqual(later(MAX_WAIT_MS));
+    expect(DraftingJob.fresh().waitsUntil(NOON)).toEqual(later(MAX_WAIT_MS));
+    expect(rested.waitsUntil(LOST)).toEqual(
+      new Date(next.getTime() + MAX_WAIT_MS),
+    );
   });
 
   it('gives its try back when it steps back, and nothing of its day', () => {

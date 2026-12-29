@@ -36,6 +36,7 @@ const stack = (over: Partial<ChangeStack> = {}): ChangeStack => ({
   awaitingDraftSince: null,
   canGenerateAgain: false,
   waiting: null,
+  waitsFor: null,
   repository: null,
   state: 'ready',
   failure: null,

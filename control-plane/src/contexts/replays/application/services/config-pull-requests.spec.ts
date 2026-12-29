@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
   ConfigCommit,
@@ -71,6 +73,8 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryOutlook } from '@replays/domain/services/canary-route';
+import { withClaims } from '@replays/domain/services/judge-claim-block';
+import { claimOfTheme } from '@replays/domain/services/judge-claim-themes';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -1196,7 +1200,9 @@ describe('picking a search candidate', () => {
 });
 
 describe('opening the pull request of a judge proposal (DOP-65)', () => {
-  const proposing = async () => {
+  const proposing = async (
+    claim = 'The change adds a CHANGELOG.md entry describing it.',
+  ) => {
     const live = await liveFrom(suppliers.configs)();
     const proposal = JudgeProposal.start({
       id: JudgeProposalId.of('proposal_1'),
@@ -1215,7 +1221,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
       tightened: [],
       added: [
         {
-          claim: 'The change adds a CHANGELOG.md entry describing it.',
+          claim,
           themes: [
             {
               key: 'missing-changelog-entry',
@@ -1313,6 +1319,43 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     expect(configs.openings[0]?.body).toContain(
       '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
     );
+  });
+
+  it('counts as applied once its claim is live, also when people wrote the accents of the pattern separately', async () => {
+    const fingerprintOf = (block: StationBlock) =>
+      StationFingerprint.of(
+        createHash('sha256').update(JSON.stringify(block.value)).digest('hex'),
+      );
+
+    suppliers.configs.validate = async (_line, _station, block) =>
+      partial<Extract<ValidatedCandidate, { ok: true }>>({
+        ok: true,
+        fingerprint: fingerprintOf(StationBlock.of(block)),
+      });
+
+    const live = await proposing(
+      claimOfTheme(
+        'The change was made without adding a re\u0301sume\u0301 to the cafe\u0301 page.',
+      ),
+    );
+
+    await opening().processDue();
+    await closedOnHost(true);
+
+    expect(only()).toMatchObject({ current: 'merged', appliedAt: null });
+
+    // Terraform joins every accent of what it applies.
+    const claim = 'The change adds a résumé to the café page.';
+    const applied = withClaims(
+      live.block,
+      [...live.scoring.judge.claims, claim],
+      [claim],
+    );
+
+    liveIs(fingerprintOf(applied), applied.value);
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(only()).toMatchObject({ current: 'merged', appliedAt: now });
   });
 
   it('knows its pull request that an earlier try opened, merged and applied before Spotlight knew of it', async () => {
