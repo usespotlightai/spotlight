@@ -222,7 +222,7 @@ describe('search-conversation', () => {
   const MAIN = ChatId.of('chat_main');
   const searching = (
     scope: ChatScope,
-    findsOtherChatsUntil: Date | null = null,
+    findsFromElsewhereUntil: Date | null = null,
   ) => {
     const search = vi.fn<ChatRepliesPort['search']>(async () => [
       { at: NOW, authorId: 'user_ada', body: 'Friday' },
@@ -234,7 +234,7 @@ describe('search-conversation', () => {
           partial<Chat>({
             teamId: TeamId.of('team_1'),
             scope,
-            findsOtherChatsUntil,
+            findsFromElsewhereUntil,
           }),
       },
       {
@@ -323,12 +323,14 @@ describe('dismissed-proposals', () => {
         because: 'Too risky',
       },
     ]);
-    const answer = await new DismissedProposalsTool({ ofTeam }).call(
-      { ...context(), teamId: 'team_1' },
-      {},
-    );
+    const answer = await new DismissedProposalsTool(
+      {
+        find: async () => partial<Chat>({ findsFromElsewhereUntil: NOW }),
+      },
+      { ofTeam },
+    ).call({ ...context(), teamId: 'team_1' }, {});
 
-    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), 50);
+    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), NOW, 50);
     expect(answer).toEqual({
       proposals: [
         {

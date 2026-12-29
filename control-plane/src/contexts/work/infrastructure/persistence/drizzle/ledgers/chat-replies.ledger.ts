@@ -47,10 +47,20 @@ export class DrizzleChatReplies implements ChatRepliesPort {
       return [];
     }
 
+    // One condition for each time, as an agent can have thousands of threads.
+    const timeOf = ({ until }: SearchedChat) => until?.getTime() ?? null;
     const within = ({ chatId, at }: Said) =>
       or(
-        ...chats.map(({ id, until }) =>
-          and(eq(chatId, id.value), until ? lt(at, until) : undefined),
+        ...[...new Set(chats.map(timeOf))].map((time) =>
+          and(
+            inArray(
+              chatId,
+              chats
+                .filter((each) => timeOf(each) === time)
+                .map(({ id }) => id.value),
+            ),
+            time === null ? undefined : lt(at, new Date(time)),
+          ),
         ),
       );
     const written = await this.context.db

@@ -20,6 +20,7 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { AgentToolContext } from '@work/application/services/agent-tools/agent-tool';
+import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import {
@@ -49,8 +50,9 @@ const MAIN_STEPS = [
 const LATER_STEPS = [
   'is told',
   'hears a person',
-  // The main chat is told text from outside, and its agent speaks of it.
-  'reads and speaks',
+  // The main chat is told text from outside. Its agent speaks of it and proposes a task because of it, and a person
+  // dismisses that.
+  'reads, speaks and proposes in vain',
   // So does the agent in the thread of another question.
   'another question’s thread speaks',
   'the wake-up again',
@@ -65,11 +67,14 @@ const WORDS = [
   'other question, later',
 ] as const;
 
+const PROPOSALS = ['proposed before', 'proposed later'] as const;
+
 const PLACES = ['question', 'outside', 'private'] as const;
 
 type MainStep = (typeof MAIN_STEPS)[number];
 type LaterStep = (typeof LATER_STEPS)[number];
 type Words = (typeof WORDS)[number];
+type Proposal = (typeof PROPOSALS)[number];
 type Place = (typeof PLACES)[number];
 
 interface History {
@@ -133,6 +138,8 @@ const isLimitedAt = ({ place, before }: History): boolean =>
 interface Now {
   readonly may: readonly string[];
   readonly finds: readonly string[];
+  // What the team turned down.
+  readonly learns: readonly string[];
 }
 
 // What the run there may do, and whose words it finds, once the wake-up started it and after each later step.
@@ -145,7 +152,16 @@ const owed = (history: History): readonly Now[] => {
       ? ['main, before']
       : [],
   );
+  // Each time its agent works alone in the main chat, it also proposes a task there, and a person dismisses it.
+  const proposed = new Set<Proposal>(
+    before.includes('works alone') ? ['proposed before'] : [],
+  );
   const now = (): Now => ({
+    learns: PROPOSALS.filter(
+      (each) =>
+        proposed.has(each) &&
+        (each === 'proposed before' || place !== 'question' || forAPerson),
+    ),
     may: forAPerson ? ALL : alone,
     finds: WORDS.filter(
       (each) =>
@@ -166,8 +182,11 @@ const owed = (history: History): readonly Now[] => {
           said.add('here');
           break;
         case 'hears a person':
-        case 'reads and speaks':
           said.add('main, later');
+          break;
+        case 'reads, speaks and proposes in vain':
+          said.add('main, later');
+          proposed.add('proposed later');
           break;
         case 'another question’s thread speaks':
           said.add('other question, later');
@@ -217,6 +236,7 @@ const PLACED: Record<Place, WakeUpAdmittedIntegrationEvent['place']> = {
 const lived = async ({ place, before, later }: History) => {
   const chats = new Map<string, Chat>();
   const said: { chat: string; at: Date; words: Words }[] = [];
+  const proposals: { at: Date; title: Proposal }[] = [];
   let opened = false;
   let minute = 0;
   let runs = 0;
@@ -271,6 +291,13 @@ const lived = async ({ place, before, later }: History) => {
 
     if (step === 'hears a person' || step === 'works alone') {
       speaks('main', opened ? 'main, later' : 'main, before');
+    }
+
+    if (step === 'works alone') {
+      proposals.push({
+        at: now(),
+        title: opened ? 'proposed later' : 'proposed before',
+      });
     }
 
     switch (step) {
@@ -338,24 +365,43 @@ const lived = async ({ place, before, later }: History) => {
     }),
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
   );
+  const asking = (): AgentToolContext =>
+    partial<AgentToolContext>({
+      runId: present(there().currentRunId).value,
+      agentId: 'juno',
+      workspaceId: WORKSPACE.value,
+      chatId: there().id.value,
+      teamId: TEAM.value,
+      requester: null,
+    });
   const found = async (): Promise<readonly string[]> => {
     const answer = JSON.stringify(
-      await searching.call(
-        partial<AgentToolContext>({
-          runId: present(there().currentRunId).value,
-          agentId: 'juno',
-          workspaceId: WORKSPACE.value,
-          chatId: there().id.value,
-          teamId: TEAM.value,
-          requester: null,
-        }),
-        { words: 'friday' },
-      ),
+      await searching.call(asking(), { words: 'friday' }),
     );
 
     return WORDS.filter((each) => answer.includes(JSON.stringify(each)));
   };
+  const dismissed = new DismissedProposalsTool(
+    { find: async (id) => chats.get(id.value) ?? null },
+    {
+      ofTeam: async (_team, before) =>
+        proposals
+          .filter(({ at }) => !before || at < before)
+          .map(({ at, title }) => ({
+            title,
+            description: null,
+            dismissedAt: at,
+            because: null,
+          })),
+    },
+  );
+  const learned = async (): Promise<readonly string[]> => {
+    const answer = JSON.stringify(await dismissed.call(asking(), {}));
+
+    return PROPOSALS.filter((each) => answer.includes(JSON.stringify(each)));
+  };
   const seenNow = async (): Promise<Now> => ({
+    learns: await learned(),
     may: allowedIn(there()),
     finds: await found(),
   });
@@ -385,7 +431,7 @@ const lived = async ({ place, before, later }: History) => {
       case 'hears a person':
         await inMain(step);
         break;
-      case 'reads and speaks':
+      case 'reads, speaks and proposes in vain':
         await inMain('is told');
         await inMain('works alone');
         break;
@@ -405,17 +451,17 @@ oracleProperty({
   id: 'agent-chats-share-limits',
   law: {
     statement:
-      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. A run for a person finds all of it. A thread about something outside is always limited, and a private chat never is because of the main chat.',
+      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. The same goes for the proposals that the team turned down, wherever they were made. A run for a person finds all of it. A thread about something outside is always limited, and a private chat never is because of the main chat.',
     authority:
-      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsOtherChatsUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
+      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsFromElsewhereUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
     limits:
-      'One agent with one question, four tools, and runs in the main chat that end before the question comes. Of the other ways to read what a chat left behind, as artifacts, tasks and the notebook, nothing is said here. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
+      'One agent with one question, four tools, and runs in the main chat that end before the question comes. Of the other ways to read what a chat left behind, as artifacts, open tasks and the notebook, nothing is said here. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
   },
   owns: [
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.onAdmitted',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.trustIn',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasReadTextFromOutside',
-    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.findsOtherChatsUntil',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.findsFromElsewhereUntil',
   ],
   histories: HISTORIES,
   label: ({ place, before, later }) =>

@@ -121,7 +121,10 @@ export class SearchConversationTool extends AgentTool {
 
     return [
       { id, until: null },
-      ...others.map((each) => ({ id: each, until: chat.findsOtherChatsUntil })),
+      ...others.map((each) => ({
+        id: each,
+        until: chat.findsFromElsewhereUntil,
+      })),
     ];
   }
 }

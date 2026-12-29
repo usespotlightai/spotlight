@@ -2854,7 +2854,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));
       extensions.register(new StartTaskTool(ownTasks));
-      extensions.register(new DismissedProposalsTool(dismissed));
+      extensions.register(new DismissedProposalsTool(chats, dismissed));
 
       return extensions;
     },
