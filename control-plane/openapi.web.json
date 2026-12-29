@@ -4329,6 +4329,9 @@
           },
           "409": {
             "description": "The task has another assignee than the expected one"
+          },
+          "422": {
+            "description": "The assignee is not on the team, or no longer has access to the workspace"
           }
         },
         "summary": "Assign a task to a team member, or clear its assignee",
@@ -10524,6 +10527,12 @@
               ]
             }
           },
+          "suspendedAt": {
+            "type": "string",
+            "description": "When they were suspended or left. It is null for a member with access.",
+            "nullable": true,
+            "example": null
+          },
           "email": {
             "type": "string",
             "example": "ada@example.com"
@@ -10539,12 +10548,6 @@
             "type": "string",
             "description": "When they joined the workspace.",
             "example": "2026-09-12T09:00:00.000Z"
-          },
-          "suspendedAt": {
-            "type": "string",
-            "description": "When they were suspended or left. It is null for a member with access.",
-            "nullable": true,
-            "example": null
           },
           "mayBeSuspended": {
             "type": "boolean",
@@ -10568,10 +10571,10 @@
           "image",
           "role",
           "assignableRoles",
+          "suspendedAt",
           "email",
           "teams",
           "joinedAt",
-          "suspendedAt",
           "mayBeSuspended",
           "mayBeUnsuspended",
           "mayLeave"
@@ -10852,6 +10855,12 @@
                 "member"
               ]
             }
+          },
+          "suspendedAt": {
+            "type": "string",
+            "description": "When they were suspended or left. It is null for a member with access.",
+            "nullable": true,
+            "example": null
           }
         },
         "required": [
@@ -10859,7 +10868,8 @@
           "name",
           "image",
           "role",
-          "assignableRoles"
+          "assignableRoles",
+          "suspendedAt"
         ]
       },
       "AddTeamMemberRequestDto": {

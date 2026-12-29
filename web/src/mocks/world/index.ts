@@ -52,13 +52,13 @@ export type World = {
 
 const MEMBERS: Record<string, MemberResponseDto[]> = {
   [PLATFORM_ID]: [
-    { ...SAM, role: 'owner', assignableRoles: [] },
-    { ...MAYA, role: 'member', assignableRoles: ['admin'] },
-    { ...TOM, role: 'member', assignableRoles: ['admin'] },
+    { ...SAM, role: 'owner', assignableRoles: [], suspendedAt: null },
+    { ...MAYA, role: 'member', assignableRoles: ['admin'], suspendedAt: null },
+    { ...TOM, role: 'member', assignableRoles: ['admin'], suspendedAt: null },
   ],
   [GROWTH_ID]: [
-    { ...SAM, role: 'owner', assignableRoles: [] },
-    { ...PRIYA, role: 'admin', assignableRoles: ['member'] },
+    { ...SAM, role: 'owner', assignableRoles: [], suspendedAt: null },
+    { ...PRIYA, role: 'admin', assignableRoles: ['member'], suspendedAt: null },
   ],
 };
 

@@ -33,11 +33,13 @@ import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
+import { AssigneeWithoutAccessError } from '@work/domain/exceptions/assignee-without-access.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { InvalidTaskRevisionError } from '@work/domain/exceptions/invalid-task-revision.error';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { MoveDeniedError } from '@work/domain/exceptions/move-denied.error';
 import { NoRepositoryError } from '@work/domain/exceptions/no-repository.error';
+import { NotATeamMemberError } from '@work/domain/exceptions/not-a-team-member.error';
 import { NotOnTheTeamAskedError } from '@work/domain/exceptions/not-on-the-team-asked.error';
 import { NothingSaidError } from '@work/domain/exceptions/nothing-said.error';
 import { ReopenedByNobodyError } from '@work/domain/exceptions/reopened-by-nobody.error';
@@ -80,6 +82,7 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -1091,6 +1094,23 @@ describe('Task, what it is doing', () => {
         'task.assigned',
       ]);
       expect(assigned.assign(UserId.of('user_2'), members)).toBe(assigned);
+    });
+
+    it('stays with a suspended person who has it, and is given to no other', () => {
+      const ana = UserId.of('user_2');
+      const ben = UserId.of('user_3');
+      const members = TeamMembers.of([ana, ben]);
+      const assigned = added().giveTo(ana, members, TeamActors.of([ana, ben]));
+
+      expect(assigned.giveTo(ana, members, TeamActors.of([ben]))).toBe(
+        assigned,
+      );
+      expect(() => assigned.giveTo(ben, members, TeamActors.of([ana]))).toThrow(
+        AssigneeWithoutAccessError,
+      );
+      expect(() =>
+        assigned.giveTo(UserId.of('user_4'), members, everybodyActs),
+      ).toThrow(NotATeamMemberError);
     });
   });
 

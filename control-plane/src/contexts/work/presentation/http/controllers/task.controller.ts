@@ -968,6 +968,10 @@ export class TaskController {
     name: 'taskId',
     example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
   })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The assignee is not on the team, or no longer has access to the workspace',
+  })
   @ApiOkResponse({ type: TaskResponseDto })
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
   @HttpCode(HttpStatus.OK)
