@@ -59,9 +59,18 @@ export class ProposalWaits {
   }
 }
 
-export function useProposalWaits(): ProposalWaits {
-  const [waits] = useState(() => new ProposalWaits());
-  return waits;
+/** Of: the task or chat with the proposals. Their numbers say nothing about those of another one. */
+export function useProposalWaits(of: string): ProposalWaits {
+  const [kept, setKept] = useState(() => ({ of, waits: new ProposalWaits() }));
+
+  if (kept.of === of) {
+    return kept.waits;
+  }
+
+  const next = { of, waits: new ProposalWaits() };
+  setKept(next);
+
+  return next.waits;
 }
 
 export function useDismissalReason(

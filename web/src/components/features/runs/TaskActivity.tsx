@@ -69,7 +69,7 @@ export function TaskActivity({
   const { data: proposals = [] } = useTaskProposals(teamId, taskId);
   const { data: agentNotes = [] } = useAgentNotes(teamId, taskId);
   const agentAnswer = lastAgentAnswer(agentNotes);
-  const waits = useProposalWaits();
+  const waits = useProposalWaits(taskId);
   const proposalOf = (entry: TaskProposal) =>
     nonEmpty(slug) && nonEmpty(teamId) ? (
       <li key={`proposal-${entry.number}`} className="py-1.5">

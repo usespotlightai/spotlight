@@ -255,7 +255,7 @@ export class WakeUp extends EventRecorder {
     return this.causes.some((each) => each.isByPerson);
   }
 
-  /** Nobody waits for it. */
+  /** It only looks what completed tasks left behind. */
   get isLookBack(): boolean {
     return this.causes[0].isLookBack;
   }
