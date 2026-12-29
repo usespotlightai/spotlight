@@ -90,6 +90,7 @@ export interface RenewalRow {
 }
 
 export interface SkippedLookRow {
+  readonly reference: string;
   readonly because: LookSkippedReason;
   readonly tasks: readonly { readonly id: string; readonly title: string }[];
 }

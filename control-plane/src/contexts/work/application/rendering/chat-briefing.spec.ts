@@ -497,9 +497,13 @@ describe('ChatBriefing, for a named agent', () => {
 
   it('says which completed tasks the agent did not look at', () => {
     const chat = main().skippedLook(
-      SkippedLook.of('paused', [
-        { id: TaskId.of('task_1'), title: TaskTitle.of('Remove the login') },
-      ]),
+      SkippedLook.of({
+        reference: 'wake_1',
+        because: 'paused',
+        tasks: [
+          { id: TaskId.of('task_1'), title: TaskTitle.of('Remove the login') },
+        ],
+      }),
       NOW,
     );
     const told: unknown = expect.stringMatching(
@@ -512,6 +516,29 @@ describe('ChatBriefing, for a named agent', () => {
         .slice(-1)
         .map((message) => ChatBriefing.said(message, chat, new Map()).value),
     ).toEqual([told]);
+  });
+
+  it('says it once after a long pause, and names only the latest tasks', () => {
+    const chat = Array.from({ length: 300 }, (_, at) => at).reduce(
+      (told, at) =>
+        told.skippedLook(
+          SkippedLook.of({
+            reference: `wake_${at}`,
+            because: at < 150 ? 'paused' : 'at-ceiling',
+            tasks: [
+              { id: TaskId.of(`task_${at}`), title: TaskTitle.of('Old') },
+            ],
+          }),
+          NOW,
+        ),
+      main(),
+    );
+    const told = briefed(chat);
+
+    expect(told.split('You did not look')).toHaveLength(2);
+    expect(told).toContain('you were paused or you were at your monthly');
+    expect(told).toContain('- 280 earlier tasks\n- "Old" (task_280)');
+    expect(told).toContain('(task_299)');
   });
 
   describe('with text from outside', () => {

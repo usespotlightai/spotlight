@@ -15,12 +15,14 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const LOOK = 'team-task-ended';
 
-const keyOf = (task: TaskId): string => `${LOOK}:${task.value}`;
+// The same completion counts once. A task that is reopened and completed again can leave more behind.
+const keyOf = (task: TaskId, at: Date): string =>
+  `${LOOK}:${task.value}:${at.getTime()}`;
 
 const taskIn = (key: string): TaskId | null => {
-  const [kind, task] = key.split(':');
+  const [, task] = key.split(':');
 
-  return kind === LOOK && nonEmpty(task) ? TaskId.of(task) : null;
+  return nonEmpty(task) ? TaskId.of(task) : null;
 };
 
 /** Lets an agent look what a completed task leaves behind: the one that follows it, else the team's oldest. */
@@ -57,8 +59,7 @@ export class LookBackAtTasks {
       place: { kind: 'main' },
       cause: {
         kind: LOOK,
-        // Once for each task and agent, also when it is reopened and completed again.
-        key: keyOf(task.id),
+        key: keyOf(task.id, event.at),
         subject: task.title.value,
         instruction: `The team completed task ${task.id.value}. Read it with \`spotlight tools call open-tasks --task ${task.id.value}\`. It names its pull requests.`,
       },
@@ -68,7 +69,7 @@ export class LookBackAtTasks {
   /** The agent is paused or at its ceiling, so its chat says what it did not look at. */
   async onRefused(event: WakeUpRefusedIntegrationEvent): Promise<void> {
     const tasks = event.causes.flatMap((cause) => {
-      const id = taskIn(cause.key);
+      const id = cause.kind === LOOK ? taskIn(cause.key) : null;
 
       return id ? [{ id, title: TaskTitle.of(cause.subject) }] : [];
     });
@@ -80,7 +81,11 @@ export class LookBackAtTasks {
     await this.transaction.inTransaction(async () => {
       const main = await this.chats.mainOf(AgentId.of(event.agentId));
       const told = main?.skippedLook(
-        SkippedLook.of(event.because, tasks),
+        SkippedLook.of({
+          reference: event.wakeUpId,
+          because: event.because,
+          tasks,
+        }),
         this.clock.now(),
       );
 

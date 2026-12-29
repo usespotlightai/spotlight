@@ -319,7 +319,7 @@ export class ChatMessage {
     return new ChatMessage(
       input.position,
       'look-skipped',
-      ChatMessageBody.of(input.look.subject),
+      ChatMessageBody.cut(input.look.subject),
       input.at,
       null,
       null,

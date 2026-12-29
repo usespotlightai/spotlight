@@ -201,10 +201,6 @@ const toldBy = (
     return TaskEndings.told(message.taskEnding);
   }
 
-  if (message.skippedLook) {
-    return `${FROM_SPOTLIGHT}\n\n${SkippedLooks.told(message.skippedLook)}`;
-  }
-
   if (message.kind === 'decided') {
     return message.body.value;
   }
@@ -249,6 +245,32 @@ const words = (message: ChatMessage, chat: Chat, people: ChatPeople): string =>
     : [cameAt(message, chat), toldBy(message, chat, people)]
         .filter(Boolean)
         .join('\n\n');
+
+// The looks that it skipped are one message, in the place of the last.
+const allWords = (
+  messages: readonly ChatMessage[],
+  chat: Chat,
+  people: ChatPeople,
+): string[] => {
+  const skipped = messages.filter((message) => message.skippedLook !== null);
+  const last = skipped.slice(-1)[0];
+
+  return messages
+    .filter((message) => message.skippedLook === null || message === last)
+    .map((message) =>
+      message === last
+        ? [
+            cameAt(message, chat),
+            FROM_SPOTLIGHT,
+            SkippedLooks.told(
+              skipped.flatMap(({ skippedLook }) => skippedLook ?? []),
+            ),
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        : words(message, chat, people),
+    );
+};
 
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
@@ -318,7 +340,7 @@ export const ChatBriefing = {
       input.startedFrom ? startedFrom(input.startedFrom) : null,
       [
         '## Their messages',
-        ...messages.map((each) => words(each, input.chat, input.people)),
+        ...allWords(messages, input.chat, input.people),
       ].join('\n\n'),
       input.chat.purpose === 'summarizing' ? RenewalBriefing.request : null,
     ]
@@ -340,7 +362,7 @@ export const ChatBriefing = {
         message.kind === 'noted' || message.skippedLook ? FROM_SPOTLIGHT : null,
         nonEmpty(author) ? writtenBy(author) : null,
         message.skippedLook
-          ? SkippedLooks.told(message.skippedLook)
+          ? SkippedLooks.told([message.skippedLook])
           : message.body.value,
       ]
         .filter(Boolean)
@@ -363,7 +385,7 @@ export const ChatBriefing = {
 
     return [
       firstTraces ? Traced.reading : null,
-      ...delivered.map((each) => words(each, chat, people)),
+      ...allWords(delivered, chat, people),
     ]
       .filter(Boolean)
       .join('\n\n');

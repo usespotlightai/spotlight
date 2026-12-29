@@ -1203,13 +1203,9 @@ export class Chat extends EventRecorder {
     return told;
   }
 
-  // The next run reads it. It starts none. The same task is told of once.
+  // The next run reads it. It starts none. The same look is told of once.
   skippedLook(look: SkippedLook, at: Date): Chat {
-    const news = look.without(
-      this.messages.flatMap(({ skippedLook }) => skippedLook?.tasks ?? []),
-    );
-
-    if (!news) {
+    if (this.messages.some(({ skippedLook }) => skippedLook?.equals(look))) {
       return this;
     }
 
@@ -1218,7 +1214,7 @@ export class Chat extends EventRecorder {
         ...this.messages,
         ChatMessage.lookSkipped({
           position: this.nextPosition,
-          look: news,
+          look,
           at,
         }),
       ],

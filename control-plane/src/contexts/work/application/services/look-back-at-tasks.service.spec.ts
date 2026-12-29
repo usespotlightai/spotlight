@@ -61,6 +61,7 @@ const finished = async (
 const refused = async (
   causes: readonly (readonly [key: string, subject: string])[],
   times = 1,
+  opened = true,
 ) => {
   let main = Chat.openMain({
     workspaceId: LINE.workspaceId,
@@ -76,7 +77,7 @@ const refused = async (
     agentsOf([]),
     { request: async () => 'waiting' },
     {
-      mainOf: async () => main,
+      mainOf: async () => (opened ? main : null),
       save: async (chat) => {
         main = chat;
       },
@@ -95,7 +96,7 @@ const refused = async (
       place: { kind: 'main', reference: null },
       because: 'at-ceiling',
       causes: causes.map(([key, subject]) => ({
-        kind: 'team-task-ended',
+        kind: key.startsWith('routine') ? 'routine' : 'team-task-ended',
         key,
         subject,
         instruction: null,
@@ -113,7 +114,7 @@ const refused = async (
 };
 
 describe('LookBackAtTasks', () => {
-  it('wakes the oldest agent of the team in its team chat, once for each task', async () => {
+  it('wakes the oldest agent of the team in its team chat, once for each completion', async () => {
     const [asked, ...more] = await finished();
 
     expect(more).toEqual([]);
@@ -122,7 +123,7 @@ describe('LookBackAtTasks', () => {
       place: { kind: 'main' },
       cause: {
         kind: 'team-task-ended',
-        key: 'team-task-ended:task_1',
+        key: `team-task-ended:task_1:${START.getTime()}`,
         subject: 'Remove the old login',
       },
     });
@@ -154,12 +155,18 @@ describe('LookBackAtTasks', () => {
     expect(
       await refused(
         [
-          ['team-task-ended:task_1', 'Remove the old login'],
-          ['team-task-ended:task_2', 'Turn off the export'],
+          ['team-task-ended:task_1:1', 'Remove the old login'],
+          ['team-task-ended:task_2:1', 'Turn off the export'],
         ],
         2,
       ),
     ).toEqual([['at-ceiling', ['task_1', 'task_2']]]);
+  });
+
+  it('says nothing where the agent has no team chat', async () => {
+    expect(
+      await refused([['team-task-ended:task_1:1', 'Remove']], 1, false),
+    ).toEqual([]);
   });
 
   it('says nothing of other work that was refused', async () => {

@@ -210,13 +210,13 @@ const toMessage = (
         })
       : null,
     skippedLook: row.skippedLook
-      ? SkippedLook.of(
-          row.skippedLook.because,
-          row.skippedLook.tasks.map((each) => ({
+      ? SkippedLook.of({
+          ...row.skippedLook,
+          tasks: row.skippedLook.tasks.map((each) => ({
             id: TaskId.of(each.id),
             title: TaskTitle.of(each.title),
           })),
-        )
+        })
       : null,
     timeZone: row.timeZone,
     fromOutside: row.fromOutside,
@@ -666,6 +666,7 @@ export class DrizzleChatRepository implements ChatRepository {
             : null,
           skippedLook: message.skippedLook
             ? {
+                reference: message.skippedLook.reference,
                 because: message.skippedLook.because,
                 tasks: message.skippedLook.tasks.map((each) => ({
                   id: each.id.value,

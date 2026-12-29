@@ -680,17 +680,18 @@ describe('a wake-up', () => {
 });
 
 describe('a look back that its agent skipped', () => {
-  const unseen = (...ids: string[]) =>
-    SkippedLook.of(
-      'paused',
-      ids.map((id) => ({
-        id: TaskId.of(id),
-        title: TaskTitle.of(`Title of ${id}`),
+  const unseen = (reference: string, titles = ['Remove the old login']) =>
+    SkippedLook.of({
+      reference,
+      because: 'paused',
+      tasks: titles.map((title) => ({
+        id: TaskId.of('task_1'),
+        title: TaskTitle.of(title),
       })),
-    );
+    });
 
   it('is in the chat, and wakes nobody, now or when the agent starts again', () => {
-    const chat = idle().skippedLook(unseen('task_1'), SOON);
+    const chat = idle().skippedLook(unseen('wake_1'), SOON);
 
     expect(chat.messages.slice(-1)[0]).toMatchObject({
       kind: 'look-skipped',
@@ -701,20 +702,26 @@ describe('a look back that its agent skipped', () => {
     expect(chat.unread).toBe(idle().unread);
   });
 
-  it('names a task once, however often it hears of it', () => {
-    const chat = idle().skippedLook(unseen('task_1'), SOON);
+  it('is told of once, but again for the next time that the task is completed', () => {
+    const chat = idle().skippedLook(unseen('wake_1'), SOON);
 
-    expect(chat.skippedLook(unseen('task_1'), SOON)).toBe(chat);
+    expect(chat.skippedLook(unseen('wake_1'), SOON)).toBe(chat);
+    expect(chat.skippedLook(unseen('wake_2'), SOON).messages).toHaveLength(
+      chat.messages.length + 1,
+    );
+  });
+
+  it('keeps every task, however many there are', () => {
+    const titles = Array.from({ length: 400 }, () => 'x'.repeat(100));
+
     expect(
-      chat
-        .skippedLook(unseen('task_1', 'task_2'), SOON)
-        .messages.slice(-1)[0]
-        ?.skippedLook?.tasks.map((each) => each.id.value),
-    ).toEqual(['task_2']);
+      idle().skippedLook(unseen('wake_1', titles), SOON).messages.slice(-1)[0]
+        ?.skippedLook?.tasks,
+    ).toHaveLength(400);
   });
 
   it('names at least one task', () => {
-    expect(() => unseen()).toThrow(InconsistentStateError);
+    expect(() => unseen('wake_1', [])).toThrow(InconsistentStateError);
   });
 });
 

@@ -442,9 +442,16 @@ describe('the chats of an agent', () => {
     const chat = answered(working(main()), NOW);
     await chats.add(chat);
     await readings.record(chat.id, ADA, NOW);
-    const look = SkippedLook.of('at-ceiling', [
-      { id: TaskId.of('task_1'), title: TaskTitle.of('Remove the old login') },
-    ]);
+    const look = SkippedLook.of({
+      reference: 'wake_1',
+      because: 'at-ceiling',
+      tasks: [
+        {
+          id: TaskId.of('task_1'),
+          title: TaskTitle.of('Remove the old login'),
+        },
+      ],
+    });
 
     await chats.save(
       present(await chats.find(chat.id)).skippedLook(look, LATER),

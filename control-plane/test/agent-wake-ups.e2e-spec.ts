@@ -491,6 +491,7 @@ describe('what an agent starts by itself (e2e)', () => {
 
     expect((await settings()).standing).toBe('at-ceiling');
     expect(await wakeFor('still', chat)).toBe('refused');
+    expect(await wakeFor('look', chat, 'team-task-ended')).toBe('waiting');
     expect(
       bodyOf<object>(
         await http(
