@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
-import { DrizzleEffects } from '@platform/effects/drizzle-effects';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -12,16 +13,26 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
+import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -36,6 +47,7 @@ let database: TestDatabase;
 let chats: DrizzleChatRepository;
 let reader: DrizzleChatReader;
 let standIns: MainChatStandIns;
+let mains: DrizzleMainChats;
 
 beforeAll(async () => {
   database = await openDatabase('agent_branches');
@@ -47,12 +59,8 @@ beforeAll(async () => {
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
     { progressOf: async () => [] },
   );
-  standIns = new MainChatStandIns(
-    chats,
-    reader,
-    new DrizzleEffects(database.db),
-    context,
-  );
+  standIns = new MainChatStandIns(new DrizzleMainChats(context), context);
+  mains = new DrizzleMainChats(context);
 }, 60_000);
 
 afterAll(async () => {
@@ -137,7 +145,7 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
 
     const threads = await reader.questionThreadsOf(TEAM, agent);
     const runs = async () =>
-      (await reader.runsForMain(TEAM, agent)).map((each) => each.value).sort();
+      (await mains.runsFor(TEAM, agent)).map((each) => each.value).sort();
 
     expect(threads.map((each) => each.value)).toEqual([asked.id.value]);
     expect(await runs()).toEqual(
@@ -168,6 +176,153 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
     await over(main);
 
     expect(await pushOf(asked, more, FIX)).toBeNull();
+  });
+
+  it('frees the branch of a run that was lost, or that lost its chat', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const lost = await threadOf(agent, aQuestion());
+    const more = Branch.of('fix/more');
+
+    expect(await pushOf(lost)).toBeNull();
+    expect(await pushOf(main)).toBe('fix/retries');
+
+    await chats.save(lost.runEndedWithoutSession(present(lost.currentRunId)));
+
+    expect(await pushOf(main)).toBeNull();
+
+    const deleted = await threadOf(agent, aQuestion());
+
+    expect(await pushOf(deleted, more)).toBeNull();
+    expect(await pushOf(main, more)).toBe('fix/more');
+
+    await chats.remove(deleted);
+
+    expect(await pushOf(main, more)).toBeNull();
+  });
+
+  it.each([1, 2])(
+    'checks more pushes at once than a pool of %i has connections, and holds none while it asks GitHub',
+    async (max) => {
+      const agents = Array.from({ length: 3 }, () => AgentId.of(randomUUID()));
+      const pushing: Chat[] = [];
+
+      for (const agent of agents) {
+        pushing.push(await mainOf(agent));
+
+        for (let at = 0; at < 4; at += 1) {
+          pushing.push(await threadOf(agent, aQuestion()));
+        }
+      }
+
+      const pool = new Pool({
+        connectionString: database.url,
+        max,
+        connectionTimeoutMillis: 5_000,
+      });
+
+      try {
+        const context = new DrizzleContext(drizzle({ client: pool }));
+        const few = new MainChatStandIns(
+          new DrizzleMainChats(context),
+          context,
+        );
+        const events = { dispatch: async () => {} };
+        let asked = 0;
+        let withTransaction = 0;
+        const github = partial<RepositorySettingsPort>({
+          defaultBranchNameOf: async () => {
+            asked += 1;
+            withTransaction += context.transacting ? 1 : 0;
+
+            return 'main';
+          },
+        });
+        const answers = await Promise.all(
+          pushing.map((chat) =>
+            new ChatRunWork(
+              partial<LeasedRunFacts>({ runId: present(chat.currentRunId) }),
+              chat,
+              new DrizzleChatRepository(context, events),
+              new DrizzleTaskRepository(context, events),
+              github,
+              { now: () => NOW, sleep: async () => {} },
+              few,
+            ).pushRefusal(WEB, [
+              RefUpdate.of({
+                ref: 'refs/heads/fix/at-once',
+                from: 'a'.repeat(40),
+                to: 'c'.repeat(40),
+              }),
+            ]),
+          ),
+        );
+
+        expect([asked, withTransaction]).toEqual([pushing.length, 0]);
+        // Nothing is still open when the pushes go on to GitHub.
+        expect(pool.idleCount).toBe(pool.totalCount);
+
+        for (const agent of agents) {
+          const own = answers.filter((_, at) =>
+            pushing[at]?.scope.agent?.equals(agent),
+          );
+
+          expect(own.filter((each) => each === null)).toHaveLength(1);
+          expect(
+            own.filter((each) => each?.includes('there first')),
+          ).toHaveLength(4);
+        }
+      } finally {
+        await pool.end();
+      }
+    },
+  );
+
+  it('tells the main chat how a task ended on the one connection of the delivery', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const asked = await threadOf(agent, aQuestion());
+    const pool = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+
+    try {
+      const context = new DrizzleContext(drizzle({ client: pool }));
+      const task = TaskId.of(randomUUID());
+
+      await context.inTransaction(() =>
+        new TellChatOfTaskEnding(
+          new DrizzleChatRepository(context, { dispatch: async () => {} }),
+          context,
+          new MainChatStandIns(new DrizzleMainChats(context), context),
+        ).on(
+          new TaskEndingReported(
+            task,
+            WORKSPACE,
+            asked.id,
+            TaskEnding.of({
+              task,
+              title: TaskTitle.of('Back off'),
+              state: 'completed',
+              pullRequests: [],
+            }),
+            NOW,
+          ),
+        ),
+      );
+    } finally {
+      await pool.end();
+    }
+
+    const heard = async (chat: Chat) =>
+      present(await chats.find(chat.id)).messages.filter(
+        (each) => each.kind === 'task-ended',
+      ).length;
+
+    expect(await heard(main)).toBe(1);
+    expect(await heard(asked)).toBe(0);
   });
 
   it('lets one of two runs that push at the same moment go first', async () => {

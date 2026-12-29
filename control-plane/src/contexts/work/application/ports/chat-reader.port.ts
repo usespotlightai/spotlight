@@ -1,6 +1,5 @@
 import type { Page } from '@shared-kernel/application/dto/page.dto';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -191,9 +190,6 @@ export interface ChatReaderPort {
     teamId: TeamId,
     agentId: AgentId,
   ): Promise<readonly ChatId[]>;
-
-  // The runs that go on now, or wait to start, in the main chat and in the threads that stand in for it.
-  runsForMain(teamId: TeamId, agentId: AgentId): Promise<readonly RunId[]>;
 
   // The threads of the agent with its team, latest first.
   threadsOf(

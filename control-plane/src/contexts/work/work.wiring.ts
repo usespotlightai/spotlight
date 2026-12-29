@@ -482,6 +482,10 @@ import {
   LIVE_TASK_DRAFTS,
   type LiveTaskDraftsPort,
 } from '@work/application/ports/live-task-drafts.port';
+import {
+  MAIN_CHATS,
+  type MainChatsPort,
+} from '@work/application/ports/main-chats.port';
 import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
 import {
   MEMORIES_BRIEFED_BEFORE,
@@ -965,6 +969,7 @@ import { SignedArtifactLinks } from '@work/infrastructure/links/signed-artifact-
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzlePullRequestsBeingOpened } from '@work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger';
@@ -2171,14 +2176,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: MainChatStandIns,
-    inject: [CHAT_REPOSITORY, CHAT_READER, EFFECTS, TRANSACTION],
-    useFactory: (
-      chats: ChatRepository,
-      reader: ChatReaderPort,
-      effects: EffectsPort,
-      transaction: TransactionPort,
-    ) => new MainChatStandIns(chats, reader, effects, transaction),
+    inject: [MAIN_CHATS, TRANSACTION],
+    useFactory: (mains: MainChatsPort, transaction: TransactionPort) =>
+      new MainChatStandIns(mains, transaction),
   },
+
+  { provide: MAIN_CHATS, useClass: DrizzleMainChats },
 
   {
     provide: RunWorks,
@@ -3584,7 +3587,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(PublishArtifactCommand, PublishArtifactHandler, [
     RunWorks,
     CHAT_REPOSITORY,
-    CHAT_READER,
+    MAIN_CHATS,
     ARTIFACT_REPOSITORY,
     FilesLoader,
     ID_GENERATOR,

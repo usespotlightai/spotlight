@@ -10,7 +10,6 @@ import type {
   PullRequestPort,
 } from '@github/application/ports/pull-request.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
-import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -232,7 +231,7 @@ const lived = async (steps: readonly Step[]) => {
       chats.set(chat.id.value, chat);
     },
   });
-  const standIns = standInsAmong(() => chats.values(), new InMemoryEffects());
+  const standIns = standInsAmong(() => chats.values());
   const settings = defaultBranchIs('main');
   const clock = { now: () => NOW, sleep: async () => {} };
   let task: Task | null = null;

@@ -1,44 +1,46 @@
-import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
+import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
+import type {
+  BranchOfMain,
+  MainChatsPort,
+} from '@work/application/ports/main-chats.port';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 
-type MainsOf = Pick<
-  ChatReaderPort,
-  'mainOf' | 'questionThreadsOf' | 'runsForMain'
->;
-
 /** What the database says of these chats. */
-export const mainsAmong = (chats: () => Iterable<Chat>): MainsOf => {
-  const of = (agent: { readonly value: string }): readonly Chat[] =>
-    [...chats()].filter((each) => each.scope.agent?.value === agent.value);
+export const mainsAmong = (
+  chats: () => Iterable<Chat>,
+): MainChatsPort & Pick<ChatReaderPort, 'questionThreadsOf'> => {
+  const pushes = new Set<string>();
+  const of = (agent: AgentId): readonly Chat[] =>
+    [...chats()].filter((each) => each.scope.agent?.equals(agent));
+  const mainOf: MainChatsPort['mainOf'] = async (_team, agent) =>
+    of(agent).find((each) => each.scope.isMain)?.id ?? null;
+  const keyOf = (runId: RunId, { main, repository, branch }: BranchOfMain) =>
+    [runId, main, repository, branch].map((each) => each.value).join(' ');
 
   return {
-    mainOf: async (_team, agent) =>
-      of(agent).find((each) => each.scope.isMain)?.id ?? null,
+    mainOf,
+    heldMainOf: mainOf,
     questionThreadsOf: async (_team, agent) =>
       of(agent).flatMap((each) => (each.scope.question ? [each.id] : [])),
-    runsForMain: async (_team, agent) =>
+    runsFor: async (_team, agent) =>
       of(agent).flatMap((each) =>
         each.currentRunId && (each.scope.isMain || each.scope.question)
           ? [each.currentRunId]
           : [],
       ),
+    hasPushed: async (runId, to) => pushes.has(keyOf(runId, to)),
+    recordPush: async (runId, to) => {
+      pushes.add(keyOf(runId, to));
+    },
   };
 };
 
 export const standInsAmong = (
   chats: () => Iterable<Chat> = () => [],
-  effects = new InMemoryEffects(),
 ): MainChatStandIns =>
-  new MainChatStandIns(
-    {
-      mainOf: async (agent) =>
-        [...chats()].find(
-          (each) => each.scope.isMain && each.scope.agent?.equals(agent),
-        ) ?? null,
-    },
-    mainsAmong(chats),
-    effects,
-    { inTransaction: (work) => work() },
-  );
+  new MainChatStandIns(mainsAmong(chats), {
+    inTransaction: (work) => work(),
+  });
