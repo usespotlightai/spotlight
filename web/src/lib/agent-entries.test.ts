@@ -272,7 +272,9 @@ describe('conversationActivityOf', () => {
       true,
     );
 
-    expect(conversationActivityOf(chat, working, 'idle')).toMatchObject({
+    expect(
+      conversationActivityOf(chat, working, { mood: 'idle' }),
+    ).toMatchObject({
       progress: 'in-progress',
       live: { kind: 'worked' },
       working: true,
@@ -283,20 +285,37 @@ describe('conversationActivityOf', () => {
   it('rests in the team chat while its run elsewhere is only queued', () => {
     const team = chatWith('juno', { messages, scope: 'main' }).chat;
 
-    expect(conversationActivityOf(team, said, 'queued')).toMatchObject({
+    expect(
+      conversationActivityOf(team, said, { mood: 'queued' }),
+    ).toMatchObject({
       working: false,
       resting: said[1],
     });
-    expect(conversationActivityOf(team, said, 'working').working).toBe(true);
+    expect(
+      conversationActivityOf(team, said, { mood: 'working' }).working,
+    ).toBe(true);
+  });
+
+  it('rests in the team chat while it works in a thread', () => {
+    const team = chatWith('juno', { messages, scope: 'main' }).chat;
+
+    expect(
+      conversationActivityOf(team, said, {
+        mood: 'working',
+        inThread: { kind: 'you', name: null },
+      }),
+    ).toMatchObject({ working: false, resting: said[1] });
   });
 
   it('rests at what it said last, only in the team chat', () => {
     const team = chatWith('juno', { messages, scope: 'main' }).chat;
     const thread = chatWith('juno', { messages, scope: 'thread' }).chat;
 
-    expect(conversationActivityOf(team, said, 'idle').resting).toBe(said[1]);
+    expect(conversationActivityOf(team, said, { mood: 'idle' }).resting).toBe(
+      said[1],
+    );
     expect(
-      conversationActivityOf(thread, said, 'idle').resting,
+      conversationActivityOf(thread, said, { mood: 'idle' }).resting,
     ).toBeUndefined();
   });
 });

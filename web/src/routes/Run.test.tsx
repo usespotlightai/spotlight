@@ -135,6 +135,10 @@ const mentions = vi.fn((): readonly Mention[] => []);
 
 vi.mock('@/hooks/useMentions', () => ({ useMentions: () => mentions() }));
 
+const onTeam = vi.fn(() => true);
+
+vi.mock('@/hooks/useOnTeam', () => ({ useOnTeam: () => onTeam() }));
+
 const stop = vi.fn();
 
 vi.mock('@/hooks/api/useStopRun', () => ({
@@ -1436,6 +1440,32 @@ describe('Run', () => {
         expect.objectContaining({ runId: 'run_1' }),
         expect.anything(),
       );
+    });
+
+    it('offers no message to an admin who is not on the team', () => {
+      onTeam.mockReturnValueOnce(false);
+      mentions.mockReturnValue([
+        {
+          kind: 'agent',
+          id: 'juno',
+          name: 'Juno',
+          look: { shape: 'flower', color: '#F19D3A' },
+        },
+      ]);
+      runs.mockReturnValue([
+        run({
+          state: 'suspended',
+          review: PENDING,
+          waitingForYou: false,
+          yourMessage: 'awaits-another',
+        }),
+      ]);
+
+      renderRun();
+
+      expect(
+        screen.getByRole('textbox', { name: 'Message Implementation' }),
+      ).toHaveAttribute('aria-disabled', 'true');
       mentions.mockReturnValue([]);
     });
 

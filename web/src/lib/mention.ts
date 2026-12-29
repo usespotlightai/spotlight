@@ -37,7 +37,7 @@ export const mentionsFor = (
   ].slice(0, SHOWN);
 };
 
-// As the server reads the tags of a message.
+// The server has the last word: a name in code or a quote tags nobody there.
 const TAGGED = /(?<![\p{L}\p{N}_@/.<-])@(\p{L}[\p{L}\p{M}\p{N}-]*)/gu;
 
 /** Whether the text names one of them with an @. */

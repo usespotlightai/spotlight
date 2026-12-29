@@ -34,6 +34,12 @@ export const waitingForReply = (assignee: string | undefined): string =>
     ? t('runs.run.waitingForPerson', { person: assignee })
     : t('runs.run.waitingForTeam');
 
+/** The same, for somebody who can ask an agent meanwhile. */
+export const waitingToAsk = (assignee: string | undefined): string =>
+  nonEmpty(assignee)
+    ? t('runs.waitingComposer.askWhilePerson', { person: assignee })
+    : t('runs.waitingComposer.askWhileTeam');
+
 export const WRITE_A_MESSAGE = t('runs.run.messagePlaceholder');
 
 export const LINE_SETS_REPOSITORIES = t('runs.run.repositoriesSetByLine');

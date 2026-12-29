@@ -5,11 +5,16 @@ import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { useSendMessage } from '@/hooks/api/useSendMessage';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
-import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { useChatDraft } from '@/hooks/useChatDraft';
 import { useMentions } from '@/hooks/useMentions';
+import { useOnTeam } from '@/hooks/useOnTeam';
 import { t } from '@/lib/i18n';
 import { mentionsAny } from '@/lib/mention';
-import { LINE_SETS_REPOSITORIES, waitingForReply } from '@/lib/run';
+import {
+  LINE_SETS_REPOSITORIES,
+  waitingForReply,
+  waitingToAsk,
+} from '@/lib/run';
 
 type WaitingComposerProps = {
   slug: string;
@@ -35,12 +40,12 @@ export function WaitingComposer({
   stoppable,
   onSent,
 }: WaitingComposerProps) {
-  const { data: workspace } = useWorkspace(slug);
   const { line, station: current, task } = useTaskStation(teamId, taskId);
   const mentions = useMentions({ slug, teamId });
   const send = useSendMessage();
   const stop = useStopRun();
-  const onTeam = workspace?.teams.some((team) => team.id === teamId) ?? false;
+  const onTeam = useOnTeam(teamId);
+  const draft = useChatDraft(slug, `waiting:${runId}`, '');
   const because = waitingForReply(task?.assignee?.name);
 
   if (!onTeam || mentions.length === 0) {
@@ -62,7 +67,7 @@ export function WaitingComposer({
     <ChatInput
       slug={slug}
       label={label}
-      placeholder={t('runs.waitingComposer.placeholder', { because })}
+      placeholder={waitingToAsk(task?.assignee?.name)}
       pending={send.isPending}
       running={stoppable}
       onStop={() => stop.mutate({ teamId, runId })}
@@ -71,6 +76,7 @@ export function WaitingComposer({
           ? null
           : t('runs.waitingComposer.tagFirst')
       }
+      draft={draft}
       mentions={mentions}
       settings={<FixedAgent agent={current} />}
       below={

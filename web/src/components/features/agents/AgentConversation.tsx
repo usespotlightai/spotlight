@@ -100,7 +100,7 @@ function Conversation({
   const { progress, working, resting, live } = conversationActivityOf(
     chat,
     entries,
-    agent.mood,
+    agent,
   );
   const turns = turnsOf(entries, startAt);
   const now = (

@@ -80,6 +80,11 @@ export const stateOf = (agent: TeamAgent): string => {
     : MOOD_WORDS[agent.mood];
 };
 
+/** Whether it works on something in its team chat. What it does in a thread shows there. */
+export const busyInTeamChat = (
+  agent: Pick<TeamAgent, 'mood' | 'inThread'>,
+): boolean => busy(agent.mood) && !agent.inThread;
+
 const threadWords = ({ inThread }: TeamAgent): string | null => {
   if (!inThread) {
     return null;

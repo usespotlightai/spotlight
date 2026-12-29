@@ -10,6 +10,7 @@ import { ReviewNote } from '@/components/features/runs/ReviewNote';
 import { RunComposer } from '@/components/features/runs/RunComposer';
 import { RunRow } from '@/components/features/runs/RunRow';
 import { useAgentNotes } from '@/hooks/api/useAgentNotes';
+import { useMessagesInFlight } from '@/hooks/api/useSendMessage';
 import { useTaskMoves } from '@/hooks/api/useTaskMoves';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
@@ -23,7 +24,12 @@ import {
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { runPath, waitingForReply, type YourMessage } from '@/lib/run';
+import {
+  type Run,
+  runPath,
+  waitingForReply,
+  type YourMessage,
+} from '@/lib/run';
 import {
   replacementIn,
   type TaskProposal,
@@ -73,6 +79,13 @@ export function TaskActivity({
   const { data: moves } = useTaskMoves(teamId, taskId);
   const { data: proposals = [] } = useTaskProposals(teamId, taskId);
   const { data: agentNotes = [] } = useAgentNotes(teamId, taskId);
+  const inFlight = useMessagesInFlight((runs ?? []).map((run) => run.id));
+  // An earlier reply does not count once the run asked again.
+  const isSending = (run: Run) =>
+    inFlight.some(
+      (each) =>
+        each.runId === run.id && each.sentAt >= Date.parse(run.updatedAt),
+    );
   const agentAnswer = lastAgentAnswer(agentNotes);
   const waits = useProposalWaits(taskId);
   const proposalOf = (entry: TaskProposal) =>
@@ -121,17 +134,23 @@ export function TaskActivity({
           nonEmpty(slug) &&
           nonEmpty(teamId) && (
             <li key={`${run.id}-reply`} className="pt-1 pb-3">
-              <RunComposer
-                slug={slug}
-                teamId={teamId}
-                runId={run.id}
-                taskId={taskId}
-                station={
-                  run.station?.name ?? t('runs.runFooter.unnamedStation')
-                }
-                stoppable={false}
-                yourMessage="answer"
-              />
+              {isSending(run) ? (
+                <p role="status" className="px-2 text-muted-foreground text-sm">
+                  {t('runs.taskReply.sending')}
+                </p>
+              ) : (
+                <RunComposer
+                  slug={slug}
+                  teamId={teamId}
+                  runId={run.id}
+                  taskId={taskId}
+                  station={
+                    run.station?.name ?? t('runs.runFooter.unnamedStation')
+                  }
+                  stoppable={false}
+                  yourMessage="answer"
+                />
+              )}
             </li>
           ),
         <RunRow

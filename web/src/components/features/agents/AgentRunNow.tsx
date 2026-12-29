@@ -5,7 +5,7 @@ import { type Chat, phaseOf } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import type { RunJournal } from '@/lib/inbox';
 import type { Progress } from '@/lib/run';
-import { busy, doingOf, type TeamAgent } from '@/lib/team-agent';
+import { busyInTeamChat, doingOf, type TeamAgent } from '@/lib/team-agent';
 
 type AgentRunNowProps = {
   slug: string;
@@ -24,8 +24,7 @@ export function AgentRunNow({
   journals,
   progress,
 }: AgentRunNowProps) {
-  // Work in a thread shows there. Here it would read as an answer to the last message.
-  const here = chat?.scope === 'main' && busy(agent.mood) && !agent.inThread;
+  const here = chat?.scope === 'main' && busyInTeamChat(agent);
 
   if (!chat || progress === null) {
     return here && <AgentNow agent={agent} />;

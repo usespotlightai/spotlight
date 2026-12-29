@@ -44,6 +44,7 @@ import {
   chatProgress,
 } from '@work/domain/services/chat-inbox';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
+import { Approval } from '@work/domain/value-objects/approval.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
@@ -369,7 +370,7 @@ export class DrizzleChatReader implements ChatReaderPort {
         .filter(
           (each) =>
             each.proposal?.state === 'open' ||
-            (each.approval && !nonEmpty(each.approval.decidedBy)),
+            (each.approval && Approval.isPending(each.approval.status)),
         )
         .map((each) => MessagePosition.of(each.position)),
     );
@@ -377,7 +378,7 @@ export class DrizzleChatReader implements ChatReaderPort {
       distinct(
         messages.flatMap((each) =>
           [
-            asked.get(each.position),
+            ...(asked.get(each.position) ?? []),
             each.authorId,
             each.taskEnding?.by,
             each.approval?.askedOf,
@@ -538,21 +539,15 @@ export class DrizzleChatReader implements ChatReaderPort {
   }
 
   private waitsFor(
-    asked: string | null | undefined,
+    asked: readonly (string | null)[] = [],
     people: ReadonlyMap<string, PersonSummary>,
     viewer: UserId,
   ): AgentWaitsForDto | null {
-    if (asked === undefined) {
-      return null;
-    }
-
     return agentWaitsFor(
-      [
-        {
-          of: nonEmpty(asked) ? UserId.of(asked) : null,
-          name: nonEmpty(asked) ? (people.get(asked)?.name ?? null) : null,
-        },
-      ],
+      asked.map((each) => ({
+        of: nonEmpty(each) ? UserId.of(each) : null,
+        name: nonEmpty(each) ? (people.get(each)?.name ?? null) : null,
+      })),
       viewer,
     );
   }
@@ -562,7 +557,7 @@ export class DrizzleChatReader implements ChatReaderPort {
     teamId: TeamId,
     chatId: ChatId,
     positions: readonly MessagePosition[],
-  ): Promise<ReadonlyMap<number, string | null>> {
+  ): Promise<ReadonlyMap<number, readonly (string | null)[]>> {
     if (positions.length === 0) {
       return new Map();
     }
@@ -580,16 +575,24 @@ export class DrizzleChatReader implements ChatReaderPort {
         and(
           eq(notice.teamId, teamId.value),
           eq(notice.form, 'asked'),
+          isNull(notice.resolvedAt),
           inArray(notice.subject, [...bySubject.keys()]),
         ),
       );
 
-    return new Map(
-      found.flatMap(({ subject, addressee }) => {
-        const position = bySubject.get(subject);
+    const byPosition = new Map<number, (string | null)[]>();
 
-        return position === undefined ? [] : [[position, addressee]];
-      }),
-    );
+    for (const { subject, addressee } of found) {
+      const position = bySubject.get(subject);
+
+      if (position !== undefined) {
+        byPosition.set(position, [
+          ...(byPosition.get(position) ?? []),
+          addressee,
+        ]);
+      }
+    }
+
+    return byPosition;
   }
 }

@@ -48,6 +48,8 @@ import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/read
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
+import { notice } from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -668,6 +670,13 @@ describe('the chats of an agent', () => {
       kind: 'person',
       name: 'Name of user_ada',
     });
+
+    await database.db
+      .update(notice)
+      .set({ resolvedAt: LATER })
+      .where(eq(notice.subject, AgentQuestion.toDecide(chat.id, position)));
+
+    expect(await waitsFor(ADA)).toBeNull();
   });
 
   it('tells what an agent does, and whom it waits for, from its chats with the team', async () => {

@@ -135,6 +135,9 @@ vi.mock('@/hooks/api/useMaintenance', async (original) => ({
   useTaskCorrections: () => ({ data: [] }),
   useRetractCorrection: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock('@/hooks/api/useSendMessage', () => ({
+  useMessagesInFlight: () => [],
+}));
 vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: worked() }),
 }));

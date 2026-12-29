@@ -113,7 +113,7 @@
   },
   "loadErrorSubject": "Couldn’t load the agent.",
   "threadReplies": {
-    "open": "Open thread: {{title}}",
+    "open": "Open thread: {{title}}, {{when}}",
     "label": "Open thread",
     "working": "Working…"
   },

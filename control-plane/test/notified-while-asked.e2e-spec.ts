@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import {
+  TEAM_JOIN_DATES,
+  type TeamJoinDatesPort,
+} from '@identity/application/ports/team-join-dates.port';
 import type { INestApplication } from '@nestjs/common';
 import {
   WEB_PUSH,
@@ -785,6 +789,28 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     expect(
       (await inboxOf(ben.person)).some((each) => each.taskId === taskId),
     ).toBe(false);
+  });
+
+  it('knows when each person joined each team', async () => {
+    const [one, other] = [await member(), await member()];
+    const joined = new Date('2026-12-01T09:00:00.000Z');
+    await db
+      .update(schema.teamMember)
+      .set({ createdAt: joined })
+      .where(eq(schema.teamMember.userId, one.person.value));
+    const dates = app.get<TeamJoinDatesPort>(TEAM_JOIN_DATES, {
+      strict: false,
+    });
+    const teamId = team.teamId.value;
+
+    expect(await dates.of(team.workspaceId, one.person)).toEqual(
+      new Map([[teamId, joined]]),
+    );
+
+    const all = await dates.ofAll(team.workspaceId);
+
+    expect(all.get(one.person.value)).toEqual(new Map([[teamId, joined]]));
+    expect(all.get(other.person.value)?.get(teamId)).not.toEqual(joined);
   });
 
   it('takes the open and the resolved tasks of an admin out of their inbox while they lost the role, and leaves them the task page', async () => {

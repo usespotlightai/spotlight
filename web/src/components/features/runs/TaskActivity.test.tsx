@@ -8,6 +8,7 @@ import type { ClosableTask } from '@/hooks/useClosableTask';
 import type { TaskMoveResponseDto } from '@/lib/api';
 import type { InboxItemView, Note } from '@/lib/inbox';
 import type { Run } from '@/lib/run';
+import type { MessageInFlight } from '@/lib/run-notes';
 import type { TaskProposal } from '@/lib/task-proposal';
 import { partial } from '@/test/partial';
 
@@ -72,6 +73,12 @@ vi.mock('@/hooks/api/useDismissTaskProposal', () => ({
 
 vi.mock('@/hooks/api/useRestoreTaskProposal', () => ({
   useRestoreTaskProposal: () => ({ mutate: () => {}, isPending: false }),
+}));
+
+const inFlight = vi.fn<() => MessageInFlight[]>(() => []);
+
+vi.mock('@/hooks/api/useSendMessage', () => ({
+  useMessagesInFlight: () => inFlight(),
 }));
 
 vi.mock('@/hooks/api/useStopRun', () => ({
@@ -194,6 +201,17 @@ describe('TaskActivity', () => {
     expect(
       screen.getByRole('textbox', { name: 'Answer run_1' }),
     ).toBeInTheDocument();
+  });
+
+  it('takes no second answer while the first is on its way', () => {
+    runs.mockReturnValue([{ ...run(PENDING, true), yourMessage: 'answer' }]);
+    inFlight.mockReturnValueOnce([
+      partial<MessageInFlight>({ runId: 'run_1', sentAt: Date.now() + 1000 }),
+    ]);
+    shown({ yourMessage: 'answer' });
+
+    expect(screen.getByText('Sending your reply…')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it.each([

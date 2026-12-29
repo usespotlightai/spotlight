@@ -61,7 +61,7 @@ const inboxScopeOf = (
       .map(({ teamId }) => [
         teamId.value,
         // Joined between the two reads: all that came before is older.
-        joinDates.get(teamId.value)?.get(viewer.value) ?? new Date(),
+        joinDates.get(teamId.value) ?? new Date(),
       ]),
   ),
   teamActors,
@@ -168,10 +168,15 @@ export class WorkAccess {
         ? teamActorsIn(members[0])
         : new Map<string, TeamActors>();
 
-    const joinDates = await this.joined.in(workspaceId);
+    const joinDates = await this.joined.ofAll(workspaceId);
 
     return members.map((each) =>
-      inboxScopeOf(each, each.viewer, joinDates, teamActors),
+      inboxScopeOf(
+        each,
+        each.viewer,
+        joinDates.get(each.viewer.value) ?? new Map<string, Date>(),
+        teamActors,
+      ),
     );
   }
 
@@ -182,7 +187,11 @@ export class WorkAccess {
     const access = await this.access.teamAccessOfMember(workspaceId, viewer);
 
     return access
-      ? inboxScopeOf(access, viewer, await this.joined.in(access.workspaceId))
+      ? inboxScopeOf(
+          access,
+          viewer,
+          await this.joined.of(access.workspaceId, viewer),
+        )
       : null;
   }
 
@@ -190,7 +199,11 @@ export class WorkAccess {
     const access = await this.access.teamAccessIn(slug, viewer);
 
     return access
-      ? inboxScopeOf(access, viewer, await this.joined.in(access.workspaceId))
+      ? inboxScopeOf(
+          access,
+          viewer,
+          await this.joined.of(access.workspaceId, viewer),
+        )
       : null;
   }
 }
