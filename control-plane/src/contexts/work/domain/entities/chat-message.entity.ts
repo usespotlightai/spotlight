@@ -104,6 +104,7 @@ export class ChatMessage {
     base: Branch | null;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    fromOutside: boolean;
     attachments?: readonly Attachment[];
     at: Date;
   }): ChatMessage {
