@@ -1746,7 +1746,8 @@ export const acceptedChangesFor = (
   insights: InsightsPort,
   pulled: PulledChangesPort = new FakePulledChanges(),
   judged: JudgedRunsPort = new FakeJudgedRuns(),
-): AcceptedChanges => new AcceptedChanges(judged, pulled, insights, CLOCK);
+  clock: ClockPort = CLOCK,
+): AcceptedChanges => new AcceptedChanges(judged, pulled, insights, clock);
 
 export const refreshingFor = (
   memory: InMemoryReplays,
@@ -1754,6 +1755,7 @@ export const refreshingFor = (
   insights: InsightsPort = suppliers.insights,
   pulled: PulledChangesPort = new FakePulledChanges(),
   judged: JudgedRunsPort = new FakeJudgedRuns(),
+  clock: ClockPort = CLOCK,
 ): RefreshReplaySets =>
   new RefreshReplaySets(
     memory.setRepository,
@@ -1761,10 +1763,10 @@ export const refreshingFor = (
     usageFor(memory),
     suppliers.trialableRuns,
     insights,
-    acceptedChangesFor(insights, pulled, judged),
+    acceptedChangesFor(insights, pulled, judged, clock),
     new UncorrectedRuns(insights, suppliers.corrections),
     new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
-    CLOCK,
+    clock,
     TRANSACTION,
     QUIET,
   );

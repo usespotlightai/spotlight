@@ -389,6 +389,7 @@ export class ReplaySet extends EventRecorder {
         this.workspaceId,
         this.state.station.lineId,
         this.state.station.stationId,
+        entries.length !== this.state.entries.length,
       ),
     );
 
@@ -448,6 +449,7 @@ export class ReplaySet extends EventRecorder {
         this.workspaceId,
         this.state.station.lineId,
         this.state.station.stationId,
+        true,
       ),
     );
 

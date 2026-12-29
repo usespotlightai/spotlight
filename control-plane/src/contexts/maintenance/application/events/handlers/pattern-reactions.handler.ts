@@ -123,7 +123,7 @@ export class PatternReactions {
     );
   }
 
-  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, its replay set changed, or a month was committed or freed.
+  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, its replay set grew or shrank, or a month was committed or freed.
   async onSearchTermsChanged(
     at: RefusalsAt,
     stopping?: AbortSignal,

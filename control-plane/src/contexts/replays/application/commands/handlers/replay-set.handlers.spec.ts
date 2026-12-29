@@ -290,6 +290,7 @@ describe('RefreshReplaySets', () => {
         STATION.workspaceId,
         STATION.lineId,
         STATION.stationId,
+        true,
       ),
     ]);
   });
