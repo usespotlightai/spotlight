@@ -1,5 +1,7 @@
 // What the oracles of routines share: Juno, and stores that answer by what they are asked, give copies and refuse a
 // save that somebody else overtook.
+import { AdoptAgentCommand } from '@agents/application/commands/adopt-agent.command';
+import { AdoptAgentHandler } from '@agents/application/commands/handlers/adopt-agent.handler';
 import type { StandingOnTeam } from '@agents/application/ports/people.port';
 import { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import { AgentRoutines } from '@agents/application/services/agent-routines.service';
@@ -10,7 +12,10 @@ import {
 import { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
 import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import { RoutineTurns } from '@agents/application/services/routine-turns.service';
-import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import type {
+  Agent,
+  AgentDefinition,
+} from '@agents/domain/aggregates/agent.aggregate';
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
@@ -18,6 +23,7 @@ import { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event'
 import { RoutineChanged } from '@agents/domain/events/routine-changed.event';
 import { RoutineIdle } from '@agents/domain/events/routine-idle.event';
 import { RoutinePaused } from '@agents/domain/events/routine-paused.event';
+import { AgentVersionConflictError } from '@agents/domain/exceptions/agent-version-conflict.error';
 import { RoutineVersionConflictError } from '@agents/domain/exceptions/routine-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
@@ -25,11 +31,30 @@ import type { AgentRepository } from '@agents/domain/repositories/agent.reposito
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import { AgentKey } from '@agents/domain/value-objects/agent-key.vo';
+import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
+import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
+import type { RoutineWakeUp } from '@agents/domain/value-objects/ended-turn.vo';
+import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
+import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
+import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { TaskPolicy } from '@agents/domain/value-objects/task-policy.vo';
+import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
+import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { JUNO } from '@agents/domain/woken-agent.fake-spec';
 import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
+import type {
+  TeamPermissions,
+  WorkspaceAccessPort,
+} from '@identity/application/ports/workspace-access.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { Client } from '@shared-kernel/domain/value-objects/client.vo';
+import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const MINUTE = 60_000;
@@ -214,11 +239,40 @@ class WakeUps {
   }
 }
 
+/** Juno as Terraform declares it, with so many routines. */
+export const declaring = (many: number): AgentDefinition => ({
+  key: AgentKey.of('juno'),
+  name: AgentName.of('Juno'),
+  role: AgentRole.of(''),
+  look: null,
+  prompt: AgentPrompt.none,
+  harness: null,
+  model: null,
+  effort: null,
+  repositories: null,
+  tools: [],
+  tasks: TaskPolicy.withDefaults({}),
+  monthlyCeiling: MonthlyCeiling.of(20),
+  routines: Array.from({ length: many }, (_, at) =>
+    RoutineDefinition.of({
+      key: `red-${at}`,
+      trigger: RoutineTrigger.event({ event: 'github.checks.failed' }),
+      instruction: 'Look.',
+    }),
+  ),
+});
+
+type Ended = 'quiet' | 'spoke' | 'failed' | 'lapsed' | 'cancelled';
+
 /** The part of Spotlight that knows the routines of Juno. */
 export class RoutinesOfJuno {
   readonly routines = new Routines();
 
   readonly wakeUps = new WakeUps();
+
+  // The wake-ups of routines that are over, oldest first.
+  private readonly over: (RoutineWakeUp & { readonly routineId: string })[] =
+    [];
 
   agent: Agent | null = juno();
 
@@ -262,7 +316,56 @@ export class RoutinesOfJuno {
 
   private readonly ids = { generate: () => `made_${(this.made += 1)}` };
 
+  /** An apply of Terraform that declares so many routines for Juno. Its news come only when somebody follows them. */
+  async applies(many: number): Promise<'done' | 'refused'> {
+    if (!this.agent) {
+      throw new Error('Juno is gone');
+    }
+
+    const applied = await new AdoptAgentHandler(
+      partial<WorkspaceAccessPort>({
+        permissionsInWorkspaceOfTeam: async () =>
+          partial<TeamPermissions>({ configures: true }),
+      }),
+      {
+        compile: () => ({ ok: true, definition: declaring(many) }),
+      },
+      this.agents,
+      this.routines.port,
+      { lock: async () => {} },
+      AT_ONCE,
+      this.clock,
+    ).execute(
+      new AdoptAgentCommand(
+        JUNO.id.value,
+        Actor.of(PersonPrincipal.of(ANN_ID), Client.named(undefined)),
+        this.agent.version,
+        {},
+      ),
+    );
+
+    if (applied?.outcome === 'updated') {
+      return 'done';
+    }
+
+    if (applied?.outcome === 'invalid') {
+      return 'refused';
+    }
+
+    throw new Error(`The apply was answered with ${applied?.outcome}`);
+  }
+
   private readonly agents = partial<AgentRepository>({
+    save: async (saved) => {
+      if (saved.version !== this.agent?.version) {
+        throw new AgentVersionConflictError(saved.name.value);
+      }
+
+      this.agent = juno({
+        version: saved.version + 1,
+        routines: saved.routines,
+      });
+    },
     withId: async (id) =>
       this.known(
         id,
@@ -296,6 +399,18 @@ export class RoutinesOfJuno {
       },
       ceiling,
       this.routines.port,
+      {
+        after: async ({ agentId, routineId }, last) => {
+          const all = this.over.filter(
+            (each) =>
+              agentId.equals(JUNO.id) && each.routineId === routineId.value,
+          );
+
+          return all.slice(
+            last ? all.findIndex(({ id }) => id.equals(last)) + 1 : 0,
+          );
+        },
+      },
       new RequestWakeUps(
         this.agents,
         ceiling,
@@ -307,6 +422,37 @@ export class RoutinesOfJuno {
       CALENDAR,
       this.clock,
     );
+  }
+
+  /** A turn of a routine is over. Nobody has heard of it yet. */
+  ends(routineId: string, turn: string, how: Ended): void {
+    const id = WakeUpId.of(`wake_${routineId}_${turn}`);
+    const isLost = how === 'lapsed' || how === 'cancelled';
+
+    this.over.push({
+      routineId,
+      id,
+      state: isLost ? how : 'ended',
+      outcome: isLost ? null : how,
+    });
+  }
+
+  /** Its next three turns fail, and each is told. */
+  async failsThreeTimes(routineId: string): Promise<void> {
+    for (let time = 0; time < 3; time += 1) {
+      const turn = `${this.over.length + 1}`;
+
+      this.ends(routineId, turn, 'failed');
+      await this.server().count([
+        WakeUpCause.of({
+          kind: 'routine',
+          key: `routine:${routineId}:${turn}`,
+          subject: 'Look',
+          instruction: null,
+          routine: RoutineId.of(routineId),
+        }),
+      ]);
+    }
   }
 
   after(minutes: number): void {

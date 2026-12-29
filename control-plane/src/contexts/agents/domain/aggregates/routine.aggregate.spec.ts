@@ -1,6 +1,7 @@
 import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import { EndedTurn } from '@agents/domain/value-objects/ended-turn.vo';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
@@ -93,11 +94,14 @@ const declared = () =>
   });
 
 const after = (routine: Routine, ...results: readonly WakeUpResult[]) =>
-  results.reduce(
-    (counted, result, at) =>
-      counted.countTurn(WakeUpId.of(`wake_${at}`), result, NOON),
-    routine,
+  routine.countTurns(
+    results.map((result, at) =>
+      EndedTurn.of(WakeUpId.of(`wake_${at}`), result),
+    ),
+    NOON,
   );
+
+const LOST = [EndedTurn.of(WakeUpId.of('wake_1'), 'failed')];
 
 const kinds = (routine: Routine) => routine.pullEvents().map((e) => e.kind);
 
@@ -230,7 +234,7 @@ describe('Routine', () => {
         RoutineSchedule.repeating('* * * * *', null, EVERY_MINUTE),
         ANN,
         place,
-      ).loseConversation(turn(1), WakeUpId.of('wake_1'), NOON);
+      ).loseConversation(turn(1), LOST, NOON);
     const gone = cancelled(ANNS_CHAT);
 
     expect(gone.isDeleted).toBe(true);
@@ -242,8 +246,7 @@ describe('Routine', () => {
     expect(
       followUp()
         .takeTurn(true, minutesAfter(10), EVERY_MINUTE)
-        .loseConversation(turn(1), WakeUpId.of('wake_1'), minutesAfter(10))
-        .state,
+        .loseConversation(turn(1), LOST, minutesAfter(10)).state,
     ).toBe('active');
   });
 
@@ -264,7 +267,10 @@ describe('Routine', () => {
     expect(after(twice, 'quiet').failures).toBe(0);
     expect(twice.state).toBe('active');
 
-    const paused = twice.countTurn(WakeUpId.of('third'), 'failed', NOON);
+    const paused = twice.countTurns(
+      [EndedTurn.of(WakeUpId.of('third'), 'failed')],
+      NOON,
+    );
 
     expect(paused.state).toBe('paused');
     expect(paused.nextDueAt).toBeNull();
@@ -276,12 +282,17 @@ describe('Routine', () => {
     expect(resumed.nextDueAt).toEqual(minutesAfter(1));
   });
 
-  it('counts a turn once, however often it hears of it', () => {
+  it('counts the turns since the last one that it counted, and none that ended while it was paused', () => {
     const counted = after(repeating(), 'failed');
 
-    expect(counted.countTurn(WakeUpId.of('wake_0'), 'failed', NOON)).toBe(
-      counted,
-    );
+    expect(counted.countedWakeUp?.value).toBe('wake_0');
+    expect(counted.countTurns([], NOON)).toBe(counted);
+
+    const paused = after(repeating(), 'failed', 'failed', 'failed', 'quiet');
+
+    expect(paused).toMatchObject({ state: 'paused', failures: 3 });
+    expect(paused.countedWakeUp?.value).toBe('wake_3');
+    expect(kinds(paused)).toEqual(['routine.changed', 'routine.paused']);
   });
 
   it('asks once whether to go on, after ten turns with nothing to say, when the agent planned it', () => {

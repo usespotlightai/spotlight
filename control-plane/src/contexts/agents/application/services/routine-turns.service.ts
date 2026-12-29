@@ -1,4 +1,5 @@
 import type { PeoplePort } from '@agents/application/ports/people.port';
+import type { RoutineWakeUpsPort } from '@agents/application/ports/routine-wake-ups.port';
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
@@ -10,10 +11,9 @@ import { RoutineVersionConflictError } from '@agents/domain/exceptions/routine-v
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { RoutineRepository } from '@agents/domain/repositories/routine.repository';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import { EndedTurn } from '@agents/domain/value-objects/ended-turn.vo';
 import type { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
-import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
-import type { WakeUpResult } from '@agents/domain/value-objects/wake-up-state';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
@@ -29,6 +29,7 @@ export class RoutineTurns implements PendingJobsPort {
     private readonly people: PeoplePort,
     private readonly ceiling: AgentCeiling,
     private readonly routines: RoutineRepository,
+    private readonly wakeUps: RoutineWakeUpsPort,
     private readonly requests: RequestWakeUps,
     private readonly calendar: RoutineCalendar,
     private readonly clock: ClockPort,
@@ -66,34 +67,38 @@ export class RoutineTurns implements PendingJobsPort {
     }
   }
 
-  async count(
-    wakeUp: WakeUpId,
-    causes: readonly WakeUpCause[],
-    result: WakeUpResult,
-  ): Promise<void> {
-    await this.changedBy(causes, (routine, _, now) =>
-      routine.countTurn(wakeUp, result, now),
+  /**
+   * A turn ended. The news of several can come late, twice or out of order, so it counts all that ended by now and were
+   * not counted yet, in the order in which they took place.
+   */
+  async count(causes: readonly WakeUpCause[]): Promise<void> {
+    await this.countedBy(causes, (routine, _, now, ended) =>
+      routine.countTurns(ended, now),
     );
   }
 
   /** The wake-up closed before a run began. */
   async lose(causes: readonly WakeUpCause[]): Promise<void> {
-    await this.changedBy(causes, (routine, cause, now) =>
-      routine.loseTurn(cause, now),
-    );
+    for (const cause of causes) {
+      if (cause.routine) {
+        await this.changed(cause.routine, (routine) =>
+          routine.loseTurn(cause, this.clock.now()),
+        );
+      }
+    }
   }
 
-  async lapse({ wakeUpId, causes, began }: WakeUpLapsed): Promise<void> {
-    await this.changedBy(causes, (routine, cause, now) => {
-      const counted = routine.countTurn(wakeUpId, 'failed', now);
+  async lapse({ causes, began }: WakeUpLapsed): Promise<void> {
+    await this.countedBy(causes, (routine, cause, now, ended) => {
+      const counted = routine.countTurns(ended, now);
 
       return began ? counted : counted.loseTurn(cause, now);
     });
   }
 
-  async loseConversation({ wakeUpId, causes }: WakeUpCancelled): Promise<void> {
-    await this.changedBy(causes, (routine, cause, now) =>
-      routine.loseConversation(cause, wakeUpId, now),
+  async loseConversation({ causes }: WakeUpCancelled): Promise<void> {
+    await this.countedBy(causes, (routine, cause, now, ended) =>
+      routine.loseConversation(cause, ended, now),
     );
   }
 
@@ -135,25 +140,41 @@ export class RoutineTurns implements PendingJobsPort {
     );
   }
 
-  private async changedBy(
+  private async countedBy(
     causes: readonly WakeUpCause[],
-    change: (routine: Routine, cause: WakeUpCause, now: Date) => Routine,
+    change: (
+      routine: Routine,
+      cause: WakeUpCause,
+      now: Date,
+      ended: readonly EndedTurn[],
+    ) => Routine,
   ): Promise<void> {
     for (const cause of causes) {
       if (cause.routine) {
-        await this.changed(cause.routine, (routine) =>
-          change(routine, cause, this.clock.now()),
+        await this.changed(cause.routine, async (routine) =>
+          change(routine, cause, this.clock.now(), await this.toCount(routine)),
         );
       }
     }
   }
 
+  private async toCount(routine: Routine): Promise<readonly EndedTurn[]> {
+    return routine.schedule.repeats
+      ? EndedTurn.upToOpen(
+          await this.wakeUps.after(
+            { agentId: routine.agent.id, routineId: routine.id },
+            routine.countedWakeUp,
+          ),
+        )
+      : [];
+  }
+
   private async changed(
     id: RoutineId,
-    change: (routine: Routine) => Routine,
+    change: (routine: Routine) => Routine | Promise<Routine>,
   ): Promise<void> {
     const routine = await this.routines.withId(id);
-    const changed = routine && change(routine);
+    const changed = routine && (await change(routine));
 
     if (changed && changed !== routine) {
       await this.routines.save(changed);

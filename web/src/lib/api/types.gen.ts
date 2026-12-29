@@ -24384,6 +24384,9 @@ export type CreateAgentData = {
       maxOpen?: number;
     };
     monthlyCeiling?: number;
+    /**
+     * An agent can have 50 routines and follow-ups, those planned in the app included. One that has more already keeps them, but can’t get more
+     */
     routines?: Array<{
       key: string;
       cron?: string;
@@ -24599,6 +24602,9 @@ export type UpdateAgentData = {
       maxOpen?: number;
     };
     monthlyCeiling?: number;
+    /**
+     * An agent can have 50 routines and follow-ups, those planned in the app included. One that has more already keeps them, but can’t get more
+     */
     routines?: Array<{
       key: string;
       cron?: string;

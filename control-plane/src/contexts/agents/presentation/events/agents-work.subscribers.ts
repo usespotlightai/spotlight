@@ -92,7 +92,7 @@ export const agentsWorkSubscribers = (
   subscribing<WakeUpEnded>(
     'agents.count-turn-of-routine',
     ['wake-up.ended'],
-    (event) => turns.count(event.wakeUpId, event.causes, event.outcome),
+    (event) => turns.count(event.causes),
     { callsOut: true },
   ),
   subscribing<WakeUpLapsed>(

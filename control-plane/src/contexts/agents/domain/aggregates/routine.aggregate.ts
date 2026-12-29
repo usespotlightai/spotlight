@@ -7,6 +7,7 @@ import type { WokenAgent } from '@agents/domain/events/wake-up-requested.event';
 import { RoutineManagedInTerraformError } from '@agents/domain/exceptions/routine-managed-in-terraform.error';
 import { ROUTINE_LIFECYCLE } from '@agents/domain/lifecycles/routine.lifecycle';
 import type { RoutineCalendar } from '@agents/domain/services/routine-calendar';
+import type { EndedTurn } from '@agents/domain/value-objects/ended-turn.vo';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import type { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
 import type { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
@@ -16,7 +17,6 @@ import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
-import type { WakeUpResult } from '@agents/domain/value-objects/wake-up-state';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -46,7 +46,7 @@ interface Props {
   readonly turns: number;
   readonly failures: number;
   readonly idleTurns: number;
-  // The last wake-up whose end it counted, so that one told twice counts once.
+  // The last wake-up whose end it counted. Only those that came after it are still to count.
   readonly countedWakeUp: WakeUpId | null;
   readonly createdAt: Date;
   readonly version: number;
@@ -301,45 +301,27 @@ export class Routine extends EventRecorder {
    * The conversation that its turn belongs to is gone. What was planned in a private chat goes with that chat, and
    * nobody has to hear of it. The team chat always comes back, so there the turn only counts as one that failed.
    */
-  loseConversation(cause: WakeUpCause, wakeUp: WakeUpId, at: Date): Routine {
+  loseConversation(
+    cause: WakeUpCause,
+    ended: readonly EndedTurn[],
+    at: Date,
+  ): Routine {
     return this.place.kind === 'private'
       ? this.delete()
-      : this.countTurn(wakeUp, 'failed', at).loseTurn(cause, at);
+      : this.countTurns(ended, at).loseTurn(cause, at);
   }
 
-  /** Counts how a turn went. It pauses after three failures, and asks after ten turns with nothing to say. */
-  countTurn(wakeUp: WakeUpId, result: WakeUpResult, at: Date): Routine {
-    if (
-      !this.schedule.repeats ||
-      this.state !== 'active' ||
-      this.props.countedWakeUp?.equals(wakeUp)
-    ) {
-      return this;
-    }
-
-    const failures = result === 'failed' ? this.props.failures + 1 : 0;
-    const idleTurns = result === 'quiet' ? this.props.idleTurns + 1 : 0;
-    const stops = failures >= FAILURES_UNTIL_PAUSED;
-    const counted = this.with({
-      countedWakeUp: wakeUp,
-      failures,
-      idleTurns,
-      ...(stops && {
-        state: ROUTINE_LIFECYCLE.next('pause', this.state),
-        nextDueAt: null,
-      }),
-    });
-    const about = [this.id, this.agent, this.place, this.task.title] as const;
-
-    if (stops) {
-      counted.record(new RoutinePaused(...about, at));
-    }
-
-    if (this.by.kind === 'agent' && idleTurns === IDLE_TURNS_UNTIL_ASKED) {
-      counted.record(new RoutineIdle(...about, at));
-    }
-
-    return counted;
+  /**
+   * Counts how the turns went that ended since the last one it counted, oldest first. It pauses after three failures, and
+   * asks after ten turns with nothing to say. While it is paused, it passes them over.
+   */
+  countTurns(ended: readonly EndedTurn[], at: Date): Routine {
+    return this.schedule.repeats
+      ? ended.reduce<Routine>(
+          (counted, turn) => counted.countOne(turn, at),
+          this,
+        )
+      : this;
   }
 
   /** What wakes the agent when the event it waits for happens. */
@@ -443,6 +425,36 @@ export class Routine extends EventRecorder {
     return this.key !== null;
   }
 
+  private countOne({ wakeUp, result }: EndedTurn, at: Date): Routine {
+    if (this.state !== 'active') {
+      return this.with({ countedWakeUp: wakeUp });
+    }
+
+    const failures = result === 'failed' ? this.props.failures + 1 : 0;
+    const idleTurns = result === 'quiet' ? this.props.idleTurns + 1 : 0;
+    const stops = failures >= FAILURES_UNTIL_PAUSED;
+    const counted = this.with({
+      countedWakeUp: wakeUp,
+      failures,
+      idleTurns,
+      ...(stops && {
+        state: ROUTINE_LIFECYCLE.next('pause', this.state),
+        nextDueAt: null,
+      }),
+    });
+    const about = [this.id, this.agent, this.place, this.task.title] as const;
+
+    if (stops) {
+      counted.record(new RoutinePaused(...about, at));
+    }
+
+    if (this.by.kind === 'agent' && idleTurns === IDLE_TURNS_UNTIL_ASKED) {
+      counted.record(new RoutineIdle(...about, at));
+    }
+
+    return counted;
+  }
+
   private keyOfTurn(turn: number): string {
     return `routine:${this.id.value}:${turn}`;
   }
@@ -504,3 +516,7 @@ export class Routine extends EventRecorder {
     return next;
   }
 }
+
+/** How many of them were planned in the app. */
+export const plannedAmong = (routines: readonly Routine[]): number =>
+  routines.filter((each) => !each.isDeclared).length;

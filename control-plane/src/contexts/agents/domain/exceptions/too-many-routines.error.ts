@@ -5,7 +5,7 @@ export class TooManyRoutinesError extends DomainError {
 
   constructor(most: number) {
     super(
-      `An agent can have ${most} routines and follow-ups. Cancel one first.`,
+      `An agent can have ${most} routines and follow-ups. Cancel one first. Only the person in a private chat can cancel what’s planned there.`,
     );
     this.name = 'TooManyRoutinesError';
   }

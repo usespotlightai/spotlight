@@ -16,6 +16,7 @@ import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
 import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { EndedTurn } from '@agents/domain/value-objects/ended-turn.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RoutineAuthor } from '@agents/domain/value-objects/routine-author.vo';
 import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
@@ -143,7 +144,7 @@ const WRITES = {
     ),
   'Ann cancels it': (routine: Routine) => routine.cancel(ANN, ONE),
   'its last turn failed': (routine: Routine) =>
-    routine.countTurn(WakeUpId.of('wake_1'), 'failed', ONE),
+    routine.countTurns([EndedTurn.of(WakeUpId.of('wake_1'), 'failed')], ONE),
 } as const satisfies Record<string, (routine: Routine) => Routine>;
 
 type Write = keyof typeof WRITES;
@@ -457,9 +458,9 @@ const OF_ADA: readonly Stored[] = [
 ];
 
 const failing = (routine: Routine): Routine =>
-  ['1', '2', '3'].reduce(
-    (so, wake) => so.countTurn(WakeUpId.of(wake), 'failed', NOON),
-    routine,
+  routine.countTurns(
+    ['1', '2', '3'].map((wake) => EndedTurn.of(WakeUpId.of(wake), 'failed')),
+    NOON,
   );
 
 // When each was planned, and when it is due. Whichever was stored first, planned first or is due first is another one.

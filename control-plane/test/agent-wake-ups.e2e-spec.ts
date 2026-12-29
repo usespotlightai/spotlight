@@ -17,17 +17,22 @@ import {
   type WakeUpRequest,
   type WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
+import {
+  AGENT_REPOSITORY,
+  type AgentRepository,
+} from '@agents/domain/repositories/agent.repository';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { DomainEventSubscriber } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -104,6 +109,37 @@ describe('what an agent starts by itself (e2e)', () => {
 
   const oneIn = (state: (typeof schema.wakeUp.$inferSelect)['state']) =>
     eventually(async () => (await inState(state))[0]);
+
+  // How many transactions wait for one that changes an agent.
+  const waiting = async (): Promise<number> => {
+    const { rows } = await db.execute(
+      sql`select distinct waits.pid from pg_locks waits join pg_locks uses on uses.pid = waits.pid where not waits.granted and uses.relation = 'agent'::regclass and uses.database = (select oid from pg_database where datname = current_database())`,
+    );
+
+    return rows.length;
+  };
+
+  // Runs the others while the first is done but not yet stored, until so many of them wait for it.
+  const whileHeld = async <T>(
+    first: () => Promise<unknown>,
+    many: number,
+    others: () => Promise<T>,
+  ): Promise<T> => {
+    let hold = () => {};
+    const held = new Promise<void>((resolve) => {
+      hold = resolve;
+    });
+    // Begun out here, so that they are not part of the transaction.
+    const running = held.then(others);
+
+    await app.get(DrizzleContext).inTransaction(async () => {
+      await first();
+      hold();
+      await eventually(async () => (await waiting()) >= many);
+    });
+
+    return running;
+  };
 
   const spentSoFar = async (dollars: number): Promise<void> => {
     const month = new Date().toISOString().slice(0, 7);
@@ -341,6 +377,86 @@ describe('what an agent starts by itself (e2e)', () => {
 
     expect(last.filter((each) => each.status === 'fulfilled')).toHaveLength(2);
     expect(await routines.ofAgent(agentId, null)).toHaveLength(50);
+
+    const applied = async (many: number) => {
+      const read = await http(
+        seat.owner,
+        'get',
+        `v1/resources/workspaces/${team}/agents/import?address=team/juno`,
+      ).expect(200);
+
+      return http(seat.owner, 'put', `v1/resources/agents/${agentId.value}`, {
+        key: 'juno',
+        name: 'Juno',
+        harness: 'claude-code',
+        routines: Array.from({ length: many }, (_, at) => ({
+          key: `yearly-${at}`,
+          cron: YEARLY,
+          instruction: 'Look back.',
+        })),
+      }).set('If-Match', read.headers.etag);
+    };
+
+    const refused = await applied(1);
+
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.body)).toContain(
+      'An agent can have 50 routines and follow-ups, and this one already has 50 from the app.',
+    );
+    expect(
+      bodyOf<object>(
+        await http(seat.owner, 'get', `agents/${agentId.value}`).expect(200),
+      ),
+    ).toMatchObject({ managedBy: 'app' });
+
+    const cancelThree = async () => {
+      for (const { id } of (await routines.ofAgent(agentId, null)).slice(
+        0,
+        3,
+      )) {
+        await routines.cancel({
+          agentId,
+          routineId: id,
+          viewer: null,
+          by: { kind: 'person', userId: UserId.of(seat.member) },
+        });
+      }
+    };
+
+    await cancelThree();
+
+    // Three people take the last places, and the apply comes before that is stored.
+    const late = await whileHeld(
+      async () => {
+        await plan();
+        await plan();
+        await plan();
+      },
+      1,
+      () => applied(2),
+    );
+
+    expect(late.status).toBe(422);
+    expect(await routines.ofAgent(agentId, null)).toHaveLength(50);
+
+    await cancelThree();
+
+    // An apply with two and three people wait together for the three places.
+    const [apply, ...plans] = await whileHeld(
+      () => app.get<AgentRepository>(AGENT_REPOSITORY).locked(agentId),
+      4,
+      () => Promise.allSettled([applied(2), plan(), plan(), plan()]),
+    );
+    const added = plans.filter((each) => each.status === 'fulfilled').length;
+    const isApplied =
+      apply.status === 'fulfilled' && apply.value.status === 200;
+
+    expect(added).toBe(isApplied ? 1 : 3);
+    await eventually(
+      async () =>
+        (await routines.ofAgent(agentId, null)).length ===
+        47 + added + (isApplied ? 2 : 0),
+    );
   });
 
   it('wakes for a follow-up once, and late when the agent was paused', async () => {

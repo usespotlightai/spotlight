@@ -24,6 +24,7 @@ import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import { AgentPrompt } from '@agents/domain/value-objects/agent-prompt.vo';
 import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { EndedTurn } from '@agents/domain/value-objects/ended-turn.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { NotebookAuthor } from '@agents/domain/value-objects/notebook-author.vo';
 import { NotebookBody } from '@agents/domain/value-objects/notebook-body.vo';
@@ -69,6 +70,7 @@ export const AGENTS_PAYLOAD_TYPES = [
   AgentPrompt,
   AgentRole,
   AgentRoster,
+  EndedTurn,
   MonthlyCeiling,
   NotebookAuthor,
   NotebookBody,
