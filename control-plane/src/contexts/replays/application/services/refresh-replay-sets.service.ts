@@ -16,6 +16,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   PATTERN_TASKS_PICKED_FROM,
+  replayablePatternTasks,
   takeablePatternTasks,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
@@ -221,6 +222,27 @@ export class RefreshReplaySets implements PendingJobsPort {
     const { station } = await this.readFor(set, patternTasks);
 
     return takeablePatternTasks({
+      set,
+      ...station,
+      tasks: patternTasks,
+      at: this.clock.now(),
+    });
+  }
+
+  // Those of the pattern's tasks with a run the set may take in, whether or not it has room for one.
+  async replayableTasks(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+  ): Promise<readonly TaskId[]> {
+    const set = await this.sets.find(setId);
+
+    if (!set) {
+      return [];
+    }
+
+    const { station } = await this.readFor(set, patternTasks);
+
+    return replayablePatternTasks({
       set,
       ...station,
       tasks: patternTasks,

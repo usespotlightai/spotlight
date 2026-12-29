@@ -63,6 +63,7 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import { inTheFormOf } from '@replays/domain/services/field-comparison';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
+import { patternTasksLackOf } from '@replays/domain/services/pattern-set-refresh';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import {
@@ -108,6 +109,8 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 const SET_REFUSALS: ReadonlySet<StationChangeRefusal> = new Set([
   'replay-set-in-use',
   'pattern-tasks-unreplayable',
+  // A quiet pattern waits for room no more than for a set in use.
+  'pattern-tasks-without-room',
   'pattern-unaffordable',
 ]);
 
@@ -1265,9 +1268,21 @@ export class StationChangeTests {
         return null;
       }
 
-      return refresh.kind === 'held'
-        ? this.refused('replay-set-in-use', { holder: refresh.holder })
-        : this.refused('pattern-tasks-unreplayable');
+      if (refresh.kind === 'held') {
+        return this.refused('replay-set-in-use', { holder: refresh.holder });
+      }
+
+      const lack = patternTasksLackOf({
+        replayable: await this.refreshing.replayableTasks(
+          ready.set.id,
+          aim.tasks,
+        ),
+        refreshed: refresh.kind !== 'not-refreshed',
+      });
+
+      return lack === 'not-refreshed'
+        ? this.refused('search-running', { keptChanging: true })
+        : this.refused(`pattern-tasks-${lack}`);
     }
 
     const ceiling = ready.budget.splitCeiling(

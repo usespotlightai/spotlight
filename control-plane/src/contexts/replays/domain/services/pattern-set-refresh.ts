@@ -70,6 +70,49 @@ interface PatternRefresh {
   readonly at: Date;
 }
 
+// The runs of the pattern's tasks a refresh may take in, whether or not the set has room, newest first.
+const pickablePatternRuns = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+): ReturnType<typeof pickableRuns> => {
+  const wanted = new Set(input.tasks.map((each) => each.value));
+
+  return pickableRuns(
+    input.set,
+    input.newestFirst,
+    input.originals,
+    input.at,
+    input.taskCaused,
+  ).filter((each) => wanted.has(each.task));
+};
+
+// Those of the pattern's tasks with a run the set may take in, whether or not it has room.
+export const replayablePatternTasks = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+): readonly TaskId[] => {
+  const replayable = new Set(
+    pickablePatternRuns(input).map((each) => each.task),
+  );
+
+  return input.tasks.filter((each) => replayable.has(each.value));
+};
+
+// Why a set holds none of a pattern's tasks: none has a run it may take in, no refresh got to take one in, or a refresh found no room.
+export type PatternTasksLack =
+  | 'unreplayable'
+  | 'not-refreshed'
+  | 'without-room';
+
+export const patternTasksLackOf = (input: {
+  readonly replayable: readonly TaskId[];
+  readonly refreshed: boolean;
+}): PatternTasksLack => {
+  if (input.replayable.length === 0) {
+    return 'unreplayable';
+  }
+
+  return input.refreshed ? 'without-room' : 'not-refreshed';
+};
+
 /**
  * A refresh that also brings in a run of each of the pattern's tasks the set
  * lacks, newest first, so its seed replays them. It makes room by leaving out
@@ -90,16 +133,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     ...changes.add.flatMap((each) => (each.taskId ? [each.taskId.value] : [])),
   ];
   const already = present.filter((each) => wanted.has(each)).length;
-  const picks = newestOfEachTask(
-    pickableRuns(
-      set,
-      input.newestFirst,
-      { references: changes.references, firstRuns: originals.firstRuns },
-      input.at,
-      input.taskCaused,
-    ).filter((each) => wanted.has(each.task)),
-    present,
-  )
+  const picks = newestOfEachTask(pickablePatternRuns(input), present)
     .slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already))
     .map((each) => each.run);
 

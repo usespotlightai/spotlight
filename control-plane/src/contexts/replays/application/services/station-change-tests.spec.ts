@@ -31,7 +31,7 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import {
   REPLAY_SET_SIZE,
-  type ReplaySet,
+  ReplaySet,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -71,6 +71,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -355,6 +356,42 @@ const finished = (id: string, spent: number, currency = 'USD'): Search =>
 const withSet = async (set: ReplaySet) => {
   memory.sets.clear();
   await memory.setRepository.add(withAcceptedChanges(suppliers.insights, set));
+};
+
+// A full set that has no room for this task, whose accepted run can be replayed: only the set's one sent-back run has been in it for long enough to give way, and the next refresh would bring that one back in the task's place.
+const withNoRoomFor = async (task: string): Promise<void> => {
+  const full = aSet(REPLAY_SET_SIZE);
+  const [sentBack] = full.runs;
+  const waiting = { ...ranOnce(task), endedAt: later(-60 * 60_000) };
+
+  await withSet(
+    ReplaySet.rehydrate({
+      id: full.id,
+      station: full.station,
+      entries: full.entries.map((each, at) =>
+        ReplaySetEntry.of({
+          runId: each.runId,
+          taskId: each.taskId,
+          endedAt: each.endedAt,
+          reference: each.reference,
+          addedAt: later(at === 0 ? -DAY : -5 * 60_000),
+        }),
+      ),
+      createdAt: later(-DAY),
+      refreshedAt: null,
+      lastRefresh: null,
+      failedRefreshes: null,
+      stationGoneAt: null,
+      dropped: [],
+      version: 0,
+    }),
+  );
+  suppliers.insights.sentBack.add(sentBack.value);
+  suppliers.insights.acceptedLater.set(waiting.runId.value, 'accepted_waiting');
+  suppliers.trialableRuns.recent = [
+    { ...ranOnce('task_0'), runId: sentBack },
+    waiting,
+  ];
 };
 
 const verdictOf = (claimResults: readonly boolean[]) =>
@@ -2060,6 +2097,26 @@ describe('StationChangeTests', () => {
       ).toMatchObject({ outcome: 'started' });
       expect(searches()[0]?.aim?.provesOnCanary).toBe(true);
     });
+
+    it('proposes a change for a canary when the set has no room for the pattern’s tasks', async () => {
+      await withNoRoomFor('task_unreplayed');
+      unchanged();
+
+      expect(
+        await asked({
+          ...rareAsk,
+          pattern: PatternAim.of({
+            code: 'code',
+            shows: 'Agents polish out of order',
+            gate: 'yes',
+            tasks: [TaskId.of('task_unreplayed')],
+            runs: [],
+            recent: { tasks: 7, days: 30 },
+          }),
+        }),
+      ).toMatchObject({ outcome: 'started' });
+      expect(searches()[0]?.aim?.provesOnCanary).toBe(true);
+    });
   });
 
   describe('a refused ask for a pattern whose tasks the replay set does not hold', () => {
@@ -2360,6 +2417,40 @@ describe('StationChangeTests', () => {
       expect(await asked(patternAsk)).toMatchObject({
         outcome: 'refused',
         code: 'pattern-tasks-unreplayable',
+      });
+    });
+
+    it('is refused for want of room, not as unreplayable, when the set is full and one of its tasks can be replayed', async () => {
+      await withNoRoomFor('task_unreplayed');
+      unchanged();
+
+      expect(await asked(patternAsk)).toEqual({
+        outcome: 'refused',
+        code: 'pattern-tasks-without-room',
+        reason:
+          'The station’s replay set has no room for the pattern’s tasks right now.',
+      });
+    });
+
+    it('is told to ask again, not that the set has no room, when the set kept changing and was never refreshed', async () => {
+      suppliers.trialableRuns.recent = [ranOnce('task_unreplayed')];
+      suppliers.insights.acceptedLater.set(
+        'run_of_task_unreplayed',
+        'accepted_unreplayed',
+      );
+      unchanged();
+
+      // Another refresh changes the set between any two looks at it.
+      let version = 0;
+
+      for (const set of memory.sets.values()) {
+        Object.defineProperty(set, 'version', { get: () => (version += 1) });
+      }
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'search-running',
+        reason: expect.stringContaining('changed while') as unknown,
       });
     });
   });
@@ -2724,6 +2815,16 @@ describe('StationChangeTests', () => {
 
         expect(await asked(fixFor('task_unreplayed'))).toMatchObject({
           code: 'pattern-tasks-unreplayable',
+        });
+        stays();
+      });
+
+      it('stays when the replay set would have no room for the pattern’s tasks once it stopped', async () => {
+        await withNoRoomFor('task_unreplayed');
+        await running();
+
+        expect(await asked(fixFor('task_unreplayed'))).toMatchObject({
+          code: 'pattern-tasks-without-room',
         });
         stays();
       });
