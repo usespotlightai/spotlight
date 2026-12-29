@@ -69,6 +69,10 @@ import {
   type PersonReaderPort,
 } from '@identity/application/ports/person-reader.port';
 import {
+  SUSPENDED_MEMBERS,
+  type SuspendedMembersPort,
+} from '@identity/application/ports/suspended-members.port';
+import {
   TEAM_DIRECTORY,
   type TeamDirectoryPort,
 } from '@identity/application/ports/team-directory.port';
@@ -414,6 +418,10 @@ import {
   CHANNEL_NOTICES,
   type ChannelNoticesPort,
 } from '@work/application/ports/channel-notices.port';
+import {
+  CHAT_HOLDS,
+  type ChatHoldsPort,
+} from '@work/application/ports/chat-holds.port';
 import {
   CHAT_MARKS,
   type ChatMarksPort,
@@ -853,6 +861,7 @@ import { PushFiles } from '@work/application/services/push-files.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import { ReconcileTaskPullRequests } from '@work/application/services/reconcile-task-pull-requests.service';
+import { ReleaseSuspendedHolds } from '@work/application/services/release-suspended-holds.service';
 import { ResumeTaskRun } from '@work/application/services/resume-task-run.service';
 import { ReviewCommentToolUse } from '@work/application/services/review-comment.tool-use';
 import { ReviewToolUse } from '@work/application/services/review.tool-use';
@@ -959,6 +968,7 @@ import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleArtifactReader } from '@work/infrastructure/persistence/drizzle/readers/artifact.reader';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/readers/board-changes.reader';
+import { DrizzleChatHolds } from '@work/infrastructure/persistence/drizzle/readers/chat-holds.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
@@ -1026,6 +1036,7 @@ import { OfferNamingAgentsWorker } from '@work/presentation/workers/offer-naming
 import { OpenHeldPullRequestsWorker } from '@work/presentation/workers/open-held-pull-requests.worker';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
 import { ReconcileTaskPullRequestsWorker } from '@work/presentation/workers/reconcile-task-pull-requests.worker';
+import { ReleaseSuspendedHoldsWorker } from '@work/presentation/workers/release-suspended-holds.worker';
 import { RenewQuietSessionsWorker } from '@work/presentation/workers/renew-quiet-sessions.worker';
 import { ToolUsesWorker } from '@work/presentation/workers/tool-uses.worker';
 import { TurnsWorker } from '@work/presentation/workers/turns.worker';
@@ -1855,6 +1866,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: TASK_PLACEMENTS, useClass: DrizzleTaskPlacements },
+  { provide: CHAT_HOLDS, useClass: DrizzleChatHolds },
 
   { provide: TASK_BLOCKING, useClass: DrizzleTaskBlocking },
 
@@ -2924,6 +2936,44 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ReleaseSuspendedHolds,
+    inject: [
+      CHAT_HOLDS,
+      SUSPENDED_MEMBERS,
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      LineResuming,
+      TRANSACTION,
+    ],
+    useFactory: (
+      holds: ChatHoldsPort,
+      members: SuspendedMembersPort,
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+      resuming: LineResuming,
+      transaction: TransactionPort,
+    ) =>
+      new ReleaseSuspendedHolds(
+        holds,
+        members,
+        tasks,
+        lines,
+        resuming,
+        transaction,
+      ),
+  },
+
+  {
+    provide: ReleaseSuspendedHoldsWorker,
+    inject: [ReleaseSuspendedHolds, Leadership, LOGGER],
+    useFactory: (
+      holds: ReleaseSuspendedHolds,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new ReleaseSuspendedHoldsWorker(holds, leadership, logger),
+  },
+
+  {
     provide: LeaveQuestionsWorker,
     inject: [TaskQuestions, Leadership, LOGGER],
     useFactory: (
@@ -3129,6 +3179,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TaskQuestions,
       LookBackAtTasks,
       RUN_FACTS,
+      ReleaseSuspendedHolds,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3184,6 +3235,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       taskQuestions: TaskQuestions,
       lookBack: LookBackAtTasks,
       facts: RunFactsPort,
+      suspendedHolds: ReleaseSuspendedHolds,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -3315,6 +3367,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             pullRequests,
             transaction,
           ),
+          suspendedHolds,
           blockedTasks: new ReleaseBlockedTasks(
             tasks,
             lines,

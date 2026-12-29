@@ -528,6 +528,31 @@ describe('WORK_EVENT_MAPPERS', () => {
     ]);
   });
 
+  it('publishes that nobody handed a task back when its hold ended by itself', () => {
+    expect(
+      published(
+        new LineResumed(
+          TASK,
+          WORKSPACE,
+          TeamId.of('team_1'),
+          HoldId.of('hold_1'),
+          StationId.of('station_1'),
+          null,
+          null,
+          'exploring',
+          'continue',
+          [],
+          [],
+          [],
+          RECORDED_AT,
+          RECORDED_AT,
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({ kind: 'work.line-resumed.v1', by: null }),
+    ]);
+  });
+
   it('publishes how a person handed a task back, with their turns and commits', () => {
     const head = (commit: string) =>
       CheckoutHead.of({ path: '/workspace/app', commit: commit.repeat(40) });

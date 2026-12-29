@@ -71,6 +71,7 @@
   "holdMarker": {
     "heldBy": "{{who}} put this task on hold. Resume the line to continue.",
     "resumedBy": "{{who}} resumed the line.",
+    "ended": "The hold ended.",
     "outcome": {
       "continue": "Running again at {{station}}.",
       "moveOn": "Task moved to {{station}}.",

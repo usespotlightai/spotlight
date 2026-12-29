@@ -4,6 +4,7 @@ import { MEMBER_DIRECTORY } from '@identity/application/ports/member-directory.p
 import { MEMBER_LOOKUP } from '@identity/application/ports/member-lookup.port';
 import { OIDC_TRUST_CONFIGURATION } from '@identity/application/ports/oidc-trust-configuration.port';
 import { PERSON_READER } from '@identity/application/ports/person-reader.port';
+import { SUSPENDED_MEMBERS } from '@identity/application/ports/suspended-members.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
 import { WORKSPACE_ACCESS } from '@identity/application/ports/workspace-access.port';
@@ -36,6 +37,7 @@ import { Module } from '@nestjs/common';
     PERSON_READER,
     MEMBER_DIRECTORY,
     MEMBER_LOOKUP,
+    SUSPENDED_MEMBERS,
     OIDC_TRUST_CONFIGURATION,
     CONFIGURATION_AS_CODE,
     AuthenticationModule,

@@ -943,6 +943,7 @@ export class Task extends EventRecorder {
       ending.ended,
       'finish',
       line,
+      null,
     );
 
     finished.record(
@@ -3038,24 +3039,83 @@ export class Task extends EventRecorder {
     }
 
     const into = this.resumeDestination(input.line, input.next, input.to);
+
+    return this.backOnTheLine(
+      hold,
+      this.endedHold({
+        ...input,
+        hold,
+        into,
+        voice: input.run ? Voice.station(input.run) : Voice.person(input.by),
+      }),
+      {
+        ...input,
+        into,
+        mover: input.run ? BY_A_RUN : byAPerson(input.by),
+        by: hold.by,
+      },
+    ).toldChatItLeft(hold, input.line, input.at);
+  }
+
+  // As if the person had let it go. Nobody else could, so it would wait forever.
+  releasedAsSuspended(
+    person: UserId,
+    input: { line: LineMap; rank: TaskRank | null; at: Date },
+  ): Task {
+    const hold = this.openHold;
+
+    if (!hold?.endsWithAccessOf(person)) {
+      return this;
+    }
+
+    const next = 'continue';
+    const into = this.resumeDestination(input.line, next, null);
     const ending = this.endedHold({
       ...input,
       hold,
+      next,
       into,
-      voice: input.run ? Voice.station(input.run) : Voice.person(input.by),
+      summary: null,
+      verdict: null,
+      turnHeads: [],
+      voice: Voice.world(),
     });
-    const resumed = into
+    const newNote = {
+      ...ending.newNote,
+      body: TaskNoteBody.released(ending.newNote.body),
+    };
+
+    return this.backOnTheLine(
+      hold,
+      { ...ending, newNote },
+      { ...input, next, into, mover: byTheLine(), by: null },
+    ).toldChatItLeft(hold, input.line, input.at, (station) =>
+      TaskNoteBody.releasedFromChat(station),
+    );
+  }
+
+  private backOnTheLine(
+    hold: Hold,
+    ending: { closed: Task; ended: Hold; newNote: NewNote },
+    input: {
+      line: LineMap;
+      next: HoldEnd;
+      into: Station | null;
+      rank: TaskRank | null;
+      mover: Mover;
+      by: UserId | null;
+    },
+  ): Task {
+    const resumed = input.into
       ? ending.closed.relocated(
           input.line,
-          into.id,
+          input.into.id,
           this.rankFor(input.rank),
           ending.newNote,
           null,
           input.next === 'continue'
             ? (this.moveKeptBy(hold)?.mover ?? byTheLine())
-            : input.run
-              ? BY_A_RUN
-              : byAPerson(input.by),
+            : input.mover,
         )
       : ending.closed
           .withHeldNotesFor(hold)
@@ -3066,17 +3126,24 @@ export class Task extends EventRecorder {
       ending.ended,
       input.next,
       input.line,
-    ).toldChatItLeft(hold, input.line, input.at);
+      input.by,
+    );
   }
 
-  private toldChatItLeft(ended: Hold, line: LineMap, at: Date): Task {
+  private toldChatItLeft(
+    ended: Hold,
+    line: LineMap,
+    at: Date,
+    words: (station: Station) => TaskNoteBody = (station) =>
+      TaskNoteBody.leftChat(station),
+  ): Task {
     if (ended.chat) {
       this.record(
         new TaskNotedForChat(
           this.id,
           this.workspaceId,
           ended.chat,
-          TaskNoteBody.leftChat(Task.stationOn(line, this.stationId)).value,
+          words(Task.stationOn(line, this.stationId)).value,
           false,
           false,
           at,
@@ -3143,6 +3210,7 @@ export class Task extends EventRecorder {
     ended: Hold,
     next: HoldEnd,
     line: LineMap,
+    by: UserId | null = ended.by,
   ): Task {
     const at = ended.endedAt ?? ended.startedAt;
 
@@ -3167,7 +3235,7 @@ export class Task extends EventRecorder {
         line.teamId,
         ended.id,
         this.stationId,
-        ended.by,
+        by,
         ended.from,
         ended.verdict,
         next,

@@ -80,4 +80,24 @@ describe('HoldMarker', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('says only that the hold ended when no person ended it', () => {
+    const { container } = render(
+      <HoldMarker
+        note={note({
+          voice: 'world',
+          author: null,
+          resumption: {
+            next: 'continue',
+            station: 'Implementation',
+            summary: null,
+          },
+        })}
+      />,
+    );
+
+    expect(container).toHaveTextContent(
+      /^The hold ended\. Running again at Implementation\.$/,
+    );
+  });
 });

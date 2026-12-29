@@ -361,7 +361,7 @@ export const WORK_EVENT_MAPPERS = [
       teamId: event.teamId.value,
       holdId: event.holdId.value,
       stationId: event.stationId.value,
-      by: event.by.value,
+      by: event.by?.value ?? null,
       fromRunId: event.from?.value ?? null,
       verdict: event.verdict,
       end: event.end,

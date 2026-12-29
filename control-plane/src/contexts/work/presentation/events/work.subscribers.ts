@@ -99,6 +99,10 @@ import {
   type WorkspaceDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/workspace-deleted.integration-event';
 import {
+  WORKSPACE_MEMBER_ACCESS_ENDED,
+  type WorkspaceMemberAccessEndedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/workspace-member-access-ended.integration-event';
+import {
   type DomainEventSubscriber,
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
@@ -152,6 +156,7 @@ import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.ser
 import type { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import type { Notices } from '@work/application/services/notices.service';
 import type { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
+import type { ReleaseSuspendedHolds } from '@work/application/services/release-suspended-holds.service';
 import type { RunEndingReactions } from '@work/application/services/run-ending-reactions';
 import type { SessionRenewals } from '@work/application/services/session-renewals.service';
 import type { TakeTurn } from '@work/application/services/take-turn.service';
@@ -268,6 +273,7 @@ export const workSubscribers = (reactions: {
   chatsOfTasks: TellChatOfTask;
   chatsOfTaskEndings: TellChatOfTaskEnding;
   blockedTasks: ReleaseBlockedTasks;
+  suspendedHolds: ReleaseSuspendedHolds;
   hostOutages: TellAdminsOfHostOutages;
 }): readonly DomainEventSubscriber[] => [
   subscribing<HostOutageBeganIntegrationEvent>(
@@ -748,6 +754,16 @@ export const workSubscribers = (reactions: {
     'work.delete-draft-of-deleted-task',
     ['task.deleted'],
     (event) => reactions.taskDraft.on(event),
+  ),
+  subscribing<WorkspaceMemberAccessEndedIntegrationEvent>(
+    'work.release-tasks-held-by-suspended-member',
+    [WORKSPACE_MEMBER_ACCESS_ENDED],
+    (event) =>
+      reactions.suspendedHolds.of({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        userId: UserId.of(event.userId),
+      }),
+    { callsOut: true },
   ),
   subscribing<TaskCompleted>(
     'work.start-tasks-blocked-by-completed-task',
