@@ -270,7 +270,7 @@ export class ChatMessage {
     return new ChatMessage(
       input.position,
       'wake-up',
-      ChatMessageBody.of(input.wakeUp.subject),
+      ChatMessageBody.cut(input.wakeUp.subject),
       input.at,
       null,
       null,

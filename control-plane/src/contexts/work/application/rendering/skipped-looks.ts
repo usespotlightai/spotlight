@@ -2,6 +2,7 @@ import {
   LOOK_SKIPPED_REASONS,
   type LookSkippedReason,
   type SkippedLook,
+  type UnseenTask,
 } from '@work/domain/value-objects/skipped-look.vo';
 
 const NAMED_AT_MOST = 20;
@@ -14,7 +15,15 @@ const WHY: Record<LookSkippedReason, string> = {
 export const SkippedLooks = {
   // For the agent, oldest first. A long pause can leave many, so only the latest are named.
   told(looks: readonly SkippedLook[]): string {
-    const tasks = looks.flatMap((look) => look.tasks);
+    // A task that was reopened can be completed more than once.
+    const latest = new Map<string, UnseenTask>();
+
+    for (const task of looks.flatMap((look) => look.tasks)) {
+      latest.delete(task.id.value);
+      latest.set(task.id.value, task);
+    }
+
+    const tasks = [...latest.values()];
     const named = tasks.slice(-NAMED_AT_MOST);
     const why = LOOK_SKIPPED_REASONS.filter((reason) =>
       looks.some((look) => look.because === reason),

@@ -518,6 +518,20 @@ describe('ChatBriefing, for a named agent', () => {
     ).toEqual([told]);
   });
 
+  it('names a task that was completed twice once', () => {
+    const look = (reference: string) =>
+      SkippedLook.of({
+        reference,
+        because: 'paused',
+        tasks: [{ id: TaskId.of('task_1'), title: TaskTitle.of('Old') }],
+      });
+    const chat = main()
+      .skippedLook(look('wake_1'), NOW)
+      .skippedLook(look('wake_2'), NOW);
+
+    expect(briefed(chat).split('(task_1)')).toHaveLength(2);
+  });
+
   it('says it once after a long pause, and names only the latest tasks', () => {
     const chat = Array.from({ length: 300 }, (_, at) => at).reduce(
       (told, at) =>

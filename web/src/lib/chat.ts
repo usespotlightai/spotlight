@@ -240,6 +240,13 @@ const wokenMoment = (
     : null;
 };
 
+// A task that was reopened can be completed more than once.
+const eachOnce = (
+  tasks: ChatSkippedLook['tasks'],
+): ChatSkippedLook['tasks'] => [
+  ...new Map(tasks.map((task) => [task.id, task])).values(),
+];
+
 // Checks in a row are one line, and so are looks skipped for the same reason.
 const withLinesJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
   const joined: ChatMoment[] = [];
@@ -261,7 +268,7 @@ const withLinesJoined = (moments: readonly ChatMoment[]): ChatMoment[] => {
         ...last,
         look: {
           ...last.look,
-          tasks: last.look.tasks.concat(moment.look.tasks),
+          tasks: eachOnce(last.look.tasks.concat(moment.look.tasks)),
         },
       });
     } else {
@@ -299,7 +306,12 @@ const momentOf = (message: ChatMessage): ChatMoment | null => {
   }
 
   if (skippedLook) {
-    return { kind: 'look-skipped', key, at, look: skippedLook };
+    return {
+      kind: 'look-skipped',
+      key,
+      at,
+      look: { ...skippedLook, tasks: eachOnce(skippedLook.tasks) },
+    };
   }
 
   if (renewal) {

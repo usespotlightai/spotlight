@@ -6,7 +6,7 @@ export const LOOK_SKIPPED_REASONS = ['paused', 'at-ceiling'] as const;
 
 export type LookSkippedReason = (typeof LOOK_SKIPPED_REASONS)[number];
 
-interface UnseenTask {
+export interface UnseenTask {
   readonly id: TaskId;
   // Kept here because a deleted task has none to read.
   readonly title: TaskTitle;

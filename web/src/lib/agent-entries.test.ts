@@ -91,19 +91,28 @@ describe('agentEntriesOf', () => {
     });
   });
 
-  it('joins looks that were skipped for the same reason', () => {
-    const skipped = (position: number, because: 'paused' | 'at-ceiling') => ({
+  it('joins looks that were skipped for the same reason, and names each task once', () => {
+    const skipped = (
+      position: number,
+      because: 'paused' | 'at-ceiling',
+      task = position,
+    ) => ({
       ...messageBy(null, position, '', AT),
       kind: 'look-skipped' as const,
       skippedLook: {
         because,
-        tasks: [{ id: `task_${position}`, title: 'Remove the old login' }],
+        tasks: [{ id: `task_${task}`, title: 'Remove the old login' }],
       },
     });
 
     expect(
       entries(
-        [skipped(0, 'paused'), skipped(1, 'paused'), skipped(2, 'at-ceiling')],
+        [
+          skipped(0, 'paused'),
+          skipped(1, 'paused'),
+          skipped(3, 'paused', 0),
+          skipped(2, 'at-ceiling'),
+        ],
         [],
         true,
       ),
