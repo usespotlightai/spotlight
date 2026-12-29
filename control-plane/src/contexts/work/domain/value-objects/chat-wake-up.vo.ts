@@ -38,6 +38,8 @@ export class ChatWakeUp {
     readonly causes: readonly WakeUpCause[],
     // What it checked, when it had nothing to report. Empty when it did not say. Null when it spoke, or still works.
     readonly quiet: string | null,
+    // Spotlight ended it, because the agent did not answer in time.
+    readonly tookTooLong: boolean,
   ) {}
 
   static of(input: {
@@ -45,6 +47,8 @@ export class ChatWakeUp {
     trust: WakeUpTrust;
     causes: readonly WakeUpCause[];
     quiet?: string | null;
+    // Absent on messages stored before it was kept.
+    tookTooLong?: boolean;
   }): ChatWakeUp {
     if (!nonEmpty(input.reference) || input.causes.length === 0) {
       throw new InconsistentStateError('chat wake-up', 'has no cause');
@@ -55,6 +59,7 @@ export class ChatWakeUp {
       input.trust,
       input.causes,
       input.quiet ?? null,
+      input.tookTooLong ?? false,
     );
   }
 
@@ -120,7 +125,12 @@ export class ChatWakeUp {
       this.trust,
       this.causes,
       checked.trim(),
+      this.tookTooLong,
     );
+  }
+
+  endedLate(): ChatWakeUp {
+    return new ChatWakeUp(this.reference, this.trust, this.causes, null, true);
   }
 
   equals(other: ChatWakeUp): boolean {

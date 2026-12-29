@@ -26,6 +26,9 @@ export interface EffectsPort {
   // With startedAt, only a claim that started by then: one that another caller took since stays.
   release(effect: Effect, startedAt?: Date): Promise<void>;
 
+  // The scopes that start with the prefix and hold an effect, started or settled. Each once.
+  scopesUnder(scopePrefix: string): Promise<readonly string[]>;
+
   // Releases each effect that started before the cutoff and whose scope starts with the prefix. Settled effects stay.
   releaseStarted(scopePrefix: string, cutoff: Date): Promise<void>;
 }

@@ -10,6 +10,7 @@ import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
 import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
 import { artifactHomeOf } from '@work/application/services/continued-main-chat';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
+import type { RunTraces } from '@work/application/services/run-traces.service';
 import type { ArtifactSource } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { Artifact } from '@work/domain/aggregates/artifact.aggregate';
@@ -43,6 +44,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly traces: Pick<RunTraces, 'mark'>,
   ) {}
 
   async execute(
@@ -65,6 +67,8 @@ export class PublishArtifactHandler implements CommandHandlerPort<
           'only an agent of the team can publish',
         );
       }
+
+      await this.traces.mark(RunId.of(command.runId), 'artifact');
 
       return await this.transaction.inTransaction(() =>
         this.publishedFrom(source, command),

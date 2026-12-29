@@ -4183,6 +4183,20 @@ export class Task extends EventRecorder {
       : handed;
   }
 
+  // The question is still open, and this agent has not dealt with it. One that said something without having the question
+  // any more passed it on, or was too late: people have its words. One whose time is over has said nothing yet.
+  waitsForAgent(agent: AgentId, question: NotePosition): boolean {
+    return (
+      (this.pendingAsk?.position.equals(question) ?? false) &&
+      ((this.firstResponder?.is(agent) ?? false) ||
+        !this.notes.some(
+          (note) =>
+            note.voice.agent?.id.equals(agent) &&
+            !note.position.isAtOrBefore(question),
+        ))
+    );
+  }
+
   // An agent that takes a task over on its own has the open question only as long as the one before it had. People don't wait longer.
   // One whose own time for it is over cannot take it back, so people get it.
   private takenFrom(before: Task, agent: SpeakingAgent, at: Date): Task {

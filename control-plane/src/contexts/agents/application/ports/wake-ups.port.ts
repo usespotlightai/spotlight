@@ -47,6 +47,9 @@ export interface WakeUpsPort {
   // The conversation it belongs to is gone.
   cancel(wakeUpId: string): Promise<void>;
 
+  // Whether Spotlight ended it because the agent did not answer in time. True as soon as its run is told to stop.
+  tookTooLong(wakeUpId: string): Promise<boolean>;
+
   // Null for a run that no wake-up started.
   ofRun(runId: RunId): Promise<StartedWakeUp | null>;
 }

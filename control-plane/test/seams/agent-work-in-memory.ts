@@ -14,6 +14,7 @@ import { AgentWakeUps } from '@agents/application/services/agent-wake-ups.servic
 import { AgentsUpkeep } from '@agents/application/services/agents-upkeep.service';
 import type { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
 import { ForgetAgents } from '@agents/application/services/forget-agents.service';
+import { LateQuestions } from '@agents/application/services/late-questions.service';
 import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
 import { RunCharges } from '@agents/application/services/run-charges.service';
@@ -40,6 +41,7 @@ import type {
   RunFacts,
   RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import type { RunsPort } from '@runs/application/ports/runs.port';
 import {
   type MeasuredUsagePublished,
   RUN_USAGE_RECORDED,
@@ -83,6 +85,11 @@ interface Delivery {
 export interface RunLife {
   readonly started: boolean;
   readonly ended: boolean;
+  /** Set where the time of a run matters. */
+  readonly startedAt?: Date;
+  /** A runner lost it, so it waits for another one. */
+  readonly waitsAgain?: boolean;
+  readonly stopRequested?: boolean;
 }
 
 /** A part of what a run cost, as its usage says it. Null: no price is known. */
@@ -98,6 +105,13 @@ interface Stored {
   readonly told: readonly DomainEvent[];
   readonly due: readonly Delivery[];
 }
+
+const stateOf = (life: RunLife): RunFacts['state'] =>
+  life.ended
+    ? 'completed'
+    : life.started && !life.waitsAgain
+      ? 'claimed'
+      : 'queued';
 
 export class ServerDied extends Error {}
 
@@ -184,7 +198,23 @@ export class AgentWork {
       return ids.flatMap((runId) => {
         const life = this.lives.get(runId.value);
 
-        return life ? [partial<RunFacts>({ runId, ...life })] : [];
+        return life
+          ? [
+              partial<RunFacts>({
+                runId,
+                started: life.started,
+                ended: life.ended,
+                endedAt: life.endedAt,
+                state: stateOf(life),
+                stopRequested: life.stopRequested ?? false,
+                spent: {
+                  queuedMs: 0,
+                  runningMs: 0,
+                  firstStartedAt: life.startedAt ?? null,
+                },
+              }),
+            ]
+          : [];
       });
     },
   };
@@ -354,6 +384,72 @@ export class AgentWork {
     this.clock,
   );
 
+  /** What is said to stop a run, and why. */
+  readonly stopped: string[] = [];
+
+  /** Whether Work says that a run neither answered these questions nor left anything behind. */
+  isStuck: (
+    runId: string,
+    questions: readonly string[],
+    agent: string,
+  ) => boolean = () => false;
+
+  /** Called before a run is stopped: what happens between the look and the stop. */
+  stopping: () => void = () => {};
+
+  private readonly runs = partial<RunsPort>({
+    cancel: async (runId, reason) => {
+      const life = this.lifeBeforeStop(runId);
+
+      if (!life || life.ended) {
+        return { was: life ? 'ended' : 'unknown', started: false };
+      }
+
+      // The runner that has it hears of it, and then ends it.
+      if (stateOf(life) === 'claimed') {
+        this.stopped.push(reason);
+        this.runIs(runId.value, { ...life, stopRequested: true });
+
+        return { was: 'claimed', started: life.started };
+      }
+
+      this.isStopped(runId, reason);
+
+      return { was: 'queued', started: life.started };
+    },
+    cancelIfQueued: async (runId, reason) => {
+      const life = this.lifeBeforeStop(runId);
+
+      if (!life || life.ended) {
+        return { outcome: life ? 'ended' : 'unknown' };
+      }
+
+      if (stateOf(life) === 'claimed') {
+        return { outcome: 'claimed' };
+      }
+
+      this.isStopped(runId, reason);
+
+      return { outcome: 'cancelled', started: life.started };
+    },
+  });
+
+  private lifeBeforeStop(runId: RunId): RunLife | undefined {
+    this.needsTransaction();
+    this.stopping();
+
+    return this.lives.get(runId.value);
+  }
+
+  private isStopped(runId: RunId, reason: string): void {
+    this.stopped.push(reason);
+    this.runIs(runId.value, { ...this.lifeOf(runId.value), ended: true });
+  }
+
+  lifeOf(runId: string): RunLife {
+    return this.lives.get(runId) ?? { started: false, ended: false };
+  }
+
   private readonly upkeep = new AgentsUpkeep(
     this.wakeUpStore,
     this.spendStore,
@@ -361,6 +457,16 @@ export class AgentWork {
     this.charges,
     this.runFacts,
     this.clock,
+    new LateQuestions(
+      this.wakeUpStore,
+      this.runFacts,
+      this.runs,
+      {
+        isStuck: async (agent, runId, questions) =>
+          this.isStuck(runId.value, questions, agent.value),
+      },
+      this.transaction,
+    ),
   );
 
   private readonly page = new ReadAgentSpendingHandler(
@@ -753,6 +859,7 @@ export class AgentWork {
     }
 
     const before = this.stored;
+    const lives = [...this.lives];
 
     this.inTransaction = true;
 
@@ -760,6 +867,12 @@ export class AgentWork {
       return await work();
     } catch (error) {
       this.stored = before;
+      this.lives.clear();
+
+      for (const [runId, life] of lives) {
+        this.lives.set(runId, life);
+      }
+
       throw error;
     } finally {
       this.inTransaction = false;

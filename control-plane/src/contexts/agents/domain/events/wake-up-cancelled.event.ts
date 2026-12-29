@@ -5,7 +5,7 @@ import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo'
 import type { WakeUpCancellation } from '@agents/domain/value-objects/wake-up-state';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 
-/** Its agent is gone, or the conversation it belongs to. */
+/** Its agent is gone, or the conversation it belongs to, or it took too long to answer. */
 export class WakeUpCancelled implements DomainEvent {
   readonly kind = 'wake-up.cancelled';
 

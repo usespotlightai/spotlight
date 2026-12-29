@@ -1,6 +1,7 @@
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -10,6 +11,7 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { defaultBranchIs } from '@work/application/services/run-works.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -46,6 +48,7 @@ const work = new ChatRunWork(
   partial<TaskRepository>({ onBranch }),
   defaultBranchIs('main'),
   CLOCK,
+  tracesOver(),
 );
 
 const pushed = (ref: string) =>
@@ -78,6 +81,7 @@ describe('the work of a chat run', () => {
       partial<TaskRepository>({ onBranch }),
       partial<RepositorySettingsPort>({ defaultBranchNameOf: asked }),
       CLOCK,
+      tracesOver(),
     );
 
     await expect(
@@ -98,6 +102,7 @@ describe('the work of a chat run', () => {
         },
       }),
       CLOCK,
+      tracesOver(),
     );
 
     await expect(
@@ -123,6 +128,24 @@ describe('the work of a chat run', () => {
   const callOf = (declared: DeclaredTool) =>
     declared.callWith(ToolInputs.of({}));
 
+  it('marks a push before it is carried', async () => {
+    const effects = new InMemoryEffects();
+    const pushing = new ChatRunWork(
+      partial<LeasedRunFacts>({ runId: RunId.of('run_1') }),
+      chat,
+      partial<ChatRepository>({}),
+      partial<TaskRepository>({ onBranch }),
+      defaultBranchIs('main'),
+      CLOCK,
+      tracesOver(effects),
+    );
+
+    await pushing.pushing();
+    await pushing.pushing();
+
+    expect(await effects.scopesUnder('run:run_1:')).toEqual(['run:run_1:push']);
+  });
+
   it('uses a tool that needs no approval', async () => {
     const free = tool(null);
 
@@ -141,6 +164,7 @@ describe('the work of a chat run', () => {
       partial<TaskRepository>({ onBranch }),
       defaultBranchIs('main'),
       CLOCK,
+      tracesOver(),
     );
     const declared = tool(
       ApprovalNeeded.of('linear.comment', 'It posts publicly.'),

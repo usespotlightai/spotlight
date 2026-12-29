@@ -709,6 +709,39 @@ describe('a wake-up', () => {
     expect(answered(awake(), run(2)).wakeUpOf(run(2))?.isQuiet).toBe(true);
   });
 
+  it.each([
+    [
+      'before its run ends',
+      (chat: Chat, told: ChatMessageBody) =>
+        answered(chat.tookTooLong('wake_1', told, SOON), run(2)),
+    ],
+    [
+      'after its run ended without a word',
+      (chat: Chat, told: ChatMessageBody) =>
+        answered(chat, run(2)).tookTooLong('wake_1', told, SOON),
+    ],
+  ])(
+    'took too long, not quiet, when that is heard %s, and the next run reads it',
+    (_when, over) => {
+      const told = ChatMessageBody.of('People have the question.');
+      const chat = over(awake(), told);
+
+      expect(chat.wakeUpOf(run(2))).toMatchObject({
+        quiet: null,
+        tookTooLong: true,
+      });
+      expect(chat.wantsFollowUp).toBe(false);
+
+      const next = said(chat, 'Hi').assignRun(run(3), SOON);
+
+      expect(
+        next.messages
+          .filter((message) => message.wasAcknowledgedBy(run(3)))
+          .map(({ body }) => body.value),
+      ).toEqual(['People have the question.', 'Hi']);
+    },
+  );
+
   it('may not stay quiet to a person', () => {
     const joined = said(awake(), 'Hi');
     const heard = joined.acknowledgeUpTo(

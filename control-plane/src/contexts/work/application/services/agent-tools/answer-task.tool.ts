@@ -1,5 +1,6 @@
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { ChatToolDeclaration } from '@work/application/ports/chat-tool-extensions.port';
 import {
@@ -61,6 +62,7 @@ export class AnswerTaskTool extends AgentTool {
       TaskId.of(task),
       this.required(inputs, 'words'),
       how,
+      RunId.of(context.runId),
     );
 
     return { task, done: DONE[done] };

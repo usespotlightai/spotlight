@@ -7,6 +7,7 @@ import {
   NOTEBOOKS,
   type NotebooksPort,
 } from '@agents/application/ports/notebooks.port';
+import { QUESTION_RUNS } from '@agents/application/ports/question-runs.port';
 import {
   ROUTINES,
   type RoutinesPort,
@@ -536,6 +537,10 @@ import {
   RUN_JOURNAL_READER,
   type RunJournalReaderPort,
 } from '@work/application/ports/run-journal-reader.port';
+import {
+  RUN_MARKS,
+  type RunMarksPort,
+} from '@work/application/ports/run-marks.port';
 import { RUN_READER } from '@work/application/ports/run-reader.port';
 import { RUN_RESULTS } from '@work/application/ports/run-results.port';
 import {
@@ -876,6 +881,7 @@ import { RunFiles } from '@work/application/services/run-files.service';
 import { RunLoader } from '@work/application/services/run-loader.service';
 import { RunRouting } from '@work/application/services/run-routing.service';
 import { RunToolUses } from '@work/application/services/run-tool-uses.service';
+import { RunTraces } from '@work/application/services/run-traces.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
@@ -942,6 +948,7 @@ import {
   type TaskRepository,
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
+import { QuestionRuns } from '@work/infrastructure/acl/question-runs.adapter';
 import { RunnersBaseBuildFetches } from '@work/infrastructure/acl/runners-base-build-fetches.adapter';
 import { RunnersKeptWorkingCopyStores } from '@work/infrastructure/acl/runners-kept-working-copy-stores.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
@@ -961,6 +968,7 @@ import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzlePullRequestsBeingOpened } from '@work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger';
 import { DrizzlePushAnswers } from '@work/infrastructure/persistence/drizzle/ledgers/push-answers.ledger';
+import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
 import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledgers/tool-uses.ledger';
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
@@ -1535,6 +1543,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   { provide: CHAT_READINGS, useClass: DrizzleChatReadings },
   { provide: TEAM_WELCOMES, useClass: DrizzleTeamWelcomes },
+  { provide: RUN_MARKS, useClass: DrizzleRunMarks },
   { provide: TURN_RETAKES, useClass: DrizzleTurnRetakes },
   {
     provide: PULL_REQUEST_OPENING_HOLDS,
@@ -2142,6 +2151,24 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: RunTraces,
+    inject: [EFFECTS, DISPATCH_REPOSITORY, CHAT_REPOSITORY, RUN_MARKS],
+    useFactory: (
+      effects: EffectsPort,
+      dispatches: DispatchRepository,
+      chats: ChatRepository,
+      marks: RunMarksPort,
+    ) => new RunTraces(effects, dispatches, chats, marks),
+  },
+
+  {
+    provide: QUESTION_RUNS,
+    inject: [TASK_REPOSITORY, RunTraces],
+    useFactory: (tasks: TaskRepository, traces: RunTraces) =>
+      new QuestionRuns(tasks, traces),
+  },
+
+  {
     provide: RunWorks,
     inject: [
       RUN_LEASES,
@@ -2153,6 +2180,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       REPOSITORY_SETTINGS,
       CLOCK,
       NamedAgents,
+      RunTraces,
     ],
     useFactory: (
       leases: RunLeasesPort,
@@ -2164,6 +2192,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       settings: RepositorySettingsPort,
       clock: ClockPort,
       agents: NamedAgents,
+      traces: RunTraces,
     ) =>
       new RunWorks(
         leases,
@@ -2175,6 +2204,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         settings,
         clock,
         agents,
+        traces,
       ),
   },
 
@@ -2865,6 +2895,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       PERSON_READER,
+      RunTraces,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2876,6 +2907,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       people: PersonReaderPort,
+      traces: RunTraces,
     ) =>
       new TaskQuestions(
         tasks,
@@ -2887,6 +2919,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         people,
+        traces,
       ),
   },
 
@@ -3279,6 +3312,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             chatDispatch,
             journals,
             renewals,
+            agentWakeUps,
           ),
           channel: new NotifyChannel(
             chats,
@@ -3326,7 +3360,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             runsFacade,
             agentWakeUps,
           ),
-          unorderedRuns: new DropUnorderedRun(tasks, chats),
+          unorderedRuns: new DropUnorderedRun(
+            tasks,
+            chats,
+            chatDispatch,
+            agentWakeUps,
+          ),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),
           setup,
           agentChats,
@@ -3530,6 +3569,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ID_GENERATOR,
     CLOCK,
     TRANSACTION,
+    RunTraces,
   ]),
 
   ...bindCommandHandler(ShareArtifactCommand, ShareArtifactHandler, [

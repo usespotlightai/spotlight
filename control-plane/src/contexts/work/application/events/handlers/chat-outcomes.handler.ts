@@ -1,6 +1,7 @@
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import {
   RunEndedFacts,
@@ -26,6 +27,7 @@ export class ChatOutcomes implements RunEndingReactions {
     private readonly dispatch: ChatDispatching,
     private readonly journals: RunJournalReaderPort,
     private readonly renewals: Pick<SessionRenewals, 'finished'>,
+    private readonly wakeUps: Pick<AgentWakeUps, 'toldOfLate'>,
   ) {}
 
   private readonly reactions: Record<
@@ -66,7 +68,7 @@ export class ChatOutcomes implements RunEndingReactions {
         ? await this.journals.lastWordsReceivedAt(runId)
         : null,
       endedAt: RunEndedFacts.ending(event).endedAt,
-      // Only a person stops a run that its chat still holds. Spotlight cancels one that the chat has let go of.
+      // A person stopped it, or Spotlight as it took too long to answer. The wake-up tells which.
       stopped: event.stopped,
     });
 
@@ -146,6 +148,10 @@ export class ChatOutcomes implements RunEndingReactions {
 
     const chat = await this.chats.find(chatId);
 
-    return chat?.hasCurrentRun(RunEndedFacts.runId(event)) ? chat : null;
+    const runId = RunEndedFacts.runId(event);
+
+    return chat?.hasCurrentRun(runId)
+      ? this.wakeUps.toldOfLate(chat, runId)
+      : null;
   }
 }

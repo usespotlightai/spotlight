@@ -1361,6 +1361,53 @@ export class Chat extends EventRecorder {
       : this;
   }
 
+  // The run did something here, such as asking for an approval, or took up what a person wrote.
+  wasTouchedBy(runId: RunId): boolean {
+    return this.messages.some(
+      (message) =>
+        (message.author !== null && message.wasAcknowledgedBy(runId)) ||
+        (message.kind !== 'failed' && (message.runId?.equals(runId) ?? false)),
+    );
+  }
+
+  // The agent did not answer in time, and people answer instead. Its next run reads that, and starts nothing by itself.
+  tookTooLong(reference: string, told: ChatMessageBody, at: Date): Chat {
+    const ends = this.messages.some(
+      ({ wakeUp }) => wakeUp?.reference === reference && !wakeUp.tookTooLong,
+    );
+
+    if (!ends) {
+      return this;
+    }
+
+    return this.with({
+      messages: this.messages.map((message) =>
+        message.wakeUp?.reference === reference
+          ? message.tookTooLong()
+          : message,
+      ),
+    })
+      .wakeUpOver(reference, at)
+      .noted(told, at);
+  }
+
+  // Asked before this run leaves. Spotlight ended what it was for, so nobody sends again what came meanwhile. What another
+  // run took starts none again: a person decides about that. What this one took in its last seconds has no answer yet.
+  followsUpLate(runId: RunId): boolean {
+    return (
+      this.hasCurrentRun(runId) &&
+      (this.waitsForRun ||
+        this.messages.some(
+          (message) =>
+            message.kind === 'message' && message.wasAcknowledgedBy(runId),
+        )) &&
+      this.messages.some(
+        (message) =>
+          message.wakeUp?.tookTooLong && message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
   // The agent found nothing worth saying. It may not hide that it did something or was asked something.
   staysQuiet(runId: RunId, checked: string): Chat {
     const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
@@ -1371,13 +1418,7 @@ export class Chat extends EventRecorder {
       );
     }
 
-    const spokenFor = this.messages.some(
-      (message) =>
-        (message.author !== null && message.wasAcknowledgedBy(runId)) ||
-        (message.kind !== 'failed' && (message.runId?.equals(runId) ?? false)),
-    );
-
-    if (spokenFor) {
+    if (this.wasTouchedBy(runId)) {
       throw new InvalidChatTransitionError(
         'Something happened in this run, so do not stay quiet. Say in one or two sentences what you did.',
       );
@@ -1390,7 +1431,8 @@ export class Chat extends EventRecorder {
     });
   }
 
-  // The run that nobody waits for was cancelled in the queue. Its wake-up waits again, behind the person who wrote.
+  // The run that nobody waits for was cancelled in the queue. Its wake-up waits again, behind the person who wrote. One
+  // that took too long is over.
   yields(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId) || this.purpose === 'answering') {
       return this;
@@ -1399,7 +1441,9 @@ export class Chat extends EventRecorder {
     const yielded = this.with({
       currentRunId: null,
       messages: this.messages.map((message) =>
-        message.wasAcknowledgedBy(runId) ? message.unacknowledge() : message,
+        message.wasAcknowledgedBy(runId) && !message.wakeUp?.tookTooLong
+          ? message.unacknowledge()
+          : message,
       ),
     });
 
@@ -1691,7 +1735,7 @@ export class Chat extends EventRecorder {
     if (!ending.session) {
       return {
         chat: this.runEndedWithoutSession(runId, ending.stopped),
-        followsUp: false,
+        followsUp: this.followsUpLate(runId),
       };
     }
 
@@ -1722,7 +1766,10 @@ export class Chat extends EventRecorder {
   private quietWithoutWords(lastWordsAt: Date | null): Chat {
     const wakeUp = this.currentWakeUp;
 
-    return wakeUp && !wakeUp.isQuiet && lastWordsAt === null
+    return wakeUp &&
+      !wakeUp.isQuiet &&
+      !wakeUp.tookTooLong &&
+      lastWordsAt === null
       ? this.with({
           messages: this.messages.map((message) =>
             message.wakeUp?.equals(wakeUp) ? message.staysQuiet('') : message,

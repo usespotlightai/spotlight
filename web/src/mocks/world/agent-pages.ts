@@ -131,6 +131,7 @@ const quiet = (
         { kind: 'routine', subject: 'Read the nightly builds', late: false },
       ],
       quiet: checked,
+      tookTooLong: false,
     },
   });
 
@@ -212,6 +213,7 @@ const junoChat = (): ChatRecord =>
               },
             ],
             quiet: null,
+            tookTooLong: false,
           },
         }),
         said(
@@ -328,6 +330,7 @@ const miloChat = (): ChatRecord =>
               { kind: 'routine', subject: 'Look for new versions', late: true },
             ],
             quiet: null,
+            tookTooLong: false,
           },
         }),
         event(1, 5.9, {

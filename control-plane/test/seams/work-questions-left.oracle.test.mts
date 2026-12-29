@@ -6,6 +6,7 @@
 //   the same at 15:00, before the timer runs                   // → too late
 //   juno's run gives way to a person; its next run fails       // → its run failed, and nothing before that
 //   maya stops juno's run in its chat                          // → stopped by a person
+//   Spotlight stops it, as it takes too long                   // → too late, whichever news comes first
 //   paused; asked again for missed news, whose run fails       // → paused, and nothing after that
 //   maya answers; juno's run fails                             // → juno did not leave it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
@@ -93,6 +94,13 @@ const WAYS = {
   'maya stops its run': 'stopped',
   'maya stops its run before it has a session': 'stopped',
   'maya stops its run after words in its chat': 'stopped',
+  'its run takes too long, and is stopped': 'too-late',
+  'its run takes too long, and its end is heard of first': 'too-late',
+  'its run takes too long, and is stopped before it has a session': 'too-late',
+  'its run takes too long, and its end without a session is heard of first':
+    'too-late',
+  'its run waits too long, and is cancelled': 'too-late',
+  'its run waits too long, and its end is heard of first': 'too-late',
   'its run gives way to a person': 'kept',
   'a wake-up for missed news is refused at the ceiling': 'kept',
   'the run of a wake-up for missed news fails': 'kept',
@@ -117,6 +125,12 @@ const ENDS_ITS_RUN: readonly Way[] = [
   'maya stops its run',
   'maya stops its run before it has a session',
   'maya stops its run after words in its chat',
+  'its run takes too long, and is stopped',
+  'its run takes too long, and its end is heard of first',
+  'its run takes too long, and is stopped before it has a session',
+  'its run takes too long, and its end without a session is heard of first',
+  'its run waits too long, and is cancelled',
+  'its run waits too long, and its end is heard of first',
 ];
 
 const NEWS_RUN: Way = 'the run of a wake-up for missed news fails';
@@ -222,6 +236,7 @@ const REACTIONS = [
   'work.wake-agent-for-question',
   'work.leave-question-of-lost-wake-up',
   'work.leave-unanswered-question',
+  'work.drop-wake-up-that-is-over',
   'work.keep-wake-up-that-was-missed',
 ];
 
@@ -296,7 +311,20 @@ class Working {
   private readonly wakeUps = partial<WakeUpsPort>({
     request: async () => this.answer,
     cancel: async () => undefined,
+    tookTooLong: async (reference) => this.late.has(reference),
   });
+
+  private readonly late = new Set<string>();
+
+  private readonly agentWakeUps = new AgentWakeUps(
+    this.chats,
+    { takenUp: async (chat) => this.taken(chat) },
+    this.wakeUps,
+    partial({}),
+    partial({}),
+    { inTransaction: (work) => work() },
+    { now: () => this.now, sleep: async () => {} },
+  );
 
   private readonly questions = new TaskQuestions(
     this.tasks,
@@ -310,6 +338,7 @@ class Working {
     { inTransaction: (work) => work() },
     { now: () => this.now, sleep: async () => {} },
     partial<PersonReaderPort>({ find: async () => null }),
+    { markReply: async () => undefined },
   );
 
   private lastWordsAt: Date | null = null;
@@ -321,20 +350,13 @@ class Working {
       lastWordsReceivedAt: async () => this.lastWordsAt,
     }),
     { finished: async (chat) => chat },
+    this.agentWakeUps,
   );
 
   private readonly subscribers = workSubscribers(
     partial<Parameters<typeof workSubscribers>[0]>({
       taskQuestions: this.questions,
-      agentWakeUps: new AgentWakeUps(
-        this.chats,
-        { takenUp: async (chat) => this.taken(chat) },
-        this.wakeUps,
-        partial({}),
-        partial({}),
-        { inTransaction: (work) => work() },
-        { now: () => this.now, sleep: async () => {} },
-      ),
+      agentWakeUps: this.agentWakeUps,
     }),
   );
 
@@ -386,6 +408,21 @@ class Working {
         return this.runEnds(runStopped());
       case 'maya stops its run after words in its chat':
         return this.runEnds(runStopped({ session: 'session_1' }), this.now);
+      case 'its run takes too long, and is stopped':
+        return this.takesTooLong(runStopped({ session: 'session_1' }), 'after');
+      case 'its run takes too long, and its end is heard of first':
+        return this.takesTooLong(
+          runStopped({ session: 'session_1' }),
+          'before',
+        );
+      case 'its run takes too long, and is stopped before it has a session':
+        return this.takesTooLong(runStopped(), 'after');
+      case 'its run takes too long, and its end without a session is heard of first':
+        return this.takesTooLong(runStopped(), 'before');
+      case 'its run waits too long, and is cancelled':
+        return this.takesTooLong(runCancelled(), 'after');
+      case 'its run waits too long, and its end is heard of first':
+        return this.takesTooLong(runCancelled(), 'before');
       case 'its run gives way to a person':
         return this.runEnds(runCancelled());
       case 'a wake-up for missed news is refused at the ceiling':
@@ -393,10 +430,22 @@ class Working {
       case 'the run of a wake-up for missed news fails':
         return this.runEnds(runFailed(), null, 'resumed');
       case 'juno passes it on':
-        await this.questions.answer(JUNO.id, this.task.id, 'Ask.', 'pass-on');
+        await this.questions.answer(
+          JUNO.id,
+          this.task.id,
+          'Ask.',
+          'pass-on',
+          RunId.of('run_2'),
+        );
         return;
       case 'juno answers':
-        await this.questions.answer(JUNO.id, this.task.id, 'Users.', 'answer');
+        await this.questions.answer(
+          JUNO.id,
+          this.task.id,
+          'Users.',
+          'answer',
+          RunId.of('run_2'),
+        );
         return;
       case 'the timer runs':
         return this.questions.leaveOverdue();
@@ -492,6 +541,33 @@ class Working {
     }).chat;
   }
 
+  // Spotlight ends the run and its wake-up together, and the news of the two can come in either order.
+  private async takesTooLong(
+    ending: RunEndedIntegrationEvent,
+    ends: 'before' | 'after',
+  ): Promise<void> {
+    const cancelled = this.news(WAKE_UP_CANCELLED, 'took-too-long');
+
+    await this.hears(this.news(WAKE_UP_ADMITTED));
+
+    // After one that gave way, the wake-up gets another run.
+    if (!this.chat.currentRunId) {
+      this.chat = this.taken(this.chat);
+    }
+
+    this.late.add('wake_1');
+
+    if (ends === 'after') {
+      await this.hears(cancelled);
+    }
+
+    await this.runEnds(ending);
+
+    if (ends === 'before') {
+      await this.hears(cancelled);
+    }
+  }
+
   // Runs says how it ended. Null: no runner took it.
   private async runEnds(
     ending: RunEndedIntegrationEvent | null,
@@ -535,11 +611,11 @@ oracleProperty({
   id: 'work-questions-left',
   law: {
     statement:
-      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing: the question waits for the next run in the chat, and ends with that one. A wake-up for news that the agent missed leaves nothing either, unless its run took the question along like that. Where nobody said why, the reason is not known, and none is made up.',
+      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. That is the reason too for a run that Spotlight stopped or took out of the queue because it took too long, whether its end or that news comes first, and it never counts as stopped by a person. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing: the question waits for the next run in the chat, and ends with that one. A wake-up for news that the agent missed leaves nothing either, unless its run took the question along like that. Where nobody said why, the reason is not known, and none is made up.',
     authority:
       "The owner's plan for reliable agents, part 9, of 2026-12-29: of the questions that an agent had first, show why the others reached people without it. Each question has exactly one outcome, and what has no reason is not known.",
     limits:
-      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped is taken as given. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
+      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped, or that Spotlight stopped as it took too long, is taken as given. When Spotlight does that is in agent-late-questions. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftToPeople',
@@ -547,6 +623,7 @@ oracleProperty({
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.onAsked',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasFailed',
     'src/contexts/work/application/events/handlers/chat-outcomes.handler.ts#ChatOutcomes.onRunEnded',
+    'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.wakeUpOf',
   ],
   histories: HISTORIES,
   label: (steps) =>

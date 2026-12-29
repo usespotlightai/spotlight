@@ -94,6 +94,11 @@ export class CarryGitCall {
     const { push } = checked;
     const work = allowed.work;
     const pushing = push !== null && work !== null ? { push, work } : null;
+
+    if (pushing && pushing.push.updates.length > 0) {
+      await pushing.work.pushing();
+    }
+
     // Read beside the push, not before it, so a push GitHub reports waits on no extra read.
     const before =
       pushing && push?.updates.some((each) => !each.deletes)

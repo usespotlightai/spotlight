@@ -10,6 +10,7 @@ import type { ChatToolContext } from '@work/application/ports/integration-tools.
 import { ApprovalAsked } from '@work/application/rendering/approval-asked';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
 import { rereadingChatOnConflict } from '@work/application/services/rereading-chat-on-conflict';
+import type { RunTraces } from '@work/application/services/run-traces.service';
 import type {
   ArtifactSource,
   Cleared,
@@ -39,6 +40,7 @@ export class ChatRunWork implements RunWork {
     private readonly tasks: TaskRepository,
     private readonly settings: RepositorySettingsPort,
     private readonly clock: ClockPort,
+    private readonly traces: Pick<RunTraces, 'mark'>,
   ) {}
 
   get workspaceId(): WorkspaceId {
@@ -116,6 +118,10 @@ export class ChatRunWork implements RunWork {
     }
 
     return null;
+  }
+
+  pushing(): Promise<void> {
+    return this.traces.mark(this.run.runId, 'push');
   }
 
   async pushed(): Promise<void> {}

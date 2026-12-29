@@ -518,6 +518,7 @@ export class DrizzleChatReader implements ChatReaderPort {
               late,
             })),
             quiet: message.wakeUp.quiet,
+            tookTooLong: message.wakeUp.tookTooLong ?? false,
           },
           renewal: message.renewal && {
             reason: message.renewal.reason,
