@@ -25,6 +25,9 @@ import { partial } from '@/test/partial';
 
 const MOST = 10;
 
+// In US dollars, what must be left under the ceiling for one more start.
+const ONE_START = 0.5;
+
 const agentOf = (id: unknown): TeamAgentResponseDto | undefined =>
   agentStore().agents.find((each) => each.id === id);
 
@@ -155,6 +158,7 @@ const settingsHandlers = [
 
     const { monthlyCeiling: ceiling } = settingsOf(agent);
     const spent = agentPages().spent[agent.id] ?? 0;
+    const atCeiling = spent + ONE_START > ceiling;
     const now = new Date();
 
     return json<AgentSpendingResponseDto>({
@@ -162,7 +166,10 @@ const settingsHandlers = [
       spent,
       estimated: false,
       ceiling,
-      atCeiling: spent >= ceiling,
+      atCeiling,
+      resting:
+        !atCeiling &&
+        spent + ONE_START > Math.min(ceiling * 0.8, ceiling - ONE_START),
       startsAgainAt: new Date(
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
       ).toISOString(),

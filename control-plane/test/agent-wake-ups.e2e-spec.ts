@@ -622,7 +622,12 @@ describe('what an agent starts by itself (e2e)', () => {
           `agents/${agentId.value}/spending`,
         ).expect(200),
       ),
-    ).toMatchObject({ spent: 49.8, ceiling: 50, atCeiling: true });
+    ).toMatchObject({
+      spent: 49.8,
+      ceiling: 50,
+      atCeiling: true,
+      resting: false,
+    });
 
     await http(seat.owner, 'patch', `agents/${agentId.value}`, {
       monthlyCeiling: 70,
@@ -637,11 +642,24 @@ describe('what an agent starts by itself (e2e)', () => {
     const spends = app.get<AgentSpendRepository>(AGENT_SPEND_REPOSITORY);
     const now = SpendingMonth.at(new Date());
     const next = SpendingMonth.at(now.endsAt);
+    const onItsPage = async () =>
+      bodyOf<object>(
+        await http(
+          seat.member,
+          'get',
+          `agents/${agentId.value}/spending`,
+        ).expect(200),
+      );
 
     await spentSoFar(39.8);
     expect(await wakeFor('a routine', chat, 'routine')).toBe('waiting');
     await oneIn('refused');
 
+    expect(await onItsPage()).toMatchObject({
+      spent: 39.8,
+      atCeiling: false,
+      resting: true,
+    });
     expect(await spends.holdsOwnWork(agentId, now)).toBe(true);
     expect(await spends.holdsOwnWork(agentId, next)).toBe(false);
     expect(
@@ -665,6 +683,7 @@ describe('what an agent starts by itself (e2e)', () => {
     await eventually(
       async () => !(await spends.holdsOwnWork(agentId, now)) || undefined,
     );
+    expect(await onItsPage()).toMatchObject({ ceiling: 60, resting: false });
     expect(await wakeFor('again', chat, 'routine')).toBe('waiting');
   });
 

@@ -4,13 +4,14 @@ import { SettingInput } from '@/components/features/agents/SettingInput';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { useAgentSpending } from '@/hooks/api/useAgentSettings';
-import { LONGEST_CEILING, parseCeiling } from '@/lib/agent-settings';
+import { LONGEST_CEILING, parseCeiling, restText } from '@/lib/agent-settings';
 import type { AgentSpendingResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { spentOn } from '@/lib/inbox';
 
 type AgentSpendingProps = {
   agentId: string;
+  paused: boolean;
   // In whole dollars, for a month.
   ceiling: number;
   // Without it, the ceiling only shows.
@@ -27,11 +28,13 @@ const spentText = ({ spent, estimated }: AgentSpendingResponseDto): string =>
 
 export function AgentSpending({
   agentId,
+  paused,
   ceiling,
   onCeiling,
 }: AgentSpendingProps) {
   const id = useId();
   const { data: spending, isError } = useAgentSpending(agentId);
+  const rest = spending ? restText(spending, paused) : null;
 
   return (
     <SettingsSection
@@ -41,11 +44,16 @@ export function AgentSpending({
       <SettingsRow
         label={t('agents.agentSettings.ceiling')}
         description={
-          spending
-            ? spentText(spending)
-            : isError
-              ? t('agents.agentSettings.spentUnknown')
-              : '\u00A0'
+          spending ? (
+            <>
+              <span className="block">{spentText(spending)}</span>
+              {rest !== null && <span className="block">{rest}</span>}
+            </>
+          ) : isError ? (
+            t('agents.agentSettings.spentUnknown')
+          ) : (
+            '\u00A0'
+          )
         }
         htmlFor={onCeiling ? `${id}-ceiling` : undefined}
       >

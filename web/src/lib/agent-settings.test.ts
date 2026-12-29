@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   type AgentSettingsData,
   parseCeiling,
+  restText,
   toolChoices,
   toolsWith,
   withChange,
 } from '@/lib/agent-settings';
+import type { AgentSpendingResponseDto } from '@/lib/api';
 import { partial } from '@/test/partial';
 
 const SETTINGS = partial<AgentSettingsData>({
@@ -23,6 +25,27 @@ describe('parseCeiling', () => {
 
   it.each(['', '0', '-5', '1.5', '1e3', 'ten'])('refuses "%s"', (value) => {
     expect(parseCeiling(value)).toBeNull();
+  });
+});
+
+describe('restText', () => {
+  const RESTING = partial<AgentSpendingResponseDto>({
+    resting: true,
+    startsAgainAt: '2027-01-01T00:00:00.000Z',
+  });
+
+  it('says until when, by the month in UTC', () => {
+    expect(restText(RESTING, false)).toBe(
+      'Its routines and follow-ups rest until January 1. What’s left is for questions from tasks.',
+    );
+  });
+
+  it('says nothing while its own work goes on', () => {
+    expect(restText({ ...RESTING, resting: false }, false)).toBeNull();
+  });
+
+  it('says nothing of a paused agent, which starts nothing after that day either', () => {
+    expect(restText(RESTING, true)).toBeNull();
   });
 });
 

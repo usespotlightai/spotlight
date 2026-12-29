@@ -1,8 +1,11 @@
 import type {
   AgentSettingsResponseDto,
+  AgentSpendingResponseDto,
   ChangeAgentRequestDto,
   IntegrationViewResponseDto,
 } from '@/lib/api';
+import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 
 export type AgentSettingsData = AgentSettingsResponseDto;
 
@@ -20,6 +23,22 @@ export const LONGEST_CEILING = 6;
 // Whole dollars, at least one. Null for anything else.
 export const parseCeiling = (value: string): number | null =>
   /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null;
+
+/** Says that an agent keeps the rest of its ceiling for questions. Null when it doesn’t, or is paused and starts nothing anyway. */
+export const restText = (
+  { resting, startsAgainAt }: AgentSpendingResponseDto,
+  paused: boolean,
+): string | null =>
+  resting && !paused
+    ? t('agents.agentSettings.resting', {
+        // Months are counted in UTC, as in the notice about it.
+        date: formatDate(new Date(startsAgainAt), {
+          month: 'long',
+          day: 'numeric',
+          timeZone: 'UTC',
+        }),
+      })
+    : null;
 
 export const promptDraftKey = (agentId: string): string =>
   `spotlight.agent-prompt-draft.${agentId}`;

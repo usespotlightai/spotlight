@@ -120,6 +120,7 @@ export function AgentSettings({ slug, settings }: AgentSettingsProps) {
 
       <AgentSpending
         agentId={agentId}
+        paused={settings.paused}
         ceiling={settings.monthlyCeiling}
         onCeiling={
           rights.limits
