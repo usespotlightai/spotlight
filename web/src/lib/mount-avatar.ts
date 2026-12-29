@@ -30,7 +30,7 @@ import {
   offsetAt,
   startMove,
   withMoves,
-} from '@/lib/agent-draft-avatar';
+} from '@/lib/agent-moves';
 
 type AvatarOptions = {
   readonly definition: AvatarDefinition;
