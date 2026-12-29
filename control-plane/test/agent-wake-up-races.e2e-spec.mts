@@ -1,0 +1,556 @@
+import { randomUUID } from 'node:crypto';
+
+import { AdmitWakeUps } from '@agents/application/services/admit-wake-ups.service';
+import { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
+import { AgentWakeUps } from '@agents/application/services/agent-wake-ups.service';
+import type { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
+import type { ForgetAgents } from '@agents/application/services/forget-agents.service';
+import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
+import type { RoutineTurns } from '@agents/application/services/routine-turns.service';
+import { RunCharges } from '@agents/application/services/run-charges.service';
+import type { Charge } from '@agents/domain/aggregates/agent-spend.aggregate';
+import { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
+import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
+import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
+import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
+import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import { DrizzleAgentSpends } from '@agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository';
+import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
+import { DrizzleWakeUps } from '@agents/infrastructure/persistence/drizzle/repositories/wake-up.repository';
+import { agentsWorkSubscribers } from '@agents/presentation/events/agents-work.subscribers';
+import { CryptoIdGenerator } from '@platform/ids/crypto-id.generator';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type {
+  RunFacts,
+  RunFactsPort,
+} from '@runs/application/ports/run-facts.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import type {
+  DomainEventSubscriber,
+  OutboxRecord,
+} from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
+import fc from 'fast-check';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+
+import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy, racedPremises } from './support/laws.mjs';
+
+const NOW = new Date('2027-01-04T12:00:00.000Z');
+
+const ADMIN = { actsOnTeam: true, isAdmin: true, isMember: true };
+
+const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
+
+/** Each names one occurrence, which two servers may hear of at once. */
+const OCCURRENCES = [
+  { key: 'task-1', place: 'main', person: false },
+  { key: 'task-2', place: 'main', person: false },
+  { key: 'plan-1', place: 'private', person: false },
+  { key: 'tag-1', place: 'main', person: true },
+  { key: 'tag-2', place: 'private', person: true },
+] as const;
+
+/** What the summaries cost that are open as the race begins, in cents. Together they pass the ceiling. */
+const SUMMARIES = [20, 40, 60, 140] as const;
+
+const CEILING = 2;
+
+type Action =
+  | { readonly kind: 'wake'; readonly occurrence: number }
+  | { readonly kind: 'settle'; readonly summary: number }
+  | { readonly kind: 'summarize'; readonly summary: number }
+  | { readonly kind: 'end' };
+
+const action: fc.Arbitrary<Action> = fc.oneof(
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      kind: fc.constant('wake' as const),
+      occurrence: fc.integer({ min: 0, max: OCCURRENCES.length - 1 }),
+    }),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      kind: fc.constant('settle' as const),
+      summary: fc.integer({ min: 0, max: SUMMARIES.length - 1 }),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant('summarize' as const),
+      summary: fc.integer({ min: 0, max: SUMMARIES.length - 1 }),
+    }),
+  },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant('end' as const) }) },
+);
+
+interface History {
+  /** Whether a wake-up works as the race begins. */
+  readonly works: boolean;
+  readonly race: readonly Action[];
+}
+
+const histories: fc.Arbitrary<History> = fc.record({
+  works: fc.boolean(),
+  race: fc.array(action, { minLength: 2, maxLength: 7 }),
+});
+
+let database: TestDatabase;
+
+beforeAll(async () => {
+  database = await openDatabase('agent_wake_up_races');
+}, 60_000);
+
+afterAll(async () => {
+  await database.close();
+});
+
+interface Server {
+  readonly context: DrizzleContext;
+  readonly port: AgentWakeUps;
+  readonly charges: RunCharges;
+  readonly subscribers: readonly DomainEventSubscriber[];
+  readonly agents: DrizzleAgents;
+  readonly wakeUps: DrizzleWakeUps;
+  readonly spends: DrizzleAgentSpends;
+}
+
+const serverOf = (tell: (events: readonly DomainEvent[]) => void): Server => {
+  const context = new DrizzleContext(database.db);
+  // What a transaction tells is heard once it is stored, as from the outbox.
+  const events: DomainEventDispatcher = {
+    dispatch: async (all) => {
+      context.afterCommit(() => tell(all));
+    },
+  };
+  const agents = new DrizzleAgents(context, events);
+  const wakeUps = new DrizzleWakeUps(context, events);
+  const spends = new DrizzleAgentSpends(context, events);
+  const ceiling = new AgentCeiling(agents, spends, clock);
+  // Every run in this file has begun.
+  const runs: RunFactsPort = {
+    of: async (ids) =>
+      ids.map((runId) =>
+        partial<RunFacts>({ runId, started: true, ended: true }),
+      ),
+  };
+  const charges = new RunCharges(agents, spends, wakeUps, runs, context, clock);
+
+  return {
+    context,
+    agents,
+    wakeUps,
+    spends,
+    charges,
+    port: new AgentWakeUps(
+      new RequestWakeUps(
+        agents,
+        ceiling,
+        wakeUps,
+        new CryptoIdGenerator(),
+        context,
+        clock,
+      ),
+      wakeUps,
+      clock,
+    ),
+    subscribers: agentsWorkSubscribers(
+      new AdmitWakeUps(agents, spends, wakeUps, context, clock),
+      ceiling,
+      charges,
+      partial<DeclaredRoutines>({ follow: async () => {} }),
+      partial<RoutineTurns>({
+        count: async () => {},
+        lapse: async () => {},
+        lose: async () => {},
+        loseConversation: async () => {},
+      }),
+      partial<ForgetAgents>({}),
+    ),
+  };
+};
+
+const lostARace = (error: unknown): boolean =>
+  error instanceof WakeUpVersionConflictError ||
+  error instanceof AgentSpendVersionConflictError;
+
+// The outbox delivers again what failed.
+const untilDone = async <Result,>(
+  work: () => Promise<Result>,
+): Promise<Result> => {
+  for (let left = 20; ; left -= 1) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!lostARace(error) || left === 0) {
+        throw error;
+      }
+    }
+  }
+};
+
+interface Outcome {
+  readonly history: History;
+  readonly wakeUps: readonly WakeUp[];
+  readonly charges: readonly Charge[];
+  readonly answers: ReadonlyMap<string, readonly string[]>;
+  readonly told: readonly DomainEvent[];
+  readonly runs: { readonly summaries: readonly string[] };
+}
+
+const raced = async (history: History): Promise<Outcome> => {
+  const tag = randomUUID();
+  const agentId = AgentId.of(`agent_${tag}`);
+  const workspaceId = WorkspaceId.of(`ws_${tag}`);
+  const made = { at: NOW, by: ChangeActor.spotlight(workspaceId) };
+  const told: DomainEvent[] = [];
+  const due: DomainEvent[] = [];
+  const tell = (events: readonly DomainEvent[]): void => {
+    told.push(...events);
+    due.push(...events);
+  };
+  const servers = [serverOf(tell), serverOf(tell)];
+  const [one] = servers;
+  const summaries = SUMMARIES.map((_, at) => `run_${tag}_${at}`);
+  const answers = new Map<string, string[]>();
+
+  const wakes = async (
+    server: Server,
+    { key, place, person }: (typeof OCCURRENCES)[number] | typeof FIRST,
+  ): Promise<void> => {
+    const answer = await untilDone(() =>
+      server.port.request({
+        agentId,
+        place:
+          place === 'main'
+            ? { kind: 'main' }
+            : { kind: 'private', chatId: `chat_${tag}`, personId: 'user_1' },
+        cause: {
+          kind: person ? 'task-tagged' : 'task-ended',
+          key,
+          subject: key,
+          instruction: null,
+        },
+      }),
+    );
+
+    answers.set(key, [...(answers.get(key) ?? []), answer]);
+  };
+
+  // Both servers deliver each event at the same time, as after a lease that ran out.
+  const comesToRest = async (): Promise<void> => {
+    while (due.length > 0) {
+      const events = due.splice(0);
+
+      await Promise.all(
+        events.flatMap((event) =>
+          servers.flatMap(({ context, subscribers }) =>
+            subscribers
+              .filter((each) => each.kinds.includes(event.kind))
+              .map((each) =>
+                untilDone(() =>
+                  each.callsOut
+                    ? each.handle(event, partial<OutboxRecord>({}))
+                    : context.inTransaction(() =>
+                        each.handle(event, partial<OutboxRecord>({})),
+                      ),
+                ),
+              ),
+          ),
+        ),
+      );
+    }
+  };
+
+  const performed = async (server: Server, each: Action): Promise<void> => {
+    switch (each.kind) {
+      case 'wake':
+        return wakes(server, OCCURRENCES[each.occurrence]);
+      case 'settle':
+        return untilDone(() =>
+          server.charges.settle(
+            RunId.of(summaries[each.summary]),
+            RunPrice.of(
+              { amount: SUMMARIES[each.summary] / 100, currency: 'USD' },
+              { calls: 0, cost: null },
+            ),
+          ),
+        );
+      case 'summarize':
+        return untilDone(() =>
+          server.charges.charge({
+            agentId,
+            runId: RunId.of(summaries[each.summary]),
+          }),
+        );
+      case 'end':
+        return untilDone(() =>
+          server.port.ended(RunId.of(`run_${tag}_first`), 'spoke'),
+        );
+    }
+  };
+
+  const juno = Agent.add({
+    ...made,
+    id: agentId,
+    workspaceId,
+    teamId: TeamId.of(`team_${tag}`),
+    name: AgentName.of('Juno'),
+    role: AgentRole.of(''),
+    look: null,
+    harnesses: [],
+    roster: AgentRoster.of([]),
+    standing: ADMIN,
+  }).change({ monthlyCeiling: MonthlyCeiling.of(CEILING) }, ADMIN, made);
+
+  await one.agents.save(juno);
+
+  if (history.works) {
+    await wakes(one, FIRST);
+    await comesToRest();
+
+    const first = await one.wakeUps.inFlightOf(agentId);
+
+    if (!first) {
+      throw new Error('The first wake-up did not go.');
+    }
+
+    await one.port.start(first.id.value, RunId.of(`run_${tag}_first`));
+  }
+
+  for (const runId of summaries) {
+    await one.charges.charge({ agentId, runId: RunId.of(runId) });
+  }
+
+  await Promise.all(
+    history.race.map((each, at) => performed(servers[at % 2], each)),
+  );
+  await comesToRest();
+
+  return {
+    history,
+    wakeUps: await one.wakeUps.someOf(agentId, 100),
+    charges: (await one.spends.allOf(agentId)).flatMap((each) => each.charges),
+    answers,
+    told,
+    runs: { summaries },
+  };
+};
+
+const FIRST = { key: 'first', place: 'main', person: false } as const;
+
+const inFlight = ({ wakeUps }: Outcome): readonly WakeUp[] =>
+  wakeUps.filter(
+    (each) => each.state === 'admitted' || each.state === 'started',
+  );
+
+const holding = (outcome: Outcome, key: string): readonly WakeUp[] =>
+  outcome.wakeUps.filter((each) =>
+    each.causes.some((cause) => cause.key === key),
+  );
+
+const settledSummaries = ({ history }: Outcome): ReadonlySet<number> =>
+  new Set(
+    history.race.flatMap((each) =>
+      each.kind === 'settle' ? [each.summary] : [],
+    ),
+  );
+
+const spentOf = ({ charges }: Outcome): number =>
+  Math.round(
+    charges
+      .filter((each) => each.state === 'settled')
+      .reduce((sum, each) => sum + each.dollars * 100, 0),
+  );
+
+const TWO_WAKE = {
+  name: 'two servers wake it for one task, and for a person',
+  history: {
+    works: false,
+    race: [
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'wake', occurrence: 4 },
+    ],
+  },
+} as const;
+
+const ALL_SETTLE = {
+  name: 'all prices come at once',
+  history: {
+    works: false,
+    race: [0, 1, 2, 3, 0, 1].map((summary) => ({
+      kind: 'settle' as const,
+      summary,
+    })),
+  },
+} as const;
+
+const PREMISES = racedPremises<Outcome>({
+  'two servers wake it at once': ({ history }) =>
+    history.race.filter((each) => each.kind === 'wake').length > 1,
+  'causes join': ({ wakeUps }) =>
+    wakeUps.some((each) => each.causes.length > 1),
+  'one is refused': ({ wakeUps }) =>
+    wakeUps.some((each) => each.state === 'refused'),
+  'one waits behind another': (outcome) =>
+    inFlight(outcome).length > 0 &&
+    outcome.wakeUps.some((each) => each.state === 'waiting'),
+  'the ceiling is reached': ({ told }) =>
+    told.some((each) => each.kind === 'agent-spend.ceiling-reached'),
+});
+
+oracleProperty({
+  id: 'agent-wake-up-races',
+  law: {
+    statement:
+      'While two servers wake an agent, let its wake-ups go, end one and settle prices at the same moment, and deliver each event twice, one wake-up at most is in flight. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, and the team hears once that the ceiling is reached.',
+    authority:
+      "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
+    limits:
+      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it.',
+  },
+  owns: [
+    'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',
+    'src/contexts/agents/application/services/request-wake-ups.service.ts#RequestWakeUps.request',
+    'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settle',
+    'src/contexts/agents/infrastructure/persistence/drizzle/repositories/wake-up.repository.ts#DrizzleWakeUps.save',
+    'src/contexts/agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository.ts#DrizzleAgentSpends.save',
+  ],
+  histories: {
+    arbitrary: histories,
+    runs: 80,
+    fixedSeeds: [],
+    fixed: [TWO_WAKE, ALL_SETTLE],
+  },
+  timeout: 180_000,
+  ...judgedBy<History, Outcome>(PREMISES.counted(raced), [
+    {
+      law: 'one wake-up at most is in flight',
+      holds: (outcome) => inFlight(outcome).length <= 1,
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          wakeUps: [...inFlight(outcome), ...inFlight(outcome)],
+        }),
+      },
+    },
+    {
+      law: 'each occurrence that was taken is held by one wake-up, and no other is',
+      holds: (outcome) =>
+        [...outcome.answers].every(([key, answers]) => {
+          const held = holding(outcome, key);
+
+          return (
+            held.length <= 1 &&
+            (held.length === 1 || answers.every((each) => each === 'refused'))
+          );
+        }),
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({ ...outcome, wakeUps: [] }),
+      },
+    },
+    {
+      law: 'a person is never refused',
+      holds: (outcome) =>
+        [...outcome.answers].every(
+          ([key, answers]) =>
+            !key.startsWith('tag-') || !answers.includes('refused'),
+        ) &&
+        outcome.wakeUps.every(
+          (each) => each.state !== 'refused' || !each.isAnswer,
+        ),
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          answers: new Map([['tag-2', ['refused']]]),
+        }),
+      },
+    },
+    {
+      law: 'none waits while nothing is in flight, but for the price of an open run',
+      holds: (outcome) =>
+        inFlight(outcome).length === 1 ||
+        outcome.wakeUps.every(
+          (each) =>
+            each.state !== 'waiting' ||
+            (!each.isAnswer &&
+              outcome.charges.some((charge) => charge.state === 'reserved') &&
+              outcome.charges.reduce((sum, { dollars }) => sum + dollars, 0) +
+                0.5 >
+                CEILING),
+        ),
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          wakeUps: outcome.wakeUps.filter((each) => each.state === 'waiting'),
+          charges: [],
+        }),
+      },
+    },
+    {
+      law: 'each run is charged once, and at its price',
+      holds: (outcome) => {
+        const settled = settledSummaries(outcome);
+        const { summaries } = outcome.runs;
+        const keys = outcome.charges.map((each) => each.key);
+
+        return (
+          new Set(keys).size === keys.length &&
+          summaries.every((run, at) => {
+            const charge = outcome.charges.find((each) => each.key === run);
+
+            return settled.has(at)
+              ? charge?.state === 'settled' &&
+                  Math.round(charge.dollars * 100) === SUMMARIES[at]
+              : charge?.state === 'reserved';
+          })
+        );
+      },
+      broken: {
+        history: { fixed: ALL_SETTLE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          charges: outcome.charges.slice(1),
+        }),
+      },
+    },
+    {
+      law: 'the team hears that the ceiling is reached when it is, and once',
+      holds: (outcome) =>
+        outcome.told.filter(
+          (each) => each.kind === 'agent-spend.ceiling-reached',
+        ).length === (spentOf(outcome) + 50 > CEILING * 100 ? 1 : 0),
+      broken: {
+        history: { fixed: ALL_SETTLE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          told: [...outcome.told, ...outcome.told],
+        }),
+      },
+    },
+  ]),
+});
+
+it('comes to each premise of its laws', () => {
+  expect(PREMISES.neverMet()).toEqual([]);
+});
