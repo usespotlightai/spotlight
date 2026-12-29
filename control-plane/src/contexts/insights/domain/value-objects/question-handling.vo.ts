@@ -49,7 +49,7 @@ export class QuestionHandling {
     );
   }
 
-  // Null while an agent has the question, when one answered it before people got it, and when the line ended it before that.
+  // Null while an agent has the question, when one answered it before people got it, and when the line ended it before that. A question that an agent answered first stays the agent's, also when somebody opens it again.
   get peoples(): ReachedPeople | null {
     if (!this.agentFirst) {
       return { from: this.askedAt, taken: false };
@@ -57,7 +57,11 @@ export class QuestionHandling {
 
     const from = earlier(this.leftAt, this.takenAt);
 
-    return from && { from, taken: from !== this.leftAt };
+    if (!from || (this.answeredAt && this.answeredAt < from)) {
+      return null;
+    }
+
+    return { from, taken: from !== this.leftAt };
   }
 
   // When its agent left it to people.

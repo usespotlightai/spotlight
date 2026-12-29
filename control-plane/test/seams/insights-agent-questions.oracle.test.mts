@@ -98,6 +98,26 @@ const TWO: readonly History[] = QUESTION_LIVES.flatMap((first) =>
   }),
 );
 
+// People seem to get a question that an agent answered, while only what came after the answer has arrived. The run counts as one
+// that asked a person then, and that is never taken back.
+const toldBeforeItsAnswer = (
+  lives: readonly QuestionLife[],
+  place: number,
+  delivered: readonly number[],
+): boolean => {
+  const life = lives[place] ?? [];
+  const before = lives.slice(0, place).flat().length;
+  const arrived = (step: number): number => delivered.indexOf(before + step);
+  const answer = life.indexOf('an agent answers');
+  const after = life.findIndex(
+    (step) =>
+      step === 'the next agent leaves it to people after an answer' ||
+      step === 'a person ends it after the answer of an agent',
+  );
+
+  return after >= 0 && Math.max(arrived(0), arrived(after)) < arrived(answer);
+};
+
 class AnnouncingTaskActions extends TaskActionsInMemory {
   readonly raised: DomainEvent[] = [];
 
@@ -120,7 +140,7 @@ oracleProperty({
     authority:
       "The owner's rule of 2026-12-29: a question that an agent answered must no longer count as a person's work. task.first-responder.spec.ts: 'asks the agent that started it before it asks people', 'waits for people once its agent passes the question on, with what it found', 'lets a person answer first', and 'says that a person took it: a person resolves it'.",
     limits:
-      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not who ended a question, which Work says: a question that a rule of the line, a run or somebody without an account ended while its agent had it counts for nobody, and neither side has it when a newer question follows. A question that an agent answered stays the agent’s, also when a person resolves its conversation and opens it again. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
+      'Not how the numbers of the pages are read from it, which agent-questions-insights.e2e-spec.ts checks. Not who ended a question, which Work says: a question that a rule of the line, a run or somebody without an account ended while its agent had it counts for nobody, and neither side has it when a newer question follows. A question that an agent answered stays the agent’s, also when a person resolves its conversation and opens it again. If people then get it, and that news arrives before the answer, the run counts as one that asked a person and stays so. Not a question of a turn that a person drives, nor two questions asked at the same moment. It does not deliver a task that is deleted, which insights-task-records does.',
   },
   owns: [
     'src/contexts/insights/domain/value-objects/question-handling.vo.ts#QuestionHandling.with',
@@ -137,11 +157,12 @@ oracleProperty({
 
     return {
       lives,
+      delivered,
       heard: delivered.flatMap((place) => events.slice(place, place + 1)),
     };
   },
-  model: ({ lives }) =>
-    lives.map((life) => {
+  model: ({ lives, delivered }) =>
+    lives.map((life, place) => {
       const outcome = outcomeOf(life);
 
       return {
@@ -151,7 +172,9 @@ oracleProperty({
         answeredBeforePeople: outcome.answeredByAgentAlone ? 40 : null,
         answeredByAgent: life.includes('an agent answers') ? 40 : null,
         corrected: outcome.corrected ? 50 : null,
-        runAskedAPerson: outcome.reached !== null,
+        runAskedAPerson:
+          outcome.reached !== null ||
+          toldBeforeItsAnswer(lives, place, delivered),
       };
     }),
   driver: noting(async ({ lives, heard }, observe) => {

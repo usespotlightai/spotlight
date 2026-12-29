@@ -18,6 +18,8 @@ type Step =
   | 'the agent leaves it to people again'
   | 'a person answers'
   | 'an agent answers'
+  | 'the next agent leaves it to people after an answer'
+  | 'a person ends it after the answer of an agent'
   | 'a person corrects the agent'
   | 'a person sends the work back';
 
@@ -33,6 +35,9 @@ const BY_ANSWERING = 'that person answered it';
 const TAKES_LATER = 'a person ends it while an agent has it again';
 const PERSON = 'a person answers';
 const ANSWERS = 'an agent answers';
+// A person opened the conversation again after the answer, and an agent got it once more.
+const LEAVES_ANSWERED = 'the next agent leaves it to people after an answer';
+const TAKES_ANSWERED = 'a person ends it after the answer of an agent';
 const CORRECTS = 'a person corrects the agent';
 // Long after the question ended, and no answer to it.
 const SENDS_BACK = 'a person sends the work back';
@@ -61,6 +66,8 @@ export const QUESTION_LIVES: readonly QuestionLife[] = [
   [AGENT, ANSWERS],
   [AGENT, ANSWERS, CORRECTS],
   [AGENT, ANSWERS, SENDS_BACK],
+  [AGENT, ANSWERS, LEAVES_ANSWERED],
+  [AGENT, ANSWERS, TAKES_ANSWERED],
   ...ONCE_WITH_PEOPLE.map((then) => [AGENT, LEAVES, ...then] as const),
   // A person hands it to an agent again.
   [AGENT, LEAVES, TAKES_LATER],
@@ -81,6 +88,8 @@ const NEVER_BEFORE: Readonly<Record<Step, number>> = {
   [LEAVES_AGAIN]: 25,
   [PERSON]: 30,
   [ANSWERS]: 40,
+  [LEAVES_ANSWERED]: 45,
+  [TAKES_ANSWERED]: 45,
   [CORRECTS]: 50,
   [SENDS_BACK]: 60,
 };
@@ -137,6 +146,7 @@ export const heardOf = (
         } as DomainEvent;
       case TAKES:
       case TAKES_LATER:
+      case TAKES_ANSWERED:
         return {
           kind: TASK_QUESTION_TAKEN,
           ...on,
@@ -150,6 +160,7 @@ export const heardOf = (
         return { ...acted, action: 'sent-back' } as DomainEvent;
       case LEAVES:
       case LEAVES_AGAIN:
+      case LEAVES_ANSWERED:
         return {
           kind: TASK_ASK_LEFT_TO_PEOPLE,
           ...on,
