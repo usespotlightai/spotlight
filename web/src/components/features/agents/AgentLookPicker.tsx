@@ -36,7 +36,7 @@ function LookChoice({
   return (
     <label
       title={label}
-      onPointerEnter={() => onPoint?.(true)}
+      onPointerEnter={(event) => onPoint?.(event.pointerType === 'mouse')}
       onPointerLeave={() => onPoint?.(false)}
       className={cn(
         'flex flex-1 cursor-pointer items-center justify-center rounded-md has-[:disabled]:cursor-default',
@@ -92,8 +92,8 @@ export function AgentLookPicker({
           >
             <AgentAvatar
               look={{ shape, color: look.color }}
-              small
-              greeting={!disabled && shape === pointed}
+              still={disabled || shape !== pointed}
+              greeting={shape === pointed}
               className="size-7"
             />
           </LookChoice>

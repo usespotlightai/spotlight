@@ -1,12 +1,12 @@
 import type { AvatarStateDefinition, Pose } from 'open-bot-avatar';
 
-export type AgentMove = 'arrive' | 'hop' | 'turn' | 'refuse';
+export type AgentMove = 'arrive' | 'hop' | 'restyle' | 'refuse';
 
 export const MOVE_SECONDS: Record<AgentMove, number> = {
   arrive: 1.5,
-  hop: 1.1,
-  turn: 1,
-  refuse: 1,
+  hop: 1,
+  restyle: 0.3,
+  refuse: 0.8,
 };
 
 // What a move adds to a pose. All of it is back at nothing when the move ends.
@@ -53,39 +53,27 @@ const OFFSETS: Record<AgentMove, (seconds: number) => Offset> = {
 
     return {
       ...NOTHING,
-      ...jumped(seconds, 0.65, 12),
+      ...jumped(seconds, 0.65, 6),
       size: Math.max(0.01, size),
       smile: smiled(seconds, 0.45, MOVE_SECONDS.arrive),
     };
   },
-  hop: (seconds) => {
-    const first = jumped(seconds, 0, 14);
-    const second = jumped(seconds, 0.45, 8);
-
-    return {
-      ...NOTHING,
-      lift: first.lift + second.lift,
-      squash: first.squash + second.squash,
-      smile: smiled(seconds, 0, MOVE_SECONDS.hop),
-    };
-  },
-  turn: (seconds) => {
-    const share = shareOf(seconds, 0, 0.75);
-
-    return {
-      ...NOTHING,
-      yaw: 2 * Math.PI * smooth(share),
-      lift: -9 * arch(share),
-      squash: 0.1 * arch(shareOf(seconds, 0.72, 0.92)),
-      smile: smiled(seconds, 0.1, MOVE_SECONDS.turn),
-    };
-  },
+  hop: (seconds) => ({
+    ...NOTHING,
+    ...jumped(seconds, 0, 7),
+    smile: smiled(seconds, 0, MOVE_SECONDS.hop),
+  }),
+  // A small press, as a click gives it, and no turn: people try many looks.
+  restyle: (seconds) => ({
+    ...NOTHING,
+    squash: 0.06 * arch(shareOf(seconds, 0, MOVE_SECONDS.restyle)),
+  }),
   refuse: (seconds) => {
     const share = shareOf(seconds, 0, MOVE_SECONDS.refuse);
 
     return {
       ...NOTHING,
-      yaw: 0.7 * Math.sin(6 * Math.PI * share) * (1 - share ** 2),
+      yaw: 0.3 * Math.sin(4 * Math.PI * share) * (1 - share ** 2),
     };
   },
 };

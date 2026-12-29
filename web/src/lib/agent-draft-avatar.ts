@@ -41,35 +41,32 @@ export const draftStage = ({
   return refused ? 'refused' : 'named';
 };
 
+// Calm, because someone reads and types right below it.
 const curious: AvatarStateDefinition['pose'] = (at) => {
-  // Looks to one side, then to the other, and between them at the reader.
-  const aside = Math.max(-1, Math.min(1, 2.4 * at.wave(5.2) ** 3));
+  // Now and then it looks to one side, and otherwise at the reader.
+  const aside = at.wave(9) ** 3;
 
   return {
-    ...at.rest(0.9),
-    yaw: at.base.yaw + FACING + 0.4 * aside,
-    roll: 6 * at.wave(2.6),
-    lift: -1.5 * (1 + at.wave(1.3)),
-    sx: 1 - 0.02 * at.wave(1.3),
-    sy: 1 + 0.035 * at.wave(1.3),
-    gazeX: aside,
-    gazeY: 0.1,
+    ...at.rest(1.4),
+    yaw: at.base.yaw + FACING + 0.25 * aside,
+    roll: 2 * aside,
+    gazeX: 0.8 * aside,
+    gazeY: 0,
   };
 };
 
 export const DRAFT_STATES: Record<DraftStage, AvatarStateDefinition> = {
   unnamed: { id: 'agent-draft-unnamed', pose: curious },
-  // Reads the name below it, and bobs along.
+  // Looks at the name below it, and does not react to single letters.
   typing: {
     id: 'agent-draft-typing',
     pose: (at) => ({
-      ...at.base,
-      yaw: at.base.yaw + FACING + 0.12 * at.wave(1.6),
-      pitch: -0.3,
-      roll: 4 * at.wave(1.2),
-      lift: -3 * Math.abs(at.wave(0.9)),
-      gazeX: 0.5 * at.wave(1.6),
-      gazeY: 1,
+      ...at.rest(1.4),
+      yaw: at.base.yaw + FACING,
+      pitch: -0.12,
+      roll: 0,
+      gazeX: 0,
+      gazeY: 0.8,
     }),
   },
   refused: {
@@ -77,11 +74,10 @@ export const DRAFT_STATES: Record<DraftStage, AvatarStateDefinition> = {
     pose: (at) => ({
       ...at.rest(1.2),
       yaw: at.base.yaw + FACING,
-      roll: 8,
-      sy: 0.96,
+      roll: 4,
       gazeX: 0,
       gazeY: 0.5,
-      squintL: 0.55,
+      squintL: 0.4,
       squintR: 0.15,
     }),
   },
@@ -89,10 +85,8 @@ export const DRAFT_STATES: Record<DraftStage, AvatarStateDefinition> = {
   creating: {
     id: 'agent-draft-creating',
     pose: (at) => ({
-      ...at.base,
+      ...at.rest(1.2),
       yaw: at.base.yaw + FACING,
-      roll: 7 * at.wave(0.9),
-      lift: -9 * Math.abs(at.wave(0.9)),
       eyes: { arc: 1, slit: 0 },
     }),
   },
@@ -101,6 +95,8 @@ export const DRAFT_STATES: Record<DraftStage, AvatarStateDefinition> = {
 export const moveInto = (
   stage: DraftStage,
   before: DraftStage,
+  // It hopped for a name already. Someone who types slowly settles often.
+  hopped: boolean,
 ): AgentMove | null => {
   if (stage === 'refused' && before !== 'refused') {
     return 'refuse';
@@ -110,6 +106,5 @@ export const moveInto = (
     return 'hop';
   }
 
-  // Not when a creation failed: then it was named before.
-  return stage === 'named' && before === 'typing' ? 'hop' : null;
+  return stage === 'named' && before === 'typing' && !hopped ? 'hop' : null;
 };
