@@ -9,7 +9,7 @@ export const continuedMainChat = async (
 ): Promise<ChatId | null> =>
   scope.continuesMain && scope.agent ? mains.mainOf(teamId, scope.agent) : null;
 
-/** The chat that keeps the artifacts of a chat. A thread that a person started shares those of the main chat, so both add versions to the same ones. */
+/** The chat that keeps the artifacts of a chat. A thread that continues the main chat shares its artifacts, so both add versions to the same ones. */
 export const artifactHomeOf = async (
   chat: Pick<Chat, 'id' | 'teamId' | 'scope'>,
   mains: Pick<ChatReaderPort, 'mainOf'>,

@@ -73,10 +73,16 @@ export class ChatScope {
     return this.kind === 'main';
   }
 
-  // A thread that a person started continues the main chat, for the same people. A thread of another service can have
-  // people from outside the team in it.
+  // A thread that a person started, or that is for a question of a task, continues the main chat, for the same people. A
+  // thread of another service can have people from outside the team in it.
   get continuesMain(): boolean {
-    return this.kind === 'thread' && this.startedFrom !== null;
+    return this.startedFrom !== null || this.standsInForMain;
+  }
+
+  // The agent weighs a question there that it would weigh in the main chat, only on the side. So it may do there what it
+  // may do in the main chat, with the same branches and pull requests.
+  get standsInForMain(): boolean {
+    return this.question !== null;
   }
 
   // Only people of the team are in it.

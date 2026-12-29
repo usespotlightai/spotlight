@@ -850,6 +850,7 @@ import { LaterPushHook } from '@work/application/services/later-push-hook';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
+import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
 import { NamedAgents } from '@work/application/services/named-agents.service';
@@ -2169,6 +2170,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: MainChatStandIns,
+    inject: [CHAT_REPOSITORY, CHAT_READER, EFFECTS, TRANSACTION],
+    useFactory: (
+      chats: ChatRepository,
+      reader: ChatReaderPort,
+      effects: EffectsPort,
+      transaction: TransactionPort,
+    ) => new MainChatStandIns(chats, reader, effects, transaction),
+  },
+
+  {
     provide: RunWorks,
     inject: [
       RUN_LEASES,
@@ -2181,6 +2193,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CLOCK,
       NamedAgents,
       RunTraces,
+      MainChatStandIns,
     ],
     useFactory: (
       leases: RunLeasesPort,
@@ -2193,6 +2206,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       agents: NamedAgents,
       traces: RunTraces,
+      standIns: MainChatStandIns,
     ) =>
       new RunWorks(
         leases,
@@ -2205,6 +2219,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         clock,
         agents,
         traces,
+        standIns,
       ),
   },
 
@@ -3220,6 +3235,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LookBackAtTasks,
       RUN_FACTS,
       ReleaseSuspendedHolds,
+      MainChatStandIns,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3276,6 +3292,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       lookBack: LookBackAtTasks,
       facts: RunFactsPort,
       suspendedHolds: ReleaseSuspendedHolds,
+      standIns: MainChatStandIns,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -3406,7 +3423,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           chatsOfTasks: new TellChatOfTask(chats, chatDispatch, transaction),
-          chatsOfTaskEndings: new TellChatOfTaskEnding(chats, transaction),
+          chatsOfTaskEndings: new TellChatOfTaskEnding(
+            chats,
+            transaction,
+            standIns,
+          ),
           hostOutages: new TellAdminsOfHostOutages(hostOutages, notices),
           stackedTasks: new RetargetStackedTasks(
             tasks,
@@ -3934,6 +3955,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       PullRequestOpeningHook,
       REPOSITORY_SETTINGS,
       TASK_PROPOSAL_SETS,
+      MainChatStandIns,
     ],
     useFactory: (
       opening: OpenPullRequest,
@@ -3955,6 +3977,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       openingHook: PullRequestOpeningHook,
       settings: RepositorySettingsPort,
       proposalSets: TaskProposalSetRepository,
+      standIns: MainChatStandIns,
     ): readonly BuiltInToolUse[] => {
       const proposer = new TaskRunProposer(
         proposalSets,
@@ -3993,6 +4016,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           settings,
           ids,
           clock,
+          standIns,
         ),
         new ReviewCommentToolUse(reviewing),
         new ReviewToolUse(reviewing),

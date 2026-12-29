@@ -11,6 +11,7 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatRunWork } from '@work/application/services/chat-run-work';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { defaultBranchIs } from '@work/application/services/run-works.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -49,6 +50,7 @@ const work = new ChatRunWork(
   defaultBranchIs('main'),
   CLOCK,
   tracesOver(),
+  standInsAmong(),
 );
 
 const pushed = (ref: string) =>
@@ -82,6 +84,7 @@ describe('the work of a chat run', () => {
       partial<RepositorySettingsPort>({ defaultBranchNameOf: asked }),
       CLOCK,
       tracesOver(),
+      standInsAmong(),
     );
 
     await expect(
@@ -103,6 +106,7 @@ describe('the work of a chat run', () => {
       }),
       CLOCK,
       tracesOver(),
+      standInsAmong(),
     );
 
     await expect(
@@ -165,6 +169,7 @@ describe('the work of a chat run', () => {
       defaultBranchIs('main'),
       CLOCK,
       tracesOver(),
+      standInsAmong(),
     );
     const declared = tool(
       ApprovalNeeded.of('linear.comment', 'It posts publicly.'),

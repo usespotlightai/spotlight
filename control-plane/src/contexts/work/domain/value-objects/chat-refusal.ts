@@ -23,6 +23,8 @@ export type ChatRefusal =
   | { readonly kind: 'push-after-text-from-outside'; readonly branch: Branch }
   | { readonly kind: 'push-while-looking-back'; readonly branch: Branch }
   | { readonly kind: 'branch-of-another-task'; readonly branch: Branch }
+  // The agent works in two chats at once, and the other run pushed there first.
+  | { readonly kind: 'branch-of-another-run'; readonly branch: Branch }
   | {
       readonly kind: 'base-differs-from-task';
       readonly branch: Branch;

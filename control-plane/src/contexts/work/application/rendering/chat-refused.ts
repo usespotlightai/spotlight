@@ -27,6 +27,8 @@ export const ChatRefused = {
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t push to ${refusal.branch.value}. Propose a task instead.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
+      case 'branch-of-another-run':
+        return `You are working on branch ${refusal.branch.value} in another conversation right now, and you pushed to it there first. Try again later: fetch the branch, put your change on top of it, then push without --force.`;
       case 'base-differs-from-task':
         return `The task of branch ${refusal.branch.value} starts from ${refusal.base ? `branch ${refusal.base.value}` : 'the default branch'}, and its pull request goes there. Open the pull request without a base, or push the change to a new branch.`;
       case 'branch-of-released-task':
