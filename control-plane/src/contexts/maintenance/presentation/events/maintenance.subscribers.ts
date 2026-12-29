@@ -486,7 +486,7 @@ export const maintenanceSubscribers = (
   >(
     'maintenance.ask-again-after-search-terms-changed',
     [SEARCH_SETTLED, CONFIG_PULL_REQUEST_SETTLED, SEARCH_TERMS_CHANGED],
-    (event) =>
+    (event, _record, stopping) =>
       reactions.onSearchTermsChanged(
         event.kind === SEARCH_TERMS_CHANGED && event.lineId !== null
           ? {
@@ -495,6 +495,7 @@ export const maintenanceSubscribers = (
                 event.stationId === null ? null : StationId.of(event.stationId),
             }
           : { workspaceId: WorkspaceId.of(event.workspaceId) },
+        stopping,
       ),
     { callsOut: true },
   ),
@@ -540,7 +541,7 @@ export const maintenanceSubscribers = (
   subscribing<PatternSurfaced | PatternSlotFreed>(
     'maintenance.file-waiting-patterns-into-free-slots',
     ['pattern.surfaced', 'pattern.slot-freed'],
-    (event) => reactions.onSlotsMayFill(event),
+    (event, _record, stopping) => reactions.onSlotsMayFill(event, stopping),
     { callsOut: true },
   ),
   subscribing<PatternSearchEnded>(
@@ -616,9 +617,9 @@ export const maintenanceSubscribers = (
   subscribing<LineChangedIntegrationEvent>(
     'maintenance.fill-slots-of-changed-line',
     [LINE_CHANGED],
-    async (event) => {
+    async (event, _record, stopping) => {
       if (!event.deleted) {
-        await reactions.onLineChanged(LineId.of(event.lineId));
+        await reactions.onLineChanged(LineId.of(event.lineId), stopping);
       }
     },
     { callsOut: true },
@@ -626,10 +627,11 @@ export const maintenanceSubscribers = (
   subscribing<ReplayLetGoOfSetIntegrationEvent>(
     'maintenance.ask-again-at-released-station',
     [REPLAY_LET_GO_OF_SET],
-    (event) =>
+    (event, _record, stopping) =>
       reactions.onReplayLetGoOfSet(
         LineId.of(event.lineId),
         StationId.of(event.stationId),
+        stopping,
       ),
     { callsOut: true },
   ),

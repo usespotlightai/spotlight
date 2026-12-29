@@ -8,6 +8,7 @@ import type {
   PatternFiling,
   RefusalsAt,
 } from '@maintenance/application/services/pattern-filing.service';
+import { SEARCH_CLAIM_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
@@ -25,6 +26,7 @@ import {
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
 import { searchesLeftAt } from '@maintenance/domain/services/pattern-links';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -87,15 +89,18 @@ export class PatternReactions {
   }
 
   // A pattern that surfaced may go into a free slot, and a freed slot may take a waiting pattern.
-  onSlotsMayFill(event: PatternSurfaced | PatternSlotFreed): Promise<void> {
-    return this.filing.fillSlots(event.lineId);
+  async onSlotsMayFill(
+    event: PatternSurfaced | PatternSlotFreed,
+    stopping?: AbortSignal,
+  ): Promise<void> {
+    await this.filled(this.filing.fillSlots(event.lineId, stopping), stopping);
   }
 
   // A line switched to filing or searching by itself, or given more slots or a higher limit, fills them now rather than on the next sweep. An outside change first has the searches it may have made needless wait on its runs, before the line's refusals are asked again (R11-P2-82).
   // A failure to read them leaves them to the hourly sweep, and still fills the line.
-  async onLineChanged(lineId: LineId): Promise<void> {
+  async onLineChanged(lineId: LineId, stopping?: AbortSignal): Promise<void> {
     try {
-      await this.outside.lineChanged(lineId);
+      await this.outside.lineChanged(lineId, stopping);
     } catch (error) {
       this.logger.warn(
         { err: error, lineId: lineId.value },
@@ -103,17 +108,50 @@ export class PatternReactions {
       );
     }
 
-    await this.filing.lineChanged(lineId);
+    await this.filled(this.filing.lineChanged(lineId, stopping), stopping);
   }
 
   // A replay let go of a station's replay set, so the station may now take a search it refused while the set was in use.
-  onReplayLetGoOfSet(lineId: LineId, stationId: StationId): Promise<void> {
-    return this.filing.stationReleased(lineId, stationId);
+  async onReplayLetGoOfSet(
+    lineId: LineId,
+    stationId: StationId,
+    stopping?: AbortSignal,
+  ): Promise<void> {
+    await this.filled(
+      this.filing.stationReleased(lineId, stationId, stopping),
+      stopping,
+    );
   }
 
   // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, its replay set grew or shrank, or a month was committed or freed.
-  onSearchTermsChanged(at: RefusalsAt): Promise<void> {
-    return this.filing.refusalsAskedAgain(at);
+  async onSearchTermsChanged(
+    at: RefusalsAt,
+    stopping?: AbortSignal,
+  ): Promise<void> {
+    await this.filled(this.filing.refusalsAskedAgain(at, stopping), stopping);
+  }
+
+  // Filling slots may ask for many searches in a row, so it ends early at a stop. The event is then delivered again once the claim of the ask that was cut off lapsed: until then that pattern holds its slot, and a filling would find nothing to do.
+  private async filled(
+    filling: Promise<void>,
+    stopping: AbortSignal | undefined,
+  ): Promise<void> {
+    try {
+      await filling;
+    } catch (error) {
+      if (!stopping?.aborted) {
+        throw error;
+      }
+
+      this.logger.warn(
+        { err: error },
+        'Filling slots failed before Spotlight stopped; the event is delivered again',
+      );
+    }
+
+    if (stopping?.aborted) {
+      throw new LeftAtStopError(SEARCH_CLAIM_MS);
+    }
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {

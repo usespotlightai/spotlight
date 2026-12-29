@@ -17,6 +17,7 @@ import {
   eventOutbox,
 } from '@platform/persistence/drizzle/schemas/event.schema';
 import { traceIdOfTraceparent } from '@platform/telemetry/trace-context';
+import { LeftAtStopError } from '@shared-kernel/application/errors/left-at-stop.error';
 import {
   CLOCK,
   type ClockPort,
@@ -119,9 +120,18 @@ const isUnknownType = (error: unknown): boolean => {
   }
 };
 
+const leftAtStop = (error: unknown): LeftAtStopError | null => {
+  try {
+    return error instanceof LeftAtStopError ? error : null;
+  } catch {
+    return null;
+  }
+};
+
 type Failed = 'retried' | 'dead_lettered' | 'waiting';
 
-type Outcome = 'delivered' | Failed | 'lost';
+// Left: the subscriber stopped halfway because the process is about to end.
+type Outcome = 'delivered' | Failed | 'left' | 'lost';
 
 type Claim =
   | { readonly kind: 'none' }
@@ -133,6 +143,19 @@ interface Lease {
   readonly until: Date;
   renewing: Promise<void>;
   readonly timer: ReturnType<typeof setInterval>;
+}
+
+// How a leased delivery ended, or what kept that from being recorded.
+type Settling =
+  | 'delivered'
+  | 'left'
+  | 'lost'
+  | { readonly unsettled: unknown; readonly current: Date };
+
+// How a delivery ends whose subscriber left it because of the stop.
+interface Leaving<T> {
+  readonly stopping: AbortSignal;
+  readonly left: (againAfterMs: number) => Promise<T>;
 }
 
 interface Due {
@@ -165,7 +188,7 @@ export class EventDelivery {
   ) {}
 
   // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle, except that after a day it counts attempts for a type it does not know. Until then such a delivery waits a little and counts no attempt. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
-  // Once stopping aborts, it ends after the delivery it is at. It claims no other, so the rest stay due for the next start or another instance.
+  // Once stopping aborts, it ends after the delivery it is at. It claims no other, so the rest stay due for the next start or another instance. A subscriber that calls out is told too, and may leave its delivery halfway.
   async processDue(
     lane: DeliveryLane,
     {
@@ -178,7 +201,7 @@ export class EventDelivery {
     while (
       worked < limit &&
       !stopping?.aborted &&
-      (await this.deliverOne(lane))
+      (await this.deliverOne(lane, stopping))
     ) {
       worked += 1;
     }
@@ -338,11 +361,14 @@ export class EventDelivery {
     return row?.due ?? 0;
   }
 
-  private async deliverOne(lane: DeliveryLane): Promise<boolean> {
+  private async deliverOne(
+    lane: DeliveryLane,
+    stopping: AbortSignal | undefined,
+  ): Promise<boolean> {
     const claim = await this.claimNext(lane);
 
     if (claim.kind === 'leased') {
-      await this.deliverLeased(claim.due, claim.lease);
+      await this.deliverLeased(claim.due, claim.lease, stopping);
     }
 
     return claim.kind !== 'none';
@@ -437,18 +463,30 @@ export class EventDelivery {
     return lease;
   }
 
-  private async deliverLeased(due: Due, lease: Date): Promise<void> {
+  private async deliverLeased(
+    due: Due,
+    lease: Date,
+    stopping: AbortSignal | undefined,
+  ): Promise<void> {
     const held = this.renewing(due, lease);
     let outcome: Outcome;
 
     try {
-      const settling = await this.handled(due, async (raised) => {
-        const current = await this.released(held);
+      const settling = await this.handled<Settling>(
+        due,
+        async (raised) => {
+          const current = await this.released(held);
 
-        return this.context
-          .inTransaction(() => this.settled(due, current, raised))
-          .catch((error: unknown) => ({ unsettled: error, current }));
-      });
+          return this.context
+            .inTransaction(() => this.settled(due, current, raised))
+            .catch((error: unknown) => ({ unsettled: error, current }));
+        },
+        stopping && {
+          stopping,
+          left: async (againAfterMs) =>
+            this.givenBack(due, await this.released(held), againAfterMs),
+        },
+      );
 
       if (typeof settling === 'object') {
         await this.unsettled(due, settling.unsettled, settling.current);
@@ -563,6 +601,35 @@ export class EventDelivery {
     return 'delivered';
   }
 
+  // Due again when the subscriber says, with no attempt counted. When that cannot be written, it is due again once its lease ends.
+  private async givenBack(
+    due: Due,
+    lease: Date,
+    againAfterMs: number,
+  ): Promise<'left' | 'lost'> {
+    try {
+      const written = await this.context.db
+        .update(eventDelivery)
+        .set({ dueAt: new Date(this.clock.now().getTime() + againAfterMs) })
+        .where(this.open(due, lease))
+        .returning({ eventId: eventDelivery.eventId });
+
+      return written.length === 0 ? 'lost' : 'left';
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          eventId: due.eventId,
+          subscriber: due.subscriber,
+          ...idsOf(due.payload),
+        },
+        'Giving back a domain event delivery at a stop; it is delivered again once its lease ends',
+      );
+
+      return 'left';
+    }
+  }
+
   private async unsettled(
     due: Due,
     error: unknown,
@@ -670,6 +737,7 @@ export class EventDelivery {
   private async handled<T>(
     due: Due,
     then: (raised: readonly DomainEvent[]) => Promise<T>,
+    leaving?: Leaving<T>,
   ): Promise<T> {
     const subscriber = this.subscribers.named(due.subscriber);
 
@@ -688,14 +756,28 @@ export class EventDelivery {
       },
       () =>
         this.causes.runWith(due.cause, async () => {
-          const raised = await this.effectScope.within(
-            `event:${due.eventId}:${due.subscriber}`,
-            () =>
-              subscriber.handle(this.outbox.decode(due.payload), {
-                id: due.eventId,
-                recordedAt: due.recordedAt,
-              }),
-          );
+          let raised: readonly DomainEvent[];
+
+          try {
+            raised = await this.effectScope.within(
+              `event:${due.eventId}:${due.subscriber}`,
+              () =>
+                subscriber.handle(
+                  this.outbox.decode(due.payload),
+                  { id: due.eventId, recordedAt: due.recordedAt },
+                  leaving?.stopping,
+                ),
+            );
+          } catch (error) {
+            // Inside the span, so that a delivery that was left does not show as an error.
+            const left = leaving?.stopping.aborted ? leftAtStop(error) : null;
+
+            if (leaving && left) {
+              return leaving.left(left.againAfterMs);
+            }
+
+            throw error;
+          }
 
           return then(raised);
         }),
