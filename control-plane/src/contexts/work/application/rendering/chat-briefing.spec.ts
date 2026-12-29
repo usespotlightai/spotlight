@@ -550,7 +550,9 @@ describe('ChatBriefing, for a named agent', () => {
     const told = briefed(chat);
 
     expect(told.split('You did not look')).toHaveLength(2);
-    expect(told).toContain('you were paused or you were at your monthly');
+    expect(told).toContain(
+      'you were paused or you had to stay within your monthly',
+    );
     expect(told).toContain('- 280 earlier tasks\n- "Old" (task_280)');
     expect(told).toContain('(task_299)');
   });

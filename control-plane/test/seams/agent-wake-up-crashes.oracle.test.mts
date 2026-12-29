@@ -23,7 +23,10 @@ const HISTORIES: readonly (readonly TurnStep[])[] = [
 ];
 
 // Once a run was paid, a reservation that nobody remembers would leave no room for the next look at it.
-const CEILING = 1;
+// Of the $2, $0.50 are kept for questions of tasks.
+const CEILING = 2;
+
+const COST = 0.6;
 
 const lived = async (
   juno: Turning,
@@ -44,7 +47,7 @@ const withDeaths = async (
   const all: Turns[] = [];
 
   for (let dies = 1; ; dies += 1) {
-    const juno = new Turning(1, CEILING);
+    const juno = new Turning(1, CEILING, COST);
     let calls = 0;
 
     juno.work.calling = () => {
@@ -91,7 +94,7 @@ oracleProperty({
   model: turnsOf,
   driver: noting(async (steps, observe) => {
     observe('after a death', others(await withDeaths(steps), turnsOf(steps)));
-    observe('told twice', await lived(new Turning(2, CEILING), steps));
+    observe('told twice', await lived(new Turning(2, CEILING, COST), steps));
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??

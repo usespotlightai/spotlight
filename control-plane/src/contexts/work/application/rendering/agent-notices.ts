@@ -11,6 +11,22 @@ const nextStartOf = (month: string): string => {
   return MONTH.format(new Date(Date.UTC(year, at, 1)));
 };
 
+interface Ceiling {
+  readonly name: string;
+  readonly month: string;
+  readonly managedBy: 'app' | 'terraform';
+}
+
+interface Words {
+  readonly headline: string;
+  readonly points: readonly string[];
+}
+
+const raising = ({ managedBy }: Ceiling): string =>
+  managedBy === 'terraform'
+    ? 'Its ceiling is set in Terraform.'
+    : 'A workspace admin can raise the ceiling.';
+
 export const AgentNotices = {
   asks(name: string): string {
     return `${name} asks you`;
@@ -24,20 +40,20 @@ export const AgentNotices = {
 
   openChat: 'Open chat',
 
-  atCeiling(reached: {
-    readonly name: string;
-    readonly month: string;
-    readonly managedBy: 'app' | 'terraform';
-  }): { readonly headline: string; readonly points: readonly string[] } {
-    const change =
-      reached.managedBy === 'terraform'
-        ? 'Its ceiling is set in Terraform.'
-        : 'A workspace admin can raise the ceiling.';
+  nearCeiling(near: Ceiling): Words {
+    return {
+      headline: `${near.name} keeps the rest of its monthly ceiling for questions`,
+      points: [
+        `Its routines and follow-ups rest until ${nextStartOf(near.month)}. It still answers people and questions from tasks. ${raising(near)}`,
+      ],
+    };
+  },
 
+  atCeiling(reached: Ceiling): Words {
     return {
       headline: `${reached.name} reached its monthly ceiling`,
       points: [
-        `It still answers people, and starts work again on ${nextStartOf(reached.month)}. ${change}`,
+        `It still answers people, and starts work again on ${nextStartOf(reached.month)}. ${raising(reached)}`,
       ],
     };
   },

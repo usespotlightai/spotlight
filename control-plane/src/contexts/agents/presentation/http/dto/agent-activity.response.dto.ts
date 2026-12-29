@@ -49,7 +49,8 @@ export class WakeUpCauseResponseDto {
 
   @ApiProperty({
     example: false,
-    description: 'It fell due while the agent was paused or at its ceiling',
+    description:
+      'It fell due while the agent was paused, or near or at its ceiling',
   })
   readonly late: boolean;
 

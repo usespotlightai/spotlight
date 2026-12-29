@@ -7,6 +7,8 @@ import { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
 import { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
 import { ChargeSettled } from '@agents/domain/events/charge-settled.event';
 import { NotebookRevised } from '@agents/domain/events/notebook-revised.event';
+import { RestBegan } from '@agents/domain/events/rest-began.event';
+import { RestEnded } from '@agents/domain/events/rest-ended.event';
 import { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 import { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event';
 import { RoutineChanged } from '@agents/domain/events/routine-changed.event';
@@ -51,6 +53,8 @@ export const AGENTS_PAYLOAD_TYPES = [
   AgentResumed,
   CeilingLifted,
   CeilingReached,
+  RestBegan,
+  RestEnded,
   ChargeSettled,
   NotebookRevised,
   RoutineCameDue,

@@ -5594,7 +5594,7 @@ export type ChatUnseenTaskResponseDto = {
 
 export type ChatSkippedLookResponseDto = {
   /**
-   * Why the agent did not look: it was paused, or at its monthly ceiling
+   * Why the agent did not look: it was paused, or near or at its monthly ceiling
    */
   because: 'paused' | 'at-ceiling';
   tasks: Array<ChatUnseenTaskResponseDto>;
@@ -6147,7 +6147,7 @@ export type TeamAgentResponseDto = {
    */
   paused: boolean;
   /**
-   * At its ceiling, it still answers people but starts nothing by itself until the next month
+   * At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest
    */
   standing: 'active' | 'paused' | 'at-ceiling';
   createdAt: string;
@@ -6210,7 +6210,7 @@ export type AgentSettingsResponseDto = {
    */
   paused: boolean;
   /**
-   * At its ceiling, it still answers people but starts nothing by itself until the next month
+   * At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest
    */
   standing: 'active' | 'paused' | 'at-ceiling';
   createdAt: string;
@@ -6299,7 +6299,7 @@ export type WakeUpCauseResponseDto = {
    */
   subject: string;
   /**
-   * It fell due while the agent was paused or at its ceiling
+   * It fell due while the agent was paused, or near or at its ceiling
    */
   late: boolean;
 };

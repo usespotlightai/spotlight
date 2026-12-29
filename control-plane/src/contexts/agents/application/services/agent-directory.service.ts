@@ -1,5 +1,6 @@
 import type {
   AgentsPort,
+  CeilingHold,
   TeamAgent,
 } from '@agents/application/ports/agents.port';
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
@@ -53,6 +54,10 @@ export class AgentDirectory implements AgentsPort {
 
   async find(id: AgentId): Promise<TeamAgent | null> {
     return this.published(await this.agents.withId(id));
+  }
+
+  ceilingHoldOf(id: AgentId): Promise<CeilingHold> {
+    return this.ceiling.holdOf(id);
   }
 
   async ofTeam(teamId: TeamId): Promise<readonly TeamAgent[]> {

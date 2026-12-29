@@ -148,6 +148,9 @@ const againOf = (saved: WakeUp): WakeUp =>
     version: saved.version + 1,
   });
 
+const isHeld = ({ stopped, resting }: AgentSpend): boolean =>
+  stopped || resting;
+
 export class SpendsInMemory {
   stored: readonly AgentSpend[] = [];
 
@@ -161,9 +164,17 @@ export class SpendsInMemory {
       this.stored
         .filter((each) => each.stopped && each.month.equals(month))
         .flatMap((each) => ids.filter((id) => id.equals(each.agentId))),
-    stoppedBefore: async (month) =>
+    holdsOwnWork: async (_, month) =>
+      this.stored.some((each) => isHeld(each) && each.month.equals(month)),
+    restingIn: async (month, max, after) =>
+      this.stored
+        .filter((each) => each.resting && each.month.equals(month))
+        .map((each) => each.agentId)
+        .filter((each) => !after || each.value > after.value)
+        .slice(0, max),
+    heldBefore: async (month) =>
       this.stored.filter(
-        (each) => each.stopped && each.month.value < month.value,
+        (each) => isHeld(each) && each.month.value < month.value,
       ),
     reservedBefore: async (moment, max, after) =>
       this.stored
@@ -185,7 +196,9 @@ export class SpendsInMemory {
           month: saved.month,
           charges: saved.charges,
           stopped: saved.stopped,
+          resting: saved.resting,
           announced: saved.announced,
+          warned: saved.warned,
           version: saved.version + 1,
         }),
       ];

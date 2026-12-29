@@ -37,7 +37,12 @@ export class RequestWakeUps {
 
     if (
       !agent ||
-      WakeUpAdmission.turnsAway(await this.ceiling.stopping(agent), cause)
+      WakeUpAdmission.turnsAway(
+        cause.isOwnWork
+          ? await this.ceiling.resting(agent)
+          : await this.ceiling.stopping(agent),
+        cause,
+      )
     ) {
       return 'refused';
     }

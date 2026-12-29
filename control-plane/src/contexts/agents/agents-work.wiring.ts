@@ -248,6 +248,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
     inject: [
       WAKE_UP_REPOSITORY,
       AGENT_SPEND_REPOSITORY,
+      AgentCeiling,
       RunCharges,
       RUN_FACTS,
       CLOCK,
@@ -255,10 +256,11 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
     useFactory: (
       wakeUps: WakeUpRepository,
       spends: AgentSpendRepository,
+      ceiling: AgentCeiling,
       charges: RunCharges,
       runs: RunFactsPort,
       clock: ClockPort,
-    ) => new AgentsUpkeep(wakeUps, spends, charges, runs, clock),
+    ) => new AgentsUpkeep(wakeUps, spends, ceiling, charges, runs, clock),
   },
 
   {

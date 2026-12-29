@@ -12,6 +12,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 export const agentsOf = (agents: readonly TeamAgent[]): AgentsPort => ({
   find: async (id) => agents.find((each) => each.id.equals(id)) ?? null,
+  ceilingHoldOf: async () => 'none',
   ofTeam: async (teamId) => agents.filter((each) => each.teamId.equals(teamId)),
   byName: async (_, name) => agents.find((each) => each.name === name) ?? null,
   oldestOfTeam: async (teamId) =>

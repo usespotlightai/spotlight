@@ -1,6 +1,8 @@
 import { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
 import { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
 import { ChargeSettled } from '@agents/domain/events/charge-settled.event';
+import { RestBegan } from '@agents/domain/events/rest-began.event';
+import { RestEnded } from '@agents/domain/events/rest-ended.event';
 import type { AgentManager } from '@agents/domain/value-objects/agent-manager.vo';
 import type { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import type { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
@@ -15,6 +17,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const RESERVED = 0.5;
 
 const HOUR_MS = 60 * 60_000;
+
+/** Not yet: once a run in flight turns out cheaper than what is reserved for it. */
+export type Room = 'yes' | 'not-yet' | 'no';
 
 export interface Charge {
   // A wake-up, or a run that no wake-up started.
@@ -34,8 +39,12 @@ interface Props {
   readonly charges: readonly Charge[];
   // It has no room under its ceiling, so the agent starts nothing by itself.
   readonly stopped: boolean;
+  // It is close to its ceiling, so what is left is kept for questions of tasks. Never while it is stopped.
+  readonly resting: boolean;
   // The ceilings that the team heard it reached.
   readonly announced: readonly number[];
+  // The ceilings that the team heard it came close to.
+  readonly warned: readonly number[];
   readonly version: number;
 }
 
@@ -51,6 +60,15 @@ const isRaisedBy = (charge: Charge, price: RunPrice): boolean =>
 
 const sumOf = (charges: readonly Charge[]): number =>
   charges.reduce((sum, each) => sum + each.dollars, 0);
+
+/** A fifth of the ceiling, and room for one at least, is kept for questions of tasks. */
+const leftForOwnWork = ({ dollars }: MonthlyCeiling): number =>
+  Math.min((dollars * 4) / 5, dollars - RESERVED);
+
+const including = (
+  ceilings: readonly number[],
+  ceiling: number,
+): readonly number[] => [...new Set([...ceilings, ceiling])];
 
 /** What an agent spent in a month on work that nobody asked for, and what its wake-ups in flight may still cost. */
 export class AgentSpend extends EventRecorder {
@@ -71,7 +89,9 @@ export class AgentSpend extends EventRecorder {
       ...input,
       charges: [],
       stopped: false,
+      resting: false,
       announced: [],
+      warned: [],
       version: 0,
     });
   }
@@ -84,11 +104,17 @@ export class AgentSpend extends EventRecorder {
    * Whether one more wake-up fits under the ceiling. Not yet: only once a run in flight turns out cheaper than what is
    * reserved for it. What is reserved for the one asked about already is not counted beside it.
    */
-  roomUnder(
-    ceiling: MonthlyCeiling,
-    wakeUp: string | null = null,
-  ): 'yes' | 'not-yet' | 'no' {
-    if (this.spent + RESERVED > ceiling.dollars) {
+  roomUnder(ceiling: MonthlyCeiling, wakeUp: string | null = null): Room {
+    return this.roomIn(ceiling.dollars, wakeUp);
+  }
+
+  /** The same for what neither a person nor a task waits for. It leaves a part of the ceiling to questions of tasks. */
+  roomForOwnWork(ceiling: MonthlyCeiling, wakeUp: string | null = null): Room {
+    return this.roomIn(leftForOwnWork(ceiling), wakeUp);
+  }
+
+  private roomIn(dollars: number, wakeUp: string | null): Room {
+    if (this.spent + RESERVED > dollars) {
       return 'no';
     }
 
@@ -96,7 +122,7 @@ export class AgentSpend extends EventRecorder {
       (each) => each.key !== wakeUp || each.state === 'settled',
     );
 
-    return sumOf(others) + RESERVED > ceiling.dollars ? 'not-yet' : 'yes';
+    return sumOf(others) + RESERVED > dollars ? 'not-yet' : 'yes';
   }
 
   /** Reserves what a run may cost. The same one is reserved once. */
@@ -189,55 +215,94 @@ export class AgentSpend extends EventRecorder {
       : this;
   }
 
-  /** Stops the agent when it has no room left, and lets it go on when it has some again. */
+  /**
+   * Stops the agent when it has no room left, lets its own work rest while only questions have some, and lets it go on
+   * when it has some again. Only spent money counts: what is reserved may still come back.
+   */
   weigh(agent: Spender, at: Date): AgentSpend {
-    const ceiling = agent.monthlyCeiling.dollars;
-    const stopped = this.roomUnder(agent.monthlyCeiling) === 'no';
+    const { monthlyCeiling } = agent;
+    const ceiling = monthlyCeiling.dollars;
 
-    if (!stopped) {
-      return this.lift(at);
+    if (this.roomUnder(monthlyCeiling) === 'no') {
+      const reached = this.holding({ stopped: true, resting: false }, at);
+
+      return this.announced.includes(ceiling)
+        ? reached
+        : reached.telling(
+            { announced: including(this.announced, ceiling) },
+            new CeilingReached(...this.newsOf(agent, at)),
+          );
     }
 
-    if (this.stopped && this.props.announced.includes(ceiling)) {
-      return this;
+    if (this.roomForOwnWork(monthlyCeiling) === 'no') {
+      const resting = this.holding({ stopped: false, resting: true }, at);
+
+      return this.warned.includes(ceiling)
+        ? resting
+        : resting.telling(
+            { warned: including(this.warned, ceiling) },
+            new RestBegan(...this.newsOf(agent, at)),
+          );
     }
 
-    const reached = this.with({
-      stopped,
-      announced: [...new Set([...this.props.announced, ceiling])],
-    });
-
-    if (!this.props.announced.includes(ceiling)) {
-      reached.record(
-        new CeilingReached(
-          this.agentId,
-          this.workspaceId,
-          this.teamId,
-          agent.name.value,
-          agent.managedBy,
-          this.month,
-          ceiling,
-          at,
-        ),
-      );
-    }
-
-    return reached;
+    return this.lift(at);
   }
 
   /** Lets the agent go on: it has room, or the month is over. */
   lift(at: Date): AgentSpend {
-    if (!this.stopped) {
+    return this.holding({ stopped: false, resting: false }, at);
+  }
+
+  private holding(
+    holds: Pick<Props, 'stopped' | 'resting'>,
+    at: Date,
+  ): AgentSpend {
+    if (holds.stopped === this.stopped && holds.resting === this.resting) {
       return this;
     }
 
-    const lifted = this.with({ stopped: false });
+    const next = this.with(holds);
 
-    lifted.record(
-      new CeilingLifted(this.agentId, this.workspaceId, this.teamId, at),
-    );
+    if (this.stopped && !holds.stopped) {
+      next.record(
+        new CeilingLifted(this.agentId, this.workspaceId, this.teamId, at),
+      );
+    }
 
-    return lifted;
+    if (this.resting && !holds.resting) {
+      next.record(
+        new RestEnded(this.agentId, this.workspaceId, this.teamId, at),
+      );
+    }
+
+    return next;
+  }
+
+  private telling(
+    told: Partial<Pick<Props, 'announced' | 'warned'>>,
+    news: CeilingReached | RestBegan,
+  ): AgentSpend {
+    const next = this.with(told);
+
+    next.record(news);
+
+    return next;
+  }
+
+  private newsOf(
+    agent: Spender,
+    at: Date,
+  ): ConstructorParameters<typeof CeilingReached> {
+    return [
+      this.agentId,
+      this.workspaceId,
+      this.teamId,
+      agent.name.value,
+      agent.managedBy,
+      this.month,
+      agent.monthlyCeiling.dollars,
+      at,
+    ];
   }
 
   /** Its agent is gone, so nobody has to hear of it. */
@@ -277,8 +342,16 @@ export class AgentSpend extends EventRecorder {
     return this.props.stopped;
   }
 
+  get resting(): boolean {
+    return this.props.resting;
+  }
+
   get announced(): readonly number[] {
     return this.props.announced;
+  }
+
+  get warned(): readonly number[] {
+    return this.props.warned;
   }
 
   get version(): number {

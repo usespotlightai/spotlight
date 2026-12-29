@@ -50,6 +50,20 @@ describe('WakeUp', () => {
     ]);
   });
 
+  it('asks to be looked at again when a question joins what may rest', () => {
+    const asked = waiting().join(causeOf('asked', 'task-asked'), NOON);
+
+    expect(asked.isOwnWork).toBe(false);
+    expect(kinds(asked)).toHaveLength(2);
+    expect(
+      kinds(
+        waiting()
+          .join(causeOf('asked', 'task-asked'), NOON)
+          .join(causeOf('again', 'task-asked'), NOON),
+      ),
+    ).toHaveLength(2);
+  });
+
   it('never looks back in the same run as other work', () => {
     const look = causeOf('look', 'team-task-ended');
     const looking = WakeUp.request({

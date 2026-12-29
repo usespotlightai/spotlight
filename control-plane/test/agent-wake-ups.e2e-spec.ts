@@ -18,9 +18,14 @@ import {
   type WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
 import {
+  AGENT_SPEND_REPOSITORY,
+  type AgentSpendRepository,
+} from '@agents/domain/repositories/agent-spend.repository';
+import {
   AGENT_REPOSITORY,
   type AgentRepository,
 } from '@agents/domain/repositories/agent.repository';
+import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -620,11 +625,47 @@ describe('what an agent starts by itself (e2e)', () => {
     ).toMatchObject({ spent: 49.8, ceiling: 50, atCeiling: true });
 
     await http(seat.owner, 'patch', `agents/${agentId.value}`, {
-      monthlyCeiling: 60,
+      monthlyCeiling: 70,
     }).expect(200);
     await eventually(async () => (await settings()).standing === 'active');
     expect(await wakeFor('again', chat)).toBe('waiting');
     await oneIn('admitted');
+  });
+
+  it('keeps the last part of the ceiling for questions, until an admin raises it', async () => {
+    const chat = chatOf(seat.member);
+    const spends = app.get<AgentSpendRepository>(AGENT_SPEND_REPOSITORY);
+    const now = SpendingMonth.at(new Date());
+    const next = SpendingMonth.at(now.endsAt);
+
+    await spentSoFar(39.8);
+    expect(await wakeFor('a routine', chat, 'routine')).toBe('waiting');
+    await oneIn('refused');
+
+    expect(await spends.holdsOwnWork(agentId, now)).toBe(true);
+    expect(await spends.holdsOwnWork(agentId, next)).toBe(false);
+    expect(
+      (await spends.heldBefore(next, 1_000)).filter((each) =>
+        each.agentId.equals(agentId),
+      ),
+    ).toMatchObject([{ resting: true, stopped: false, warned: [50] }]);
+    expect(
+      (await spends.restingIn(now, 1_000, null)).map((each) => each.value),
+    ).toContain(agentId.value);
+    expect(
+      (await spends.restingIn(now, 1_000, agentId)).map((each) => each.value),
+    ).not.toContain(agentId.value);
+    expect(await wakeFor('another', chat, 'routine')).toBe('refused');
+    expect(await wakeFor('asked', chat, 'task-asked')).toBe('waiting');
+    await oneIn('admitted');
+
+    await http(seat.owner, 'patch', `agents/${agentId.value}`, {
+      monthlyCeiling: 60,
+    }).expect(200);
+    await eventually(
+      async () => !(await spends.holdsOwnWork(agentId, now)) || undefined,
+    );
+    expect(await wakeFor('again', chat, 'routine')).toBe('waiting');
   });
 
   it('charges a renewal once, and gives back what a cancelled wake-up reserved', async () => {

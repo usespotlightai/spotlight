@@ -6,6 +6,8 @@ import type { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
 import type { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
 import type { ChargeSettled } from '@agents/domain/events/charge-settled.event';
 import type { NotebookRevised } from '@agents/domain/events/notebook-revised.event';
+import type { RestBegan } from '@agents/domain/events/rest-began.event';
+import type { RestEnded } from '@agents/domain/events/rest-ended.event';
 import type { RoutineCameDue } from '@agents/domain/events/routine-came-due.event';
 import type { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event';
 import type { RoutineChanged } from '@agents/domain/events/routine-changed.event';
@@ -32,12 +34,21 @@ export const AGENTS_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
         agentId: event.agentId.value,
       }),
   ),
-  noticing<NotebookRevised | CeilingReached | CeilingLifted | ChargeSettled>(
+  noticing<
+    | NotebookRevised
+    | CeilingReached
+    | CeilingLifted
+    | RestBegan
+    | RestEnded
+    | ChargeSettled
+  >(
     'agents.own-work-changed',
     [
       'notebook.revised',
       'agent-spend.ceiling-reached',
       'agent-spend.ceiling-lifted',
+      'agent-spend.rest-began',
+      'agent-spend.rest-ended',
       'agent-spend.charge-settled',
     ],
     (event) =>
