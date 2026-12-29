@@ -70,7 +70,7 @@ describe('TaskNote', () => {
   it('is the same note wherever it is in the trail, however it has changed', () => {
     const note = aNote({ kind: 'asked' });
 
-    expect(note.read(NOW).equals(note)).toBe(true);
+    expect(note.read(NOW, UserId.of('user_1')).equals(note)).toBe(true);
     expect(note.equals(aNote({ position: NotePosition.of(1) }))).toBe(false);
   });
 
@@ -116,7 +116,9 @@ describe('TaskNote', () => {
 
   it('is unread only while a person has been asked something', () => {
     expect(aNote({ kind: 'asked' }).unread).toBe(true);
-    expect(aNote({ kind: 'asked' }).read(NOW).unread).toBe(false);
+    expect(aNote({ kind: 'asked' }).read(NOW, UserId.of('user_1')).unread).toBe(
+      false,
+    );
     expect(aNote({ kind: 'passed' }).unread).toBe(false);
   });
 
@@ -231,6 +233,18 @@ describe('a station’s note with what Spotlight found under it (R11-P3-59)', ()
     expect(note.notice).toBe(NOTICE);
     expect(note.ownWords).toBe('Rebase onto the base branch.');
     expect(aNote().ownWords).toBe('Reproduced on restart.');
+  });
+
+  it('keeps its own words apart from each notice that is added', () => {
+    const note = aNote({
+      body: TaskNoteBody.of(`Rebase onto the base branch.\n\n${NOTICE}`),
+      notice: NOTICE,
+    }).withNotice('**The checks failed again.**');
+
+    expect(note.body.value).toBe(
+      `Rebase onto the base branch.\n\n${NOTICE}\n\n**The checks failed again.**`,
+    );
+    expect(note.ownWords).toBe('Rebase onto the base branch.');
   });
 
   it('never carries a notice its body does not end with', () => {

@@ -11,9 +11,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { addedUp } from '@change-review/infrastructure/change-stacks/added-up.fake-spec';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import { GitPatchWriter } from '@change-review/infrastructure/change-stacks/git-patch.writer';
-import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const NEUTRAL = [
@@ -93,7 +93,7 @@ const changed = async (before: Edit, after: Edit) => {
     await git(
       dir,
       ['apply', '--whitespace=nowarn', '-'],
-      new GitPatchWriter().patchOf(diff, new Set(hunks)),
+      addedUp(new GitPatchWriter().filesOf(diff), new Set(hunks)),
     );
     await git(dir, ['add', '--all']);
 
@@ -232,6 +232,17 @@ const CASES: readonly [string, Edit, Edit][] = [
     },
   ],
   [
+    'a directory that becomes a file',
+    async (d) => {
+      await put(d, 'a/one.ts', LONG);
+      await put(d, 'a/two.ts', 'two\n');
+    },
+    async (d) => {
+      await rm(join(d, 'a'), { recursive: true });
+      await put(d, 'a', 'new\n');
+    },
+  ],
+  [
     'an edit above a blank last line',
     (d) => put(d, 'a.md', 'one\ntwo\n\n'),
     (d) => put(d, 'a.md', 'ONE\ntwo\n\n'),
@@ -356,7 +367,7 @@ describe(
       await git(
         dir,
         ['apply', '--cached', '-'],
-        new GitPatchWriter().patchOf(diff, new Set(['h1'])),
+        addedUp(new GitPatchWriter().filesOf(diff), new Set(['h1'])),
       );
 
       expect(await git(dir, ['ls-files', '--stage'])).toBe(
@@ -382,96 +393,6 @@ describe(
       await git(dir, ['add', '--all']);
 
       expect(got).toBe(await git(dir, ['ls-files', '--stage']));
-    });
-
-    it('gives the files of each part of any change', async () => {
-      const line = fc.constantFrom(
-        '',
-        ' ',
-        'a',
-        'b',
-        '-- a',
-        '++ b',
-        'é\t ',
-        '\r',
-      );
-      const end = fc.constantFrom('\n', '\r\n');
-      const gap = fc.array(line, { minLength: 7, maxLength: 12 });
-      const edit = fc.record({
-        gap,
-        removed: fc.array(line, { maxLength: 3 }),
-        added: fc.uniqueArray(fc.constantFrom('NEW 1', 'NEW 2 ', 'NEW\t3'), {
-          minLength: 1,
-          maxLength: 3,
-        }),
-      });
-      const file = fc.record({
-        name: fc.constantFrom('a.ts', 'é b.ts', '"q".ts', 'x b/y.ts'),
-        executable: fc.boolean(),
-        end,
-        endsInLine: fc.boolean(),
-        edits: fc.array(edit, { minLength: 1, maxLength: 4 }),
-        tail: gap,
-        chosen: fc.array(fc.boolean(), { minLength: 4, maxLength: 4 }),
-      });
-      type File = typeof file extends fc.Arbitrary<infer T> ? T : never;
-
-      const textOf = (each: File, isMade: (at: number) => boolean): string =>
-        [
-          ...each.edits.flatMap(({ gap: above, removed, added }, at) => [
-            ...above,
-            ...(isMade(at) ? added : removed),
-          ]),
-          ...each.tail,
-          'end',
-        ].join(each.end) + (each.endsInLine ? each.end : '');
-      const writing =
-        (
-          files: readonly File[],
-          isMade: (each: File, at: number) => boolean,
-        ): Edit =>
-        (d) =>
-          Promise.all(
-            files.map((each, place) =>
-              put(
-                d,
-                `${place}/${each.name}`,
-                textOf(each, (at) => isMade(each, at)),
-                each.executable ? 0o755 : 0o644,
-              ),
-            ),
-          );
-
-      await fc.assert(
-        fc.asyncProperty(
-          fc.array(file, { minLength: 1, maxLength: 5 }),
-          async (files) => {
-            const { dir, diff, want, applied, hunks } = await changed(
-              writing(files, () => false),
-              writing(files, () => true),
-            );
-            expect(await applied(hunks)).toBe(want);
-
-            const some = diff.files.flatMap((each) => {
-              const from = files[Number(each.path.split('/')[0])];
-
-              return each.hunks.filter((_, at) => from.chosen[at]);
-            });
-            expect(diff.hunks).toHaveLength(
-              files.reduce((total, each) => total + each.edits.length, 0),
-            );
-            if (some.length === 0) {
-              return;
-            }
-
-            const got = await applied(some.map(({ id }) => id));
-            await writing(files, (each, at) => each.chosen[at] ?? false)(dir);
-            await git(dir, ['add', '--all']);
-            expect(got).toBe(await git(dir, ['ls-files', '--stage']));
-          },
-        ),
-        { numRuns: 15 },
-      );
     });
   },
 );

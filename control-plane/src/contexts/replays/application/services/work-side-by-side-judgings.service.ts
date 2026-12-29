@@ -1,13 +1,16 @@
 import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
+import type { JudgingsNeeded } from '@replays/application/services/judgings-needed.service';
 import type { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { JudgeRefusalRepository } from '@replays/domain/repositories/judge-refusal.repository';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
 import {
+  type JudgeProfile,
   judgeStampOf,
   judgingWith,
+  type TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -33,6 +36,7 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
   constructor(
     private readonly judgings: SideBySideJudgingRepository,
     private readonly judge: PairJudgePort,
+    private readonly needs: Pick<JudgingsNeeded, 'comparisonNeeded'>,
     private readonly judges: JudgesPort,
     private readonly refusals: Pick<JudgeRefusalRepository, 'record'>,
     private readonly clock: ClockPort,
@@ -122,6 +126,14 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
       return judging.holdJob(this.clock.now());
     }
 
+    // With one of its judges taken back no verdict can come, so it ends, though a runner may have the other, which ends its work. While runners have both, it goes on to its verdict.
+    if (
+      !(await this.needs.comparisonNeeded(judging.runId)) &&
+      (await this.withdrawn(judging, usable.judge, usable.profile))
+    ) {
+      return judging.stoppedBeforeJudging(this.clock.now());
+    }
+
     // Only its own judge's verdict counts: one whose team judge changed since it was asked ends, never judged by another.
     const stamped = judging.judgedOn(usable.judge.identity, this.clock.now());
 
@@ -154,5 +166,25 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
     return 'status' in judgment
       ? stamped.waitJob(this.clock.now())
       : stamped.recordJudgment(judgment, this.clock.now());
+  }
+
+  // Of every round so far: a server that died after it asked for sessions left those behind.
+  private async withdrawn(
+    judging: SideBySideJudging,
+    judge: TeamJudge,
+    judgeProfile: JudgeProfile,
+  ): Promise<boolean> {
+    let withdrawn = true;
+
+    for (const round of judging.roundsSoFar) {
+      withdrawn = await this.judge.withdraw({
+        workspaceId: judging.workspaceId.value,
+        judge,
+        judgeProfile,
+        round,
+      });
+    }
+
+    return withdrawn;
   }
 }

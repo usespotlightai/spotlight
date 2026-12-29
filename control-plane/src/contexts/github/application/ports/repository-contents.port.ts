@@ -13,6 +13,22 @@ export interface RepositoryFileContent {
   readonly content: string;
 }
 
+/** The line a commit message ends with, by which its writer knows the commit again. */
+export interface CommitMark {
+  readonly line: string;
+  /**
+   * The line also names the parent and the tree of the commit. A commit that repeats it on another parent or with
+   * other files, as after a rebase, an amend of its files or a commit on top, is then not the writer's own. An amend
+   * of only the message above it, the author or the signature keeps it.
+   */
+  readonly sealed: boolean;
+}
+
+export interface BranchHead {
+  readonly commit: string;
+  readonly isMarked: boolean;
+}
+
 export interface RepositoryCommit {
   readonly branch: string;
   readonly base: string;
@@ -21,11 +37,8 @@ export interface RepositoryCommit {
   readonly files: readonly RepositoryFileContent[];
   /** Paths the commit deletes. */
   readonly deleting: readonly string[];
-  /**
-   * A line the commit message ends with. A branch head whose message ends with the same line was written by the
-   * same writer, so the commit may replace it as well as `replacing`; null to replace only `replacing`.
-   */
-  readonly mark: string | null;
+  /** A branch head with the same mark may be replaced as well as `replacing`; null to replace only `replacing`. */
+  readonly mark: CommitMark | null;
 }
 
 /** A file right inside a folder: its text, or null when it is not a regular file (a symlink or a submodule). */
@@ -37,6 +50,11 @@ export interface RepositoryFolderFile {
 export interface RepositoryHead {
   readonly commit: string;
   readonly defaultBranch: string;
+}
+
+export interface RepositoryPath {
+  readonly path: string;
+  readonly isLink: boolean;
 }
 
 export const REPOSITORY_CONTENTS = Symbol('REPOSITORY_CONTENTS');
@@ -53,6 +71,13 @@ export interface RepositoryContentsPort {
     workspaceId: WorkspaceId,
     repository: Repository,
   ): Promise<RepositoryHead>;
+
+  /** The latest commit of a branch; null when there is no such branch. */
+  tipOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<string | null>;
 
   /** The files right inside a folder at a commit, leaving out the folders in it; empty when it has no such folder. */
   filesIn(
@@ -71,23 +96,26 @@ export interface RepositoryContentsPort {
     limit?: number,
   ): Promise<readonly RepositoryFileContent[]>;
 
+  /** Every path at a commit; null when it is not there, or has more than GitHub lists at once. After filesUnder of the same commit, this asks GitHub nothing more. */
   pathsAt(
     workspaceId: WorkspaceId,
     repository: Repository,
     ref: string,
-  ): Promise<readonly string[] | null>;
+  ): Promise<readonly RepositoryPath[] | null>;
 
-  /** Whether the head commit of the branch ends with the mark; null when there is no such branch. */
-  headCarries(
+  /** The head commit of the branch and whether it has the mark; null when there is no such branch. */
+  headOfBranch(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-    mark: string,
-  ): Promise<boolean | null>;
+    mark: CommitMark,
+  ): Promise<BranchHead | null>;
 
+  /** The branch moves to the new commit only after keep took it; when keep throws, the branch stays as it was. */
   committed(
     workspaceId: WorkspaceId,
     repository: Repository,
     commit: RepositoryCommit,
+    keep?: (commit: string) => Promise<void>,
   ): Promise<string>;
 }

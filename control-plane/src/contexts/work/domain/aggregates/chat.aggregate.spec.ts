@@ -562,6 +562,23 @@ describe('Chat', () => {
     expect(failed.unacknowledged).toHaveLength(0);
   });
 
+  it('says that a run failed only of the one that did, not of one that proposed something', () => {
+    const chat = proposing();
+    const run = RunId.of('run_1');
+
+    expect(chat.messages.some((each) => each.runId?.equals(run))).toBe(true);
+    expect(chat.hasFailed(run)).toBe(false);
+
+    const failed = chat.runFailed(
+      run,
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(failed.hasFailed(run)).toBe(true);
+    expect(failed.hasFailed(RunId.of('run_2'))).toBe(false);
+  });
+
   it('records no failure of a run it has moved past', () => {
     const unchanged = working().runFailed(
       RunId.of('run_2'),
@@ -654,7 +671,7 @@ describe('Chat', () => {
 
     expect(picked.model?.value).toBe('opus');
     expect(picked.effort?.value).toBe('high');
-    expect(picked.harness.value).toBe(started().harness.value);
+    expect(picked.harness?.value).toBe(started().harness?.value);
 
     const sameModel = picked.addMessage({
       by: LEON,
@@ -853,7 +870,7 @@ describe('Chat', () => {
     expect(instanceOf(ProposalAccepted, event).title.value).toBe(
       'Back off exponentially',
     );
-    expect(instanceOf(ProposalAccepted, event).acceptedBy.equals(LEON)).toBe(
+    expect(instanceOf(ProposalAccepted, event).acceptedBy?.equals(LEON)).toBe(
       true,
     );
   });
@@ -1099,7 +1116,7 @@ describe('Chat', () => {
       const planned = waiting(proposing(), [1]);
 
       expect(() => planned.accept(THIRD, LEON, LATER)).toThrow(
-        'This proposal waits for proposal 1. Create that task first.',
+        'Create the task for proposal 1 first.',
       );
 
       const first = planned
@@ -1467,6 +1484,7 @@ describe('Chat', () => {
       const heard = {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Checks failed on web.'),
+        fromOutside: false,
         at: LATEST,
       };
 
@@ -1651,7 +1669,7 @@ describe('Chat', () => {
       });
 
       expect(sent.pullEvents().slice(-1)[0]).toEqual(
-        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON),
+        new ChatMessageSent(sent.id, WORKSPACE, SECOND, LEON, LEON),
       );
     });
 
@@ -1875,12 +1893,14 @@ describe('Chat', () => {
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('The pull request was merged.'),
         wakes: false,
+        fromOutside: false,
         at: LATEST,
       });
       const woken = ended.heard({
         task: TaskId.of('task_1'),
         body: ChatMessageBody.of('Checks failed on web.'),
         wakes: true,
+        fromOutside: false,
         at: LATEST,
       });
 

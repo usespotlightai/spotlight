@@ -13,4 +13,14 @@ describe('OwnedPullRequest', () => {
     );
     expect(OwnedPullRequest.of(API, NOW, NOW, false, true).merged).toBe(true);
   });
+
+  it('is known to be merged once a happening tells it, before that is recorded', () => {
+    const open = OwnedPullRequest.of(API, NOW);
+    const told = (merged: boolean) => open.routedClose({ merged, at: NOW });
+
+    expect(open.knownMerged).toBe(false);
+    expect(told(false).knownMerged).toBe(false);
+    expect(told(true).knownMerged).toBe(true);
+    expect(told(true).merged).toBe(false);
+  });
 });

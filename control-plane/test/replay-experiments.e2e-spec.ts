@@ -687,6 +687,7 @@ describe('a replay set', () => {
       return {
         holder: held.get(due.workingCopyKey.value) ?? null,
         supersededAt: due.supersededAt,
+        olderStored: due.olderStored,
         lastStartedFromAt: due.lastStartedFromAt,
         pinned: due.pinned,
       };

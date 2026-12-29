@@ -32,7 +32,6 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
     <>
       <SettingsSection
         title={t('settings.teamMembers.title')}
-        count={members.data?.length}
         action={
           admin && (
             <AddTeamMember

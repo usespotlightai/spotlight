@@ -30,7 +30,6 @@ export class WorkspaceInMemory {
   readonly workspaces = partial<WorkspaceRepository>({
     find: async () => this.loaded ?? this.workspace,
     findBySlug: async () => this.loaded ?? this.workspace,
-    findLocked: async () => this.loaded ?? this.workspace,
     save: async (saved) => {
       if (saved.version !== this.workspace.version) {
         throw new WorkspaceVersionConflictError(saved.slug.value);

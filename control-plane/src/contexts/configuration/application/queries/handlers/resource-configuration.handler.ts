@@ -1,3 +1,4 @@
+import type { AgentRecordsPort } from '@agents/application/ports/agent-records.port';
 import type {
   ExportableKind,
   ExportableResourceConfigurationDto,
@@ -22,6 +23,7 @@ import type { RunnerConfigurationPort } from '@runners/application/ports/runner-
 import type { SecretConfigurationPort } from '@secrets/application/ports/secret-configuration.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -53,6 +55,7 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
     private readonly oidcTrusts: OidcTrustConfigurationPort,
     private readonly configurations: ExportableConfigurations,
     private readonly judges: TeamJudgeRepository,
+    private readonly agents: AgentRecordsPort,
   ) {}
 
   async execute(
@@ -111,6 +114,8 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
         return this.teamWorkspaceOf(
           await this.judges.withId(TeamJudgeId.of(id)),
         );
+      case 'agent':
+        return this.workspaceOfAgent(AgentId.of(id));
       case 'secret':
         return workspaceIdOf(await this.secrets.withId(id));
       case 'oidc-trust':
@@ -124,6 +129,12 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
       case 'workspace-runners':
         return workspaceIdOf(await this.runners.workspaceRunnersWithId(id));
     }
+  }
+
+  private async workspaceOfAgent(id: AgentId): Promise<WorkspaceId | null> {
+    const agent = await this.agents.withId(id);
+
+    return agent && this.teamWorkspaceOf({ teamId: TeamId.of(agent.teamId) });
   }
 
   private async teamWorkspaceOf(

@@ -104,7 +104,7 @@ export class EditorConnectionController {
 
     if (!state) {
       throw new NotFoundException(
-        `No ${target.kind} ${target.id} that you may open in an editor.`,
+        `Can’t open ${target.kind} ${target.id} in an editor. It may not exist or you may not have access.`,
       );
     }
 
@@ -145,7 +145,7 @@ export class EditorConnectionController {
 
     if (!connection) {
       throw new NotFoundException(
-        `No ${target.kind} ${target.id} that you may open in an editor.`,
+        `Can’t open ${target.kind} ${target.id} in an editor. It may not exist or you may not have access.`,
       );
     }
 

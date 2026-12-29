@@ -5,6 +5,7 @@ import { HostInUseError } from '@runners/domain/exceptions/host-in-use.error';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
+import type { ReportedImage } from '@runners/domain/value-objects/host-image.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -155,6 +156,28 @@ describe('RunnerHost', () => {
       host.updatedImageSince(RunnerImage.of('ghcr.io/acme/other:main'), made),
     ).toBe(false);
     expect(firstHeartbeat(READY).updatedImageSince(image, made)).toBe(false);
+  });
+
+  it('has another default image than one it can start now, but not while its default image cannot start', () => {
+    const old = RunnerImage.of('ghcr.io/acme/runner:1');
+    const image = (name: string, over: Partial<ReportedImage> = {}) => ({
+      image: name,
+      isDefault: false,
+      harnesses: [CLAUDE_CODE],
+      ...over,
+    });
+    const next = image('ghcr.io/acme/runner:2', { isDefault: true });
+
+    expect(firstHeartbeat([next]).hasOtherDefaultThan(old)).toBe(true);
+    expect(
+      firstHeartbeat([next]).hasOtherDefaultThan(RunnerImage.of(next.image)),
+    ).toBe(false);
+    expect(
+      firstHeartbeat([
+        { ...next, unavailableReason: 'gone' },
+      ]).hasOtherDefaultThan(old),
+    ).toBe(false);
+    expect(firstHeartbeat([]).hasOtherDefaultThan(old)).toBe(false);
   });
 
   it('keeps what it has to say from before when it changes again', () => {

@@ -149,6 +149,7 @@ const judgedRuns = new Map<string, number>();
 let judgeFlipsLeft = 4;
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request: ChangeJudgeRequest) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
@@ -426,6 +427,7 @@ const finish = async (assignment: Claimed, plan: Plan) => {
     .expect(204);
   await bearing(assignment.token)
     .post(`/api/runs/${assignment.runId}/change-stacks`, {
+      attempt: 1,
       diff: diffOf('drain()'),
       repository: 'api',
       base: COMMIT,

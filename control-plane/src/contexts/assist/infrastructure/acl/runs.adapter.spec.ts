@@ -11,7 +11,10 @@ import type {
 import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
-import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
+import type {
+  QueuedRunCancellation,
+  RunsPort as RunQueuePort,
+} from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
@@ -76,20 +79,29 @@ const adapting = ({
   restorable = 'archive_ended',
   choice = { harness: 'claude-code', model: 'opus', effort: 'high' },
   harnesses = ['claude-code'],
+  cancelling = 'cancelled',
 }: {
   facts?: readonly RunFacts[];
   waits?: readonly QueuedWaitFact[];
   restorable?: string | null;
   choice?: RunHarnessChoice | null;
   harnesses?: readonly string[];
+  cancelling?: QueuedRunCancellation['outcome'];
 } = {}) => {
   const enqueued: RunOrderContract[] = [];
   const chosen: unknown[] = [];
   const restoredFrom: RunId[] = [];
+  const cancelled: string[] = [];
   const runs = partial<RunQueuePort>({
     enqueue: async (order: RunOrderContract) => {
       enqueued.push(order);
       return { outcome: 'enqueued' as const };
+    },
+    cancelIfQueued: async (run: RunId) => {
+      cancelled.push(run.value);
+      return cancelling === 'cancelled'
+        ? { outcome: cancelling, started: false }
+        : { outcome: cancelling };
     },
   });
   const commands: HarnessCommandsPort = {
@@ -138,7 +150,7 @@ const adapting = ({
     }),
   );
 
-  return { adapter, enqueued, chosen, restoredFrom };
+  return { adapter, enqueued, chosen, restoredFrom, cancelled };
 };
 
 describe('queuing the run of an assist session', () => {
@@ -355,5 +367,53 @@ describe('queuing the run of an assist session', () => {
       outcome: 'base-run-elsewhere',
     });
     expect([...elsewhere.enqueued, ...missing.enqueued]).toEqual([]);
+  });
+});
+
+describe('cancelling a run no runner ever took', () => {
+  const RUN = RunId.of('run_2');
+  const queued = partial<RunFacts>({
+    ...BASED_ON,
+    started: false,
+    ended: false,
+  });
+
+  it('cancels it while it is queued, and lets it go on once a runner has it', async () => {
+    const waiting = adapting({ facts: [queued] });
+    const claimed = adapting({ facts: [queued], cancelling: 'claimed' });
+
+    await expect(
+      waiting.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(true);
+    await expect(
+      claimed.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(false);
+    expect(waiting.cancelled).toEqual(['run_2']);
+  });
+
+  it('leaves one a runner took before, though it is queued again or ended', async () => {
+    for (const ended of [false, true]) {
+      const { adapter, cancelled } = adapting({
+        facts: [{ ...queued, started: true, ended }],
+      });
+
+      await expect(adapter.cancelUnstarted(RUN, 'Not needed.')).resolves.toBe(
+        false,
+      );
+      expect(cancelled).toEqual([]);
+    }
+  });
+
+  it('has nothing to cancel for one that ended before it started, and says to come back for one not queued yet', async () => {
+    const ended = adapting({ facts: [{ ...queued, ended: true }] });
+    const unknown = adapting({ facts: [] });
+
+    await expect(
+      ended.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(true);
+    await expect(
+      unknown.adapter.cancelUnstarted(RUN, 'Not needed.'),
+    ).resolves.toBe(false);
+    expect([...ended.cancelled, ...unknown.cancelled]).toEqual([]);
   });
 });

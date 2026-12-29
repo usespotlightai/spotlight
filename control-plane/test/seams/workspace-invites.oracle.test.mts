@@ -1,6 +1,6 @@
 // Ada, an admin, has invited Zoe as a member onto a team. What becomes of it, whatever happens next and in whatever order.
 //
-//   Leon suspends Ada, she opens the newest link    // → refused: its sender is no longer an admin
+//   Leon suspends Ada, she opens the newest link    // → she gets in: the invite outlives the access of its sender
 //   Ada resends the last invite, she opens the first link    // → nothing there: only the newest link works
 //   she opens the newest link, she is taken into the workspace, Leon suspends her    // → a suspended member, but on the team she accepted
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -27,9 +27,9 @@ oracleProperty({
   id: 'workspace-invites',
   law: {
     statement:
-      'Somebody gets into a workspace only by the newest link of an invite that is open, not older than two weeks, and from somebody who is an admin at that moment. They get in once, with the role and team of that invite, and keep the role and the suspension they have if they are in already. There is never more than one open invite, somebody who is in or about to be in gets no other, and every new link comes with one email. She is about to be in for ten minutes after she accepted; that boundary is in the unit test of the invite, not here.',
+      'Somebody gets into a workspace only by the newest link of an invite that is open and not older than two weeks, whether or not its sender is still an admin. They get in once, with the role and team of that invite, and keep the role and the suspension they have if they are in already. There is never more than one open invite, somebody who is in or about to be in gets no other, and every new link comes with one email. She is about to be in for ten minutes after she accepted; that boundary is in the unit test of the invite, not here.',
     authority:
-      "accept-invite.handler.spec.ts: 'rejects an invite whose sender is no longer an admin, without saying why', 'rejects an invite that has been taken back', 'rejects an invite that has run out'. invite-to-workspace.handler.spec.ts: 'resends a pending invite, with the settings requested now, rather than creating a second'. invite-memberships.service.spec.ts: 'keeps the role somebody already has, whether higher or lower', 'changes nothing more when the acceptance is received twice'.",
+      "accept-invite.handler.spec.ts: 'rejects an invite that has been taken back', 'rejects an invite that has run out'. invite-to-workspace.handler.spec.ts: 'resends a pending invite, with the settings requested now, rather than creating a second'. invite-memberships.service.spec.ts: 'keeps the role somebody already has, whether higher or lower', 'changes nothing more when the acceptance is received twice'.",
     limits:
       'One address and up to four steps, or three once she has been in for two weeks. Of the sequences of four steps, only those in which each of the first three changes something in the model. So a step that wrongly changes something hidden, which shows only two or more steps later, can be missed. The steps here take no time, except the two weeks. Emails that cannot be sent, and links opened by another person, are in plain tests.',
   },

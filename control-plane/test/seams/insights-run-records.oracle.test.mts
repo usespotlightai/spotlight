@@ -182,6 +182,7 @@ oracleProperty({
           taskId,
           drivenByAPerson: false,
           runAsked: true,
+          agentFirst: false,
         });
       }
     }

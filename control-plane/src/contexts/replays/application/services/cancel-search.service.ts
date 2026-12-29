@@ -18,13 +18,20 @@ export class CancelSearch {
     private readonly searches: Pick<SearchRepository, 'find'>,
     private readonly replays: ReplayRepository,
     private readonly searchRuns: SearchRunDispatching,
-    private readonly cancellingRuns: Pick<CancelReplayRuns, 'ofStopped'>,
+    private readonly cancellingRuns: Pick<CancelReplayRuns, 'ofReplay'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
 
-  ended(event: SearchEnded): Promise<void> {
-    return this.cancelled(event.runToCancel, event.stopping);
+  // The event names the replays that still ran. One at its ceiling had ended, but its runs may go on.
+  async ended(event: SearchEnded): Promise<void> {
+    await this.cancelled(event.runToCancel, event.stopping);
+
+    const search = await this.searches.find(event.searchId);
+
+    if (search?.wantedNoMore) {
+      await this.leftOver(search, await this.replays.ofSearch(search.id));
+    }
   }
 
   // A gate that was stopped may still have replays to cancel.
@@ -58,7 +65,10 @@ export class CancelSearch {
       if (replay.isStoppable && !search.keepsReplay(replay.id)) {
         await this.stop(replay.id);
       } else {
-        await this.cancellingRuns.ofStopped(replay);
+        await this.cancellingRuns.ofReplay(
+          replay,
+          replay.runsToCancelIn(search),
+        );
       }
     }
   }
@@ -81,7 +91,7 @@ export class CancelSearch {
     );
 
     if (stopped) {
-      await this.cancellingRuns.ofStopped(stopped);
+      await this.cancellingRuns.ofReplay(stopped);
     }
   }
 }

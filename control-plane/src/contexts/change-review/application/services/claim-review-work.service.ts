@@ -280,12 +280,10 @@ export class ClaimReviewWork implements ReviewWorkPort {
       base: stack.base?.value ?? null,
       setup: claimed.request.setup,
       command: claimed.request.command,
-      steps: stack.checkSteps(claimed.entries).map((step) => ({
-        id: step.id,
-        patch: this.patches.patchOf(stack.diff, new Set(step.hunks)),
-        stopsOnFailure: step.stopsOnFailure,
-        runsSetup: step.runsSetup,
-      })),
+      change: {
+        files: this.patches.filesOf(stack.diff),
+        steps: stack.checkSteps(claimed.entries),
+      },
     };
   }
 }

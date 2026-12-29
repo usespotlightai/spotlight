@@ -28,7 +28,7 @@ func Inspect(env func(string) string, system string) Setup {
 		state := readEditorTimeout(each)
 		switch {
 		case state.err != nil:
-			setup.Editors = append(setup.Editors, Editor{Name: each.name, Message: fmt.Sprintf("Sorry, %s cannot be read: %v.", homeShown(each.settings, home), state.err)})
+			setup.Editors = append(setup.Editors, Editor{Name: each.name, Message: fmt.Sprintf("Couldn’t read %s: %v.", homeShown(each.settings, home), state.err)})
 		case state.enough():
 			setup.Editors = append(setup.Editors, Editor{Name: each.name, Ready: true, Message: state.described()})
 		default:

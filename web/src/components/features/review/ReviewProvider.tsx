@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
+import { type KeptTexts, KeptTextsContext } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   type CodeReview,
@@ -35,6 +36,7 @@ export function ReviewProvider({
   review: ofRun,
   children,
 }: ReviewProviderProps) {
+  const [kept] = useState<KeptTexts>(() => new Map());
   const [composer, setComposer] = useState<Composer>(CLOSED);
   const review = useMemo(
     () => reviewOfStack(ofRun, repository, alone),
@@ -77,7 +79,9 @@ export function ReviewProvider({
 
   return (
     <StackTeamContext value={teamId}>
-      <ReviewContext value={reviewing}>{children}</ReviewContext>
+      <ReviewContext value={reviewing}>
+        <KeptTextsContext value={kept}>{children}</KeptTextsContext>
+      </ReviewContext>
     </StackTeamContext>
   );
 }

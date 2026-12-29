@@ -1,3 +1,4 @@
+import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import type { AttachedSandboxesPort } from '@runners/application/ports/attached-sandboxes.port';
 import type {
   SandboxTunnelsPort,
@@ -23,6 +24,7 @@ import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -117,7 +119,7 @@ const setUp = (
   };
   const kept = {
     find: vi.fn(async () => (input.kept ? keptWith(...input.kept) : null)),
-    add: vi.fn(async () => {}),
+    add: vi.fn(async (_: KeptServers) => {}),
     save: vi.fn(async () => {
       if (keptConflicts-- > 0) {
         throw new KeptServersVersionConflictError('work/task-task_1');
@@ -158,6 +160,7 @@ const setUp = (
     partial<SandboxTunnelsPort>(tunnels),
     transaction,
     partial<ClockPort>({ now: () => NOW }),
+    new Sha256ContentHash(),
   );
 
   return {
@@ -177,6 +180,55 @@ describe('SandboxServers', () => {
 
     expect(await servers.report('sandbox_1', 'token', [VITE])).toBe(true);
     expect(reports.add).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['one long argument', ['node', '-e', 'x'.repeat(200_000)]],
+    ['many arguments', ['node', ...Array.from({ length: 5000 }, () => 'src')]],
+  ])(
+    'keeps every port of a report when one command has %s',
+    async (_, command) => {
+      const { servers, reports } = setUp();
+
+      expect(
+        await servers.report('sandbox_1', 'token', [
+          VITE,
+          { ...VITE, port: 6006, command },
+        ]),
+      ).toBe(true);
+      expect(reports.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ports: [
+            expect.objectContaining({ port: 5173 }),
+            expect.objectContaining({ port: 6006 }),
+          ],
+        }),
+      );
+    },
+  );
+
+  it('keeps every server when one has a very long command, and gives a new sandbox no part of it', async () => {
+    const { servers, kept } = setUp();
+    const script = 'x'.repeat(600);
+
+    expect(
+      await servers.keep('sandbox_1', 'token', [
+        { ...VITE, command: ['node', '-e', script], label: null },
+        {
+          ...VITE,
+          port: 6006,
+          command: ['node', '-e', 'x'.repeat(200_000)],
+          label: 'Docs',
+        },
+      ]),
+    ).toBe(true);
+
+    const [added] = present(kept.add.mock.calls[0]);
+    kept.find.mockResolvedValue(added);
+    expect(await servers.keptFor('sandbox_1', 'token')).toEqual([
+      { ...VITE, command: ['node', '-e', script], label: null },
+      { ...VITE, port: 6006, command: [], label: 'Docs' },
+    ]);
   });
 
   it('saves nothing when a report repeats the list', async () => {
@@ -492,6 +544,7 @@ describe('SandboxServers', () => {
       partial<SandboxTunnelsPort>({}),
       { inTransaction: (work) => work() },
       partial<ClockPort>({}),
+      new Sha256ContentHash(),
     );
     const report = (id: string, server: typeof VITE) =>
       servers.keep(id, id, [{ ...server, label: null }]);

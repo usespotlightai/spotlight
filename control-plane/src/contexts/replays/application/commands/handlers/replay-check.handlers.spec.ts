@@ -15,11 +15,14 @@ import type {
   PlannedHookReading,
   PlannedHooksPort,
 } from '@replays/application/ports/planned-hooks.port';
+import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
 import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
+import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
+import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import {
   ACTOR,
   accessFor,
@@ -34,10 +37,12 @@ import {
   PERSON,
   peopleWho,
   QUIET,
+  refreshingAfterRefusedAsk,
   refreshingFor,
   snapshotsFor,
   TRANSACTION,
   withAcceptedChanges,
+  STATION_VIEW,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -70,6 +75,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { noiseRegressionsOf } from '@replays/domain/services/regression-noise';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
@@ -320,12 +326,68 @@ const startingReplays = () =>
     judgesReading(),
   );
 
+const superseding = (clock: ClockPort = CLOCK) =>
+  new StopSupersededChecks(
+    checks,
+    memory.setRepository,
+    memory.whileRunsStart(),
+    evaluations(),
+    clock,
+    TRANSACTION,
+  );
+
+// What GitHub says of pull request 42 of the line's repository; null when it cannot be read.
+let head: PullRequestHead | null = null;
+let headIsRead = async () => {};
+// The commits each commit was built on, newest first.
+const COMMITS = {
+  A: 'a'.repeat(40),
+  B: 'b'.repeat(40),
+  base: 'c'.repeat(40),
+};
+const HISTORY: Record<string, readonly string[]> = {
+  [COMMITS.A]: ['0'.repeat(40)],
+  [COMMITS.B]: ['0'.repeat(40)],
+  [COMMITS.base]: ['0'.repeat(40)],
+};
+
+const NEVER_LATE = { sleep: () => new Promise<void>(() => {}) };
+
+const headsOf: PullRequestHeadsPort = {
+  isOnBaseOrDefault: async (_workspace, _pullRequest, commit) =>
+    commit === COMMITS.base,
+  headOf: async (_workspace, { repository, number }) => {
+    const read = head;
+
+    await headIsRead();
+    if (
+      repository.value !== STATION_VIEW.source?.repository.value ||
+      number !== 42
+    ) {
+      throw new Error(`no pull request ${repository.value}#${number}`);
+    }
+
+    return read;
+  },
+  lastSharedBy: async (_workspace, _repository, one, other) => {
+    const held = [other, ...(HISTORY[other] ?? [])];
+
+    return (
+      [one, ...(HISTORY[one] ?? [])].find((each) => held.includes(each)) ?? null
+    );
+  },
+};
+
 const start = async (
   station: unknown = PLAN,
   mayPlan: boolean | null = true,
   line?: unknown,
   clock: ClockPort = CLOCK,
   changed: PlannedChangesInput = {},
+  key = 'key-1',
+  commit: string | null = null,
+  pullRequest = 42,
+  refreshing: RefreshReplaySets | null = null,
 ): Promise<ReplayCheckStartedOutcome> => {
   for (const set of memory.sets.values()) {
     withAcceptedChanges(suppliers.insights, set);
@@ -348,6 +410,8 @@ const start = async (
       TRANSACTION,
       judgesReading(),
     ),
+    superseding(clock),
+    new AskedPushes(checks, headsOf, NEVER_LATE, QUIET),
     evaluations(),
     new SearchReplaysToReuse(
       memory.replayRepository,
@@ -364,7 +428,7 @@ const start = async (
     QUIET,
     factsOf,
     plannedHooksOf,
-    refreshingFor(memory, suppliers, suppliers.insights, pulled),
+    refreshing ?? refreshingFor(memory, suppliers, suppliers.insights, pulled),
     calibrationsFor(memory, suppliers),
     aims,
     judgesReading(),
@@ -377,11 +441,11 @@ const start = async (
         station,
         line,
         changed,
-        reference: { commit: null, pullRequest: 42 },
+        reference: { commit, pullRequest },
       },
       1,
       ACTOR,
-      'key-1',
+      key,
     ),
   );
 
@@ -419,6 +483,22 @@ const wantedBaselines = () =>
     (each): each is ReplayBaselineRequested =>
       each instanceof ReplayBaselineRequested,
   );
+
+const plannedOtherwise =
+  (): FakeSuppliers['configs']['validate'] =>
+  async (_line, _station, block) => ({
+    ok: true,
+    fingerprint: PLANNED,
+    hashes: StationHashes.of({
+      behaviour: '5'.repeat(64),
+      scoring: '4'.repeat(64),
+    }),
+    liveHashes: LIVE_HASHES,
+    scoring: CHECKED,
+    changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+    ...dependingOn(block),
+    block: StationBlock.of(block),
+  });
 
 const startingBaselines = async (judges = judgesReading()) => {
   const starting = new StartWantedBaseline(
@@ -459,6 +539,8 @@ beforeEach(() => {
   memory = new InMemoryReplays();
   answers = null;
   aimed = null;
+  head = null;
+  headIsRead = async () => {};
   showing = new Set();
   scoredRuns = [];
   suppliers = new FakeSuppliers();
@@ -742,6 +824,29 @@ describe('StartReplayCheckHandler', () => {
         set.entries.length,
       ),
     );
+  });
+
+  it('replays what the judge asks now, though a search was asked for and refused just before', async () => {
+    const set = keptAtStation();
+
+    idOf(
+      await start(
+        PLAN,
+        true,
+        undefined,
+        CLOCK,
+        {},
+        'key-1',
+        null,
+        42,
+        await refreshingAfterRefusedAsk(memory, suppliers, 'original_0'),
+      ),
+    );
+
+    expect(
+      memory.sets.get(set.id.value)?.referenceOf(RunId.of('original_0'))
+        ?.question,
+    ).toBe('handover');
   });
 
   it('re-pins the set before it starts, as a station change test does, once an entry pinned with no change has one', async () => {
@@ -1538,6 +1643,55 @@ describe('EnsureCheckBaselines', () => {
     expect(baselines()).toHaveLength(0);
   });
 
+  it('starts a baseline for a check that finds only one stopped before it, and waits for it meanwhile', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    await startingBaselines();
+    const old = present((await read(earlier)).baselineReplayId);
+    await stop(earlier);
+
+    suppliers.configs.validate = plannedOtherwise();
+    const id = idOf(
+      await start({ ...PLAN, prompt: 'Build it well.' }, true, undefined, {
+        now: () => new Date(NOW.getTime() + 60_000),
+        sleep: async () => {},
+      }),
+    );
+    await finished(ownReplayOf(id));
+
+    expect(await read(id)).toMatchObject({
+      result: 'running',
+      baselineReplayId: null,
+    });
+
+    await ensuring();
+    const own = (await read(id)).baselineReplayId;
+
+    expect(own).not.toBeNull();
+    expect(own).not.toBe(old);
+    expect(memory.replays.get(old)?.wasStopped).toBe(true);
+  });
+
+  it('starts no other baseline for a check whose own was stopped', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    await startingBaselines();
+    const own = present((await read(id)).baselineReplayId);
+    const running = present(memory.replays.get(own));
+    memory.replays.set(own, running.stop(NOW, BY, 'requested'));
+    await finished(ownReplayOf(id));
+    const before = memory.replays.size;
+
+    await ensuring();
+
+    expect(memory.replays.size).toBe(before);
+    expect(await read(id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'baseline-unfinished',
+      baselineReplayId: own,
+    });
+  });
+
   describe('when the request for the baseline is heard late', () => {
     const foundIts = async () => {
       keptAtStation();
@@ -1608,9 +1762,12 @@ describe('EnsureCheckBaselines', () => {
       ).toHaveLength(0);
     });
 
-    it('starts one for a check that found only one from before it, which had stopped', async () => {
+    it('starts one for a check that found only one from before it, which had ended at its ceiling', async () => {
       const { id: first, baseline } = await foundIts();
-      await memory.replayRepository.save(baseline.stop(NOW, BY, 'requested'));
+      const { ceiling } = baseline;
+      await memory.replayRepository.save(
+        baseline.spentSoFarAt(ceiling, ceiling, NOW),
+      );
       await stop(first);
       const id = idOf(
         await start(PLAN, true, undefined, {
@@ -1626,6 +1783,26 @@ describe('EnsureCheckBaselines', () => {
 
       expect(baselines()).toHaveLength(2);
       expect((await read(id)).result).toBe('running');
+    });
+
+    it('starts none once its own is gone, though one is there that was stopped before the check', async () => {
+      const { id: first, baseline } = await foundIts();
+      await memory.replayRepository.save(baseline.stop(NOW, BY, 'requested'));
+      await stop(first);
+      const id = idOf(
+        await start(PLAN, true, undefined, {
+          ...CLOCK,
+          now: () => new Date(NOW.getTime() + 60_000),
+        }),
+      );
+      await ensuring();
+      await ensuring();
+      expect(checkOf(id).baseline).toBe('found');
+      memory.replays.delete(present((await read(id)).baselineReplayId));
+
+      await startingBaselines();
+
+      expect(baselines().map((each) => each.id)).toEqual([baseline.id]);
     });
   });
 
@@ -1734,12 +1911,7 @@ describe('StopSupersededChecks', () => {
   };
 
   const stoppingSuperseded = async () => {
-    const stopping = new StopSupersededChecks(
-      checks,
-      memory.whileRunsStart(),
-      CLOCK,
-      TRANSACTION,
-    );
+    const stopping = superseding();
 
     for (const event of memory.events.slice()) {
       if (event instanceof ReplayCheckStarted) {
@@ -1901,6 +2073,475 @@ describe('StopSupersededChecks', () => {
     await stoppingSuperseded();
 
     expect(replayOf(only).current).not.toBe('stopped');
+  });
+
+  describe('once a commit comes back', () => {
+    let minutes = 0;
+
+    beforeEach(() => {
+      minutes = 0;
+      answers = new Map();
+      keptAtStation();
+    });
+
+    const job = (
+      change: 'A' | 'B',
+      key: string,
+      pullRequest = 42,
+      commit = COMMITS[change],
+    ) => {
+      minutes += 1;
+      const at = new Date(NOW.getTime() + minutes * 60_000);
+
+      plannedAs(change === 'A' ? PLANNED_HASHES : changedOnce);
+
+      return start(
+        { ...PLAN, prompt: `Build it as ${change}.` },
+        true,
+        undefined,
+        { now: () => at, sleep: async () => {} },
+        {},
+        key,
+        commit,
+        pullRequest,
+      );
+    };
+
+    const push = (change: 'A' | 'B', key = `push-${minutes + 1}`) => {
+      head = { commit: COMMITS[change], merged: null };
+
+      return job(change, key);
+    };
+
+    const passed = async (id: string) => {
+      await startingBaselines();
+      await finished(ownReplayOf(id));
+      await finished(ReplayId.of(present((await read(id)).baselineReplayId)));
+      expect((await read(id)).result).toBe('passed');
+    };
+
+    it.each([
+      ['another key', 'push-3'],
+      ['the key it had', 'push-1'],
+    ])(
+      'stops no other check when one that passed answers again, asked with %s',
+      async (_, key) => {
+        const first = idOf(await push('A'));
+        await passed(first);
+        const between = idOf(await push('B'));
+
+        expect(await push('A', key)).toMatchObject({ id: first });
+        await stoppingSuperseded();
+        expect((await read(between)).result).toBe('running');
+        expect((await read(first)).result).toBe('passed');
+        expect(checks.stored.size).toBe(2);
+      },
+    );
+
+    it('starts a check of its own while the first runs, once a later push has one that will stop the first', async () => {
+      const first = idOf(await push('A'));
+      const between = idOf(await push('B'));
+      const last = idOf(await push('A'));
+
+      await stoppingSuperseded();
+
+      expect(last).not.toBe(first);
+      expect(replayOf(first).stoppedBecause).toBe('superseded');
+      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect((await read(last)).result).toBe('running');
+    });
+
+    it('is checked anew under the key of a check that was replaced, and answers that one from then on', async () => {
+      const first = idOf(await push('A'));
+      const between = idOf(await push('B'));
+      await stoppingSuperseded();
+
+      const again = idOf(await push('A', 'push-1'));
+      await stoppingSuperseded();
+
+      expect(again).not.toBe(first);
+      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect((await read(again)).result).toBe('running');
+      expect(await push('A', 'push-1')).toEqual({
+        outcome: 'created',
+        id: again,
+        replayed: true,
+      });
+      expect(checks.stored.size).toBe(3);
+    });
+
+    it('shares the check that the same change got while it waited, also when the line raised its ceiling meanwhile', async () => {
+      const { locked } = memory.setRepository;
+      let first = '';
+      const waiting = vi
+        .spyOn(memory.setRepository, 'locked')
+        .mockImplementation(async (id) => {
+          waiting.mockRestore();
+          first = idOf(await push('A', 'push-1'));
+          suppliers.lines.threshold = ReplayThreshold.of({
+            maxRegressions: 1,
+            ceiling: 60,
+            currency: 'USD',
+            minGain: 0.05,
+          });
+
+          return locked(id);
+        });
+
+      expect(await push('A', 'push-2')).toMatchObject({ id: first });
+      expect(checks.stored.size).toBe(1);
+    });
+
+    it('asks to try again once other pushes kept coming in between, and names no check, as it has none', async () => {
+      const { locked } = memory.setRepository;
+      let isBetween = false;
+      vi.spyOn(memory.setRepository, 'locked').mockImplementation(
+        async (id) => {
+          if (!isBetween) {
+            isBetween = true;
+            await push('B');
+            head = { commit: COMMITS.A, merged: null };
+            plannedAs(PLANNED_HASHES);
+            isBetween = false;
+          }
+
+          return locked(id);
+        },
+      );
+
+      await expect(push('A')).rejects.toThrow(
+        'Another push of the pull request asked for a replay check at the same time. Please try again.',
+      );
+      expect(checks.stored.size).toBe(1);
+    });
+
+    it('answers with a check of another pull request that passes while the newest push waits to start its own, and stops no other', async () => {
+      const elsewhere = idOf(await job('A', 'elsewhere', 7));
+      await startingBaselines();
+      const between = idOf(await push('B'));
+      const { locked } = memory.setRepository;
+      const waiting = vi
+        .spyOn(memory.setRepository, 'locked')
+        .mockImplementation(async (id) => {
+          waiting.mockRestore();
+          const { baselineReplayId } = await read(elsewhere);
+
+          await finished(ownReplayOf(elsewhere));
+          await finished(ReplayId.of(present(baselineReplayId)));
+
+          return locked(id);
+        });
+
+      expect(await push('A')).toMatchObject({ id: elsewhere });
+      expect((await read(elsewhere)).result).toBe('passed');
+      expect((await read(between)).result).toBe('running');
+      expect(checks.stored.size).toBe(2);
+    });
+
+    const overtaken = (change: 'A' | 'B') => ({
+      outcome: 'not-newest-push',
+      commit: COMMITS[change],
+      pullRequest: 42,
+    });
+
+    describe('or an older push asks', () => {
+      it.each([
+        ['is known', () => {}],
+        [
+          'cannot be read',
+          () => {
+            head = null;
+          },
+        ],
+      ])(
+        'answers a check that passed, and leaves the check of the newest push alone, when the head %s',
+        async (_, headIs) => {
+          const first = idOf(await push('A'));
+          await passed(first);
+          const newest = idOf(await push('B'));
+          headIs();
+
+          for (const key of ['push-1', 'job-again']) {
+            expect(await job('A', key)).toMatchObject({ id: first });
+          }
+          expect(replayOf(newest).current).not.toBe('stopped');
+          expect(checks.stored.size).toBe(2);
+        },
+      );
+
+      it('starts no check and stops none when its commit has none, and says that a newer push is there', async () => {
+        const newest = idOf(await push('B'));
+        const kept = memory.candidates.size;
+
+        expect(await job('A', 'job-again')).toEqual(overtaken('A'));
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(checks.stored.size).toBe(1);
+        expect(memory.candidates.size).toBe(kept);
+      });
+
+      it('starts no check for the first of two quick pushes, when the second is there before it asks', async () => {
+        head = { commit: COMMITS.B, merged: null };
+
+        expect(await job('A', 'push-1')).toEqual(overtaken('A'));
+        expect(checks.stored.size).toBe(0);
+      });
+
+      it.each(['push-1', 'job-again'])(
+        'starts no check in place of the one that the newest push replaced, or is about to, asked with %s',
+        async (key) => {
+          await push('A');
+          const newest = idOf(await push('B'));
+
+          expect(await job('A', key)).toEqual(overtaken('A'));
+          await stoppingSuperseded();
+          expect(await job('A', key)).toEqual(overtaken('A'));
+          expect(replayOf(newest).current).not.toBe('stopped');
+          expect(checks.stored.size).toBe(2);
+        },
+      );
+
+      it('is checked under the same key once GitHub shows that it was the newest push after all', async () => {
+        await push('A');
+        await push('B');
+        await stoppingSuperseded();
+
+        expect(await job('A', 'push-3')).toEqual(overtaken('A'));
+        const second = idOf(await push('A', 'push-3'));
+
+        expect((await read(second)).result).toBe('running');
+        expect(checks.stored.size).toBe(3);
+      });
+
+      it('stops nothing for a push that came after it read the head', async () => {
+        const first = idOf(await push('A'));
+        await passed(first);
+        head = { commit: COMMITS.A, merged: null };
+        const pushed: ReplayCheckStartedOutcome[] = [];
+        headIsRead = async () => {
+          headIsRead = async () => {};
+          pushed.push(await push('B', 'push-2'));
+        };
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        expect(replayOf(idOf(present(pushed[0]))).current).not.toBe('stopped');
+      });
+    });
+
+    describe('or two plans of one commit are checked at the same station', () => {
+      const plan = (change: 'A' | 'B') => {
+        head = { commit: COMMITS.A, merged: null };
+
+        return job(change, `plan-${change}`, 42, COMMITS.A);
+      };
+
+      it('answers each its own check when their jobs run again, and starts nothing', async () => {
+        const one = idOf(await plan('A'));
+        await stoppingSuperseded();
+        const other = idOf(await plan('B'));
+        await stoppingSuperseded();
+        expect((await read(one)).result).toBe('undecided');
+
+        for (let again = 1; again <= 3; again += 1) {
+          expect(await plan('A')).toMatchObject({ id: one });
+          expect(await plan('B')).toMatchObject({ id: other });
+          await stoppingSuperseded();
+        }
+
+        expect((await read(other)).result).toBe('running');
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it.each([
+        ['is about to stop', false],
+        ['stopped', true],
+      ])(
+        'checks a later push anew that shared a check which another plan of the old commit %s',
+        async (_, isHeard) => {
+          const one = idOf(await plan('A'));
+          const later = () => {
+            head = { commit: COMMITS.B, merged: null };
+
+            return job('A', 'later', 42, COMMITS.B);
+          };
+
+          if (isHeard) {
+            await later();
+          }
+          await plan('B');
+          if (isHeard) {
+            await stoppingSuperseded();
+          }
+
+          const newest = idOf(await later());
+          await stoppingSuperseded();
+
+          expect(newest).not.toBe(one);
+          expect((await read(newest)).result).toBe('running');
+          expect(checks.stored.size).toBe(3);
+        },
+      );
+
+      it.each([
+        ['the one that passed', ['A', 'B'] as const],
+        ['the one that runs', ['B', 'A'] as const],
+      ])(
+        'checks neither again for pushes that change neither, when %s is asked for first',
+        async (_, order) => {
+          const one = idOf(await plan('A'));
+          await passed(one);
+          const other = idOf(await plan('B'));
+          await stoppingSuperseded();
+          const answers = { A: one, B: other };
+
+          for (const digit of ['1', '2', '3']) {
+            const commit = digit.repeat(40);
+
+            for (const change of order) {
+              head = { commit, merged: null };
+              expect(
+                await job(change, `${digit}-${change}`, 42, commit),
+              ).toMatchObject({ id: answers[change] });
+              await stoppingSuperseded();
+            }
+          }
+
+          expect((await read(other)).result).toBe('running');
+          expect(checks.stored.size).toBe(2);
+        },
+      );
+
+      it('leaves the check of the other plan alone when one that passed answers again', async () => {
+        const one = idOf(await plan('A'));
+        await passed(one);
+        const other = idOf(await plan('B'));
+        await stoppingSuperseded();
+
+        expect(await plan('A')).toMatchObject({ id: one });
+        expect((await read(other)).result).toBe('running');
+      });
+    });
+
+    it('checks a commit of the base branch, which some CI jobs name, as before', async () => {
+      const newest = idOf(await push('A'));
+      const other = idOf(await job('B', 'comment-1', 42, COMMITS.base));
+      await stoppingSuperseded();
+
+      expect((await read(other)).result).toBe('running');
+      expect(replayOf(newest).stoppedBecause).toBe('superseded');
+      expect(await job('B', 'comment-2', 42, COMMITS.base)).toMatchObject({
+        id: other,
+      });
+      expect(checks.stored.size).toBe(2);
+    });
+
+    describe('or GitHub does not say which push is the newest', () => {
+      it('answers the check that a later push replaced to its key, and starts nothing', async () => {
+        const first = idOf(await push('A'));
+        const newest = idOf(await push('B'));
+        head = null;
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        await stoppingSuperseded();
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        expect((await read(first)).result).toBe('undecided');
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it('answers the check that took the place of a replaced one under its key', async () => {
+        await push('A');
+        await push('B');
+        await stoppingSuperseded();
+        const again = idOf(await push('A', 'push-1'));
+        await stoppingSuperseded();
+        head = null;
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: again });
+        expect(checks.stored.size).toBe(3);
+      });
+
+      it('shares a check that runs, also when a later push is about to stop it', async () => {
+        const first = idOf(await push('A'));
+        await push('B');
+        head = null;
+
+        expect(await job('A', 'job-again')).toMatchObject({ id: first });
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it('starts one check for a replaced change however many keys ask, and stops those before it', async () => {
+        await push('A');
+        const between = idOf(await push('B'));
+        await stoppingSuperseded();
+        head = null;
+
+        const again = idOf(await job('A', 'job-1'));
+        await stoppingSuperseded();
+        for (const key of ['job-2', 'job-3', 'job-4']) {
+          expect(await job('A', key)).toMatchObject({ id: again });
+        }
+
+        expect(checkOf(again).ref.pullRequest).toBe(42);
+        expect(replayOf(between).stoppedBecause).toBe('superseded');
+        expect(checks.stored.size).toBe(3);
+      });
+    });
+
+    it('leaves a check alone that answered a push which came after another read the head', async () => {
+      const running = idOf(await push('A'));
+      headIsRead = async () => {
+        headIsRead = async () => {};
+        expect(await push('A', 'push-3')).toMatchObject({ id: running });
+        plannedAs(changedOnce);
+      };
+
+      expect(await push('B', 'push-2')).toEqual(overtaken('B'));
+      await stoppingSuperseded();
+
+      expect((await read(running)).result).toBe('running');
+    });
+
+    it('is checked anew once its check was replaced before its replay existed', async () => {
+      const first = idOf(await push('A'));
+      memory.replays.delete(ownReplayOf(first).value);
+      const between = idOf(await push('B'));
+      memory.replays.delete(ownReplayOf(first).value);
+      await stoppingSuperseded();
+      expect(checkOf(first).supersededAt).not.toBeNull();
+      await stop(between);
+
+      expect(idOf(await push('A', 'push-1'))).not.toBe(first);
+    });
+
+    it('answers a check that a person stopped to its key, and starts nothing', async () => {
+      const only = idOf(await push('A'));
+      await stop(only);
+
+      expect(await push('A', 'push-1')).toMatchObject({ id: only });
+      expect(checks.stored.size).toBe(1);
+    });
+  });
+
+  it('ends a check replaced after its replay ended and before its baseline started, and starts no baseline for it', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    const unwanted = present(wantedBaselines()[0]);
+    await finished(ownReplayOf(earlier));
+
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    await stoppingSuperseded();
+    await startingBaselines();
+
+    expect(memory.replays.has(unwanted.baselineId.value)).toBe(false);
+    expect((await read(later)).baselineReplayId).not.toBeNull();
+    expect(await read(earlier)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      baselineReplayId: null,
+      candidate: { state: 'finished', stoppedBecause: 'superseded' },
+    });
   });
 });
 

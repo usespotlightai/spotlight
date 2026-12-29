@@ -51,6 +51,9 @@ type MaintenanceCorrector func(ctx context.Context) (json.RawMessage, error)
 
 type MaintenanceRecorder func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error)
 
+// ArtifactPublisher publishes a file that the Attacher uploaded.
+type ArtifactPublisher func(ctx context.Context, publication protocol.ArtifactPublication) (json.RawMessage, error)
+
 type Attacher func(ctx context.Context, file protocol.HandedFile) (string, error)
 
 type Error struct {
@@ -93,6 +96,7 @@ type Server struct {
 	corrected MaintenanceCorrector
 	checked   MaintenanceRecorder
 	attach    Attacher
+	publish   ArtifactPublisher
 	refusal   error
 
 	mu         sync.Mutex
@@ -223,6 +227,10 @@ func (s *Server) Attachments(attach Attacher) {
 	s.attach = attach
 }
 
+func (s *Server) Artifacts(publish ArtifactPublisher) {
+	s.publish = publish
+}
+
 func (s *Server) HandedOver() <-chan struct{} {
 	return s.handedOver
 }
@@ -311,6 +319,11 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if path.Clean(request.URL.Path) == protocol.AgentAPIForgetPath {
 		s.forgotten(writer, request)
+		return
+	}
+
+	if path.Clean(request.URL.Path) == protocol.AgentAPIArtifactsPath {
+		s.published(writer, request)
 		return
 	}
 
@@ -673,6 +686,37 @@ func (s *Server) shown(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	s.answered(writer, func() (json.RawMessage, error) { return s.show(request.Context(), asked) })
+}
+
+func (s *Server) published(writer http.ResponseWriter, request *http.Request) {
+	if s.publish == nil || s.attach == nil {
+		fail(writer, http.StatusNotImplemented, "this run cannot publish an artifact")
+		return
+	}
+
+	var handed protocol.HandedArtifact
+	if err := json.NewDecoder(http.MaxBytesReader(writer, request.Body, protocol.MaxArtifactBodyBytes)).Decode(&handed); err != nil {
+		fail(writer, http.StatusBadRequest, "unreadable artifact")
+		return
+	}
+
+	switch {
+	case strings.TrimSpace(handed.File.Name) == "":
+		fail(writer, http.StatusUnprocessableEntity, "name the file to publish")
+		return
+	case len(handed.File.Data) > protocol.MaxHandoverFileBytes:
+		fail(writer, http.StatusUnprocessableEntity, fmt.Sprintf("%s is larger than %d MB", handed.File.Name, protocol.MaxHandoverFileBytes/1024/1024))
+		return
+	}
+
+	s.answered(writer, func() (json.RawMessage, error) {
+		id, err := s.attach(request.Context(), handed.File)
+		if err != nil {
+			return nil, err
+		}
+
+		return s.publish(request.Context(), protocol.ArtifactPublication{Title: strings.TrimSpace(handed.Title), File: id})
+	})
 }
 
 func (s *Server) corrections(writer http.ResponseWriter, request *http.Request) {

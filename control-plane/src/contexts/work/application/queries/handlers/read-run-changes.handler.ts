@@ -7,6 +7,7 @@ import type { ListChangesDto } from '@work/application/dto/list-changes.dto';
 import { FIRST_PAGE } from '@work/application/dto/page.dto';
 import type { TeamRunDto } from '@work/application/dto/task-run.dto';
 import { TaskRunMapper } from '@work/application/mappers/task-run.mapper';
+import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunReaderPort } from '@work/application/ports/run-reader.port';
 import type { WorkChangesPort } from '@work/application/ports/work-changes.port';
@@ -29,6 +30,7 @@ export class ReadRunChangesHandler implements QueryHandlerPort<
     private readonly changes: WorkChangesPort,
     private readonly access: RunAccess,
     private readonly lines: LineMapsPort,
+    private readonly hash: ContentHashPort,
   ) {}
 
   async execute(
@@ -55,7 +57,7 @@ export class ReadRunChangesHandler implements QueryHandlerPort<
       );
       const position = ListPosition.at(sequences, [
         layout,
-        rightsOf(reading.viewer.team),
+        ...rightsOf(reading.viewer, this.hash),
       ]);
       const changed =
         held?.drawnAs(position) === true && touched?.links === false

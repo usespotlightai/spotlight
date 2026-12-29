@@ -100,6 +100,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -494,6 +495,7 @@ const using = (
   const hooked: Hooked = { before: [], after: [], asked: [] };
   const recorded: ToolUsed[] = [];
   const taskViews: TaskViewsPort = {
+    teamOf: async () => TASK_VIEW.teamId,
     of: async (taskId: string, runId: string | null) => {
       hooked.asked.push({ taskId, runId });
       return TASK_VIEW;
@@ -503,6 +505,8 @@ const using = (
   };
   const hooks: LifecycleHooksPort = {
     listens: async () => true,
+    revisionOf: async () => null,
+    beforePush: async () => ({ denial: null, afterFailure: false }),
     beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
     beforeReplayStart: async () => ({
       kind: 'allowed',
@@ -846,7 +850,7 @@ describe('UseToolHandler', () => {
     ]);
     expect(asked?.approval?.because).toBe(NEEDS_APPROVAL.because);
     expect(asked?.approval?.status).toBe('pending');
-    expect(asked?.approval?.at.value).toBe('station_1');
+    expect(asked?.approval?.at?.value).toBe('station_1');
     expect(asked?.body.value).toContain('It posts publicly');
     expect(asked?.body.value).toContain('Fixed.');
     expect(current().running).toBe(true);
@@ -1050,7 +1054,7 @@ describe('UseToolHandler', () => {
       approval: NEEDS_APPROVAL,
       task: Task.rehydrate({
         ...approved.answerAs(
-          { person: UserId.of('user_1'), team: MEMBER },
+          { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
           NotePosition.of(approved.notes.length - 1),
           {
             line: null,
@@ -1099,7 +1103,7 @@ describe('UseToolHandler', () => {
       approval: NEEDS_APPROVAL,
       task: Task.rehydrate({
         ...approved.answerAs(
-          { person: UserId.of('user_1'), team: MEMBER },
+          { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
           NotePosition.of(approved.notes.length - 1),
           {
             line: null,
@@ -1147,7 +1151,11 @@ describe('UseToolHandler', () => {
         approval: NEEDS_APPROVAL,
         task: Task.rehydrate({
           ...asked.answerAs(
-            { person: UserId.of('user_1'), team: MEMBER },
+            {
+              person: UserId.of('user_1'),
+              team: MEMBER,
+              actors: everybodyActs,
+            },
             NotePosition.of(asked.notes.length - 1),
             {
               line: null,
@@ -1172,7 +1180,7 @@ describe('UseToolHandler', () => {
       ).rejects.toThrow('down');
       await expect(
         useTool('linear.comment', { body: 'Fixed in #41.' }),
-      ).rejects.toThrow('may already have taken effect');
+      ).rejects.toThrow('the outcome is unknown. Nothing was sent this time.');
       expect(called).toHaveLength(1);
     });
 
@@ -1242,7 +1250,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const granted = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1291,7 +1299,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const granted = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1336,7 +1344,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const granted = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1382,7 +1390,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const rejected = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1425,7 +1433,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const talkedBack = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1469,7 +1477,7 @@ describe('UseToolHandler', () => {
       null,
     ).task;
     const granted = asked.answerAs(
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
       NotePosition.of(asked.notes.length - 1),
       {
         line: null,
@@ -1595,7 +1603,7 @@ describe('UseToolHandler', () => {
       ).rejects.toMatchObject({
         kind: 'conflict',
         message: expect.stringContaining(
-          'may already have taken effect',
+          'Check whether the original call took effect',
         ) as unknown,
       });
       expect(retried.called).toEqual([]);
@@ -1668,9 +1676,7 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
-        message: expect.stringContaining(
-          'Spotlight did not learn how it ended',
-        ) as unknown,
+        message: expect.stringContaining('the outcome is unknown') as unknown,
       });
       expect(retried.called).toEqual([]);
     });
@@ -1685,7 +1691,7 @@ describe('UseToolHandler', () => {
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
         message:
-          'Spotlight did not learn how pull-request ended and checks it at 09:09 UTC; call again then.',
+          'The outcome of pull-request is unknown. Spotlight will check at 09:09 UTC. Call again then.',
       });
       expect(retried.reconciled).toEqual([]);
       expect(retried.called).toEqual([]);
@@ -1705,7 +1711,7 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
-        message: expect.stringContaining('checks it at 09:08 UTC') as unknown,
+        message: expect.stringContaining('will check at 09:08 UTC') as unknown,
       });
       expect(retried.called).toEqual([]);
     });
@@ -1813,7 +1819,7 @@ describe('UseToolHandler', () => {
         null,
       ).task;
       const granted = asked.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         NotePosition.of(asked.notes.length - 1),
         {
           line: null,
@@ -1862,7 +1868,7 @@ describe('UseToolHandler', () => {
         null,
       ).task;
       const granted = asked.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         NotePosition.of(asked.notes.length - 1),
         {
           line: null,
@@ -1921,7 +1927,7 @@ describe('UseToolHandler', () => {
         null,
       ).task;
       const granted = asked.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         NotePosition.of(asked.notes.length - 1),
         {
           line: null,

@@ -217,6 +217,7 @@ const turning = (
     dispatches,
     partial<TaskRepository>({
       withTurnAnsweredBetween: async () => over.tasks ?? [],
+      withAgentAnswerDueBefore: vi.fn(),
       find: async (id) => {
         if (id.value === over.unreadable) {
           throw new Error('unreadable');

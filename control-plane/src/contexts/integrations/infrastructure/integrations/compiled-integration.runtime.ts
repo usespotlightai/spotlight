@@ -71,8 +71,7 @@ import type {
 } from '@integrations/infrastructure/integrations/integration.reader';
 import { meteredFrom } from '@integrations/infrastructure/integrations/metered-usages';
 import {
-  authorizationServerOf,
-  ownClientOf,
+  clientSourceOf,
   type OAuth2Discovery,
 } from '@integrations/infrastructure/integrations/oauth2-discovery';
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
@@ -101,7 +100,10 @@ import type {
 } from '@integrations/infrastructure/outbound/http-outbound';
 import type { NetworkOutbound } from '@integrations/infrastructure/outbound/network-outbound';
 import { operationRequest } from '@integrations/infrastructure/outbound/operation-request';
-import { taskBinding } from '@integrations/infrastructure/outbound/task-binding';
+import {
+  NO_TASK,
+  taskBinding,
+} from '@integrations/infrastructure/outbound/task-binding';
 import {
   type CelVariables,
   sanitizedForCel,
@@ -147,6 +149,7 @@ const bindingsOf = (payload: PostPayload): Bindings => {
       return {
         task: taskBinding(payload.task),
         ask: payload.ask,
+        said: payload.said,
       } satisfies GivenBy<'task'>;
     case 'inbox-request':
       return {
@@ -709,6 +712,19 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     });
   }
 
+  async toolWithoutTask(
+    definitions: readonly DefinedIntegration[],
+    named: ToolName,
+    teamId: TeamId,
+  ): Promise<ResolvedTool | null> {
+    return this.resolved(definitions, named, {
+      teamId,
+      given: {
+        task: NO_TASK,
+      } satisfies Readonly<Record<Exclude<ToolVariable, 'inputs'>, unknown>>,
+    });
+  }
+
   async lookupTool(
     definitions: readonly DefinedIntegration[],
     named: ToolName,
@@ -1023,10 +1039,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     }
 
     const client = await this.clients
-      .existingFor(teamId, integration, {
-        own: ownClientOf(oauth2),
-        server: authorizationServerOf(oauth2),
-      })
+      .existingFor(teamId, integration, clientSourceOf(oauth2))
       .catch((error: unknown) => {
         if (error instanceof OAuth2ClientSecretRefusedError) {
           return null;
@@ -1036,7 +1049,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       });
 
     if (!client) {
-      return { kind: 'not-refreshable' };
+      return { kind: 'no-client' };
     }
 
     if (!madeThrough(OAuth2ClientId.of(client.id))) {
@@ -1071,6 +1084,11 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       integration,
       oauth2.token,
     );
+
+    if (client === 'unbound') {
+      return { kind: 'no-client' };
+    }
+
     const tokens =
       client && madeThrough(OAuth2ClientId.of(client.id))
         ? await this.exchange.refresh(oauth2, client, refreshToken.value)

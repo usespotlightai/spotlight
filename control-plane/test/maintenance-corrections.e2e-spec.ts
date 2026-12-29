@@ -589,6 +589,55 @@ const linePatterns = async (): Promise<LineBody> =>
       .expect(200),
   );
 
+// A run of the station that ended before then, with the config it used.
+const ranBefore = async (at: Date): Promise<void> => {
+  const endedAt = new Date(at.getTime() - 60_000);
+  const beganAt = new Date(endedAt.getTime() - 60_000);
+
+  await db.insert(schema.runFact).values({
+    runId: `run_${randomUUID()}`,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId,
+    stationId: work.stationId.value,
+    taskId: `task_${randomUUID()}`,
+    harness: 'claude-code',
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    repositories: ['acme/api'],
+    skills: [],
+    fingerprint: 'a'.repeat(64),
+    agentFingerprint: 'a'.repeat(64),
+    startedAt: beganAt,
+    endedAt,
+    beganAt,
+    queuedMs: 0,
+    runningMs: 60_000,
+    endedAs: 'completed',
+    ending: 'completed',
+    resolution: 'other',
+    ran: true,
+    ranAConfig: false,
+    runNumber: 1,
+    asked: false,
+    usageRecorded: true,
+    steps: 10,
+    errors: 0,
+    changedLines: 0,
+    tools: { servers: [], skillsRead: [] },
+    dismissals: [],
+    memories: {
+      briefed: [],
+      cut: [],
+      read: [],
+      recalled: [],
+      delivered: [],
+      cutThenRead: [],
+      used: false,
+    },
+  });
+};
+
 beforeAll(async () => {
   work = new FakeWork();
   lines = new FakeLines();
@@ -964,6 +1013,8 @@ describe('maintenance from corrections', () => {
       expect((await linePatterns()).open).toBe(open + 1);
 
       const appliedAt = new Date(Date.now() - 30_000);
+      // The sweep may read the config of the fix at any moment. With no run from before the fix to compare with, it stops checking and lets go of when the fix was applied.
+      await ranBefore(appliedAt);
       await db.insert(schema.appliedCommit).values({
         lineId,
         lineVersion: 2,
@@ -2506,8 +2557,8 @@ describe('maintenance from corrections', () => {
 
       // A retraction meanwhile is kept for the reader, not marked unknown.
       await corrections.causeKnown(recorded.id, 'retracted');
-      await corrections.causeUnknown(recorded.id, new Date());
-      await corrections.causeUnknownUntil(recorded.id, new Date());
+      await corrections.causeUnknown(recorded.id, 0, new Date());
+      await corrections.causeUnknownUntil(recorded.id, 0, new Date());
       const [retracted] = await db
         .select()
         .from(schema.causeUnreadCorrection)
@@ -2518,6 +2569,44 @@ describe('maintenance from corrections', () => {
         found: 'retracted',
         dueAt: null,
         unknownReads: 0,
+        unknownSince: null,
+      });
+    });
+
+    it('counts a day GitHub could not say once when two servers asked at the same time', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      const later = new Date(Date.now() + 1e9);
+      const seen = { unknownReads: 3, dueAt: later, found: null };
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value, ...seen })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: seen,
+        });
+      const stored = async () => {
+        const [row] = await db
+          .select()
+          .from(schema.causeUnreadCorrection)
+          .where(
+            eq(schema.causeUnreadCorrection.correctionId, recorded.id.value),
+          );
+        return row;
+      };
+
+      await Promise.all([
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+      ]);
+      expect(await stored()).toMatchObject({ unknownReads: 4 });
+
+      await corrections.causeUnknown(recorded.id, 3, new Date());
+      expect(await stored()).toMatchObject({
+        unknownReads: 4,
         unknownSince: null,
       });
     });

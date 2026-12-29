@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 
+import { PANE_CARD } from '@/components/shared/pane-card';
 import { PaneHandle } from '@/components/shell/layout/PaneHandle';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { cn } from '@/lib/utils';
@@ -74,7 +75,7 @@ export function SidePane({
           }}
           className={cn(
             'absolute inset-y-2 right-2 w-[calc(min(var(--detail-w),100cqw-24rem)-8px)] @max-4xl/pane:w-[calc(100%-16px)]',
-            'flex flex-col overflow-hidden rounded-lg border-[0.5px] border-border bg-card shadow-pane',
+            PANE_CARD,
             'data-open:[animation:detail-open_240ms_ease-in-out]',
             'data-closed:[animation:detail-close_240ms_ease-in-out_forwards]',
             resizing && 'select-none',

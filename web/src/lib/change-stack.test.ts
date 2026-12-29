@@ -16,6 +16,7 @@ import {
   patchOf,
   type QuestionAnswer,
   revisionMarkOf,
+  stackOfPublic,
   tallyOf,
   toReadAgain,
 } from '@/lib/change-stack';
@@ -33,7 +34,9 @@ const stack = (over: Partial<ChangeStack> = {}): ChangeStack => ({
   runId: 'run_1',
   push: null,
   awaitingDraftSince: null,
+  canGenerateAgain: false,
   waiting: null,
+  waitsFor: null,
   repository: null,
   state: 'ready',
   failure: null,
@@ -386,5 +389,23 @@ describe('revisionMarkOf', () => {
         questions: [{ ...ASKED, answered: { ...MISSED, outdated: true } }],
       }),
     ).toBe(false);
+  });
+});
+
+describe('stackOfPublic', () => {
+  it('keeps why a stack failed, for a visitor to read', () => {
+    const failure = 'The change is too large for one change stack.';
+
+    expect(
+      stackOfPublic({
+        id: 'stack_1',
+        repository: 'acme/app',
+        state: 'failed',
+        failure,
+        files: [],
+        cohorts: [],
+        removed: [],
+      }).failure,
+    ).toBe(failure);
   });
 });

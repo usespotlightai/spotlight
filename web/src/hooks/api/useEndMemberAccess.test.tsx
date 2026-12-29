@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEndMemberAccess } from '@/hooks/api/useEndMemberAccess';
+import type { WorkspaceInviteResponseDto } from '@/lib/api';
 import { oidcTrust, workspaceToken } from '@/mocks/world/settings';
 
 const calls: string[] = [];
@@ -12,6 +13,8 @@ const lowered = vi.fn<(options: unknown) => unknown>();
 const deleted = vi.fn<(id: string) => unknown>();
 const tokens = vi.fn<() => unknown>();
 const trusts = vi.fn<() => unknown>();
+const invites = vi.fn<() => unknown>();
+const revokedInvite = vi.fn<() => unknown>();
 
 vi.mock('@/lib/api', () => ({
   suspendMember: async () => {
@@ -26,6 +29,14 @@ vi.mock('@/lib/api', () => ({
     calls.push(`revoke ${path.id}`);
     return deleted(path.id);
   },
+  revokeInvite: async ({ path }: { path: { inviteId: string } }) => {
+    calls.push(`revoke ${path.inviteId}`);
+    return revokedInvite();
+  },
+  listWorkspaceInvites: async () => {
+    calls.push('invites');
+    return { data: invites() };
+  },
   listWorkspaceTokens: async () => {
     calls.push('tokens');
     return { data: { items: tokens() } };
@@ -38,6 +49,16 @@ vi.mock('@/lib/api', () => ({
 
 const TERRAFORM = workspaceToken('terraform', { issuedBy: 'user_3' });
 const REPORTS = workspaceToken('reports', { issuedBy: 'user_3' });
+
+const INVITE: WorkspaceInviteResponseDto = {
+  id: 'invite_ravi',
+  email: 'ravi.shah@acme.dev',
+  role: 'admin',
+  teams: [],
+  invitedBy: { id: 'user_3', name: 'Maya Chen', image: null },
+  invitedAt: '2026-10-08T12:00:00.000Z',
+  expiresAt: '2026-10-22T12:00:00.000Z',
+};
 
 const ending = () => {
   const client = new QueryClient();
@@ -53,8 +74,8 @@ const ASKED = {
   name: 'Maya Chen',
   change: 'suspend',
   changed: false,
-  revoke: [TERRAFORM],
-  unrevoked: [],
+  revoke: { tokens: [TERRAFORM], invites: [] },
+  unrevoked: { tokens: [], invites: [] },
   keep: new Set([REPORTS.id]),
 } as const;
 
@@ -66,9 +87,11 @@ describe('useEndMemberAccess', () => {
     deleted.mockReturnValue({});
     tokens.mockReturnValue([REPORTS]);
     trusts.mockReturnValue([]);
+    invites.mockReset().mockReturnValue([]);
+    revokedInvite.mockReset().mockReturnValue({});
   });
 
-  it('suspends first, then revokes, then reads the tokens and trusts again', async () => {
+  it('suspends first, then revokes, then reads everything again', async () => {
     const result = ending();
     act(() => result.current.mutate(ASKED));
 
@@ -78,11 +101,14 @@ describe('useEndMemberAccess', () => {
       `revoke ${TERRAFORM.id}`,
       'tokens',
       'trusts',
+      'invites',
     ]);
     expect(result.current.data).toEqual({
       tokens: [],
       trusts: [],
-      unread: { tokens: false, trusts: false },
+      invites: [],
+      accepted: [],
+      unread: { tokens: false, trusts: false, invites: false },
     });
   });
 
@@ -97,7 +123,7 @@ describe('useEndMemberAccess', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error?.message).toBe(
-      'Sorry, no answer came, so the role may or may not have changed. Try again.',
+      'Couldn’t confirm the role change. Check the current role before trying again.',
     );
   });
 
@@ -128,7 +154,9 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [{ ...TERRAFORM, version: 2 }, made],
       trusts: [trust],
-      unread: { tokens: false, trusts: false },
+      invites: [],
+      accepted: [],
+      unread: { tokens: false, trusts: false, invites: false },
     });
   });
 
@@ -146,7 +174,9 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [TERRAFORM],
       trusts: [],
-      unread: { tokens: true, trusts: false },
+      invites: [],
+      accepted: [],
+      unread: { tokens: true, trusts: false, invites: false },
     });
   });
 
@@ -159,13 +189,13 @@ describe('useEndMemberAccess', () => {
       result.current.mutate({
         ...ASKED,
         changed: true,
-        revoke: [],
-        unrevoked: [TERRAFORM],
+        revoke: { tokens: [], invites: [] },
+        unrevoked: { tokens: [TERRAFORM], invites: [] },
       }),
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(calls).toEqual(['tokens', 'trusts']);
+    expect(calls).toEqual(['tokens', 'trusts', 'invites']);
     expect(result.current.data?.tokens).toEqual([TERRAFORM]);
   });
 
@@ -181,8 +211,84 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [TERRAFORM],
       trusts: [],
-      unread: { tokens: false, trusts: true },
+      invites: [],
+      accepted: [],
+      unread: { tokens: false, trusts: true, invites: false },
     });
+  });
+
+  describe('with an invite to revoke', () => {
+    const withInvite = {
+      ...ASKED,
+      revoke: { tokens: [], invites: [INVITE] },
+    };
+    const answer = async () => {
+      const result = ending();
+      act(() => result.current.mutate(withInvite));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      return result.current.data;
+    };
+    const refused = (status: number | null) => ({
+      error: Object.assign(new Error('refused'), {
+        sentRequest: { method: 'DELETE', path: '/invites', status },
+      }),
+    });
+
+    it('revokes it after the change', async () => {
+      expect(await answer()).toMatchObject({ invites: [], accepted: [] });
+      expect(calls.slice(0, 2)).toEqual(['suspend', `revoke ${INVITE.id}`]);
+    });
+
+    it('answers with it where it is still open', async () => {
+      revokedInvite.mockReturnValue(refused(500));
+      invites.mockReturnValue([INVITE]);
+
+      expect(await answer()).toMatchObject({ invites: [INVITE], accepted: [] });
+    });
+
+    it('tries again where the invite changed meanwhile', async () => {
+      revokedInvite.mockReturnValueOnce(refused(409));
+
+      expect(await answer()).toMatchObject({ invites: [], accepted: [] });
+      expect(revokedInvite).toHaveBeenCalledTimes(2);
+    });
+
+    it('says it was accepted where it is refused twice and no longer open', async () => {
+      revokedInvite.mockReturnValue(refused(409));
+
+      expect(await answer()).toMatchObject({ invites: [], accepted: [INVITE] });
+    });
+
+    it('does not say it was accepted where only the answer was lost', async () => {
+      revokedInvite.mockReturnValue(refused(null));
+
+      expect(await answer()).toMatchObject({ invites: [], accepted: [] });
+    });
+
+    it('answers with it where the invites cannot be read again', async () => {
+      revokedInvite.mockReturnValue(refused(500));
+      invites.mockImplementation(() => {
+        throw new Error('offline');
+      });
+
+      expect(await answer()).toMatchObject({
+        invites: [INVITE],
+        unread: { invites: true },
+      });
+    });
+  });
+
+  it('answers with an invite sent meanwhile, but not with one that is to stay', async () => {
+    const kept = { ...INVITE, id: 'invite_kept' };
+    invites.mockReturnValue([INVITE, kept]);
+    const result = ending();
+    act(() =>
+      result.current.mutate({ ...ASKED, keep: new Set([REPORTS.id, kept.id]) }),
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.invites).toEqual([INVITE]);
   });
 
   it('only revokes once the change went through, and lowers a role to member', async () => {

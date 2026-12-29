@@ -44,6 +44,7 @@ const COLLECTION_OF: Readonly<Record<ExportableKind, string>> = {
   egress: 'egresses',
   'workspace-runners': 'workspace-runners',
   'team-judge': 'team-judges',
+  agent: 'agents',
 };
 
 const kindIn = (collection: string): ExportableKind | undefined =>

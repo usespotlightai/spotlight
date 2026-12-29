@@ -73,7 +73,7 @@ export class OutsideChanges implements PendingJobsPort {
   ) {}
 
   // A change Spotlight did not hear as it happened, and the end of a wait, are caught at the next sweep.
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
 
     if (
@@ -86,8 +86,12 @@ export class OutsideChanges implements PendingJobsPort {
     this.#sweptAt = now;
 
     for (const line of await this.lines.all()) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       try {
-        await this.lineChanged(line.id);
+        await this.lineChanged(line.id, stopping);
       } catch (error) {
         this.logger.warn(
           { err: error, lineId: line.id.value },
@@ -97,7 +101,7 @@ export class OutsideChanges implements PendingJobsPort {
     }
   }
 
-  async lineChanged(lineId: LineId): Promise<void> {
+  async lineChanged(lineId: LineId, stopping?: AbortSignal): Promise<void> {
     const patterns = await this.patterns.ofLine(lineId, 'skip');
     const following = patterns.filter(
       (each) => each.takesOutsideChange || each.waitsOnOutsideChange,
@@ -105,6 +109,10 @@ export class OutsideChanges implements PendingJobsPort {
     const lives = new Map<string, StationLive>();
 
     for (const pattern of following) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       const stationId = pattern.waitsOnOutsideChange
         ? pattern.searchedStation
         : pattern.mainStation;

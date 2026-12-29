@@ -1,4 +1,5 @@
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
+import { readsChangedPaths } from '@integrations/domain/services/changed-path-reads';
 import {
   personlessCallDenial,
   unofferedTool,
@@ -24,6 +25,8 @@ import type {
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import type { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
+import { addressWithoutPassword } from '@shared-kernel/domain/address-without-password';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
@@ -52,6 +55,8 @@ interface HookFields {
   readonly key: HookKey;
   readonly event: HookEvent;
   readonly match: HookMatch;
+  // Its condition as it is written.
+  readonly when: string | null;
   readonly steps: readonly HookStep[];
   readonly signing: HookSigning | null;
   readonly failure: HookOnFailure;
@@ -60,6 +65,8 @@ interface HookFields {
 }
 
 export interface StepEnded {
+  // Why the hook was asked although its condition was not met.
+  readonly askedBecause: string | null;
   readonly denyReason: string | null;
   readonly failedBecause: string | null;
 }
@@ -67,6 +74,11 @@ export interface StepEnded {
 export interface StepFailed {
   readonly step: HookStepName;
   readonly code: HookFailureCode;
+}
+
+export interface StepTarget {
+  readonly kind: HookStep['kind'];
+  readonly target: string | null;
 }
 
 export type HookRequestOrigin = 'spotlight' | 'network';
@@ -87,6 +99,9 @@ export const SET_BY_SPOTLIGHT_REASON =
 
 export const isSetBySpotlight = (header: string): boolean =>
   SET_BY_SPOTLIGHT.test(header);
+
+export const MUST_BE_HTTPS =
+  'must be https unless sent from the team’s network';
 
 const SHORTEST_TIMEOUT = 1;
 
@@ -110,7 +125,7 @@ const guardStep = (step: HookStep, index: number): void => {
   ) {
     throw new InvalidHookError(
       at('steps', index, 'request', 'url'),
-      'must be https unless sent from the team’s network',
+      MUST_BE_HTTPS,
     );
   }
 
@@ -231,6 +246,11 @@ export class Hook {
     return this.fields.failure === 'block';
   }
 
+  /** Whether it is asked although its condition did not say whether it applies. */
+  get isAskedInDoubt(): boolean {
+    return this.blocks;
+  }
+
   get signing(): HookSigning | null {
     return this.fields.signing;
   }
@@ -264,6 +284,15 @@ export class Hook {
     return this.fields.match.matches(task, event);
   }
 
+  /** Whether its condition, which does not hold for the paths it is told of, may hold for one that is left out. */
+  mayHoldForMore(event: HookEventFacts): boolean {
+    return (
+      event.toldPaths?.complete === false &&
+      this.fields.when !== null &&
+      readsChangedPaths(this.fields.when)
+    );
+  }
+
   startFailure(
     step: HookStepName,
     at: {
@@ -291,6 +320,22 @@ export class Hook {
     return this.fields.steps.some(
       (step) => step.kind === 'request' && step.fromNetwork,
     );
+  }
+
+  /** What a step goes to as far as the hook says it: its tool or its address, or null where an expression writes the address. */
+  targetOf(name: HookStepName): StepTarget | null {
+    const step = this.fields.steps.find((each) => each.name.equals(name));
+
+    if (!step) {
+      return null;
+    }
+
+    return step.kind === 'call'
+      ? { kind: 'call', target: step.tool.value }
+      : {
+          kind: 'request',
+          target: step.url && addressWithoutPassword(step.url.href),
+        };
   }
 
   callDenial(
@@ -335,7 +380,13 @@ export class Hook {
 
     return this.blocks
       ? HookDecision.denied(
-          `Hook ${hook} failed at step ${step.value} and blocks on failure. Reason: ${ended.failedBecause}`,
+          [
+            `Hook ${hook} failed at step ${step.value} and blocks on failure. Reason: ${ended.failedBecause}`,
+            ended.askedBecause,
+          ]
+            .filter(nonEmpty)
+            .map((each) => each.replace(/\.$/, ''))
+            .join('. '),
         )
       : HookDecision.allowed();
   }

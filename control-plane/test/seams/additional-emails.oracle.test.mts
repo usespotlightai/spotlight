@@ -4,6 +4,7 @@
 //   Ann opens her newest link, Ann removes it, Bob adds it, Bob opens his newest link    // → Bob's
 //   Cleo signs up with it, Ann opens her newest link    // → refused: it belongs to another account
 //   Ann resends the link    // → refused: less than a minute ago
+
 import { AddUserEmailCommand } from '@identity/application/commands/add-user-email.command';
 import { AddUserEmailHandler } from '@identity/application/commands/handlers/add-user-email.handler';
 import { RemoveUserEmailHandler } from '@identity/application/commands/handlers/remove-user-email.handler';
@@ -14,8 +15,14 @@ import { ResendUserEmailVerificationCommand } from '@identity/application/comman
 import { VerifyUserEmailCommand } from '@identity/application/commands/verify-user-email.command';
 import { VerificationSending } from '@identity/application/services/verification-sending.service';
 import { UserEmail } from '@identity/domain/aggregates/user-email.aggregate';
+import { EmailAlreadyVerifiedError } from '@identity/domain/exceptions/email-already-verified.error';
+import { EmailInUseError } from '@identity/domain/exceptions/email-in-use.error';
+import { EmailVerificationExpiredError } from '@identity/domain/exceptions/email-verification-expired.error';
+import { NotYourEmailError } from '@identity/domain/exceptions/not-your-email.error';
 import { UserEmailVersionConflictError } from '@identity/domain/exceptions/user-email-version-conflict.error';
+import { VerificationSentRecentlyError } from '@identity/domain/exceptions/verification-sent-recently.error';
 import type { UserEmailRepository } from '@identity/domain/repositories/user-email.repository';
+import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -174,11 +181,11 @@ const endOf = ({ now, held, mails }: Expected) => {
 const ADDRESS = 'shared@example.com';
 
 const ANSWERS = [
-  'already verified',
-  'less than a minute ago',
-  'added by another account',
-  'has expired',
-  'belongs to another',
+  [EmailAlreadyVerifiedError, 'already verified'],
+  [VerificationSentRecentlyError, 'less than a minute ago'],
+  [NotYourEmailError, 'added by another account'],
+  [EmailVerificationExpiredError, 'has expired'],
+  [EmailInUseError, 'belongs to another'],
 ] as const;
 
 class Accounts {
@@ -286,7 +293,9 @@ class Accounts {
 
       return answer === null || answer === false ? 'nothing there' : 'done';
     } catch (error) {
-      const said = ANSWERS.find((each) => String(error).includes(each));
+      const refusal =
+        error instanceof TranslatedDomainError ? error.refusal : error;
+      const said = ANSWERS.find(([type]) => refusal instanceof type)?.[1];
 
       if (said === undefined) {
         throw error;

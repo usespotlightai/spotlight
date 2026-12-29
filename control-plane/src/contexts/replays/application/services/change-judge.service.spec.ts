@@ -13,7 +13,10 @@ import {
 } from '@replays/application/ports/session-outcomes';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { ChangeJudge } from '@replays/application/services/change-judge.service';
-import { FakeInsights } from '@replays/application/services/replays.fake-spec';
+import {
+  CLOCK,
+  FakeInsights,
+} from '@replays/application/services/replays.fake-spec';
 import type { Verdict } from '@replays/domain/services/grounded-verdict';
 import type { JudgedHunk } from '@replays/domain/services/judge-evidence';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
@@ -124,6 +127,7 @@ const judging = async (
         },
       },
       new FakeInsights(),
+      CLOCK,
     ),
     {
       judge: async (request) => {
@@ -139,6 +143,7 @@ const judging = async (
               guidance: options.guidance ?? null,
             };
       },
+      withdraw: async () => true,
       roundOf: (session) => (session.key === 'mine' ? ROUND : null),
     },
   );

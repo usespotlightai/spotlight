@@ -1,3 +1,4 @@
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -18,15 +19,125 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
+import { NotOnTheTeamAskedError } from '@work/domain/exceptions/not-on-the-team-asked.error';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
+
+describe('a question for somebody who cannot act on the team', () => {
+  const without = TeamActors.of([PEOPLE.maya, PEOPLE.ola]);
+  const asked = (): Task =>
+    opened('spec').askedAbout(
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Which queue should I drain?'),
+        at: START,
+        voice: Voice.station(),
+      },
+      null,
+    );
+  const answeredBy = (person: UserId, task = asked()): Task =>
+    task.answerAs({ ...actingAs(person), actors: without }, openFrom(task), {
+      line: LINE,
+      body: TaskNoteBody.of('The upload queue.'),
+      at: START,
+      voice: Voice.person(person),
+    });
+
+  it('gives the task to the colleague who answers for somebody who cannot act on the team', () => {
+    const answered = answeredBy(PEOPLE.maya);
+
+    expect(answered.awaitingReview).toBe(false);
+    expect(answered.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(answered)).toBe(true);
+  });
+
+  const heardFromOutside = (
+    task: Task,
+    voice = Voice.world(PEOPLE.maya),
+  ): Task | null =>
+    task.reactTo(
+      {
+        kind: 'answers',
+        to: openFrom(task),
+        aside: null,
+        line: LINE,
+        body: TaskNoteBody.of('The upload queue.'),
+        anchor: null,
+      },
+      {
+        at: START,
+        voice,
+        fromOutside: false,
+        members: TEAM,
+        actors: without,
+        attachments: [],
+        ranksAtDestination: [],
+      },
+    );
+
+  it('gives the task to the colleague who answers from outside, and leaves it with who holds it while it is on hold', () => {
+    const turn = RunId.of('run_turn');
+    const held = opened('implementation')
+      .assignRun(RunId.of('run_line'), LINE)
+      .heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: TEAM,
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Use a bounded queue.'),
+          at: START,
+          voice: Voice.person(PEOPLE.leon),
+        },
+        stationAt('implementation').id,
+        actingAs(PEOPLE.leon),
+      )
+      .assignRun(turn, LINE)
+      .putToAPerson(turn, {
+        line: LINE,
+        body: TaskNoteBody.of('Which queue should I drain?'),
+        at: START,
+        voice: Voice.station(turn),
+      });
+    // What the world says is kept beside the held work. What a person says in their own voice answers it.
+    const kept = heardFromOutside(held);
+    const answered = heardFromOutside(held, Voice.person(PEOPLE.maya));
+
+    expect(heardFromOutside(asked())?.assignee).toEqual(PEOPLE.maya);
+    expect([kept?.awaitingReview, answered?.awaitingReview]).toEqual([
+      true,
+      false,
+    ]);
+
+    for (const heard of [kept, answered]) {
+      expect(itemAt(heard?.notes ?? [], held.notes.length)?.body.value).toBe(
+        'The upload queue.',
+      );
+      expect(heard?.onHold).toBe(true);
+      expect(heard?.assignee).toEqual(PEOPLE.leon);
+      expect(heard && loadable(heard)).toBe(true);
+    }
+  });
+
+  it('tells an admin off the team that it is for the team, not for the assignee', () => {
+    expect(() => answeredBy(PEOPLE.ola)).toThrow(NotOnTheTeamAskedError);
+  });
+});
 
 describe('a task held by one person whose turn asks another person', () => {
   const heldByMaya = (): Task =>
@@ -105,6 +216,7 @@ describe('a task held by one person whose turn asks another person', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('asked');
     expect(
@@ -115,6 +227,7 @@ describe('a task held by one person whose turn asks another person', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('assignee');
     expect(
@@ -125,6 +238,7 @@ describe('a task held by one person whose turn asks another person', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('following');
   });
@@ -296,6 +410,7 @@ describe('a task held by one person whose turn asks another person', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('asked');
     expect(approved.assignee).toEqual(PEOPLE.maya);
@@ -361,6 +476,7 @@ describe('a turn that asks again after a question was answered in words', () => 
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('asked');
     expect(approved.openAsk?.approval?.status).toBe('approved');
@@ -484,6 +600,7 @@ describe('a turn that asks again after a question was answered in words', () => 
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('asked');
     expect(connected?.openAsk?.connectionAsk?.met).toBe(true);
@@ -519,6 +636,7 @@ describe('a task unassigned while its turn asks a person on its team', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe('team');
   });
@@ -545,5 +663,224 @@ describe('a task unassigned while its turn asks a person on its team', () => {
 
     expect(answered.assignee).toEqual(PEOPLE.leon);
     expect(loadable(answered)).toBe(true);
+  });
+});
+
+describe('what an answer reads', () => {
+  const run = RunId.of('run_turn');
+  const minute = (minutes: number) =>
+    new Date(START.getTime() + minutes * 60_000);
+  const said = (body: string, voice: Voice, at: Date) => ({
+    line: LINE,
+    body: TaskNoteBody.of(body),
+    at,
+    voice,
+  });
+  const working = () => opened('implementation').assignRun(run, LINE);
+  const askedAt = (task: Task, minutes: number) =>
+    task.putToAPerson(
+      run,
+      said('Which queue?', Voice.station(run), minute(minutes)),
+    );
+  const answeredBy = (task: Task, by: UserId, minutes: number) =>
+    task.answerAs(
+      actingAs(by),
+      openFrom(task),
+      said('The main one.', Voice.person(by), minute(minutes)),
+    );
+  const heardFrom = (task: Task, voice: Voice, minutes: number): Task => {
+    const heard = task.reactTo(
+      {
+        kind: 'answers',
+        to: openFrom(task),
+        aside: null,
+        line: LINE,
+        body: TaskNoteBody.of('The main one.'),
+        anchor: null,
+      },
+      {
+        at: minute(minutes),
+        voice,
+        fromOutside: false,
+        members: TEAM,
+        attachments: [],
+        ranksAtDestination: [],
+      },
+    );
+
+    if (!heard) {
+      throw new Error('the task did not take the message');
+    }
+
+    return heard;
+  };
+  const readTimes = (task: Task) =>
+    task.notes
+      .filter((note) => note.kind === 'asked')
+      .map((note) => note.readAt);
+
+  it('is every question asked so far, whoever answers, at the time of the answer', () => {
+    const answered = answeredBy(askedAt(working(), 1), PEOPLE.leon, 2);
+
+    expect(readTimes(answered)).toEqual([minute(2)]);
+    expect(
+      answered.notes.find((note) => note.kind === 'asked')?.readBy,
+    ).toEqual(PEOPLE.leon);
+    expect(answered.hasUnreadAsk).toBe(false);
+  });
+
+  it('is not the question asked after it, and not again what was read before', () => {
+    const again = askedAt(answeredBy(askedAt(working(), 1), PEOPLE.leon, 2), 3);
+
+    expect(readTimes(again)).toEqual([minute(2), null]);
+    expect(again.hasUnreadAsk).toBe(true);
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      minute(2),
+      minute(4),
+    ]);
+  });
+
+  it('is also an earlier question that a server of the last version left unread', () => {
+    const answered = answeredBy(askedAt(working(), 1), PEOPLE.leon, 2);
+    const leftUnread = Task.rehydrate({
+      ...answered,
+      notes: answered.notes.map((note) =>
+        note.kind === 'asked' ? note.unreadAgain() : note,
+      ),
+    });
+    const again = askedAt(leftUnread, 3);
+
+    expect(readTimes(again)).toEqual([null, null]);
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      minute(4),
+      minute(4),
+    ]);
+  });
+
+  it('is the question that an agent, a rule of the line or a correction answers', () => {
+    const juno = SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' });
+    const asked = askedAt(working().handedTo(juno, minute(0)), 1);
+    const byJuno = asked.answeredByAgent(
+      said('The main one.', Voice.agent(juno), minute(2)),
+    );
+    const corrected = askedAt(byJuno, 3).corrected(
+      said('No, the other one.', Voice.person(PEOPLE.leon), minute(4)),
+      actingAs(PEOPLE.leon),
+      TEAM,
+    );
+    const readers = (task: Task) =>
+      task.notes
+        .filter((note) => note.kind === 'asked')
+        .map((note) => [note.readAt, note.readBy]);
+
+    expect(readers(byJuno)).toEqual([[minute(2), null]]);
+    expect(readers(heardFrom(asked, Voice.station(), 2))).toEqual([
+      [minute(2), null],
+    ]);
+    expect(readers(corrected)).toEqual([
+      [minute(2), null],
+      [minute(4), PEOPLE.leon],
+    ]);
+  });
+
+  it('is the question that a message to the run answers', () => {
+    const answered = askedAt(working(), 1).receiveMessage(
+      run,
+      said('The main one.', Voice.person(PEOPLE.leon), minute(2)),
+      stationAt('implementation').id,
+      actingAs(PEOPLE.leon),
+    );
+
+    expect(readTimes(answered)).toEqual([minute(2)]);
+  });
+
+  it('is the question that a colleague answers from another tool', () => {
+    const answered = heardFrom(
+      askedAt(working(), 1),
+      Voice.person(PEOPLE.maya),
+      2,
+    );
+
+    expect(answered.assignee).toEqual(PEOPLE.leon);
+    expect(readTimes(answered)).toEqual([minute(2)]);
+  });
+
+  it('is the approval that was decided and the account that was connected', () => {
+    const approval = askingApproval(working(), run, PEOPLE.leon, minute(1));
+    const decided = approval.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(approval),
+      said('Go ahead.', Voice.person(PEOPLE.leon), minute(2)),
+      'approved',
+    );
+    const connected = working()
+      .askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run), minute(1)),
+        connectionOf(PEOPLE.leon),
+      )
+      .task.connectionMade(TEAM_ID, LINEAR, PEOPLE.leon, {
+        line: LINE,
+        at: minute(2),
+      });
+
+    expect(readTimes(decided)).toEqual([minute(2)]);
+    expect(connected && readTimes(connected)).toEqual([minute(2)]);
+  });
+
+  it('is not a question of an earlier conversation that was closed without an answer', () => {
+    const asked = askedAt(working(), 1);
+    const closed = asked.resolveAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      said('Not needed.', Voice.person(PEOPLE.leon), minute(2)),
+    );
+    const again = closed.askedAbout(
+      said('Which host?', Voice.station(), minute(3)),
+      closed.currentRunId,
+    );
+
+    expect(readTimes(answeredBy(again, PEOPLE.leon, 4))).toEqual([
+      null,
+      minute(4),
+    ]);
+  });
+
+  it('is nothing for a message kept aside while a person holds the task', () => {
+    const held = askedAt(
+      opened('implementation')
+        .assignRun(RunId.of('run_line'), LINE)
+        .heldOnMessage(
+          null,
+          {
+            id: HoldId.of('hold_1'),
+            members: TEAM,
+            line: LINE,
+            currentRunStarted: true,
+            at: START,
+          },
+          said('Use a bounded queue.', Voice.person(PEOPLE.leon), START),
+          stationAt('implementation').id,
+          actingAs(PEOPLE.leon),
+        )
+        .assignRun(run, LINE),
+      1,
+    );
+
+    expect(readTimes(heardFrom(held, Voice.world(), 2))).toEqual([null]);
+    expect(readTimes(answeredBy(held, PEOPLE.leon, 2))).toEqual([minute(2)]);
+  });
+
+  it('is nothing for a message kept while an approval waits, and for a conversation closed without an answer', () => {
+    const approval = askingApproval(working(), run, PEOPLE.leon, minute(1));
+    const kept = heardFrom(approval, Voice.world(), 2);
+    const resolved = askedAt(working(), 1).resolveAs(
+      actingAs(PEOPLE.leon),
+      openFrom(askedAt(working(), 1)),
+      said('Not needed.', Voice.person(PEOPLE.leon), minute(2)),
+    );
+
+    expect(readTimes(kept)).toEqual([null]);
+    expect(readTimes(resolved)).toEqual([null]);
   });
 });

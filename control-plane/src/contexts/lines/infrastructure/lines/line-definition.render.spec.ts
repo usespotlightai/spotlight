@@ -241,11 +241,25 @@ describe('renderLine', () => {
       monthlyCeiling: _sized,
       canaryMonthlyCeiling: _perSearches,
       ceiling: _perPlan,
+      keep: _nothing,
       ...defaults
     } = LineSearchPolicy.DEFAULT.toPrimitives();
 
     expect(rendered({ search: {} }).search).toEqual(defaults);
     expect(compileLine(definition).ok).toBe(true);
+  });
+
+  it('renders the fields a search keeps where they are set, and an empty list only on a station, which keeps nothing its line does', () => {
+    const definition = rendered({
+      search: { keep: ['model', 'harness'] },
+      ...withBuild({ search: { keep: [] } }),
+    });
+
+    expect(definition.search?.keep).toEqual(['harness', 'model']);
+    expect(definition.stations[1]?.search).toEqual({ keep: [] });
+    expect(rendered({ search: { keep: [] } }).search).not.toHaveProperty(
+      'keep',
+    );
   });
 
   it('renders a canary window as it is written, also where it is as long as the default', () => {

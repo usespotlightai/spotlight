@@ -4,9 +4,7 @@ export class OidcTrustAlreadyExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(readonly key: string) {
-    super(
-      `An OIDC trust with key ${key} already exists. Please choose another key.`,
-    );
+    super(`An OIDC trust with key ${key} already exists. Choose another key.`);
     this.name = 'OidcTrustAlreadyExistsError';
   }
 }

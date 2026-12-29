@@ -1,5 +1,6 @@
 import { SEARCH_OBJECTIVES as STATION_SEARCH_OBJECTIVES } from '@lines/domain/value-objects/search-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 
 export type AlertMeasureView =
   | 'sent_back_rate'
@@ -56,6 +57,7 @@ export interface SearchPolicyView {
   readonly catastropheMargin: number;
   readonly gateTasks: number;
   readonly gateWaitDays: number;
+  readonly keep: readonly SearchableField[];
 }
 
 export interface StationAlertView {

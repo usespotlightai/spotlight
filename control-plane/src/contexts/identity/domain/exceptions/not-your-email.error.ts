@@ -3,9 +3,9 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 export class NotYourEmailError extends DomainError {
   readonly kind = 'not-allowed' as const;
 
-  constructor(email: string) {
+  constructor() {
     super(
-      `${email} was added by another account. Please sign in as that account to verify it.`,
+      'This link is for another account. Sign in to that account to verify the email address.',
     );
     this.name = 'NotYourEmailError';
   }

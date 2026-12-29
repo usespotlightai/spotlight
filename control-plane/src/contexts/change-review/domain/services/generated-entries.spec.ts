@@ -130,20 +130,29 @@ describe('generatedEntries', () => {
     expect(ready().checkSteps(ready().entries())).toEqual([
       {
         id: 'whole',
+        startsOver: true,
         hunks: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
         stopsOnFailure: true,
         runsSetup: true,
       },
-      { id: 'c1.l1', hunks: ['h1'], stopsOnFailure: false, runsSetup: false },
+      {
+        id: 'c1.l1',
+        startsOver: true,
+        hunks: ['h1'],
+        stopsOnFailure: false,
+        runsSetup: false,
+      },
       {
         id: 'c1.l2',
-        hunks: ['h1', 'h2', 'h3', 'h4'],
+        startsOver: false,
+        hunks: ['h2', 'h3', 'h4'],
         stopsOnFailure: false,
         runsSetup: false,
       },
       {
         id: 'c1.l3',
-        hunks: ['h1', 'h2', 'h3', 'h4', 'h5'],
+        startsOver: false,
+        hunks: ['h5'],
         stopsOnFailure: false,
         runsSetup: false,
       },

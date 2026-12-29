@@ -5,6 +5,7 @@ import {
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { KeyOverlay } from '@platform/storage/key-overlay';
 import type { S3Clients } from '@platform/storage/s3-clients';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -110,6 +111,27 @@ const sent = (send: { mock: { calls: [Command][] } }) =>
   });
 
 describe('S3AttachmentStore', () => {
+  describe('discard', () => {
+    it('deletes the stored files, and is safe to repeat', async () => {
+      const { send, store } = bucketWith([STORED], [notThere()]);
+
+      await store.discard(WORKSPACE, [AttachmentId.of('file_1')]);
+      await store.discard(WORKSPACE, []);
+
+      expect(sent(send)).toContainEqual(['DeleteObjectCommand', STORED]);
+    });
+
+    it('leaves a file it only reads from another prefix', async () => {
+      const { send, store } = bucketWith([STORED], [], 'preview/');
+
+      await store.discard(WORKSPACE, [AttachmentId.of('file_1')]);
+
+      expect(sent(send).map(([name]) => name)).not.toContain(
+        'DeleteObjectCommand',
+      );
+    });
+  });
+
   describe('received', () => {
     it('reads an attachment already stored under its workspace without touching pending', async () => {
       const { send, store } = bucketWith([STORED, PENDING]);
@@ -315,6 +337,27 @@ describe('S3AttachmentStore', () => {
 
       expect(send).not.toHaveBeenCalled();
     });
+  });
+
+  it('signs an upload for the address that its sender can reach', async () => {
+    const signer = partial<S3Client>({});
+    const machineSigner = partial<S3Client>({});
+    const store = new S3AttachmentStore(
+      partial<S3Clients>({
+        bucket: 'files',
+        keys: KeyOverlay.of(undefined),
+        signer,
+        machineSigner,
+      }),
+    );
+
+    vi.mocked(getSignedUrl).mockClear();
+    await store.grant(WORKSPACE, RunId.of('run_1'), FILE);
+    await store.grant(WORKSPACE, UserId.of('user_ada'), FILE);
+
+    const [byRun, byPerson] = vi.mocked(getSignedUrl).mock.calls;
+    expect(byRun[0]).toBe(machineSigner);
+    expect(byPerson[0]).toBe(signer);
   });
 
   describe('under a key prefix', () => {

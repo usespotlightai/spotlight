@@ -33,6 +33,15 @@ func TestTellsTheAgentWhichServersStillRunAndWhichStopped(t *testing.T) {
 	}
 }
 
+func TestSaysThatTheCommandOfAServerWasNotKept(t *testing.T) {
+	note := serversNote([]KeptServer{keptServer(6006, "Docs", false)})
+
+	want := "stopped: Docs on port 6006 (command not kept, for example because it was too long, in /workspace/web)."
+	if !strings.Contains(note, want) {
+		t.Errorf("the note lacks %q:\n%s", want, note)
+	}
+}
+
 func TestSaysNothingOfServersInASandboxThatKeptNone(t *testing.T) {
 	if note := serversNote(nil); note != "" {
 		t.Errorf("note %q", note)

@@ -151,7 +151,7 @@ export const Accepted: Story = {
   args: { memory: { ...PROPOSED, state: 'accepted', pullRequest: null } },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/is writing it into the memory pull request/),
+      await canvas.findByText(/Adding this change to the memory pull request/),
     ).toBeVisible();
   },
 };
@@ -171,7 +171,7 @@ export const CannotWriteTheFile: Story = {
   },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/cannot write to its memory folder/),
+      await canvas.findByText(/can’t write to the memory folder/),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Copy memory 1 as HCL' }),

@@ -1,3 +1,8 @@
+import type {
+  ApprovalDecision,
+  ApprovalEdits,
+} from '@work/domain/value-objects/approval.vo';
+
 export class StartChatCommand {
   constructor(
     readonly teamId: string,
@@ -10,6 +15,22 @@ export class StartChatCommand {
     readonly attachments: readonly string[] = [],
     readonly traces: readonly string[] = [],
     readonly targetStation: string | null = null,
+    readonly agentId: string | null = null,
+    readonly timeZone: string | null = null,
+  ) {}
+}
+
+// Starts the thread of a message in an agent's main chat, or writes in the one that is there.
+export class ReplyInThreadCommand {
+  constructor(
+    readonly teamId: string,
+    readonly agentId: string,
+    readonly startedFrom: number,
+    readonly by: string,
+    readonly body: string,
+    readonly attachments: readonly string[] = [],
+    readonly timeZone: string | null = null,
+    readonly messageId: string | null = null,
   ) {}
 }
 
@@ -24,6 +45,7 @@ export class SendChatMessageCommand {
     readonly model?: string | null,
     readonly effort?: string | null,
     readonly messageId: string | null = null,
+    readonly timeZone: string | null = null,
   ) {}
 }
 
@@ -50,6 +72,7 @@ export class DismissProposalCommand {
     readonly chatId: string,
     readonly position: number,
     readonly dismissedBy: string,
+    readonly because: string | null = null,
   ) {}
 }
 
@@ -59,6 +82,18 @@ export class RestoreProposalCommand {
     readonly chatId: string,
     readonly position: number,
     readonly restoredBy: string,
+  ) {}
+}
+
+export class DecideChatApprovalCommand {
+  constructor(
+    readonly teamId: string,
+    readonly chatId: string,
+    readonly position: number,
+    readonly decidedBy: string,
+    readonly decision: ApprovalDecision,
+    readonly reason: string,
+    readonly edits: ApprovalEdits | null,
   ) {}
 }
 

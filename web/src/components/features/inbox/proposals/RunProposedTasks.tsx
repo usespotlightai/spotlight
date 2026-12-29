@@ -35,7 +35,7 @@ export function RunProposedTasks({
   waits,
 }: RunProposedTasksProps) {
   const [open, setOpen] = useState(true);
-  const own = useProposalWaits();
+  const own = useProposalWaits(taskId);
   const query = useTaskProposals(teamId, taskId);
   const all = query.data ?? [];
   const proposals = ofRun(all, runId);

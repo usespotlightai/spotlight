@@ -14,6 +14,7 @@ import {
 } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import { WorkingCopyArchiveVersionConflictError } from '@runs/domain/exceptions/working-copy-archive-version-conflict.error';
 import type { WorkingCopyArchiveRepository } from '@runs/domain/repositories/working-copy-archive.repository';
+import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -24,10 +25,11 @@ const PASS_BUDGET_MS = 20_000;
 
 const factsOf = (
   due: ArchiveDue,
-  holders: ReadonlyMap<string, HolderState | null>,
+  holder: HolderState | null,
 ): ArchiveFacts => ({
-  holder: holders.get(due.workingCopyKey.value) ?? null,
+  holder,
   supersededAt: due.supersededAt,
+  olderStored: due.olderStored,
   lastStartedFromAt: due.lastStartedFromAt,
   pinned: due.pinned,
 });
@@ -67,13 +69,9 @@ export class RemoveReleasedArchives {
     due: readonly ArchiveDue[],
     now: Date,
   ): Promise<void> {
-    const holders = await this.holders.stateOf(
-      due.map((each) => each.workingCopyKey),
-    );
-
     for (const each of due) {
       try {
-        const removed = await this.removed(each, holders, now);
+        const removed = await this.removed(each, now);
 
         if (removed) {
           await this.removeStored(removed);
@@ -88,7 +86,6 @@ export class RemoveReleasedArchives {
 
   private async removed(
     due: ArchiveDue,
-    holders: ReadonlyMap<string, HolderState | null>,
     now: Date,
   ): Promise<WorkingCopyArchive | null> {
     const found = await this.archives.find(due.id);
@@ -100,7 +97,10 @@ export class RemoveReleasedArchives {
     return this.locks.removing(found.workspaceId, async () => {
       const archive = await this.archives.find(due.id);
       const references = await this.references.of(due.id);
-      const facts = references && factsOf(references, holders);
+      // Read last, not once for the page: a task opened again since then keeps its archive.
+      const facts =
+        references &&
+        factsOf(references, await this.holderOf(references.workingCopyKey));
 
       if (!archive || !facts || !archive.removableAt(now, facts)) {
         return null;
@@ -119,6 +119,10 @@ export class RemoveReleasedArchives {
 
       return archive;
     });
+  }
+
+  private async holderOf(key: WorkingCopyKey): Promise<HolderState | null> {
+    return (await this.holders.stateOf([key])).get(key.value) ?? null;
   }
 
   private async removeStored(archive: WorkingCopyArchive): Promise<void> {

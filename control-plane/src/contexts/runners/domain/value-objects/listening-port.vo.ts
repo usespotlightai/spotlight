@@ -1,8 +1,7 @@
 import { InvalidListeningPortError } from '@runners/domain/exceptions/invalid-listening-port.error';
+import { ServerCommand } from '@runners/domain/value-objects/server-command.vo';
 
 const MAX_TEXT = 512;
-
-const MAX_ARGUMENTS = 64;
 
 const MAX_TITLE = 120;
 
@@ -19,12 +18,21 @@ const bounded = (field: string, value: string): string => {
   return trimmed;
 };
 
+export interface ListeningPortFacts {
+  readonly port: number;
+  readonly address: string;
+  readonly process: string;
+  readonly command: readonly string[];
+  readonly cwd: string;
+  readonly title?: string | null;
+}
+
 export class ListeningPort {
   private constructor(
     readonly port: number,
     readonly address: string,
     readonly process: string,
-    readonly command: readonly string[],
+    readonly command: ServerCommand,
     readonly cwd: string,
     readonly title: string | null,
   ) {}
@@ -44,22 +52,30 @@ export class ListeningPort {
     return port;
   }
 
-  static of(input: {
-    port: number;
-    address: string;
-    process: string;
-    command: readonly string[];
-    cwd: string;
-    title?: string | null;
-  }): ListeningPort {
-    ListeningPort.numberOf(input.port);
+  static of(
+    input: ListeningPortFacts & { readonly commandDigest?: string | null },
+  ): ListeningPort {
+    return ListeningPort.running(
+      input,
+      ServerCommand.of(input.command, input.commandDigest ?? null),
+    );
+  }
 
-    if (input.command.length > MAX_ARGUMENTS) {
-      throw new InvalidListeningPortError(
-        'command',
-        `has more than ${MAX_ARGUMENTS} arguments`,
-      );
-    }
+  static reported(
+    input: ListeningPortFacts,
+    sha256: (text: string) => string,
+  ): ListeningPort {
+    return ListeningPort.running(
+      input,
+      ServerCommand.reported(input.command, sha256),
+    );
+  }
+
+  private static running(
+    input: ListeningPortFacts,
+    command: ServerCommand,
+  ): ListeningPort {
+    ListeningPort.numberOf(input.port);
 
     const address = bounded('address', input.address);
 
@@ -81,9 +97,20 @@ export class ListeningPort {
       input.port,
       address,
       bounded('process', input.process),
-      input.command.map((each) => bounded('command', each)),
+      command,
       bounded('cwd', input.cwd),
       title,
+    );
+  }
+
+  startedWith(command: ServerCommand): ListeningPort {
+    return new ListeningPort(
+      this.port,
+      this.address,
+      this.process,
+      command,
+      this.cwd,
+      this.title,
     );
   }
 
@@ -94,8 +121,7 @@ export class ListeningPort {
       this.process === other.process &&
       this.cwd === other.cwd &&
       this.title === other.title &&
-      this.command.length === other.command.length &&
-      this.command.every((each, at) => each === other.command[at])
+      this.command.equals(other.command)
     );
   }
 }

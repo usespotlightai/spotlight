@@ -26,13 +26,23 @@ export const newestMatching = (
     return { found: true, item: newest };
   }
 
+  if (versions.length === 0) {
+    return {
+      found: false,
+      because: `Catalog has no ${kind} named ${name.value}.`,
+    };
+  }
+
+  const available = versions.map((each) => each.metadata.version);
+  const ceiling = constraint.majorCeilingBelow(available);
+  const hint = ceiling
+    ? `. In Spotlight, ${ceiling.written} accepts versions below ${ceiling.below.value} only. To accept later versions, use ${ceiling.instead}.`
+    : '';
+
   return {
     found: false,
-    because:
-      versions.length === 0
-        ? `Catalog has no ${kind} named ${name.value}.`
-        : `No version of catalog ${kind} ${name.value} matches ${constraint.value}. Available versions: ${versions
-            .map((each) => each.metadata.version.value)
-            .join(', ')}`,
+    because: `No version of catalog ${kind} ${name.value} matches ${constraint.value}. Available versions: ${available
+      .map((each) => each.value)
+      .join(', ')}${hint}`,
   };
 };

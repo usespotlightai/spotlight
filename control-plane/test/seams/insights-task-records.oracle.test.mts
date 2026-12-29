@@ -1,4 +1,4 @@
-// What Insights keeps of a task: how it opened, what it asked, what people did and what failed. Each comes from its
+// What Insights keeps of a task: how it opened, what it asked, what an agent answered, what people did and what failed. Each comes from its
 // own event, in any order and more than once, and the task or its team can be deleted in between.
 //
 //   sent back at 12, accepted at 11  // → accepted, sent back
@@ -62,6 +62,7 @@ const HEARD = {
 const EVENTS = [
   'opened at 9',
   'asked at 10',
+  'an agent answered at 10:30',
   'accepted at 11',
   'sent back at 12',
   'failed at 10',
@@ -88,7 +89,7 @@ oracleProperty({
   id: 'insights-task-records',
   law: {
     statement:
-      'Insights keeps how a task opened, and each thing it asked, a person did or that failed, once and the oldest first, whatever order it hears of them in. Once it hears that the task or its team is deleted, it keeps nothing of the task, also when it hears more afterwards. How a task opened can be the last it hears. It announces once that it learned how the task opened, and marks the task itself deleted once it knows that its team is. Hearing something again saves nothing.',
+      'Insights keeps how a task opened, and each thing it asked, an agent answered, a person did or that failed, once and the oldest first, whatever order it hears of them in. Once it hears that the task or its team is deleted, it keeps nothing of the task, also when it hears more afterwards. How a task opened can be the last it hears. It announces once that it learned how the task opened, and marks the task itself deleted once it knows that its team is. Hearing something again saves nothing.',
     authority:
       "task-actions.aggregate.spec.ts: 'keeps asks and actions in time order, however they are received', and 'keeps each ask and action once, however often it is received'. task-failures.aggregate.spec.ts: 'keeps every raise and repeat, the oldest first', and 'keeps a failure received twice once'. record-run-memories.service.spec.ts: 'keeps nothing for a task that was deleted, and lets go of what it stored'.",
     limits:
@@ -98,6 +99,7 @@ oracleProperty({
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.recordOpen',
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.recordAction',
     'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.asked',
+    'src/contexts/insights/domain/aggregates/task-actions.aggregate.ts#TaskActions.handled',
     'src/contexts/insights/domain/aggregates/task-failures.aggregate.ts#TaskFailures.raise',
     'src/contexts/insights/application/services/fact-recorder.service.ts#FactRecorder.record',
     'src/contexts/insights/application/services/fact-recorder.service.ts#FactRecorder.refuses',
@@ -123,6 +125,7 @@ oracleProperty({
           ? 1
           : 0,
       asked: kept.includes('asked at 10') ? [10] : [],
+      answeredByAgent: kept.includes('an agent answered at 10:30') ? [10] : [],
       acted: [
         ...(kept.includes('accepted at 11') ? [11] : []),
         ...(kept.includes('sent back at 12') ? [12] : []),
@@ -165,7 +168,20 @@ oracleProperty({
     const hears: Readonly<Record<Event, () => Promise<void>>> = {
       'opened at 9': () => acting.opened({ ...HEARD, by: null, at: hour(9) }),
       'asked at 10': () =>
-        acting.asked({ ...HEARD, drivenByAPerson: false, at: hour(10) }),
+        acting.asked({
+          ...HEARD,
+          drivenByAPerson: false,
+          runAsked: true,
+          runId: 'run_1',
+          agentFirst: true,
+          at: hour(10),
+        }),
+      'an agent answered at 10:30': () =>
+        acting.answeredByAgent({
+          ...HEARD,
+          askedAt: hour(10),
+          at: new Date(+new Date(hour(10)) + 30 * 60_000).toISOString(),
+        }),
       'accepted at 11': () => acted('accepted', 11),
       'sent back at 12': () => acted('sent-back', 12),
       'failed at 10': () => failed(10),
@@ -194,6 +210,11 @@ oracleProperty({
         (each) => each === 'task-actions.opening-recorded',
       ).length,
       asked: hours(actions?.asks),
+      answeredByAgent: hours(
+        actions?.questionHandlings.flatMap((each) =>
+          each.answeredAt ? [{ at: each.answeredAt }] : [],
+        ),
+      ),
       acted: hours(actions?.actions),
       failed: hours((await failures.of(TASK))?.occurrences),
     });

@@ -2373,6 +2373,58 @@ describe('following maintenance through', () => {
     expect(warned).toHaveLength(1);
   });
 
+  it('ends its sweep after the pattern it is at once the process stops, and fills no slots', async () => {
+    const stopping = new AbortController();
+    const asked: string[] = [];
+    const filled: string[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
+        fixing: async () => [
+          aSearchedPattern('pattern_1', FIXED_AT),
+          aSearchedPattern('pattern_2', FIXED_AT),
+        ],
+        afterEndedSearches: async () => [],
+        filedToTasks: async () => [],
+        fixedInRevertedTasks: async () => [],
+        waitingAfterReverts: async () => [],
+        closedInTasks: async () => [],
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async ({ patternId }) => {
+          asked.push(patternId.value);
+          stopping.abort();
+          return { state: 'searching' };
+        },
+      }),
+      partial<StationConfigChecks>({}),
+      partial<LinesPort>({ all: async () => [lineFiling('line_lab', true)] }),
+      partial<PatternFiling>({
+        refusalsAskedAgain: async () => {},
+        fillSlots: async (lineId) => {
+          filled.push(lineId.value);
+        },
+      }),
+      partial<RunCountsPort>({}),
+      outcomesFake,
+      partial<PatternSignals>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+      entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
+    );
+
+    await following.processDue(stopping.signal);
+
+    expect([asked, filled]).toEqual([['pattern_1'], []]);
+  });
+
   it('asks again on its first sweep after Spotlight starts for the searches each line’s stations refused, since its rules may decide otherwise now (R11-P3-27)', async () => {
     const asked: unknown[] = [];
     let now = LATER;

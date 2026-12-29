@@ -1208,7 +1208,7 @@ describe('platform runner pool (e2e)', () => {
 
         expect(refused.status).toBe(409);
         expect(JSON.stringify(refused.body)).toContain(
-          'its own runner pool with the key spotlight',
+          'already has a runner pool named spotlight',
         );
       } finally {
         await deleteRunnersOf(db, own);
@@ -1228,7 +1228,7 @@ describe('platform runner pool (e2e)', () => {
 
         expect(refused.status).toBe(409);
         expect(JSON.stringify(refused.body)).toContain(
-          'this workspace has no platform pool, and this deployment adds none',
+          'No platform pool is configured for this workspace',
         );
         await seat.unseat();
       } finally {

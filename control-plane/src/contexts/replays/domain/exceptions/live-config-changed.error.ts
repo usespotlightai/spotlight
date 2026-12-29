@@ -4,9 +4,7 @@ export class LiveConfigChangedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'The station config changed since this search, so please search the station again.',
-    );
+    super('The station configuration has changed. Run another search.');
     this.name = 'LiveConfigChangedError';
   }
 }

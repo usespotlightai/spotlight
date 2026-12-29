@@ -37,7 +37,7 @@ export class PatternLinking implements PendingJobsPort {
   ) {}
 
   // The nightly pass over every line: duplicate patterns of corrections are merged, then the patterns whose evidence overlaps are linked.
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
 
     if (
@@ -48,6 +48,10 @@ export class PatternLinking implements PendingJobsPort {
     }
 
     for (const line of await this.lines.all()) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       try {
         await this.twins.twinsFolded(line.id);
         await this.linked(line.id);

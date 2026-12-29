@@ -21,6 +21,11 @@ export const HoldRights = {
     return HoldRights.takesTurns(hold) || hold.by.equals(person);
   },
 
+  // Only its person can end it, so nobody could once they are suspended.
+  endsWithAccessOf(hold: HeldFor, person: UserId): boolean {
+    return !HoldRights.takesTurns(hold) && hold.by.equals(person);
+  },
+
   drives(hold: Pick<HeldFor, 'chat'>, viewer: HoldViewer): boolean {
     return viewer.team.actsOnTasks && HoldRights.takesTurns(hold);
   },

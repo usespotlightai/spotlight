@@ -43,6 +43,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -141,6 +142,7 @@ const sendBacks = (): readonly TaskActedOnIntegrationEvent[] => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       },
       runSentBackAt(ENDED, at(RUNS[name].back))?.runId ?? null,
     );

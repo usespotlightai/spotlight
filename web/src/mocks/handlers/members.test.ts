@@ -56,7 +56,7 @@ describe('the mock members', () => {
     expect(
       pending.find((each) => each.email === 'dana.wright@contractors.io')
         ?.invitedBy,
-    ).toBeNull();
+    ).toMatchObject({ name: 'Tom Becker' });
     expect(
       pending.every(
         (each) => Date.parse(each.expiresAt) > Date.parse(each.invitedAt),
@@ -235,7 +235,9 @@ describe('the mock members', () => {
     });
     const again = await acceptInvite({ path: { token: 'invite_platform' } });
 
+    expect(preview).not.toHaveProperty('email');
     expect(preview).toMatchObject({
+      viewerIsInvitee: false,
       workspaceName: 'Acme',
       role: 'member',
       teamNames: ['Platform'],

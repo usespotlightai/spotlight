@@ -6,6 +6,7 @@ import { HookEventFacts } from '@integrations/domain/value-objects/hook-event-fa
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { TaskViewMapper } from '@integrations/infrastructure/acl/task-view.mapper';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -15,6 +16,8 @@ import type {
   HookDecision,
   LifecycleHooksPort,
   PlannedHookDto,
+  PullRequestHookEvent,
+  PushHookDecision,
   ReplayHookDecision,
   RunStartHookDecision,
   ToolUsedHookEvent,
@@ -38,10 +41,15 @@ const beforeFactsOf = (event: GatedHookEvent): HookEventFacts => {
     case 'pull-request.opening':
       return HookEventFacts.of({
         on: event.on,
+        pullRequest:
+          event.pullRequest === null
+            ? null
+            : PullRequestUrl.of(event.pullRequest),
         repository: Repository.of(event.repository),
         branch: event.branch,
         title: event.title,
         changed: event.changed,
+        changedComplete: event.changedComplete,
       });
   }
 };
@@ -80,6 +88,30 @@ export class LifecycleHooks implements LifecycleHooksPort {
 
   listens(teamId: string, on: BeforeHookEvent['on']): Promise<boolean> {
     return this.listening.on(TeamId.of(teamId), on);
+  }
+
+  revisionOf(
+    teamId: string,
+    on: BeforeHookEvent['on'],
+  ): Promise<string | null> {
+    return this.listening.revisionOf(TeamId.of(teamId), on);
+  }
+
+  async beforePush(
+    task: TaskViewDto,
+    instance: PullRequestHookEvent,
+    until: Date,
+  ): Promise<PushHookDecision> {
+    const decision = await this.beforeHooks.decide(
+      TaskViewMapper.toView(task),
+      beforeFactsOf(instance),
+      until,
+    );
+
+    return {
+      denial: decision.denyReason,
+      afterFailure: decision.afterFailure,
+    };
   }
 
   async before(

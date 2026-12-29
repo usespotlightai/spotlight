@@ -1,0 +1,129 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+
+export const PROPOSALS_PER_COMPLETED_TASK = 2;
+
+export type WakeUpTrust = 'internal' | 'external';
+
+type WakeUpCauseKind =
+  | 'task-tagged'
+  | 'task-asked'
+  | 'task-ended'
+  | 'team-task-ended'
+  | 'routine'
+  | 'follow-up'
+  | 'resumed';
+
+export interface WakeUpCause {
+  // Names the occurrence. Absent on messages stored before it was kept.
+  readonly key?: string;
+  readonly kind: WakeUpCauseKind;
+  readonly subject: string;
+  readonly instruction: string | null;
+  // It was due while the agent could not start work.
+  readonly late: boolean;
+  // What happened outside. Its text can come from anybody.
+  readonly happened: {
+    readonly event: string;
+    readonly facts: Readonly<Record<string, string>>;
+  } | null;
+}
+
+// Why an agent woke up by itself, as its chat keeps it.
+export class ChatWakeUp {
+  private constructor(
+    // The id the agents context knows it by.
+    readonly reference: string,
+    readonly trust: WakeUpTrust,
+    readonly causes: readonly WakeUpCause[],
+    // What it checked, when it had nothing to report. Empty when it did not say. Null when it spoke, or still works.
+    readonly quiet: string | null,
+  ) {}
+
+  static of(input: {
+    reference: string;
+    trust: WakeUpTrust;
+    causes: readonly WakeUpCause[];
+    quiet?: string | null;
+  }): ChatWakeUp {
+    if (!nonEmpty(input.reference) || input.causes.length === 0) {
+      throw new InconsistentStateError('chat wake-up', 'has no cause');
+    }
+
+    return new ChatWakeUp(
+      input.reference,
+      input.trust,
+      input.causes,
+      input.quiet ?? null,
+    );
+  }
+
+  get subject(): string {
+    return this.causes.map((each) => each.subject).join(', ');
+  }
+
+  /**
+   * The causes that the team or the agent planned. Only these can ask to always
+   * hear how it went: a task's title and question can hold text from anybody.
+   */
+  get plans(): readonly WakeUpCause[] {
+    return this.causes.filter(
+      ({ kind }) => kind === 'routine' || kind === 'follow-up',
+    );
+  }
+
+  /** The causes that are about a task. */
+  get overTasks(): readonly WakeUpCause[] {
+    return this.causes.filter(
+      ({ kind }) =>
+        kind === 'task-tagged' ||
+        kind === 'task-asked' ||
+        kind === 'task-ended' ||
+        kind === 'team-task-ended',
+    );
+  }
+
+  // A person of the team tagged the agent on a task, and waits for its answer. Text from outside puts nobody first.
+  get answersAPerson(): boolean {
+    return (
+      !this.fromOutside &&
+      this.causes.some(({ kind }) => kind === 'task-tagged')
+    );
+  }
+
+  // A task asked it something, and is on hold until it is answered.
+  get answersAQuestion(): boolean {
+    return this.causes.some(({ kind }) => kind === 'task-asked');
+  }
+
+  /** It looks what completed tasks left behind, and has nothing else to do. */
+  get onlyLooksBack(): boolean {
+    return this.causes.every(({ kind }) => kind === 'team-task-ended');
+  }
+
+  /** How many tasks a run that only looks back may propose. */
+  get proposalsAtMost(): number {
+    return this.causes.length * PROPOSALS_PER_COMPLETED_TASK;
+  }
+
+  get isQuiet(): boolean {
+    return this.quiet !== null;
+  }
+
+  get fromOutside(): boolean {
+    return this.trust === 'external';
+  }
+
+  staysQuiet(checked: string): ChatWakeUp {
+    return new ChatWakeUp(
+      this.reference,
+      this.trust,
+      this.causes,
+      checked.trim(),
+    );
+  }
+
+  equals(other: ChatWakeUp): boolean {
+    return this.reference === other.reference;
+  }
+}

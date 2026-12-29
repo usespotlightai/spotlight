@@ -19,6 +19,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { UseToolHandler } from '@work/application/commands/handlers/use-tool.handler';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
+import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import type { ToolCallResultDto } from '@work/application/ports/integration-tool-calls.port';
 import type {
   ResolvedTool,
@@ -61,6 +62,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -347,6 +349,7 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         },
         NotePosition.of(task.notes.length - 1),
         {
@@ -371,7 +374,6 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
 
 // The refusals that a run tells apart, by the words that name them.
 const REFUSALS = {
-  'did not learn how': 'may have taken effect',
   'already used': 'used with other inputs',
   "needs a person's approval": 'waits for approval',
   'asks no person': 'asks no person',
@@ -394,6 +396,10 @@ export const usedAs = (use: ToolUsed): string =>
   ].join(', ');
 
 const outcomeOf = (error: unknown): string => {
+  if (error instanceof ToolMayHaveTakenEffectError) {
+    return 'may have taken effect';
+  }
+
   const says = error instanceof Error ? error.message : String(error);
 
   return (

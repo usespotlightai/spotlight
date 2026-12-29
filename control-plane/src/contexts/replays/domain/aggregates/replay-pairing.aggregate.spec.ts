@@ -17,6 +17,7 @@ import {
   NOW,
   pairVerdictOf,
   runOf,
+  SEARCH_ID,
   slots,
 } from '@replays/domain/replays.fake-spec';
 import {
@@ -30,12 +31,22 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
+const outsideASearch = (id: string, repeats = 1) =>
+  aReplay({
+    id,
+    count: 2,
+    repeats,
+    pairwiseReferenceId: 'baseline_1',
+    candidate: candidateOf('searched', 'candidate_proposed', JUDGE),
+  });
+
 const judging = (id: string, repeats = 1) =>
   aReplay({
     id,
     count: 2,
     repeats,
     pairwiseReferenceId: 'baseline_1',
+    searchId: SEARCH_ID,
     candidate: candidateOf('searched', 'candidate_proposed', JUDGE),
   });
 
@@ -106,9 +117,29 @@ describe('Replay, set side by side with its baseline', () => {
     expect(paired.entries.every((each) => each.pairing?.pending === true)).toBe(
       true,
     );
+    expect(replay.awaitedComparisons).toEqual([]);
+    expect(paired.awaitedComparisons).toEqual(
+      [0, 1].map((at) => ({
+        runId: runOf('replay_1', at),
+        otherRunId: runOf('baseline_1', at),
+      })),
+    );
     expect(paired.pairAgainst(against.asPairingReference, everyOriginal)).toBe(
       paired,
     );
+  });
+
+  it('requests none outside a search, as for a check, though it keeps the baseline it is measured against', () => {
+    const replay = concludedAll(outsideASearch('replay_1'));
+
+    expect(replay.pairs).toBe(false);
+    expect(
+      replay.pairAgainst(
+        concludedAll(baseline()).asPairingReference,
+        everyOriginal,
+      ),
+    ).toBe(replay);
+    expect(replay.pairwiseReferenceId?.value).toBe('baseline_1');
   });
 
   it('sets repeat k beside the baseline’s repeat k, else beside its first repeat', () => {

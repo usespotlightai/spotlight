@@ -9,9 +9,7 @@ export const pageLimitOf = (raw: string | undefined): number => {
     raw === undefined ? PAGE_LIMIT : /^\d+$/.test(raw) ? Number(raw) : NaN;
 
   if (!Number.isInteger(asked) || asked < 1) {
-    throw new BadRequestException(
-      'Sorry, the page limit must be a whole number above 0.',
-    );
+    throw new BadRequestException('The page limit must be a positive integer.');
   }
 
   return Math.min(asked, LONGEST_PAGE);

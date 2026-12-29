@@ -50,6 +50,8 @@ export interface HolderState {
 export interface ArchiveFacts {
   readonly holder: HolderState | null;
   readonly supersededAt: Date | null;
+  // An older completed archive of the same working copy is still stored.
+  readonly olderStored: boolean;
   readonly lastStartedFromAt: Date | null;
   readonly pinned: boolean;
 }
@@ -298,7 +300,8 @@ export class WorkingCopyArchive extends EventRecorder {
       return true;
     }
 
-    if (facts.holder.released) {
+    // A task opened again would otherwise go on from the older files that this one replaced.
+    if (facts.holder.released && !facts.olderStored) {
       const since = Math.max(
         completedAt.getTime(),
         facts.holder.changedAt.getTime(),

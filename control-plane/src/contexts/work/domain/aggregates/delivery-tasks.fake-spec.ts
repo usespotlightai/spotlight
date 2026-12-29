@@ -7,6 +7,7 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import type { ConversationViewer } from '@work/domain/services/conversation-audience';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
@@ -18,6 +19,7 @@ import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -32,15 +34,14 @@ export const PEOPLE = {
   ola: UserId.of('user_ola'),
 } as const;
 export const TEAM = TeamMembers.of([PEOPLE.leon, PEOPLE.maya]);
-export const actingAs = (
-  person: UserId,
-): { person: UserId; team: TeamStanding } => ({
+export const actingAs = (person: UserId): ConversationViewer => ({
   person,
   team: TeamStanding.of({
     seesTeam: true,
     actsOnTeam: true,
     memberOfTeam: TEAM.includes(person),
   }),
+  actors: everybodyActs,
 });
 export const LINEAR = IntegrationName.of('linear');
 

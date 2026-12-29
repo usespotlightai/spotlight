@@ -125,6 +125,7 @@ const ASPECTS = {
         catastropheMargin: 0.5,
         gateTasks: 8,
         gateWaitDays: 30,
+        keep: ['harness', 'model'],
       },
     },
     build: {
@@ -139,6 +140,7 @@ const ASPECTS = {
         repeats: 2,
         objective: 'success',
         requestsPerDay: 1,
+        keep: [],
       },
     },
   },

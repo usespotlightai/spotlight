@@ -24,7 +24,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 const timeOf = (field: string, raw: string | undefined): Date => {
   if (!nonEmpty(raw)) {
     throw new BadRequestException(
-      'Sorry, the list needs since and until as ISO 8601 times.',
+      'Provide since and until as ISO 8601 timestamps.',
     );
   }
 
@@ -41,7 +41,9 @@ const windowOf = (
   };
 
   if (window.until <= window.since) {
-    throw new BadRequestException('Sorry, until must be after since.');
+    throw new BadRequestException(
+      'The until timestamp must be later than since.',
+    );
   }
 
   return window;

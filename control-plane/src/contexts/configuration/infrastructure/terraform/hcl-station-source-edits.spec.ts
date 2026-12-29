@@ -51,6 +51,7 @@ const edited = (
 ) =>
   new HclStationSourceEdits().edited({
     file: { path: 'main.tf', content: file },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: StationKey.of('build'),
@@ -58,6 +59,11 @@ const edited = (
     candidate: { ...SEED, ...candidate },
     fields: STATION_SOURCE_FIELDS,
     configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+    madeFiles: [],
+    repositoryPaths: [
+      { path: 'main.tf', isLink: false },
+      { path: 'prompts/build.md', isLink: false },
+    ],
   });
 
 describe('HclStationSourceEdits', () => {
@@ -94,9 +100,36 @@ describe('HclStationSourceEdits', () => {
     );
   });
 
+  it('writes a change beside a prompt that Terraform computes, whichever way its accents are stored, and not beside one with another accent', async () => {
+    const computed = LINE.replace(
+      // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+      '    prompt  = file("${path.module}/prompts/build.md")\n    tools',
+      '    prompt  = local.build_prompt\n    tools',
+    );
+    const beside = (prompt: string) =>
+      edited({ prompt, model: 'opus' }, computed, {
+        ...SEED,
+        prompt: 'Pr\u00fcfe es.\n',
+      });
+
+    for (const prompt of ['Pr\u00fcfe es.\n', 'Pru\u0308fe es.\n']) {
+      const answer = await beside(prompt);
+
+      expect(answer.ok && answer.unchecked).toEqual(['prompt']);
+      expect(answer.ok && answer.files.map((each) => each.path)).toEqual([
+        'main.tf',
+      ]);
+    }
+
+    const other = await beside('Pru\u0302fe es.\n');
+
+    expect(!other.ok && other.failure.code).toBe('computed-attribute');
+  });
+
   it('writes only the fields the request may change', async () => {
     const answer = await new HclStationSourceEdits().edited({
       file: { path: 'main.tf', content: LINE },
+      teamId: 'team-core',
       teamKey: 'core',
       lineKey: LineKey.of('delivery'),
       stationKey: StationKey.of('build'),
@@ -104,9 +137,22 @@ describe('HclStationSourceEdits', () => {
       candidate: { ...SEED, model: 'opus' },
       fields: ['prompt'],
       configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
+      madeFiles: [],
+      repositoryPaths: [
+        { path: 'main.tf', isLink: false },
+        { path: 'prompts/build.md', isLink: false },
+      ],
     });
 
-    expect(answer).toEqual({ ok: true, files: [], unchecked: [], drifted: [] });
+    expect(answer).toEqual({
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [],
+      cautions: ['owner-unknown'],
+      leftFiles: [],
+      movedComments: [],
+    });
   });
 
   it('names the error', async () => {
@@ -378,6 +424,7 @@ const raised = (
 ) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content: CEILINGS },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: station === null ? null : StationKey.of(station),
@@ -386,11 +433,13 @@ const raised = (
     from,
     to: 21,
     configFiles: [],
+    repositoryPaths: null,
   });
 
 const monthRaised = (content: string, from: number | null) =>
   new HclStationSourceEdits().raised({
     file: { path: 'main.tf', content },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: LineKey.of('delivery'),
     stationKey: null,
@@ -399,6 +448,7 @@ const monthRaised = (content: string, from: number | null) =>
     from,
     to: 56,
     configFiles: [],
+    repositoryPaths: null,
   });
 
 describe('HclStationSourceEdits raising a written ceiling (R11 F1)', () => {

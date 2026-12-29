@@ -96,6 +96,19 @@ describe('WorkTaskLookup, finding the task a pull request belongs to', () => {
     expect(found?.id.equals(opened.id)).toBe(true);
   });
 
+  it('says whether a run works on it', async () => {
+    const idle = owning(PULL);
+    const working = Task.rehydrate({
+      ...idle,
+      currentRunId: RunId.of('run_1'),
+    });
+    const workingOn = async (each: Task) =>
+      (await lookingUp([each]).taskWithPullRequest(WORKSPACE, PULL))?.working;
+
+    expect(await workingOn(idle)).toBe(false);
+    expect(await workingOn(working)).toBe(true);
+  });
+
   it('finds the task that owns it after its mark moved to another task', async () => {
     const owner = owning(PULL).releaseMark(Mark.pullRequest(PULL));
     const marked = task().markedBy(Mark.pullRequest(PULL), new Date(0));

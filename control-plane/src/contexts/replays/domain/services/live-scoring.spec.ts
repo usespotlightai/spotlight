@@ -58,6 +58,34 @@ describe('scoredLive', () => {
     });
   });
 
+  it('takes a plan that differs from the live station only in how its accents are written for the live station, and one that changes more as planned', () => {
+    const live = StationBlock.of({
+      key: 'build',
+      name: 'Build',
+      prompt: 'Pr\u00fcfe es.',
+      judge: { claims: ['Sch\u00f6n.'] },
+    });
+    const planned = {
+      key: 'build',
+      name: 'Build',
+      prompt: 'Pru\u0308fe es.',
+      judge: { claims: ['Scho\u0308n.'] },
+    };
+
+    expect(scoredLive(planned, live)).toEqual({
+      block: live.value,
+      scoringPinnedToLive: [],
+    });
+    expect(scoredLive({ ...planned, model: 'opus' }, live)).toEqual({
+      block: {
+        ...planned,
+        model: 'opus',
+        judge: { claims: ['Sch\u00f6n.'] },
+      },
+      scoringPinnedToLive: [],
+    });
+  });
+
   it('leaves what is not a station block for validation to reject', () => {
     expect(scoredLive('nonsense', LIVE)).toEqual({
       block: 'nonsense',

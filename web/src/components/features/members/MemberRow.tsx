@@ -10,11 +10,12 @@ import { useChangeMemberRole } from '@/hooks/api/useChangeMemberRole';
 import { useLeaveWorkspace } from '@/hooks/api/useLeaveWorkspace';
 import { useUnsuspendMember } from '@/hooks/api/useUnsuspendMember';
 import {
-  describeTeams,
+  memberNote,
+  shownRole,
   type MemberChange,
   type WorkspaceMember,
 } from '@/lib/members';
-import { isAdmin, nameOfRole, type Role } from '@/lib/role';
+import { isAdmin, type Role } from '@/lib/role';
 import { cn } from '@/lib/utils';
 
 const stopsBeingAdmin = (member: WorkspaceMember, role: Role): boolean =>
@@ -58,30 +59,12 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
       <SettingsRow
         label={member.name}
         leading={
-          <PersonAvatar person={member} className="data-[size=sm]:size-8" />
-        }
-        description={
-          <span className="flex flex-wrap gap-x-1">
-            <span className="flex min-w-0 max-w-full">
-              <span title={member.email} className="min-w-0 truncate">
-                {member.email}
-              </span>
-              <span aria-hidden className="shrink-0 whitespace-pre">
-                {' ·'}
-              </span>
-            </span>
-            <span>{describeTeams(member.teams)}</span>
+          <span aria-hidden className="flex">
+            <PersonAvatar person={member} />
           </span>
         }
-      >
-        <span className="flex items-center gap-2">
-          <span className="text-muted-foreground text-sm">
-            {
-              nameOfRole[
-                changeRole.isPending ? changeRole.variables.role : member.role
-              ]
-            }
-          </span>
+        tooltip={memberNote(member)}
+        actions={
           <MemberActions
             name={member.name}
             role={member.role}
@@ -103,6 +86,12 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
             onSuspend={() => onEndAccess({ member, change: 'suspend' })}
             onAsk={ask}
           />
+        }
+      >
+        <span className="text-muted-foreground text-sm">
+          {shownRole(
+            changeRole.isPending ? changeRole.variables.role : member.role,
+          )}
         </span>
       </SettingsRow>
 

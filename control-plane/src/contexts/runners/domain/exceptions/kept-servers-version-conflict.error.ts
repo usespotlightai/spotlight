@@ -4,9 +4,7 @@ export class KeptServersVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(key: string) {
-    super(
-      `The kept servers of ${key} changed since you loaded them. Please reload and try again.`,
-    );
+    super(`The kept servers of ${key} have changed. Reload and try again.`);
     this.name = 'KeptServersVersionConflictError';
   }
 }

@@ -29,7 +29,7 @@ describe('AnswerReplay', () => {
     shown(ANSWER_REPLAYS.running);
 
     expect(screen.getByRole('list', LABEL).textContent).toMatch(
-      /^Measuring with the answerStarted .+, \$1\.84 of \$21\.00 spentSpotlight replays the live config with each run’s answer\./,
+      /^Measuring with the answerStarted .+, \$1\.84 of \$21\.00 spentSpotlight replays each run using the live configuration and the answer\./,
     );
   });
 

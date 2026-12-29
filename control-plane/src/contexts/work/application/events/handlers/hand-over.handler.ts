@@ -1,6 +1,8 @@
+import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type { ClaimEvidence } from '@work/application/services/claim-evidence.service';
@@ -29,6 +31,7 @@ export class HandOver implements RunEndingReactions {
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
     private readonly claims: ClaimEvidence,
+    private readonly facts: RunFactsPort,
   ) {}
 
   private readonly reactions: Record<
@@ -76,6 +79,7 @@ export class HandOver implements RunEndingReactions {
       unbacked: outcome.handsOver
         ? await this.claims.unbackedIn(runId, handed, task, line, lastWords)
         : [],
+      stopRequested: outcome.failed && (await this.stopRequestedOf(runId)),
     });
 
     const recorded = session
@@ -85,6 +89,11 @@ export class HandOver implements RunEndingReactions {
     await this.saved(
       await this.routing.routed(handover, recorded, line, runId),
     );
+  }
+
+  // The event of a run that failed does not say that a person had asked it to stop.
+  private async stopRequestedOf(runId: RunId): Promise<boolean> {
+    return (await this.facts.of([runId])).some((each) => each.stopRequested);
   }
 
   private async exhausted(event: RunEndedIntegrationEvent): Promise<void> {

@@ -236,6 +236,8 @@ export class TaskRunWork implements RunWork {
     }
   }
 
+  readonly artifactSource = null;
+
   readonly limitsPushes = true;
 
   async pushRefusal(

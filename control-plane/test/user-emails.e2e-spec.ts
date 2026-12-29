@@ -101,9 +101,11 @@ describe('additional emails (e2e)', () => {
   });
 
   it('refuses the link when another account opens it', async () => {
-    await as(seat.member)
+    const answer = await as(seat.member)
       .post(`/api/me/email-verifications/${tokenFor(slack)}`)
       .expect(403);
+
+    expect(JSON.stringify(answer.body)).not.toContain(slack);
   });
 
   it('verifies the address, and then matches it to the member', async () => {

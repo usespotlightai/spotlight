@@ -2,6 +2,7 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -11,12 +12,14 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { MarkChatReadCommand } from '@work/application/commands/chat.commands';
 import { MarkChatReadHandler } from '@work/application/commands/handlers/mark-chat-read.handler';
+import type { ChatReadingsPort } from '@work/application/ports/chat-readings.port';
 import { ChatLoader } from '@work/application/services/chat-loader.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -53,6 +56,7 @@ const handling = (
   access: WorkAccess = workAccessSeeing(() => true),
 ) => {
   const saved: Chat[] = [];
+  const record = vi.fn(async () => {});
   const debug = vi.fn();
   const chats = partial<ChatRepository>({
     find: vi.fn(async () => chat),
@@ -63,14 +67,35 @@ const handling = (
   const handler = new MarkChatReadHandler(
     new ChatLoader(chats, access),
     chats,
+    partial<ChatReadingsPort>({ record }),
     clock,
     partial<LoggerPort>({ debug }),
   );
 
-  return { handler, saved, debug };
+  return { handler, saved, debug, record };
 };
 
 describe('MarkChatReadHandler', () => {
+  it('records who read a chat of the team, and leaves the chat as it is', async () => {
+    const main = Chat.openMain({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: AgentId.of('agent_1'),
+      title: ChatTitle.of('Juno'),
+      now: NOW,
+      newId: () => 'chat_1',
+    });
+    const { handler, saved, record } = handling(
+      main,
+      workAccessSeeing(() => true, { members: [UserId.of('user_2')] }),
+    );
+
+    await handler.execute(new MarkChatReadCommand('chat_1', 'acme', 'user_2'));
+
+    expect(saved).toEqual([]);
+    expect(record).toHaveBeenCalledWith(main.id, UserId.of('user_2'), NOW);
+  });
+
   it('saves nothing for a chat with no proposal since it was last read', async () => {
     const { handler, saved } = handling(
       chatOf().markRead(UserId.of('user_1'), NOW),

@@ -20,6 +20,7 @@ interface StoredHunk {
   readonly newStart: number;
   readonly newLines: number;
   readonly patch: string;
+  readonly redacted?: true;
 }
 
 export interface StoredFile {

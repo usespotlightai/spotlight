@@ -144,6 +144,7 @@ describe('ReplaySet', () => {
           STATION.workspaceId,
           STATION.lineId,
           STATION.stationId,
+          true,
         ),
       ]);
     });
@@ -228,6 +229,7 @@ describe('ReplaySet', () => {
           set.workspaceId,
           STATION.lineId,
           STATION.stationId,
+          false,
         ),
       ]);
     });

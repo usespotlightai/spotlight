@@ -21,6 +21,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { LiveTaskDraftsPort } from '@work/application/ports/live-task-drafts.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { ProcessedEventsPort } from '@work/application/ports/processed-events.port';
+import { AgentTags } from '@work/application/services/agent-tags.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -42,6 +43,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -205,6 +207,7 @@ const sendMessage = (
       { generate: () => 'hold_1' },
       { endedAt: async () => [] },
       shared.processed ?? processedEventsInMemory(),
+      new AgentTags({ ofTeam: async () => [] }, access),
     ),
   ).execute(
     new SendMessageCommand(
@@ -357,7 +360,7 @@ describe('SendMessageHandler', () => {
     ).rejects.toMatchObject({
       kind: 'not-allowed',
       message: expect.stringMatching(
-        /goes on hold when you message it\. A hold assigns the task/,
+        /Sending a message puts the task on hold and assigns it to you/,
       ) as unknown,
     });
     expect(saved).toBeUndefined();
@@ -381,7 +384,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Now the docs.');
@@ -408,7 +411,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Also the docs.', 'teammate');
@@ -436,7 +439,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await expect(

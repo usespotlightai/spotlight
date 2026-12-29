@@ -412,6 +412,7 @@ export interface ListeningPortRecord {
   readonly address: string;
   readonly process: string;
   readonly command: readonly string[];
+  readonly commandDigest?: string | null;
   readonly cwd: string;
   readonly title?: string | null;
 }

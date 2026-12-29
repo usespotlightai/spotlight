@@ -35,7 +35,9 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^No runs in the past 30 days\. Cost by harness/),
+      await canvas.findByText(
+        /^No runs in the past 30 days\. After the first runs, compare costs by harness/,
+      ),
     ).toBeVisible();
   },
 };
@@ -44,7 +46,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the cost' }),
+      await canvas.findByRole('status', { name: 'Loading cost' }),
     ).toBeVisible();
   },
 };
@@ -54,7 +56,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The cost could not be loaded.'),
+      await canvas.findByText('Couldn’t load cost data.'),
     ).toBeVisible();
   },
 };

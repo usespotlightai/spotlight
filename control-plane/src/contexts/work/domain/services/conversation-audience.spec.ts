@@ -1,5 +1,7 @@
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { ConversationAudience } from '@work/domain/services/conversation-audience';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +16,7 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: true,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBe('assignee');
   });
@@ -25,6 +28,7 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: true,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBe('team');
   });
@@ -36,8 +40,68 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: true,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBe('following');
+  });
+
+  it('stands a member of the team as the team while the assignee cannot act on it', () => {
+    const reader = {
+      person: ANA,
+      takesTasks: true,
+      wroteIn: true,
+      asked: false,
+      actors: TeamActors.of([ANA]),
+    };
+
+    expect(ConversationAudience.standingOf(BEN, reader)).toBe('team');
+    expect(
+      ConversationAudience.standingOf(BEN, { ...reader, takesTasks: false }),
+    ).toBeNull();
+  });
+
+  it('does not stand a person as the assignee who can no longer act on the team', () => {
+    const reader = {
+      person: ANA,
+      takesTasks: false,
+      wroteIn: true,
+      asked: false,
+      actors: TeamActors.of([BEN]),
+    };
+
+    expect(ConversationAudience.standingOf(ANA, reader)).toBeNull();
+    expect(
+      ConversationAudience.standingOf(ANA, { ...reader, asked: true }),
+    ).toBe('asked');
+  });
+
+  it('keeps the link, while the assignee cannot act on the team, for them and for whoever wrote in the task and can read it', () => {
+    const reader = {
+      person: ANA,
+      team: TeamStanding.of({
+        seesTeam: true,
+        actsOnTeam: false,
+        memberOfTeam: false,
+      }),
+      actors: TeamActors.nobody(),
+      wroteIn: false,
+    };
+    const follower = { ...reader, person: BEN, wroteIn: true };
+    const { keepsLink } = ConversationAudience;
+
+    expect(keepsLink(ANA, reader)).toBe('assignee');
+    expect(keepsLink(ANA, follower)).toBe('following');
+    expect(keepsLink(ANA, { ...follower, wroteIn: false })).toBeNull();
+    expect(keepsLink(null, follower)).toBeNull();
+    expect(
+      keepsLink(ANA, { ...follower, actors: TeamActors.of([ANA]) }),
+    ).toBeNull();
+
+    for (const each of [reader, follower]) {
+      expect(
+        keepsLink(ANA, { ...each, team: TeamStanding.outside() }),
+      ).toBeNull();
+    }
   });
 
   it('shows nothing to a person who neither holds it, is on the team nor wrote in it', () => {
@@ -47,6 +111,7 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: false,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBeNull();
     expect(
@@ -55,6 +120,7 @@ describe('ConversationAudience', () => {
         takesTasks: false,
         wroteIn: false,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBeNull();
   });
@@ -66,6 +132,7 @@ describe('ConversationAudience', () => {
         takesTasks: false,
         wroteIn: true,
         asked: false,
+        actors: everybodyActs,
       }),
     ).toBeNull();
   });
@@ -77,6 +144,7 @@ describe('ConversationAudience', () => {
         takesTasks: false,
         wroteIn: true,
         asked: true,
+        actors: everybodyActs,
       }),
     ).toBe('asked');
     expect(
@@ -85,6 +153,7 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: false,
         asked: true,
+        actors: everybodyActs,
       }),
     ).toBe('assignee');
   });
@@ -96,6 +165,7 @@ describe('ConversationAudience', () => {
         takesTasks: true,
         wroteIn: false,
         asked: true,
+        actors: everybodyActs,
       }),
     ).toBe('team');
     expect(
@@ -104,6 +174,7 @@ describe('ConversationAudience', () => {
         takesTasks: false,
         wroteIn: false,
         asked: true,
+        actors: everybodyActs,
       }),
     ).toBe('asked');
   });
@@ -140,6 +211,7 @@ describe('ConversationAudience', () => {
       takesTasks: true,
       wroteIn: false,
       asked: false,
+      actors: everybodyActs,
     });
 
     expect(standing).toBeNull();
@@ -256,10 +328,18 @@ describe('ConversationAudience', () => {
 
     it('waits for the assignee and for no other member of the team', () => {
       expect(
-        ConversationAudience.waitsFor(ANA, null, { person: ANA, team: member }),
+        ConversationAudience.waitsFor(ANA, null, {
+          person: ANA,
+          team: member,
+          actors: everybodyActs,
+        }),
       ).toBe(true);
       expect(
-        ConversationAudience.waitsFor(ANA, null, { person: BEN, team: member }),
+        ConversationAudience.waitsFor(ANA, null, {
+          person: BEN,
+          team: member,
+          actors: everybodyActs,
+        }),
       ).toBe(false);
     });
 
@@ -268,13 +348,18 @@ describe('ConversationAudience', () => {
         ConversationAudience.waitsFor(null, null, {
           person: BEN,
           team: member,
+          actors: everybodyActs,
         }),
       ).toBe(true);
     });
 
     it('does not wait for an admin off the team while nobody is the assignee, because answering assigns', () => {
       expect(
-        ConversationAudience.waitsFor(null, null, { person: BEN, team: admin }),
+        ConversationAudience.waitsFor(null, null, {
+          person: BEN,
+          team: admin,
+          actors: everybodyActs,
+        }),
       ).toBe(false);
     });
 
@@ -283,6 +368,7 @@ describe('ConversationAudience', () => {
         ConversationAudience.waitsFor(ANA, askedOfBen, {
           person: BEN,
           team: admin,
+          actors: everybodyActs,
         }),
       ).toBe(true);
     });
@@ -292,6 +378,7 @@ describe('ConversationAudience', () => {
         ConversationAudience.waitsFor(ANA, null, {
           person: ANA,
           team: onlySees,
+          actors: everybodyActs,
         }),
       ).toBe(false);
     });
@@ -301,12 +388,14 @@ describe('ConversationAudience', () => {
         ConversationAudience.waitsFor(ANA, askedOfBen, {
           person: BEN,
           team: onlySees,
+          actors: everybodyActs,
         }),
       ).toBe(false);
       expect(
         ConversationAudience.waitsFor(null, null, {
           person: BEN,
           team: onlySees,
+          actors: everybodyActs,
         }),
       ).toBe(false);
     });
@@ -318,12 +407,14 @@ describe('ConversationAudience', () => {
         ConversationAudience.waitsFor(ANA, null, {
           person: ANA,
           team: outside,
+          actors: everybodyActs,
         }),
       ).toBe(false);
       expect(
         ConversationAudience.waitsFor(ANA, askedOfBen, {
           person: BEN,
           team: outside,
+          actors: everybodyActs,
         }),
       ).toBe(false);
     });

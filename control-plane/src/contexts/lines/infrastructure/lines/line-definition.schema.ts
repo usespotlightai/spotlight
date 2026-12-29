@@ -64,6 +64,7 @@ const stationSearchSchema = z.object({
   repeats: z.number().optional(),
   objective: z.enum(SEARCH_OBJECTIVES).optional(),
   requestsPerDay: z.number().optional(),
+  keep: z.array(z.string()).optional(),
 });
 
 const stationSchema = z.object({
@@ -146,6 +147,7 @@ const lineSearchSchema = z.object({
   onAlert: z.boolean().optional(),
   cooldown: z.string().optional(),
   requestsPerDay: z.number().optional(),
+  keep: z.array(z.string()).optional(),
   catastropheMargin: z.number().optional(),
   gateTasks: z.number().optional(),
   gateWaitDays: z.number().optional(),

@@ -109,6 +109,7 @@ export class ReviewDeliveriesInMemory {
         : null,
       reviewing: this.reviewsPullRequest,
       currentRunId: null,
+      working: false,
     };
   }
 

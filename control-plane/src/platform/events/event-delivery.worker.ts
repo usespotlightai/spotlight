@@ -34,7 +34,7 @@ export class EventDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   readonly #lanes = new Map<DeliveryLane, LaneState>(
     DELIVERY_LANES.map((lane) => [lane, { ticking: null, again: false }]),
   );
-  #stopped = false;
+  readonly #stopping = new AbortController();
   #unsubscribe: (() => void) | null = null;
 
   constructor(
@@ -57,7 +57,7 @@ export class EventDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    this.#stopped = true;
+    this.#stopping.abort();
     this.#unsubscribe?.();
     await Promise.all(
       [...this.#lanes.values()].flatMap((each) =>
@@ -74,7 +74,7 @@ export class EventDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   private async tickLane(lane: DeliveryLane): Promise<void> {
     const state = this.#lanes.get(lane);
 
-    if (!state || this.#stopped) {
+    if (!state || this.#stopping.signal.aborted) {
       return;
     }
 
@@ -92,11 +92,13 @@ export class EventDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     lane: DeliveryLane,
     state: LaneState,
   ): Promise<void> {
+    const stopping = this.#stopping.signal;
+
     try {
       do {
         state.again = false;
-        await this.delivery.processDue(lane);
-      } while (asksAgain(state) && !this.#stopped);
+        await this.delivery.processDue(lane, { stopping });
+      } while (asksAgain(state) && !stopping.aborted);
     } catch (error) {
       this.logger.error({ err: error, lane }, 'Delivering domain events');
     }

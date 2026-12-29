@@ -8,6 +8,7 @@ import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opene
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
+  asksPeopleNow,
   type NoticedTaskEvent,
   notifiesOutsideTools,
 } from '@work/domain/services/outside-notices';
@@ -27,9 +28,24 @@ export class NotifyOutsideTools {
       return;
     }
 
-    await this.notified(event.taskId, (task) =>
-      this.notifier.notify(task, bindableTaskEventOf(event)),
-    );
+    await this.notified(event.taskId, async (task) => {
+      if (!asksPeopleNow(event, task)) {
+        return [];
+      }
+
+      if (event.kind !== 'task.agent-spoke') {
+        return this.notifier.notify(task, bindableTaskEventOf(event), null);
+      }
+
+      const words = task.wordsOfAgentAt(event.said);
+
+      return words === null
+        ? []
+        : this.notifier.notify(task, bindableTaskEventOf(event), {
+            agent: words.agent.name,
+            body: words.body,
+          });
+    });
   }
 
   async onInboxRequestOpened(event: InboxRequestOpened): Promise<void> {

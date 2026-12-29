@@ -14,6 +14,7 @@ export interface ArchiveDue {
   readonly workingCopyKey: WorkingCopyKey;
   readonly grantedAt: Date;
   readonly supersededAt: Date | null;
+  readonly olderStored: boolean;
   readonly lastStartedFromAt: Date | null;
   readonly pinned: boolean;
 }
@@ -28,7 +29,8 @@ export interface ArchiveReferencesPort {
 
   // A superset of the archives WorkingCopyArchive.removableAt lets go at the cutoffs, provided every deleted holder is
   // recorded through GoneArchiveHoldersPort. An archive whose holder was deleted unrecorded is found only once the
-  // release retention since its completion is over, and not while it is pinned.
+  // release retention since its completion is over, and not while it is pinned or an older archive of the same working
+  // copy is stored.
   due(
     cutoffs: ArchiveRemovalCutoffs,
     after: ArchiveCursor | null,

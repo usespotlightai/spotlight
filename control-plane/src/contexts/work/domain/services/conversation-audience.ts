@@ -1,4 +1,5 @@
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 export const CONVERSATION_STANDINGS = [
@@ -20,6 +21,11 @@ export type RunStanding = (typeof RUN_STANDINGS)[number];
 export interface ConversationViewer {
   readonly person: UserId;
   readonly team: TeamStanding;
+  readonly actors: TeamActors;
+}
+
+export interface LinkReader extends ConversationViewer {
+  readonly wroteIn: boolean;
 }
 
 export interface OpenAsk {
@@ -48,6 +54,7 @@ interface AnsweringReader {
   readonly person: UserId;
   readonly takesTasks: boolean;
   readonly asked: boolean;
+  readonly actors: TeamActors;
 }
 
 export interface ConversationReader extends AnsweringReader {
@@ -55,9 +62,11 @@ export interface ConversationReader extends AnsweringReader {
 }
 
 const answeringStandingOf = (
-  assignee: UserId | null,
+  assigned: UserId | null,
   reader: AnsweringReader,
 ): ConversationStanding | null => {
+  const assignee = reader.actors.assigneeWhoCounts(assigned);
+
   if (assignee?.equals(reader.person)) {
     return 'assignee';
   }
@@ -78,6 +87,7 @@ const answeringOf = (
     person: viewer.person,
     takesTasks: viewer.team.takesTasks,
     asked: ask !== null && awaits(ask, viewer.person),
+    actors: viewer.actors,
   });
 
 export interface Conversant {
@@ -96,8 +106,27 @@ export const ConversationAudience = {
   ): ConversationStanding | null {
     return (
       answeringStandingOf(assignee, reader) ??
-      (assignee !== null && reader.wroteIn ? 'following' : null)
+      (reader.actors.assigneeWhoCounts(assignee) !== null && reader.wroteIn
+        ? 'following'
+        : null)
     );
+  },
+
+  // While its assignee cannot act on the team, a link to a task still shows the assignee, and whoever follows it, what they had. It asks them nothing.
+  // Null for everybody else.
+  keepsLink(
+    assigned: UserId | null,
+    { person, team, actors, wroteIn }: LinkReader,
+  ): 'assignee' | 'following' | null {
+    if (!team.seesTasks || !actors.standInFor(assigned)) {
+      return null;
+    }
+
+    if (assigned?.equals(person) === true) {
+      return 'assignee';
+    }
+
+    return wroteIn ? 'following' : null;
   },
 
   waitsFor(

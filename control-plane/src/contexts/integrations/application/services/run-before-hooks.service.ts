@@ -1,4 +1,5 @@
 import type {
+  ConditionUndecided,
   HookEventInstance,
   HookRuntimePort,
   ListeningHook,
@@ -59,6 +60,31 @@ export type HookScope =
       readonly planned: readonly PlannedHookDefinition[];
     };
 
+const IN_DOUBT_NOTES: Readonly<Record<ConditionUndecided, string>> = {
+  failed:
+    'The condition could not be evaluated, so the hook was asked. If an input can be missing, check for it first, as in has(event.inputs.sql).',
+  neither:
+    'The condition gave neither true nor false, so the hook was asked. Compare the value, as in event.inputs.force == true.',
+};
+
+interface AskedHook {
+  readonly hook: ListeningHook;
+  readonly written: Hook;
+  // Why it was asked although its condition does not hold.
+  readonly note: string | null;
+}
+
+const notedOn = (stepResult: StepResult, note: string | null): StepResult =>
+  stepResult.trace === null || note === null
+    ? stepResult
+    : {
+        ...stepResult,
+        trace: {
+          ...stepResult.trace,
+          note: [note, stepResult.trace.note].filter(nonEmpty).join(' '),
+        },
+      };
+
 const IN_RUN: HookScope = { kind: 'run' };
 
 export class RunBeforeHooks {
@@ -90,6 +116,7 @@ export class RunBeforeHooks {
     const budget = HookDecision.budgetFrom(instance.at, until);
     const sections: HookBrief[] = [];
     const skipped: SkippedHook[] = [];
+    let failed = false;
 
     const listening = await this.runtime.listening(
       task.teamId,
@@ -121,9 +148,10 @@ export class RunBeforeHooks {
         );
 
         if (decision.denies) {
-          return decision;
+          return decision.withFailure();
         }
 
+        failed = true;
         continue;
       }
 
@@ -152,15 +180,18 @@ export class RunBeforeHooks {
         );
 
         if (decision.denies) {
-          return decision;
+          return decision.withFailure();
         }
 
+        failed = true;
         continue;
       }
 
-      if (condition !== 'holds') {
+      if (condition === 'does-not-hold') {
         continue;
       }
+
+      const note = condition === 'holds' ? null : IN_DOUBT_NOTES[condition];
 
       const unreplayable =
         scope.kind === 'replay'
@@ -172,21 +203,27 @@ export class RunBeforeHooks {
         continue;
       }
 
-      const decision = await this.ran(hook, hook.written, instance, budget);
+      const decision = await this.ran(
+        { hook, written: hook.written, note },
+        instance,
+        budget,
+      );
 
       if (decision.denies) {
         return decision;
       }
 
+      failed ||= decision.afterFailure;
       sections.push(...decision.sections);
     }
 
-    return HookDecision.allowed(sections, skipped);
+    const allowed = HookDecision.allowed(sections, skipped);
+
+    return failed ? allowed.withFailure() : allowed;
   }
 
   private async ran(
-    hook: ListeningHook,
-    written: Hook,
+    { hook, written, note }: AskedHook,
     instance: HookEventInstance,
     budget: Date,
   ): Promise<HookDecision> {
@@ -207,7 +244,7 @@ export class RunBeforeHooks {
         })
         .catch((error: unknown) => errored(step, error));
 
-      await this.steps.traced(instance, stepResult);
+      await this.steps.traced(instance, notedOn(stepResult, note));
       earlier.push(stepResult.outcome);
 
       const failedBecause =
@@ -217,7 +254,12 @@ export class RunBeforeHooks {
 
       if (failedBecause !== null && stepResult.denyReason === null) {
         this.logger.warn(
-          { hook: hook.key.value, step: step.value, reason: failedBecause },
+          {
+            hook: hook.key.value,
+            step: step.value,
+            reason: failedBecause,
+            ...(note === null ? {} : { askedBecause: note }),
+          },
           'A hook before an event failed',
         );
       }
@@ -225,10 +267,13 @@ export class RunBeforeHooks {
       const decision = written.decisionOn(step, {
         denyReason: stepResult.denyReason,
         failedBecause,
+        askedBecause: note,
       });
 
       if (decision?.denies) {
-        return decision;
+        return stepResult.denyReason === null
+          ? decision.withFailure()
+          : decision;
       }
 
       if (stepResult.outcome.status !== 'done') {
@@ -242,6 +287,8 @@ export class RunBeforeHooks {
       failed,
     );
 
-    return HookDecision.allowed(section ? [section] : []);
+    const allowed = HookDecision.allowed(section ? [section] : []);
+
+    return failed ? allowed.withFailure() : allowed;
   }
 }

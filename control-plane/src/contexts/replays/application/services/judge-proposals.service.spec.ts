@@ -261,6 +261,32 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
     ).toEqual(sentBack.slice(1).sort());
   });
 
+  it('drafts the same claim, taken once, whichever way the accents of the pattern are stored', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+    const spec = (summary: string): readonly StationTheme[] => [
+      { ...SPEC, summary },
+    ];
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+    await ownWorkJudged(sentBack, sentBack.slice(1));
+
+    themes = spec('The agent skipped updating the cafe\u0301 page.');
+    const taken = await proposals().proposeDraft(SET, BY);
+
+    expect(taken.markedClaims).toEqual(['The change updates the café page.']);
+
+    themes = spec('The agent skipped updating the café page.');
+
+    expect(
+      (await proposals().stationDraft(SET))?.taken?.id.equals(taken.id),
+    ).toBe(true);
+  });
+
   it('rewords the claim the judge fails accepted work on, from its own reasons, with no proof to fund', async () => {
     await memory.replayRepository.add(
       replayedAs(

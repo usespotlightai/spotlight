@@ -195,6 +195,7 @@ describe('LifecycleHookTriggers', () => {
         repository: Repository.of('acme/api'),
         mergeCommit: 'abc',
         changed: null,
+        changedComplete: null,
       }),
     });
   });

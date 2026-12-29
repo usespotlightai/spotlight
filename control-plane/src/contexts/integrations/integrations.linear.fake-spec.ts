@@ -537,7 +537,9 @@ const linearSetUp = ({
         ? await clients.clientFor(input.teamId, input.integration, registration)
         : null;
 
-      return client ? linked.begin(input, client) : null;
+      return client && registration
+        ? linked.begin(input, client, registration.authorize)
+        : null;
     },
   };
 

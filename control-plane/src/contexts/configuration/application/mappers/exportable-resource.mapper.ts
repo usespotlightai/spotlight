@@ -1,3 +1,4 @@
+import type { AgentRecord } from '@agents/application/contracts/agent-record.contract';
 import type {
   ExportableResourceDto,
   ExportableWorkingCopies,
@@ -174,6 +175,17 @@ export const ExportableResourceMapper = {
         path: set.source.path,
       },
       files: set.files,
+    };
+  },
+
+  agent(teamKey: string, agent: AgentRecord): ExportableResourceDto {
+    return {
+      kind: 'agent',
+      ownedBy: 'team',
+      id: agent.id,
+      address: TeamAddress.of(teamKey, agent.key).toString(),
+      teamKey,
+      agent,
     };
   },
 

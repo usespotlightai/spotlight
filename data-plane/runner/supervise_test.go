@@ -237,6 +237,9 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	t.Cleanup(plane.server.Close)
 
 	workspace := t.TempDir()
+	before := workspaceOpenPath
+	workspaceOpenPath = filepath.Join(t.TempDir(), "workspace-open")
+	t.Cleanup(func() { workspaceOpenPath = before })
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
@@ -253,8 +256,12 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 		}, make(chan os.Signal))
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for len(plane.called()) == 0 && time.Now().Before(deadline) {
+	// An edit counts only once the runner knows how the workspace was, and it opens the workspace after that.
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(workspaceOpenPath); err == nil {
+			break
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {

@@ -54,7 +54,7 @@ describe('LastCalibration', () => {
 
     expect(
       screen.getByRole('list', {
-        name: 'Calibration stopped at its $11.00 limit with no reading',
+        name: 'Calibration reached the $11.00 limit without a result',
       }).textContent,
     ).toMatch(/Ended .+, \$8\.63 of \$11\.00 spent$/);
 
@@ -77,7 +77,7 @@ describe('LastCalibration', () => {
 
     expect(
       screen.getByRole('list', {
-        name: 'Calibration stopped with no reading: runs cost $0.22, not $0.08',
+        name: 'Calibration ended without a result. Runs cost $0.22 instead of $0.08.',
       }),
     ).toBeTruthy();
   });

@@ -28,17 +28,20 @@ func (s *Sandbox) Warm(ctx context.Context, warm protocol.WarmSandbox, opts Warm
 		checkOut = prepare.LatestFromMirror
 	}
 	checkouts := make([]protocol.Checkout, 0, len(warm.Checkouts))
+	owner := account.OwnerOf(opts.AgentUser)
+	handOver := Options{AgentUser: opts.AgentUser}.handOver
+	if err := handOver(s.space); err != nil {
+		return err
+	}
 	for _, each := range warm.Checkouts {
-		if err := checkOut(ctx, opts.Mirrors, s.space.Dir, each); err != nil {
+		if err := checkOut(ctx, owner, opts.Mirrors, s.space.Dir, each); err != nil {
 			return err
 		}
 		checkouts = append(checkouts, protocol.Checkout{Path: each.Path, Setup: each.Setup})
 	}
 
-	if opts.AgentUser != nil {
-		if err := s.space.ChownAll(opts.AgentUser.UID, opts.AgentUser.GID); err != nil {
-			return fmt.Errorf("hand over the warm workspace: %w", err)
-		}
+	if err := handOver(s.space); err != nil {
+		return err
 	}
 
 	if s.kept == nil {

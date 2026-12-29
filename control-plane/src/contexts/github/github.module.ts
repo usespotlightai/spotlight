@@ -1,6 +1,8 @@
+import { BRANCH_ACTIVITY } from '@github/application/ports/branch-activity.port';
 import { BRANCH_PUSHES } from '@github/application/ports/branch-pushes.port';
 import { CHECK_RUNS } from '@github/application/ports/check-runs.port';
 import { GITHUB_APP } from '@github/application/ports/github-app.port';
+import { GITHUB_MENTIONS } from '@github/application/ports/github-mentions.port';
 import { GITHUB_WEBHOOKS } from '@github/application/ports/github-webhooks.port';
 import { INSTALLATION_PERMISSIONS } from '@github/application/ports/installation-permissions.port';
 import { MISSED_HOOK_DELIVERIES } from '@github/application/ports/missed-hook-deliveries.port';
@@ -34,6 +36,7 @@ import { Module } from '@nestjs/common';
     REPOSITORY_GIT,
     REPOSITORY_CONTENTS,
     PULL_REQUESTS,
+    BRANCH_ACTIVITY,
     BRANCH_PUSHES,
     REPOSITORY_SETTINGS,
     REPOSITORY_VISIBILITY,
@@ -48,6 +51,7 @@ import { Module } from '@nestjs/common';
     PAST_REVIEWS,
     CHECK_RUNS,
     GITHUB_APP,
+    GITHUB_MENTIONS,
     GITHUB_WEBHOOKS,
   ],
 })

@@ -12,6 +12,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { unbackedNotice } from '@work/domain/services/claimed-checks';
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
+import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import {
   lineMapOf,
@@ -238,6 +239,17 @@ describe('HandoverFor.resolve', () => {
     }
   });
 
+  it('says why Spotlight asks where it cannot follow the run, and nothing where the run asks itself', () => {
+    for (const next of ['done', 'deployment', 'backlog', 'triage']) {
+      expect(ResolvedHandover.raisedFor(resolved(next, 'The cap is 3.'))).toBe(
+        'not-followed',
+      );
+    }
+
+    expect(ResolvedHandover.raisedFor(resolved('review', 'Which?'))).toBeNull();
+    expect(ResolvedHandover.raisedFor(resolved('spec', 'Go.'))).toBeNull();
+  });
+
   it('asks a person when the run names nowhere at all', () => {
     expect(resolved(undefined, 'Not sure.').kind).toBe('review');
   });
@@ -299,6 +311,90 @@ describe('HandoverFor.after', () => {
         currentStation,
       }),
     ).toEqual(HandoverFor.stopped());
+  });
+
+  const stoppedAfter = (next: string, note: string, from: string) =>
+    HandoverFor.after({
+      outcome: RunResult.of({
+        exitCode: 0,
+        failure: null,
+        message: null,
+        stopped: false,
+      }),
+      handover: Handover.of({ next, note, attachments: [SHOT] }),
+      line: LINE,
+      currentStation: StationId.of(from),
+      unbacked: [{ claim: 'tests', why: 'not-run' }],
+      stopRequested: true,
+    });
+
+  it('keeps the task at its station when a person stopped the run that passes it on, and says how to go on', () => {
+    const handover = stoppedAfter('spec', 'Reproduced.', 'station_1');
+
+    expect(handover).toMatchObject({
+      kind: 'review',
+      asked: false,
+      suggestsClosing: false,
+      account: { value: 'Reproduced.' },
+      attachments: [SHOT],
+    });
+    expect(handover.body.value).toBe(
+      `The run handed over the task to Spec. A person stopped the run, so the task did not move on. Move the task to Spec, or answer it to have the station continue.\n\nThe run's note:\n\nReproduced.\n\n${handover.notice}`,
+    );
+  });
+
+  it('does not finish a task whose run a person stopped, and suggests closing it', () => {
+    const handover = HandoverFor.finishing(
+      stoppedAfter('done', '', 'station_2'),
+      [],
+      [],
+    );
+
+    expect(handover).toMatchObject({
+      kind: 'review',
+      asked: false,
+      suggestsClosing: true,
+      account: null,
+    });
+    expect(handover.body.value).toBe(
+      `The run handed over the task as done. A person stopped the run, so the task did not finish. Close the task if nothing is left to do, or answer it to have the station continue.\n\n${handover.notice}`,
+    );
+  });
+
+  it('says first what keeps a done task open, and that a person stopped its run only where nothing does', () => {
+    const done = stoppedAfter('done', 'Built.', 'station_2');
+    const url = PullRequestUrl.of('https://github.com/acme/api/pull/1');
+    const failing = PullRequestChecks.of({
+      pullRequest: url,
+      state: 'failing',
+    });
+    const none = HandoverFor.unopened(done, {
+      station: station('station_9', 'build', 'Build', 1, {
+        tools: [PULL_REQUEST],
+      }),
+      pullRequests: [],
+      drivenByAPerson: false,
+    });
+
+    for (const [kept, because] of [
+      [none, 'without opening a pull request'],
+      [HandoverFor.finishing(done, [url], []), 'was closed without merging'],
+      [HandoverFor.finishing(done, [], [failing]), 'Checks fail'],
+      [HandoverFor.finishing(done, [], [], [url]), 'could not read the checks'],
+    ] as const) {
+      expect(kept).toMatchObject({ kind: 'review', stopped: true });
+      expect(kept.body.value).toContain(because);
+      expect(kept.body.value).not.toContain('A person stopped the run');
+    }
+  });
+
+  it('knows of each hand-over whether a person stopped its run', () => {
+    expect(stoppedAfter('spec', '', 'station_1').stopped).toBe(true);
+    expect(stoppedAfter('review', 'Which one?', 'station_1').stopped).toBe(
+      true,
+    );
+    expect(HandoverFor.stopped().stopped).toBe(true);
+    expect(HandoverFor.outcome(null).stopped ?? false).toBe(false);
   });
 
   it('follows the handover of a run that did not fail', () => {
@@ -414,6 +510,7 @@ describe('HandoverFor.after', () => {
       'The run finished without saying where the task should go next.\n\nHere is a draft you can use.',
     );
     expect(resolved.account?.value).toBe('Here is a draft you can use.');
+    expect(ResolvedHandover.raisedFor(resolved)).toBe('no-hand-over');
   });
 
   it('says the run named no next step when it left no words either', () => {
@@ -598,6 +695,24 @@ describe('HandoverFor.finishing, with the checks on the head of each pull reques
     ).toContain('Checks fail on the head of its pull request');
   });
 
+  it('says which of them Spotlight asks about', () => {
+    const reasons = [
+      HandoverFor.finishing(DONE, [WEB], [checks(API, 'failing')]),
+      HandoverFor.finishing(DONE, [], [checks(API, 'failing')], [WEB]),
+      HandoverFor.finishing(DONE, [], [], [WEB]),
+      HandoverFor.finishing(DONE, [], [checks(API, 'passing')]),
+      HandoverFor.finishing(ResolvedHandover.stoppedByAPerson(DONE), [], []),
+    ].map((each) => ResolvedHandover.raisedFor(each));
+
+    expect(reasons).toEqual([
+      'closed-pull-request',
+      'failing-checks',
+      'unread-checks',
+      null,
+      null,
+    ]);
+  });
+
   it('leaves alone a hand-over that does not finish the task', () => {
     const pass = ResolvedHandover.pass(
       StationId.of('station_2'),
@@ -643,6 +758,7 @@ describe('HandoverFor.unopened', () => {
     expect(handover.kind).toBe('review');
     expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
     expect(handover.account?.value).toBe('The change is sound.');
+    expect(ResolvedHandover.raisedFor(handover)).toBe('no-pull-request');
     expect(handover.body.value).toBe(
       "The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Code Review open one, or close it if nothing needs to land.\n\nThe run's note:\n\nThe change is sound.",
     );

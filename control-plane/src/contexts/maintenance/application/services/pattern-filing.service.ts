@@ -62,6 +62,7 @@ import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-rou
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { unlessStopped } from '@shared-kernel/application/services/unless-stopped';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -269,19 +270,30 @@ export class PatternFiling {
   }
 
   // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
-  async lineChanged(lineId: LineId): Promise<void> {
+  async lineChanged(lineId: LineId, stopping?: AbortSignal): Promise<void> {
     await this.refusalsLifted(lineId, () => true);
-    await this.fillSlots(lineId);
+    await this.fillSlots(lineId, stopping);
   }
 
   // The same, for the station patterns of one station, once a replay let go of the station's replay set.
-  async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
-    await this.refusalsAskedAgain({ lineId, stationId });
+  async stationReleased(
+    lineId: LineId,
+    stationId: StationId,
+    stopping?: AbortSignal,
+  ): Promise<void> {
+    await this.refusalsAskedAgain({ lineId, stationId }, stopping);
   }
 
   // What a station's refusal was decided on may have changed: a search settled, a calibration was read, a month was committed or freed, or Spotlight started with rules that may decide otherwise. Each refusal it may touch is asked again at once, so the station says afresh whether, and why, it still refuses; a refusal never outlives what it was decided on (R11-P3-27).
-  async refusalsAskedAgain(at: RefusalsAt): Promise<void> {
+  async refusalsAskedAgain(
+    at: RefusalsAt,
+    stopping?: AbortSignal,
+  ): Promise<void> {
     for (const lineId of await this.linesOf(at)) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       if (
         await this.refusalsLifted(
           lineId,
@@ -291,7 +303,7 @@ export class PatternFiling {
             each.mainStation.equals(at.stationId),
         )
       ) {
-        await this.fillSlots(lineId);
+        await this.fillSlots(lineId, stopping);
       }
     }
   }
@@ -301,26 +313,32 @@ export class PatternFiling {
       return [at.lineId];
     }
 
-    const refused = (
+    const now = this.clock.now();
+    const asking = (
       await this.patterns.ofWorkspace(at.workspaceId, 'skip')
-    ).filter((each) => each.searchRefusal !== null);
+    ).filter(
+      (each) => each.searchRefusal !== null || each.searchAskCutOff(now),
+    );
 
     return [
       ...new Map(
-        refused.map((each) => [each.lineId.value, each.lineId]),
+        asking.map((each) => [each.lineId.value, each.lineId]),
       ).values(),
     ];
   }
 
-  // Whether any refusal was lifted. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
+  // Whether the line has searches to ask for again: a refusal was lifted here, or a stop cut off the filling after an earlier lift, which left the claim of its ask behind. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
   private async refusalsLifted(
     lineId: LineId,
     at: (pattern: Pattern) => boolean,
   ): Promise<boolean> {
     const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
+    const onLine = await this.patterns.ofLine(lineId, 'skip');
 
-    if (!(await this.patterns.ofLine(lineId, 'skip')).some(lifted)) {
-      return false;
+    if (!onLine.some(lifted)) {
+      const now = this.clock.now();
+
+      return onLine.some((each) => each.searchAskCutOff(now));
     }
 
     await this.transaction.inTransaction(async () => {
@@ -336,7 +354,8 @@ export class PatternFiling {
 
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
   // The lock on the line's patterns keeps two fillings from filing one twice. A station pattern goes to a station search that Spotlight asks for, when the line searches by itself.
-  async fillSlots(lineId: LineId): Promise<void> {
+  // Once `stopping` aborts it files no other, and leaves the search it asks for: an ask may take 20 seconds. The claim keeps that pattern from a second ask until it lapses; a later filling then asks again, and joins the search if the ask that was cut off began one that still runs.
+  async fillSlots(lineId: LineId, stopping?: AbortSignal): Promise<void> {
     const failed: PatternId[] = [];
     let failure: { error: unknown } | null = null;
 
@@ -351,7 +370,7 @@ export class PatternFiling {
 
     const searchesOver = await this.searchesOver(lineId);
 
-    for (;;) {
+    while (!stopping?.aborted) {
       const trying: { id: PatternId | null } = { id: null };
 
       try {
@@ -412,11 +431,15 @@ export class PatternFiling {
           break;
         }
 
-        if (
-          next.kind === 'claimed' &&
-          !(await this.searchedAutomatically(next.claim))
-        ) {
-          failed.push(next.claim.pattern.id);
+        if (next.kind === 'claimed') {
+          const searched = await unlessStopped(
+            this.searchedAutomatically(next.claim),
+            stopping,
+          );
+
+          if (searched.kind === 'done' && !searched.value) {
+            failed.push(next.claim.pattern.id);
+          }
         }
       } catch (error) {
         if (!trying.id) {

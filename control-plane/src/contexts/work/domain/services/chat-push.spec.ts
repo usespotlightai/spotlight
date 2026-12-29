@@ -2,6 +2,8 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -113,12 +115,22 @@ const completed = () =>
     { mover: LEON },
   );
 
-const refusal = (ref: string, owner: Task | null = null, to: string = PUSHED) =>
+const refusal = (
+  ref: string,
+  owner: Task | null = null,
+  to: string = PUSHED,
+  followsTextFromOutside = false,
+  repository = Repository.of('acme/web'),
+  onlyLooksBack = false,
+) =>
   ChatPush.refusal({
     chat: CHAT,
     update: RefUpdate.of({ ref, from: 'a'.repeat(40), to }),
     defaultBranch: MAIN,
     owner,
+    repository,
+    followsTextFromOutside,
+    onlyLooksBack,
   });
 
 describe('ChatPush, which branches a chat may push', () => {
@@ -128,6 +140,33 @@ describe('ChatPush, which branches a chat may push', () => {
 
   it('lets a chat push the branch of the task it holds', () => {
     expect(refusal(`refs/heads/${BRANCH.value}`, heldBy(CHAT))).toBeNull();
+  });
+
+  it('only goes on with its own pull request after text from outside', () => {
+    const opened = heldBy(CHAT).recordChatPullRequest(
+      CHAT,
+      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+      NOW,
+      line,
+    );
+
+    expect(
+      refusal(`refs/heads/${BRANCH.value}`, opened, PUSHED, true),
+    ).toBeNull();
+    expect(refusal('refs/heads/fix/icons', null, PUSHED, true)).toEqual({
+      kind: 'push-after-text-from-outside',
+      branch: Branch.of('fix/icons'),
+    });
+    // The same branch name in another repository is not that pull request's branch.
+    expect(
+      refusal(
+        `refs/heads/${BRANCH.value}`,
+        opened,
+        PUSHED,
+        true,
+        Repository.of('acme/api'),
+      ),
+    ).toEqual({ kind: 'push-after-text-from-outside', branch: BRANCH });
   });
 
   it('refuses the default branch', () => {
@@ -171,5 +210,20 @@ describe('ChatPush, which branches a chat may push', () => {
       branch: BRANCH,
       completed: true,
     });
+  });
+
+  it('lets a run that only looks back push nothing, also not to a branch of its chat', () => {
+    for (const owner of [null, heldBy(CHAT)]) {
+      expect(
+        refusal(
+          `refs/heads/${BRANCH.value}`,
+          owner,
+          PUSHED,
+          false,
+          Repository.of('acme/web'),
+          true,
+        ),
+      ).toEqual({ kind: 'push-while-looking-back', branch: BRANCH });
+    }
   });
 });

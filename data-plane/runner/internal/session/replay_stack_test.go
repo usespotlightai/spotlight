@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 	"usespotlight.ai/data-plane/runner/internal/session"
 )
@@ -119,7 +120,8 @@ func TestAReplayHandsOverItsChangeBeforeItEndsFromABaseItsCheckCanFetch(t *testi
 	written := &journal{}
 
 	err := session.Execute(context.Background(), protocol.Run{
-		ID: "run_1",
+		ID:      "run_1",
+		Attempt: 3,
 		Spec: protocol.Spec{
 			Command: protocol.Command{Executable: harness(t,
 				`require("node:fs").writeFileSync("api/queue.js", "drain()\n"); output = "drained";`, "end_turn")},
@@ -148,6 +150,9 @@ func TestAReplayHandsOverItsChangeBeforeItEndsFromABaseItsCheckCanFetch(t *testi
 	if !strings.Contains(generated.diff, "+drain()") {
 		t.Errorf("generated %q, want the replay's change", generated.diff)
 	}
+	if generated.attempt != 3 {
+		t.Errorf("handed over attempt %d, want the run's third", generated.attempt)
+	}
 	if generated.base != served.commit {
 		t.Errorf("generated from base %q, want the commit the replay started at, %q", generated.base, served.commit)
 	}
@@ -155,7 +160,7 @@ func TestAReplayHandsOverItsChangeBeforeItEndsFromABaseItsCheckCanFetch(t *testi
 		t.Errorf("called %s, want the stack generated before the run completed", got)
 	}
 
-	fetching, err := gitproxy.Serve(served.url, "check-token", "run_1", "", true, nil)
+	fetching, err := gitproxy.Serve(served.url, "check-token", "run_1", "", []string{"api"}, account.OwnerOf(nil), true, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -372,5 +377,35 @@ func TestARunJournalsWhatItsWorkingCopyChangedWithoutAnEditTool(t *testing.T) {
 	}
 	if len(written.generated) != 0 {
 		t.Errorf("generated %d stacks for a station without diffs", len(written.generated))
+	}
+}
+
+func TestAChangeTooLargeToHandOverIsSaidToBeTooLarge(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID:      "run_1",
+		Attempt: 1,
+		Spec: protocol.Spec{
+			Command: protocol.Command{Executable: harness(t,
+				`require("node:fs").writeFileSync("api/queue.js", "drain()\n".repeat(3_000_000)); output = "drained";`, "end_turn")},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+			Diffs:     true,
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if len(written.generated) != 1 || !written.generated[0].tooLarge || written.generated[0].repository != "api" {
+		t.Errorf("handed over %d changes, want one said to be too large", len(written.generated))
 	}
 }

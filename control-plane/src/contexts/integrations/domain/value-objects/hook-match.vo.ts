@@ -245,6 +245,11 @@ export class HookMatch {
       return true;
     }
 
+    // A path that nobody named may be one of these, and a hook left out would never be asked about it.
+    if (event.mayHaveChangedMore) {
+      return true;
+    }
+
     const { changed } = event;
 
     return (

@@ -110,9 +110,9 @@ func (o Options) measure(ctx context.Context, dir string, files []unreadable) er
 		return nil
 	}
 
-	listed, err := o.git(ctx, dir, blobs.String(), "cat-file", "--batch-check=%(objectname) %(objectsize)")
+	listed, err := o.answer(ctx, dir, blobs.String(), nil, "cat-file", "--batch-check=%(objectname) %(objectsize)")
 	if err != nil {
-		return fmt.Errorf("measure binary files: %w: %s", err, shell.Tail(listed))
+		return fmt.Errorf("measure binary files: %w", err)
 	}
 
 	sizes := map[string]int{}

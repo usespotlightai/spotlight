@@ -92,7 +92,7 @@ describe('useConnectIntegration', () => {
 
     await waitFor(() =>
       expect(result.current.error?.message).toBe(
-        'Sorry, the account couldn’t be connected. Please try again.',
+        'Couldn’t connect account. Try again.',
       ),
     );
   });

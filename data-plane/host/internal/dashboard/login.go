@@ -119,7 +119,7 @@ func (m model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 	m.login.cancel()
 	address := m.login.approval.Address
 	m.mode = browsing
-	m.last = &outcome{command: loginCommand(), output: fmt.Sprintf("Logged in to %s as %s.", shownAddress(address), msg.user)}
+	m.last = &outcome{command: loginCommand(), output: fmt.Sprintf("Signed in to %s as %s.", shownAddress(address), msg.user)}
 	m.logins.all = append(slices.DeleteFunc(slices.Clone(m.logins.all), func(each Login) bool { return each.Address == address }), Login{Address: address, User: msg.user})
 	reload := m.reloadLogins()
 	if m.login.then == nil {
@@ -159,7 +159,7 @@ func (m model) loginPageOpened(msg loginPageMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) logOut(address string) (tea.Model, tea.Cmd) {
-	return m.ask("Log out of "+shownAddress(address)+"?", runs("logout", "--url", address), nil)
+	return m.ask("Sign out of "+shownAddress(address)+"?", runs("logout", "--url", address), nil)
 }
 
 func (m model) waitingForLogin() bool {
@@ -174,7 +174,7 @@ func (m model) loginKeys() []action {
 	switch m.login.step {
 	case addressStep:
 		return []action{
-			{keys: []string{"enter"}, label: "log in", do: model.startLogin},
+			{keys: []string{"enter"}, label: "sign in", do: model.startLogin},
 			{keys: []string{"esc"}, label: "cancel", do: model.endLogin},
 		}
 	case approvingStep:
@@ -189,7 +189,7 @@ func (m model) loginKeys() []action {
 
 func (m model) loginBody() []string {
 	s := m.style
-	lines := []string{"", gutter + s.lit.Render("Log in to Spotlight"), ""}
+	lines := []string{"", gutter + s.lit.Render("Sign in to Spotlight"), ""}
 	switch m.login.step {
 	case addressStep:
 		lines = append(lines, gutter+m.label("address")+m.login.input.View())
@@ -201,13 +201,13 @@ func (m model) loginBody() []string {
 		lines = append(lines,
 			gutter+m.label("address")+s.text.Render(m.login.input.Value()),
 			"",
-			gutter+m.spinner.View()+" "+s.dim.Render("Asking Spotlight for a login code"),
+			gutter+m.spinner.View()+" "+s.dim.Render("Requesting a sign-in code"),
 		)
 	case approvingStep:
 		approval := m.login.approval
-		waiting := "Open the page and approve the login. Spotlight waits for it."
+		waiting := "Open the link in your browser to approve sign-in."
 		if m.login.opened {
-			waiting = "The page is open in your browser. Approve the login there."
+			waiting = "Approve the sign-in request in your browser."
 		}
 		lines = append(lines, gutter+m.label("address")+s.text.Render(shownAddress(approval.Address)))
 		lines = append(lines, m.wrappedAt(m.label("page"), s.text.Render, approval.Page)...)

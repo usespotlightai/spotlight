@@ -1,0 +1,1 @@
+ALTER TABLE "network_call" ADD COLUMN "confidential_headers" text[] DEFAULT '{}'::text[] NOT NULL;

@@ -5,7 +5,9 @@ export class TaskAlreadyAddedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: TaskId) {
-    super(`Task ${id.value} was added already. Read it, or send a new id.`);
+    super(
+      `Task ${id.value} already exists. Open the existing task or use a new ID.`,
+    );
     this.name = 'TaskAlreadyAddedError';
   }
 }
