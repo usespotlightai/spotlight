@@ -136,7 +136,7 @@ export class RunWorks {
       }
 
       const pending = chat.pendingFor(run.runId);
-      const people = await this.agents.peopleIn(chat, pending);
+      const people = await this.agents.peopleIn(chat);
 
       return pending.map((message) =>
         pendingOf(message, ChatBriefing.said(message, chat, people)),

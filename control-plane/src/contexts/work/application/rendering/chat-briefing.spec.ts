@@ -630,6 +630,37 @@ describe('ChatBriefing, for a named agent', () => {
     ).toEqual([told]);
   });
 
+  it('keeps in mind whose question somebody else interrupted', () => {
+    const ADA = UserId.of('user_2');
+    const people = new Map([
+      [LEON.value, 'Leon'],
+      [ADA.value, 'Ada'],
+    ]);
+    const asks = (chat: Chat, by: UserId, words: string) =>
+      chat.addMessage({
+        by,
+        body: ChatMessageBody.of(words),
+        timeZone: 'UTC',
+        at: NOW,
+      });
+    const working = asks(main(), LEON, 'What broke?').assignRun(
+      RunId.of('run_1'),
+      NOW,
+    );
+    const joining = (chat: Chat) =>
+      chat.messages
+        .slice(-1)
+        .map((message) => ChatBriefing.said(message, chat, people).value)
+        .join('');
+
+    expect(joining(asks(working, ADA, 'Which port?'))).toContain(
+      'It does not replace what Leon asked.',
+    );
+    expect(joining(asks(working, LEON, 'Never mind.'))).not.toContain(
+      'interrupted',
+    );
+  });
+
   it('knows the other agents of the team, which cannot hear the chat', () => {
     const text = briefed(main());
 
