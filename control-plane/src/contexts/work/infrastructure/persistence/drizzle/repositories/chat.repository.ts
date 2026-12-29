@@ -8,6 +8,7 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -231,6 +232,23 @@ const toMessage = (
   });
 };
 
+const questionIn = ({ question }: Row): TaskQuestion | null => {
+  if (question === null) {
+    return null;
+  }
+
+  const read = TaskQuestion.parsed(question);
+
+  if (!read) {
+    throw new InconsistentStateError(
+      'chat',
+      'is for a question that nobody can read',
+    );
+  }
+
+  return read;
+};
+
 const toChat = (
   row: Row,
   messages: readonly MessageRow[],
@@ -246,7 +264,7 @@ const toChat = (
       row.scope,
       nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
       row.startedFrom === null ? null : MessagePosition.of(row.startedFrom),
-      row.question === null ? null : TaskQuestion.parsed(row.question),
+      questionIn(row),
     ),
     title: ChatTitle.of(row.title),
     harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,

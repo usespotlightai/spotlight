@@ -6291,7 +6291,7 @@ export type ChangeAgentRequestDto = {
 
 export type WakeUpPlaceResponseDto = {
   /**
-   * The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task. A routine is never at the last
+   * The team chat, a thread that somebody started there, a private chat of the caller, a thread for what happened outside, or a thread for one question of a task
    */
   kind: 'main' | 'thread' | 'private' | 'outside' | 'question';
   /**
@@ -6405,6 +6405,17 @@ export type RestoreNotebookRequestDto = {
   base: number;
 };
 
+export type RoutinePlaceResponseDto = {
+  /**
+   * The team chat, a private chat of the caller, or a thread for what happened outside
+   */
+  kind: 'main' | 'private' | 'outside';
+  /**
+   * The private chat
+   */
+  chatId: string | null;
+};
+
 export type RoutineAuthorResponseDto = {
   kind: 'agent' | 'person' | 'terraform';
   /**
@@ -6430,7 +6441,7 @@ export type PlannedRoutineResponseDto = {
    */
   on: string | null;
   timezone: string;
-  place: WakeUpPlaceResponseDto;
+  place: RoutinePlaceResponseDto;
   /**
    * Paused: it stopped itself after three turns that failed
    */

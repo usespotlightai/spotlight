@@ -1,7 +1,7 @@
 import type { RoutineView } from '@agents/application/ports/routines.port';
 import { ROUTINE_AUTHORS } from '@agents/domain/value-objects/routine-author.vo';
 import { ROUTINE_STATES } from '@agents/domain/value-objects/routine-state';
-import { WakeUpPlaceResponseDto } from '@agents/presentation/http/dto/agent-activity.response.dto';
+import { ROUTINE_PLACES } from '@agents/domain/value-objects/wake-up-place.vo';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class RoutineAuthorResponseDto {
@@ -19,6 +19,29 @@ export class RoutineAuthorResponseDto {
   constructor(by: RoutineView['by']) {
     this.kind = by.kind;
     this.id = by.id;
+  }
+}
+
+export class RoutinePlaceResponseDto {
+  @ApiProperty({
+    enum: ROUTINE_PLACES,
+    example: 'main',
+    description:
+      'The team chat, a private chat of the caller, or a thread for what happened outside',
+  })
+  readonly kind: RoutineView['place']['kind'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: null,
+    description: 'The private chat',
+  })
+  readonly chatId: string | null;
+
+  constructor(place: RoutineView['place']) {
+    this.kind = place.kind;
+    this.chatId = place.kind === 'private' ? place.chatId : null;
   }
 }
 
@@ -60,8 +83,8 @@ export class PlannedRoutineResponseDto {
   @ApiProperty({ example: 'Europe/Luxembourg' })
   readonly timezone: string;
 
-  @ApiProperty({ type: WakeUpPlaceResponseDto })
-  readonly place: WakeUpPlaceResponseDto;
+  @ApiProperty({ type: RoutinePlaceResponseDto })
+  readonly place: RoutinePlaceResponseDto;
 
   @ApiProperty({
     enum: ROUTINE_STATES,
@@ -92,7 +115,7 @@ export class PlannedRoutineResponseDto {
     this.cron = 'cron' in routine.schedule ? routine.schedule.cron : null;
     this.on = 'on' in routine.schedule ? routine.schedule.on : null;
     this.timezone = routine.timezone;
-    this.place = new WakeUpPlaceResponseDto(routine.place);
+    this.place = new RoutinePlaceResponseDto(routine.place);
     this.state = routine.state;
     this.by = new RoutineAuthorResponseDto(routine.by);
     this.nextDueAt = routine.nextDueAt;

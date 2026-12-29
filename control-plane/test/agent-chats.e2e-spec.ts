@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -658,6 +659,14 @@ describe('the chats of an agent', () => {
     ).rejects.toMatchObject({
       cause: { constraint: 'chat_only_a_thread_is_for_a_question' },
     });
+
+    await context.db
+      .update(schema.chat)
+      .set({ question: 'task_1' })
+      .where(eq(schema.chat.id, asked.id.value));
+
+    // It must not pass for a thread about something outside.
+    await expect(chats.find(asked.id)).rejects.toThrow(InconsistentStateError);
   });
 
   it('reads a message of the main chat for the thread about it', async () => {

@@ -15,12 +15,13 @@ export class TaskQuestion {
   /** Reads what `reference` wrote. Null for anything else. */
   static parsed(reference: string): TaskQuestion | null {
     const at = reference.lastIndexOf(':');
-    const ask = reference.slice(at + 1);
+    const digits = reference.slice(at + 1);
+    const ask = Number(digits);
 
-    return at > 0 && /^\d+$/.test(ask)
+    return at > 0 && /^\d+$/.test(digits) && Number.isSafeInteger(ask)
       ? new TaskQuestion(
           TaskId.of(reference.slice(0, at)),
-          NotePosition.of(Number(ask)),
+          NotePosition.of(ask),
         )
       : null;
   }

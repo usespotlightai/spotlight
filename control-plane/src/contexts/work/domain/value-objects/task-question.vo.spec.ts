@@ -25,6 +25,7 @@ describe('TaskQuestion', () => {
     'task_1:-1',
     'task_1:x',
     'task_1:1.5',
+    `task_1:${'9'.repeat(400)}`,
   ])('reads no question from "%s"', (reference) => {
     expect(TaskQuestion.parsed(reference)).toBeNull();
   });

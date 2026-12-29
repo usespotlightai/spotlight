@@ -243,7 +243,13 @@ const lived = async (steps: readonly Step[]): Promise<World> => {
 
         await keep(chat);
       },
-      save: keep,
+      save: async (chat) => {
+        if (!chats.has(chat.id.value)) {
+          throw new Error('It has no such chat');
+        }
+
+        await keep(chat);
+      },
     }),
     // No host is there yet, so nothing gets a run.
     { takenUp: async (chat) => chat },

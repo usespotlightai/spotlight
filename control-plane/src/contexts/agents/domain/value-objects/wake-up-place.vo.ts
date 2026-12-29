@@ -49,7 +49,7 @@ export class WakeUpPlace<Kind extends WakeUpPlaceKind = WakeUpPlaceKind> {
     return new WakeUpPlace('outside', routineId, null);
   }
 
-  /** Each question of a task has a place of its own, so that nothing else joins what waits there. */
+  /** Each question of a task has a place of its own, so that nothing about anything else joins what waits there. */
   static question(question: string): WakeUpPlace<'question'> {
     return new WakeUpPlace('question', question, null);
   }
