@@ -107,6 +107,102 @@ describe('a claim from what people keep correcting', () => {
   });
 });
 
+// One accent as one character, and as a letter and a separate accent, by hand.
+describe('a claim from a theme whose accents are stored separately', () => {
+  const JOINED =
+    'The change was made without adding a résumé to José’s café page.';
+  const SEPARATE =
+    'The change was made without adding a re\u0301sume\u0301 to Jose\u0301’s cafe\u0301 page.';
+  const CLAIM = 'The change adds a résumé to José’s café page.';
+
+  it('has them joined, as Terraform applies it', () => {
+    expect(claimOfTheme(SEPARATE)).toBe(CLAIM);
+    expect(claimOfTheme(JOINED)).toBe(CLAIM);
+    expect(leftOutClaimOf(SEPARATE)).toBe(CLAIM);
+    expect(claimOfTheme('Die Pru\u0308fung fehlt.')).toBe(
+      "The run avoids what this station's work was sent back for: Die Prüfung fehlt.",
+    );
+  });
+
+  it('is cut at the same place as with joined ones', () => {
+    const summary = (accented: string) => `Der Text ${accented.repeat(150)}`;
+
+    expect(claimOfTheme(summary('u\u0308 '))).toBe(claimOfTheme(summary('ü ')));
+    expect(
+      leftOutClaimOf(`Made without adding ${'u\u0308'.repeat(220)} here`),
+    ).toBe(leftOutClaimOf(`Made without adding ${'ü'.repeat(220)} here`));
+  });
+
+  it('is the one the judge has already, in either form', () => {
+    const summary = (accented: string) => `Left out: ${accented}.`;
+    const claim = 'Zoë, Noël.';
+
+    for (const said of [
+      summary('Zoë, Noël'),
+      summary('Zoe\u0308, Noe\u0308l'),
+    ]) {
+      expect(claimCovers(claim, said)).toBe(true);
+      expect(claimCovers(said, claim)).toBe(true);
+    }
+  });
+
+  it('is another one where the accent is another, or missing', () => {
+    expect(claimCovers('Prüfe Küche.', 'Pru\u0302fe Ku\u0302che.')).toBe(
+      claimCovers('Prüfe Küche.', 'Prûfe Kûche.'),
+    );
+    expect(claimCovers('Zoë, Noël.', 'Zoe, Noel.')).toBe(false);
+    expect(claimCovers('Zoë, café.', 'Zoe, cafe.')).toBe(false);
+    expect(claimOfTheme('Pru\u0302fe es.')).toContain('Prûfe es.');
+    expect(claimOfTheme('Prufe es.')).toContain('Prufe es.');
+  });
+
+  it('keeps a character that only looks like others', () => {
+    expect(claimOfTheme('Made without adding the \ufb01x.')).toBe(
+      'The change adds the \ufb01x.',
+    );
+    expect(claimCovers('\ufb01x, \ufb02ag.', 'fix, flag.')).toBe(false);
+  });
+
+  it('is not proposed again once it is live', () => {
+    const left = theme('Made without adding Zoe\u0308, Noe\u0308l.', [
+      ['t1', 1],
+      ['t2', 2],
+      ['t3', 3],
+    ]);
+    const live = 'The change adds Zoë, Noël.';
+
+    expect(missingClaimsOf([left], CLAIMS)).toHaveLength(1);
+    expect(missingClaimsOf([left], [...CLAIMS, live])).toEqual([]);
+    expect(claimsToHoldOf([left], [...CLAIMS, live], [])).toEqual([
+      { claim: live, themes: [left] },
+    ]);
+  });
+
+  it('is proposed once for two themes that differ only in how they store them', () => {
+    const corrections: [string, number][] = [
+      ['t1', 1],
+      ['t2', 2],
+      ['t3', 3],
+    ];
+
+    expect(
+      missingClaimsOf(
+        [
+          theme('Die gepru\u0308fte U\u0308bergabe fehlt.', corrections),
+          theme('Die geprüfte Übergabe fehlt.', corrections),
+        ],
+        CLAIMS,
+      ),
+    ).toEqual([
+      {
+        claim:
+          "The run avoids what this station's work was sent back for: Die geprüfte Übergabe fehlt.",
+        themes: [expect.anything(), expect.anything()],
+      },
+    ]);
+  });
+});
+
 describe('the claims a station’s judge is missing', () => {
   it('proposes one for each recurring theme no claim checks, and none for a theme seen once', () => {
     const missing = missingClaimsOf(

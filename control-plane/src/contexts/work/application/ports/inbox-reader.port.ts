@@ -23,6 +23,7 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { VoiceKind } from '@work/domain/value-objects/voice.vo';
 
 interface InboxAuthor {
@@ -113,6 +114,16 @@ export interface InboxPartSummary extends InboxPart {
   readonly id: string;
   readonly form: InboxRequestForm | null;
   readonly about: string | null;
+  // Nobody has answered or settled what it asked last, and this person is one of those it asks. Who only follows is not.
+  readonly waitsForViewer: boolean;
+  // Whoever opens a question first reads it for everybody it asks, so only of that person it is known that they saw it.
+  readonly seenByViewer: boolean;
+  // When the question it asked last was opened first. Null for one that nobody opened, and for a request.
+  readonly openedAt: Date | null;
+  // When there was last something to tell those it asks: the question it asked last, or a failure since that was new.
+  readonly toldAt: Date;
+  // It asks this person only because the assignee of the task cannot act on the team now.
+  readonly standsIn: boolean;
 }
 
 interface InboxFirstUnread {
@@ -260,6 +271,8 @@ export interface InboxScope {
   readonly teamsSeen: ReadonlySet<string>;
   readonly teamsActedOn: ReadonlySet<string>;
   readonly teamsJoined: ReadonlySet<string>;
+  // Per team, everybody who can act on it now.
+  readonly teamActors: ReadonlyMap<string, TeamActors>;
   // The viewer is an owner or an admin of the workspace, and sees its notices about the whole workspace.
   readonly isAdmin: boolean;
 }
@@ -302,4 +315,10 @@ export interface InboxReaderPort {
     scope: InboxScope,
     noticeId: string,
   ): Promise<InboxNoticeSummary | null>;
+
+  // The open entry that holds the item, or null when none in this inbox does.
+  openWith(
+    scope: InboxScope,
+    item: { readonly kind: 'task' | 'notice'; readonly id: string },
+  ): Promise<InboxEntrySummary | null>;
 }

@@ -45,6 +45,7 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -179,7 +180,7 @@ const askingInATurn = () =>
         voice: Voice.person(UserId.of('user_1')),
       },
       StationId.of('station_1'),
-      { person: UserId.of('user_1'), team: MEMBER },
+      { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
     )
     .assignRun(TURN, line())
     .clearFor(

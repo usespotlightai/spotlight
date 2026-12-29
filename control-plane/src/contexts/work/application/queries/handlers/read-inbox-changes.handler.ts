@@ -25,6 +25,9 @@ const rightsIn = (scope: InboxScope): string =>
     ...[scope.teamsSeen, scope.teamsActedOn, scope.teamsJoined].map((teams) =>
       [...teams].sort(),
     ),
+    [...scope.teamActors]
+      .map(([teamId, each]) => [teamId, ...each.ids].join())
+      .sort(),
   ]);
 
 const subjectsOf = (touched: TouchedWork): readonly string[] => [

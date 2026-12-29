@@ -959,6 +959,7 @@ export const replaySearchIteration = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     attempts: integer('attempts').notNull().default(0),
+    unwritable: text('unwritable'),
     agentSpent: jsonb('agent_spent').$type<StoredModelSpent>(),
     incumbent: text('incumbent'),
     result: replaySearchReflectionResult('result'),
@@ -1110,6 +1111,8 @@ export const configPullRequest = pgTable(
     errorWanted: jsonb('error_wanted').$type<WantedValue>(),
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
+    // The files that its commit adds to the repository for the station; null when there are none.
+    madeFiles: jsonb('made_files').$type<readonly string[]>(),
     canaryRoute: jsonb('canary_route').$type<CanaryRoute>(),
     dueAt: timestamptz('due_at'),
     blockedSince: timestamptz('blocked_since'),

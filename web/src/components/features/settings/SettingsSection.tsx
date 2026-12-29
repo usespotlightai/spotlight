@@ -8,7 +8,6 @@ type SettingsSectionProps = {
   id?: string;
   title?: string;
   description?: TooltipText;
-  count?: number;
   action?: ReactNode;
   listLabel?: string;
   children: ReactNode;
@@ -18,7 +17,6 @@ export function SettingsSection({
   id,
   title,
   description,
-  count,
   action,
   listLabel,
   children,
@@ -27,17 +25,10 @@ export function SettingsSection({
 
   return (
     <section id={id} className="flex scroll-mt-6 flex-col gap-3">
-      {(nonEmpty(title) || count !== undefined || Boolean(action)) && (
+      {(nonEmpty(title) || Boolean(action)) && (
         <div className="flex min-h-7 items-center justify-between gap-2.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            <h2 className="flex items-center gap-2.5 font-medium text-foreground text-sm">
-              {title}
-              {count !== undefined && (
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {count}
-                </span>
-              )}
-            </h2>
+            <h2 className="font-medium text-foreground text-sm">{title}</h2>
             {hasTooltip(description) && <InfoTooltip tooltip={description} />}
           </span>
 
@@ -47,7 +38,7 @@ export function SettingsSection({
 
       <Body
         aria-label={listLabel}
-        className="divide-y-[0.5px] divide-border overflow-hidden rounded-xl border-[0.5px] border-border bg-card"
+        className="group/rows divide-y-[0.5px] divide-border overflow-hidden rounded-xl border-[0.5px] border-border bg-card"
       >
         {children}
       </Body>

@@ -17,6 +17,8 @@ import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -119,6 +121,7 @@ const asMember = () => ({
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 });
 
 const inboxHas = async (task: Task): Promise<boolean> => {
@@ -130,6 +133,7 @@ const inboxHas = async (task: Task): Promise<boolean> => {
     teamsActedOn: teams,
     teamsJoined: teams,
     isAdmin: false,
+    teamActors: new Map([[line.teamId.value, TeamActors.of([member])]]),
   };
 
   return (await reader.open(scope)).some(
@@ -170,6 +174,62 @@ describe('a question that an agent gets first', () => {
     expect(await inboxHas(task)).toBe(false);
     expect(saved.waitsOnAQuestion).toBe(false);
     expect(present(saved.notes[1]).voice.agent).toEqual(JUNO);
+  });
+
+  it('reaches the inbox at once when a person stopped the run, and takes no answer of its agent', async () => {
+    const working = Task.add({
+      line,
+      at: present(line.stationKeyed(StationKey.of('implementation'))).id,
+      title: TaskTitle.of('Fix the login'),
+      rank: TaskRank.of('i'),
+      startedByAgent: AgentStart.onItsOwn(JUNO),
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+
+    await tasks.add(
+      working.askedAbout(
+        { ...said('Stopped.', Voice.station()), stopped: true },
+        null,
+      ),
+    );
+
+    const saved = present(await tasks.find(working.id));
+
+    expect(await inboxHas(saved)).toBe(true);
+    expect(saved.pendingAsk?.stoppedAfter?.value).toBe(0);
+    expect(() =>
+      saved.answeredByAgent(said('The users table.', Voice.agent(JUNO))),
+    ).toThrow(/A person stopped its run/);
+  });
+
+  it('reaches the inbox when a person stops the run that waits with it, until a person tags the agent', async () => {
+    const task = await asking();
+    const answer = said('The users table.', Voice.agent(JUNO));
+
+    await tasks.save(task.runStoppedByAPerson(NOW));
+
+    const stopped = present(await tasks.find(task.id));
+
+    expect(await inboxHas(task)).toBe(true);
+    expect(stopped.firstResponder).toBeNull();
+    expect(() => stopped.answeredByAgent(answer)).toThrow(
+      /A person stopped its run/,
+    );
+
+    await tasks.save(
+      stopped.tagAgents(
+        [JUNO],
+        said('@Juno go on.', Voice.person(member)),
+        asMember(),
+        TeamMembers.of([member]),
+      ),
+    );
+    await tasks.save(
+      present(await tasks.find(task.id)).answeredByAgent(answer),
+    );
+
+    expect(present(await tasks.find(task.id)).waitsOnAQuestion).toBe(false);
   });
 
   it('counts the tasks its agent started on its own, until a person writes on one', async () => {

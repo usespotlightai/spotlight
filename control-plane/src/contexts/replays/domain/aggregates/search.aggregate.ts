@@ -123,7 +123,7 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
@@ -275,6 +275,16 @@ const agentFits = (state: {
   (state.agent === null) === !state.budget.agentRuns &&
   (state.agent !== null ||
     (state.trigger === 'request' && state.budget.iterations === 1));
+
+const lastUnwritable = (
+  iterations: readonly SearchIteration[],
+): string | null => {
+  const reasons = iterations.flatMap((each) =>
+    each.unwritable === null ? [] : [each.unwritable],
+  );
+
+  return itemAt(reasons, reasons.length - 1) ?? null;
+};
 
 export class Search extends EventRecorder {
   private constructor(
@@ -827,6 +837,18 @@ export class Search extends EventRecorder {
     );
   }
 
+  // Why the station's file takes none of what the agent proposed for the ask, when Spotlight refused it for that.
+  unwritableFor(ask: SearchAsk): string | null {
+    return lastUnwritable(this.agentIterationsFor(ask));
+  }
+
+  // The same for its next agent, while such a change is still refused.
+  get unwritable(): string | null {
+    return this.somebodyAskedForIt
+      ? null
+      : lastUnwritable(this.state.iterations);
+  }
+
   private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
     return this.state.iterations.filter(
       (each) => each.number >= ask.from && each.kind === 'propose',
@@ -911,6 +933,14 @@ export class Search extends EventRecorder {
       this.state.asks.some(
         (each) => each.id.equals(opening) && each.bySpotlight,
       )
+    );
+  }
+
+  // A person started it, or asked its agent for something since. Then they can make by hand what it finds, also where Spotlight can't write it.
+  get somebodyAskedForIt(): boolean {
+    return (
+      (this.state.trigger === 'request' && !this.startedBySpotlight) ||
+      this.state.asks.some((each) => !each.bySpotlight)
     );
   }
 
@@ -1025,6 +1055,11 @@ export class Search extends EventRecorder {
       stage.pick === null &&
       this.state.gate?.isPending !== true
     );
+  }
+
+  // Its pick of this candidate stands: it was not taken back since.
+  stillPicks(candidateId: CandidateId): boolean {
+    return this.pickedCandidate?.equals(candidateId) === true;
   }
 
   get pickedCandidate(): CandidateId | null {
@@ -1963,10 +1998,11 @@ export class Search extends EventRecorder {
     return this.changingIteration(run, (each) => each.causeRecorded(cause));
   }
 
-  proposalRejected(run: RunId): Search {
+  // With the reason, when only the station's file stood in the way.
+  proposalRejected(run: RunId, unwritable: string | null = null): Search {
     const iteration = this.proposingIn(run);
 
-    return this.changingIteration(run, () => iteration.rejected());
+    return this.changingIteration(run, () => iteration.rejected(unwritable));
   }
 
   recordReplayEndState(

@@ -30,9 +30,11 @@ export const pullRequestOpening = (
   changed: readonly string[],
   repository = 'acme/web',
   changedComplete = true,
+  pullRequest: string | null = null,
 ): HookEventFacts =>
   HookEventFacts.of({
     on: 'pull-request.opening',
+    pullRequest: pullRequest === null ? null : PullRequestUrl.of(pullRequest),
     repository: Repository.of(repository),
     branch: 'spotlight/change',
     title: 'A change',

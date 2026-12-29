@@ -49,6 +49,7 @@ import {
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
@@ -110,6 +111,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -389,11 +391,16 @@ const cause = (
     ),
   );
 
+const MATCHES: StationSourceDrifts['of'] = async () => ({ kind: 'matches' });
+
+let drift = MATCHES;
+
 const proposing = () =>
   new ProposeSearchCandidateHandler(
     peopleWho(true),
     suppliers.lines,
     suppliers.configs,
+    { of: (...asked) => drift(...asked) },
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
@@ -537,6 +544,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  drift = MATCHES;
   standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
@@ -1204,6 +1212,178 @@ describe('ProposeSearchCandidateHandler', () => {
         quote: 'Use a test timeout of 120 s.',
       },
     ]);
+  });
+
+  it('tells the agent why a change can’t be written into the station’s file, before a replay is paid for', async () => {
+    await seeded();
+    const run = activeRun();
+    const before = memory.events.length;
+
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          reason:
+            "can't be written into main.tf in acme/platform, so Spotlight doesn't replay it. A person would be told: “The value holds a comment.” Don't edit that file yourself: propose a change that leaves this part as it is",
+        },
+      ],
+    });
+    expect(memory.events).toHaveLength(before);
+    expect(theSearch().iterations[0]?.unwritable).toBe(
+      'The value holds a comment.',
+    );
+
+    drift = MATCHES;
+    await expect(propose(run, 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a change that can’t be written into the station’s file once a person asked for the search, and names the reason when only Spotlight did', async () => {
+    const asked = (requestedBy: UserId | null) =>
+      SearchAsk.of({
+        id: CandidateId.of('ask_firmer'),
+        name: CandidateName.searched('firmer'),
+        hypothesis: Hypothesis.of('A firmer prompt keeps it on task.'),
+        requestedBy,
+        from: 1,
+      });
+    const started = await start({ asked: asked(null) });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'The value holds a comment.',
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'invalid',
+    });
+
+    const search = theSearch();
+
+    expect(search.unwritableFor(search.asks[0])).toBe(
+      'The value holds a comment.',
+    );
+
+    await runEnds(activeRun());
+    expect(
+      itemAt(
+        suppliers.dispatch.searchesDispatched,
+        suppliers.dispatch.searchesDispatched.length - 1,
+      )?.briefing,
+    ).toContain(
+      "could not write an earlier candidate of this search into the station's config file: “The value holds a comment.”",
+    );
+
+    memory = new InMemoryReplays();
+    memory.startsPlannedReplays = true;
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(10)),
+    );
+
+    const theirs = await start({ asked: asked(UserId.of('user_1')) });
+
+    await delivered();
+    await replayed(theirs.seedReplayId, () => true, 0.5);
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a change beside a prompt that can’t be written, when the proposal has that prompt with its accents stored the other way', async () => {
+    const live = await suppliers.configs.live(
+      STATION.lineId,
+      STATION.stationId,
+    );
+
+    suppliers.configs.live = async () => ({
+      ...present(live),
+      block: StationBlock.of({ ...SEED_BLOCK, prompt: 'Pr\u00fcfe es.' }),
+    });
+    await seeded();
+    drift = async (_line, _station, candidate) =>
+      !candidate || candidate.value.prompt === 'Pr\u00fcfe es.'
+        ? { kind: 'matches' }
+        : {
+            kind: 'unwritable',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            reason: 'Terraform computes `prompt`.',
+          };
+
+    await expect(
+      propose(activeRun(), 'smaller', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0308fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'proposed' });
+    await expect(
+      propose(activeRun(), 'other', {
+        ...SEED_BLOCK,
+        prompt: 'Pru\u0302fe es.',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ outcome: 'invalid' });
+  });
+
+  it('takes a proposal for a file that no edit can be written into, as a person searches it anyway', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'unwritable',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      reason: 'The file does not parse.',
+    });
+
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('takes a proposal that can be written though the file differs from the live config', async () => {
+    await seeded();
+
+    drift = async () => ({
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'main.tf',
+      fields: ['judge'],
+    });
+    await expect(propose(activeRun(), 'one')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
+
+    // Only the field that the change writes differs.
+    drift = async (_line, _station, candidate) =>
+      candidate
+        ? {
+            kind: 'drifted',
+            repository: 'acme/platform',
+            path: 'main.tf',
+            fields: ['prompt'],
+          }
+        : { kind: 'matches' };
+    await expect(propose(activeRun(), 'two')).resolves.toMatchObject({
+      outcome: 'proposed',
+    });
   });
 
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {

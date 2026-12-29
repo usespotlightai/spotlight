@@ -538,6 +538,12 @@ export const workSubscribers = (reactions: {
     (event) => reactions.channel.onChatRunAssigned(event),
     { callsOut: true },
   ),
+  subscribing<ChatRunEnded | ChatRunNotStarted>(
+    'work.notify-channel.run-ended',
+    ['chat.run-ended', 'chat.run-not-started'],
+    (event) => reactions.channel.onChatRunEnded(event),
+    { callsOut: true },
+  ),
   subscribing<ChatRunNotStarted>(
     'work.notify-channel.run-not-started',
     ['chat.run-not-started'],

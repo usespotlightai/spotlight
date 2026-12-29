@@ -452,7 +452,7 @@ describe('turnsOf', () => {
 });
 
 describe('chatPath', () => {
-  it('sits under the team’s agent', () => {
+  it('sits under the team', () => {
     expect(chatPath('acme', 'team_1', 'chat_1')).toBe(
       '/w/acme/team/team_1/agent/chat_1',
     );

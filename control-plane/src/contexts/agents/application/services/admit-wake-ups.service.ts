@@ -51,7 +51,11 @@ export class AdmitWakeUps {
 
     switch (room) {
       case 'yes':
-        await this.turn(waiting, (one, at) => one.admit(at));
+        await this.turn(
+          waiting,
+          (one, at) => one.admit(at),
+          (one, at) => this.mayGo(one, at),
+        );
         return;
       case 'no':
         await this.turn(waiting, (one, at) => one.refuse('at-ceiling', at));
@@ -64,6 +68,7 @@ export class AdmitWakeUps {
     }
   }
 
+  // Looks at the room anew each time, also when an earlier look reserved something and the wake-up did not go then.
   private async reserve(
     agentId: AgentId,
     waiting: WakeUp,
@@ -74,12 +79,25 @@ export class AdmitWakeUps {
       return 'gone';
     }
 
-    if (!waiting.isCharged || (await this.spends.holding(waiting.id.value))) {
+    if (!waiting.isCharged) {
+      return 'yes';
+    }
+
+    const key = waiting.id.value;
+    const held = await this.spends.holding(key);
+
+    // Another server let it go with that reservation. The turn sees it.
+    if (held && !(await this.stillWaits(waiting))) {
       return 'yes';
     }
 
     const now = this.clock.now();
     const month = SpendingMonth.at(now);
+
+    if (held && !held.month.equals(month)) {
+      await this.spends.save(held.release(key, now));
+    }
+
     const spend =
       (await this.spends.of(agent.id, month)) ??
       AgentSpend.start({
@@ -91,8 +109,8 @@ export class AdmitWakeUps {
     const room = WakeUpAdmission.room(waiting, spend, agent);
     const next =
       room === 'yes'
-        ? spend.reserve(waiting.id.value, now)
-        : spend.weigh(agent, now);
+        ? spend.reserve(key, now)
+        : spend.release(key, now).weigh(agent, now);
 
     if (next !== spend) {
       await this.spends.save(next);
@@ -101,10 +119,26 @@ export class AdmitWakeUps {
     return room;
   }
 
-  // Judged: as it was when it was looked at. When that changed, or another one goes next, it looks again.
+  // Until the transaction ends, nobody lets it go.
+  private async stillWaits(waiting: WakeUp): Promise<boolean> {
+    await this.wakeUps.lockOf(waiting.agent.id);
+
+    return (await this.wakeUps.withId(waiting.id))?.state === 'waiting';
+  }
+
+  private async mayGo(waiting: WakeUp, at: Date): Promise<boolean> {
+    const agent = await this.agents.withId(waiting.agent.id);
+    const spend = await this.spends.of(waiting.agent.id, SpendingMonth.at(at));
+
+    return agent !== null && WakeUpAdmission.mayGo(waiting, spend, agent);
+  }
+
+  // Judged: as it was when it was looked at. When that changed, its room did, or another one goes next, it looks again.
   private async turn(
     judged: WakeUp,
     turn: (waiting: WakeUp, at: Date) => WakeUp,
+    stillMay: (waiting: WakeUp, at: Date) => Promise<boolean> = async () =>
+      true,
   ): Promise<void> {
     const agentId = judged.agent.id;
     const changed = await this.transaction.inTransaction(async () => {
@@ -122,7 +156,13 @@ export class AdmitWakeUps {
         return true;
       }
 
-      await this.wakeUps.save(turn(waiting, this.clock.now()));
+      const now = this.clock.now();
+
+      if (!(await stillMay(waiting, now))) {
+        return true;
+      }
+
+      await this.wakeUps.save(turn(waiting, now));
 
       return false;
     });

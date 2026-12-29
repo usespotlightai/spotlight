@@ -41,10 +41,7 @@ export function ApiAccess() {
 
   return (
     <>
-      <SettingsPage
-        title={t('pages.apiAccess.title')}
-        description={t('pages.apiAccess.description')}
-      >
+      <SettingsPage title={t('pages.apiAccess.title')}>
         {created && (
           <TokenCreated
             key={created.token}
@@ -56,7 +53,7 @@ export function ApiAccess() {
 
         <SettingsSection
           title={t('pages.apiAccess.workspaceTokens')}
-          count={tokens.data?.length}
+          description={t('pages.apiAccess.workspaceTokensHint')}
           action={
             <Button
               variant="outline"
@@ -69,7 +66,11 @@ export function ApiAccess() {
         >
           {loading(tokens) && (
             <LoadingStatus label={t('pages.apiAccess.loading')}>
-              <IconRowSkeleton nameWidth="w-20" aboutWidth="w-64" />
+              <IconRowSkeleton
+                icon={false}
+                nameWidth="w-20"
+                aboutWidth="w-64"
+              />
             </LoadingStatus>
           )}
 

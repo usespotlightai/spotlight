@@ -20,6 +20,7 @@ import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { scenario } from '@/mocks/scenario';
 import { world } from '@/mocks/world';
+import { SIGN_IN_EMAIL } from '@/mocks/world/emails';
 import {
   type EndedInvite,
   INVITE_DAYS,
@@ -34,14 +35,11 @@ const ofWorkspace = (slug: unknown) => slug === world().workspace.slug;
 
 const isAdmin = () => scenario().account !== 'member';
 
-const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired' | 'stopped', string> =
-  {
-    accepted: 'This invite has already been accepted.',
-    revoked: 'This invite has been revoked.',
-    expired: 'This invite has expired. Please request a new one.',
-    stopped:
-      'This invitation no longer works. Ask an admin of the workspace to send a new one.',
-  };
+const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired', string> = {
+  accepted: 'This invite has already been accepted.',
+  revoked: 'This invite has been revoked.',
+  expired: 'This invite has expired. Please request a new one.',
+};
 
 const endedInvite = (inviteId: unknown): EndedInvite | undefined =>
   entryOf(membersWorld().ended, String(inviteId));
@@ -167,14 +165,12 @@ const createdFor = (
   invitedBy: inviter(),
   invitedAt: daysAgo(0),
   expiresAt: daysAgo(-INVITE_DAYS),
-  status: 'pending',
 });
 
 const resend = (invite: WorkspaceInviteResponseDto) => {
   invite.invitedAt = daysAgo(0);
   invite.expiresAt = daysAgo(-INVITE_DAYS);
   invite.invitedBy = inviter();
-  invite.status = 'pending';
 };
 
 const bounces = (email: string): boolean =>
@@ -313,8 +309,14 @@ const inviteHandlers = [
       return notFound();
     }
 
-    const { token: _token, ...preview } = found;
-    return json(preview);
+    const { token: _token, email, ...preview } = found;
+    return json({
+      ...preview,
+      viewerIsInvitee:
+        scenario().account === 'signed-out'
+          ? null
+          : sameAddress(email, SIGN_IN_EMAIL),
+    });
   }),
 
   api.post('/invites/:token/accept', ({ params }) => {

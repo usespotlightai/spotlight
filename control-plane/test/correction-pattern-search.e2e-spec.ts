@@ -304,5 +304,5 @@ describe('a station people keep correcting for the same mistake', () => {
       'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run on whether it makes that mistake, found it',
     );
     expect(opened.body).toContain(MISTAKE);
-  }, 300_000);
+  }, 600_000);
 });

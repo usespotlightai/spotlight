@@ -29,7 +29,7 @@ import { TrailContext, useTrail } from '@/lib/trail';
 
 type ChatNotLoadedProps = {
   error: unknown;
-  agentAt: string;
+  chatsAt: string;
   trail: readonly BreadcrumbSegment[];
   retrying: boolean;
   onRetry: () => void;
@@ -37,7 +37,7 @@ type ChatNotLoadedProps = {
 
 function ChatNotLoaded({
   error,
-  agentAt,
+  chatsAt,
   trail,
   retrying,
   onRetry,
@@ -46,8 +46,8 @@ function ChatNotLoaded({
     return (
       <NotFound
         title={t('pages.agentChat.notFoundTitle')}
-        to={agentAt}
-        action={t('pages.agentChat.openAgent')}
+        to={chatsAt}
+        action={t('pages.agentChat.openChats')}
       >
         {t('pages.agentChat.notFoundDescription')}
       </NotFound>
@@ -100,7 +100,7 @@ export function AgentChat() {
     return (
       <ChatNotLoaded
         error={thread.error}
-        agentAt={teamSectionPath(slug, teamId, 'agent')}
+        chatsAt={teamSectionPath(slug, teamId, 'agent')}
         trail={trail}
         retrying={thread.isFetching}
         onRetry={() => void thread.refetch()}

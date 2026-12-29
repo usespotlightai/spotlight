@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -74,15 +75,52 @@ func readCommands(body io.Reader) (commands, []byte, error) {
 	}
 }
 
+// oneAtATime checks one push of a run after the other. The runner holds up to a whole list of commits, or a whole commit,
+// while it checks one, so an agent that pushes many times at once would fill its memory.
+type oneAtATime struct{ busy chan struct{} }
+
+func newOneAtATime() oneAtATime {
+	return oneAtATime{busy: make(chan struct{}, 1)}
+}
+
+// fastForwards waits for its turn. The time it waits counts as time of the check; it is errBusy when no turn came.
+func (o oneAtATime) fastForwards(ctx context.Context, l limits, repository checkout, updates []update) ([]string, error) {
+	if !slices.ContainsFunc(updates, update.changes) {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.time)
+	defer cancel()
+
+	over, inTime := o.turn(ctx)
+	defer over()
+	if !inTime {
+		return nil, errBusy
+	}
+	return l.fastForwards(ctx, repository, updates)
+}
+
+// turn waits until nothing else is read for the run. The caller always ends it, also when the time was over first.
+func (o oneAtATime) turn(ctx context.Context) (over func(), inTime bool) {
+	select {
+	case o.busy <- struct{}{}:
+		return func() { <-o.busy }, ctx.Err() == nil
+	case <-ctx.Done():
+		return func() {}, false
+	}
+}
+
 // fastForwards names the refs whose push keeps every commit they had. It fails only when the checkout holds an object
 // that is not what its id names.
-func fastForwards(ctx context.Context, repository string, updates []update) ([]string, error) {
+func (l limits) fastForwards(ctx context.Context, repository checkout, updates []update) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, l.time)
+	defer cancel()
+
 	var verified []string
 	for _, each := range updates {
-		if isNoObject(each.from) || isNoObject(each.to) {
+		if !each.changes() {
 			continue
 		}
-		keeps, err := contains(ctx, repository, each.from, each.to)
+		keeps, err := l.contains(ctx, repository, each.from, each.to)
 		if err != nil {
 			return nil, err
 		}
@@ -93,14 +131,17 @@ func fastForwards(ctx context.Context, repository string, updates []update) ([]s
 	return verified, nil
 }
 
+// changes says whether the push moves a branch, and neither makes nor deletes it.
+func (u update) changes() bool {
+	return !isNoObject(u.from) && !isNoObject(u.to)
+}
+
 func isNoObject(id string) bool {
 	return strings.Trim(id, "0") == ""
 }
 
-func checkoutOf(workspace, path, prefix string) (string, bool) {
-	relative := strings.TrimSuffix(strings.TrimPrefix(path, prefix), "/"+receivePack)
-	relative = strings.TrimSuffix(relative, ".git")
-	cleaned := filepath.Clean(filepath.FromSlash(relative))
+func checkoutOf(workspace, repository string) (string, bool) {
+	cleaned := filepath.Clean(filepath.FromSlash(repository))
 	if workspace == "" || !filepath.IsLocal(cleaned) {
 		return "", false
 	}

@@ -18,6 +18,7 @@ import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -176,6 +177,36 @@ describe('RunReadModel.of', () => {
       since: NOW,
       until: new Date('2026-11-01T02:20:00.000Z'),
       harness: HarnessId.of('dev'),
+    });
+  });
+
+  it('says that a hold keeps a harness until runs may start again, also after it let one run through to see', async () => {
+    const reset = new Date(NOW.getTime() + 60_000);
+    const over = new Date(reset.getTime() + 1000);
+    const placed = HarnessHold.placed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      harness: HarnessId.of('dev'),
+      cause: 'usage-limit',
+      resetsAt: reset,
+      now: NOW,
+    });
+    const heldAt = (hold: HarnessHold, now: Date) =>
+      new RunReadModel(
+        partial<RunFactsReaderPort>({ runs: async () => [queued('run_held')] }),
+        partial<HarnessHoldRepository>({ in: async () => [hold] }),
+        partial<ClockPort>({ now: () => now }),
+      ).heldFor([RunId.of('run_held')]);
+    const tried = present(placed.letThrough(RunId.of('run_seen'), over, null));
+
+    expect((await heldAt(placed, NOW)).get('run_held')).toEqual({
+      cause: 'usage-limit',
+      until: reset,
+    });
+    expect(await heldAt(placed, over)).toEqual(new Map());
+    expect(tried.opensAt).not.toEqual(tried.until);
+    expect((await heldAt(tried, over)).get('run_held')).toEqual({
+      cause: 'usage-limit',
+      until: tried.opensAt,
     });
   });
 

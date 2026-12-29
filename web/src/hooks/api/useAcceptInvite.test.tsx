@@ -6,8 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { useAcceptInvite } from '@/hooks/api/useAcceptInvite';
 import { inviteKeys } from '@/hooks/api/useWorkspaceInvites';
 
-const REFUSAL =
-  'This invitation is no longer valid. Ask a workspace admin for a new one.';
+const REFUSAL = 'This invite has been revoked.';
 
 vi.mock('@/lib/api', () => ({
   acceptInvite: async () => ({ error: { message: REFUSAL } }),

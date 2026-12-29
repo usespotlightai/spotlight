@@ -61,6 +61,7 @@ const EVENTS: { readonly [E in HookEventName]: HookEventFields } = {
   },
   'pull-request.opening': {
     on: 'pull-request.opening',
+    pullRequest: null,
     repository: Repository.of('acme/web'),
     branch: 'add-a-column',
     title: 'Column',

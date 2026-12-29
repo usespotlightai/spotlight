@@ -43,6 +43,7 @@ import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { TurnHeads } from '@work/domain/value-objects/turn-heads.vo';
@@ -55,6 +56,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const ACTING = TeamStanding.of({
@@ -160,6 +162,7 @@ const sentBy = (task: Task, by: UserId, body: string): Task =>
   task.receiveMessage(null, said(body, Voice.person(by)), task.stationId, {
     person: by,
     team: ACTING,
+    actors: everybodyActs,
   });
 
 const heldBy = (
@@ -173,7 +176,7 @@ const heldBy = (
     { id: hold, members: TEAM, line, currentRunStarted: true, at: NOW },
     said(body, Voice.person(by)),
     task.stationId,
-    { person: by, team: ACTING },
+    { person: by, team: ACTING, actors: everybodyActs },
   );
 
 const settled = (asked: Task): Task => {
@@ -184,7 +187,7 @@ const settled = (asked: Task): Task => {
   }
 
   return asked.resolveAs(
-    { person: LEON, team: ACTING },
+    { person: LEON, team: ACTING, actors: everybodyActs },
     from,
     said('Thanks.', Voice.person(LEON)),
   );
@@ -551,6 +554,7 @@ describe('a task a person drives', () => {
         actsOnTeam: actsOnTasks,
         memberOfTeam: actsOnTasks,
       }),
+      actors: everybodyActs,
     });
 
     expect(task.conversantOf(viewer(true))).toEqual({
@@ -568,6 +572,7 @@ describe('a task a person drives', () => {
           actsOnTeam: true,
           memberOfTeam: true,
         }),
+        actors: everybodyActs,
       }),
     ).toBe(true);
   });
@@ -617,14 +622,14 @@ describe('a task a person drives', () => {
 
     expect(() =>
       asked.answerAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Ship it.', Voice.world()),
       ),
     ).toThrow(InvalidTaskTransitionError);
     expect(() =>
       asked.resolveAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Done.', Voice.world()),
       ),
@@ -638,6 +643,7 @@ describe('a task a person drives', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         },
         from,
         said('Done.', Voice.person(MAYA)),
@@ -652,6 +658,7 @@ describe('a task a person drives', () => {
             actsOnTeam: false,
             memberOfTeam: false,
           }),
+          actors: everybodyActs,
         },
         from,
         said('Done.', Voice.person(MAYA)),
@@ -771,21 +778,21 @@ describe('a task a person drives', () => {
     }
 
     const resolved = asked.resolveAs(
-      { person: LEON, team: ACTING },
+      { person: LEON, team: ACTING, actors: everybodyActs },
       from,
       said('Done.', Voice.person(LEON)),
     );
 
     expect(
       resolved.reopenAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Not yet.', Voice.person(MAYA)),
       ).pendingConversation,
     ).not.toBeNull();
     expect(() =>
       resolved.reopenAs(
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
         from,
         said('Not yet.', Voice.world()),
       ),
@@ -1103,7 +1110,7 @@ describe('a task whose line resumes', () => {
 
     const second = waiting
       .answerAs(
-        { person: LEON, team: ACTING },
+        { person: LEON, team: ACTING, actors: everybodyActs },
         from,
         said('The retry queue.', Voice.person(LEON)),
       )
@@ -1299,7 +1306,7 @@ describe('a message to a station run', () => {
       start,
       said('Use a bounded queue.', Voice.person(MAYA)),
       BUILD,
-      { person: MAYA, team: ACTING },
+      { person: MAYA, team: ACTING, actors: everybodyActs },
     );
 
     expect(held.openHold?.by).toEqual(MAYA);
@@ -1313,7 +1320,7 @@ describe('a message to a station run', () => {
         start,
         said('Use a bounded queue.', Voice.person(ADMIN)),
         BUILD,
-        { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+        { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
       ),
     ).toThrow(NotOnTheTeamAskedError);
   });
@@ -1324,7 +1331,7 @@ describe('a message to a station run', () => {
         LINE_RUN,
         said('Use a bounded queue.', Voice.person(MAYA)),
         BUILD,
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
       ),
     ).toThrow(InvalidTaskTransitionError);
     expect(() =>
@@ -1332,7 +1339,7 @@ describe('a message to a station run', () => {
         LINE_RUN,
         said('Use a bounded queue.', Voice.person(ADMIN)),
         BUILD,
-        { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+        { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
       ),
     ).toThrow(NotOnTheTeamAskedError);
   });
@@ -1344,15 +1351,15 @@ describe('a message to a station run', () => {
         start,
         said('Use a bounded queue.', Voice.person(MAYA)),
         REVIEW,
-        { person: MAYA, team: ACTING },
+        { person: MAYA, team: ACTING, actors: everybodyActs },
       ),
     ).toThrow(InvalidTaskTransitionError);
   });
 
   it('adds a message to the task itself and puts nothing on hold, from a member and from an admin off the team', () => {
     for (const sender of [
-      { person: MAYA, team: ACTING },
-      { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+      { person: MAYA, team: ACTING, actors: everybodyActs },
+      { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
     ]) {
       const words_ = said(
         'Try with the new image.',
@@ -1381,7 +1388,7 @@ describe('a message to a station run', () => {
       said('Which queue should I drain?', Voice.station(LINE_RUN)),
     );
     const words = said('Use a bounded queue.', Voice.person(MAYA));
-    const maya = { person: MAYA, team: ACTING };
+    const maya = { person: MAYA, team: ACTING, actors: everybodyActs };
 
     expect(
       asking.holdsOnMessage(OLDER_RUN, Voice.person(MAYA), BUILD, line),
@@ -1412,6 +1419,7 @@ describe('a message to a station run', () => {
     const sent = asking.receiveMessage(null, words, null, {
       person: LEON,
       team: ACTING,
+      actors: everybodyActs,
     });
 
     expect(sent.openHold).toBeNull();

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/shell"
 )
 
@@ -64,7 +66,8 @@ type Prepared struct {
 	Notes  []string
 }
 
-func Checkouts(ctx context.Context, checkouts []protocol.Checkout, opts Options) (Prepared, error) {
+// Checkouts readies the checkouts in opts.Dir, which belongs to as. All it does in them, it does as that owner.
+func Checkouts(ctx context.Context, as account.Owner, checkouts []protocol.Checkout, opts Options) (Prepared, error) {
 	timeout := opts.Timeout
 	if timeout <= 0 {
 		timeout = defaultTimeout
@@ -80,7 +83,7 @@ func Checkouts(ctx context.Context, checkouts []protocol.Checkout, opts Options)
 		preparing.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			if err := opts.checkout(ctx, checkout, &outs[i]); err != nil {
+			if err := opts.checkout(ctx, as, checkout, &outs[i]); err != nil {
 				if ctx.Err() != nil {
 					err = fmt.Errorf("preparing %s did not finish within %s", checkout.Path, timeout)
 				}
@@ -102,6 +105,7 @@ func Checkouts(ctx context.Context, checkouts []protocol.Checkout, opts Options)
 
 type repository struct {
 	ctx  context.Context
+	as   account.Owner
 	tree string
 	path string
 	out  *output
@@ -109,7 +113,7 @@ type repository struct {
 
 func (r repository) output(args ...string) (string, error) {
 	output, err := retried(r.ctx, "git "+args[0]+" in "+r.path, r.out, func() (string, error) {
-		return shell.Git(r.ctx, r.tree, nil, args...)
+		return shell.Git(r.ctx, r.tree, r.as, args...)
 	})
 	if err != nil {
 		return output, fmt.Errorf("git %s in %s: %w: %s", args[0], r.path, err, shell.Tail(output))
@@ -119,6 +123,13 @@ func (r repository) output(args ...string) (string, error) {
 
 func (r repository) git(args ...string) error {
 	_, err := r.output(args...)
+	return err
+}
+
+func (r repository) reset(to ...string) error {
+	_, err := shell.OpeningFolders(r.ctx, r.tree, r.as, func() (string, error) {
+		return r.output(append([]string{"reset", "--quiet", "--hard"}, to...)...)
+	})
 	return err
 }
 
@@ -135,8 +146,8 @@ func (r repository) clean() bool {
 	return err == nil && status == ""
 }
 
-func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *output) error {
-	repo := repository{ctx: ctx, tree: filepath.Join(o.Dir, checkout.Path), path: checkout.Path, out: out}
+func (o Options) checkout(ctx context.Context, as account.Owner, checkout protocol.Checkout, out *output) error {
+	repo := repository{ctx: ctx, as: as, tree: filepath.Join(o.Dir, checkout.Path), path: checkout.Path, out: out}
 	git := repo.git
 
 	restored := exists(filepath.Join(repo.tree, ".git"))
@@ -181,7 +192,7 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 				start = "refs/remotes/origin/HEAD"
 			}
 		default:
-			o.fetchFromMirror(ctx, checkout, out)
+			o.fetchFromMirror(ctx, as, checkout, out)
 			if err := git("fetch", "--quiet", "origin"); err != nil {
 				return err
 			}
@@ -192,22 +203,22 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 	case !past && o.Mirrors != "" && exists(filepath.Join(o.Mirrors, checkout.Path+".git")):
 		out.add("cloning %s from the host's mirror", checkout.Path)
 		// Use --dissociate because the workspace is archived and then restored on hosts that do not have this mirror.
-		if err := o.clone(ctx, checkout, out, "--reference-if-able", filepath.Join(o.Mirrors, checkout.Path+".git"), "--dissociate"); err != nil {
+		if err := o.clone(ctx, as, checkout, out, "--reference-if-able", filepath.Join(o.Mirrors, checkout.Path+".git"), "--dissociate"); err != nil {
 			if !leftIncomplete(err) {
 				return err
 			}
 			// What the mirror lent the clone did not hold up, so the clone takes everything from the remote (R11-P3-63).
 			out.add("cloning %s again without the host's mirror: %v", checkout.Path, err)
-			if err := os.RemoveAll(repo.tree); err != nil {
+			if err := shell.RemoveAll(ctx, as, repo.tree); err != nil {
 				return fmt.Errorf("clear %s for a second clone: %w", checkout.Path, err)
 			}
-			if err := o.clone(ctx, checkout, out); err != nil {
+			if err := o.clone(ctx, as, checkout, out); err != nil {
 				return err
 			}
 		}
 	default:
 		out.add("cloning %s", checkout.Path)
-		if err := o.clone(ctx, checkout, out); err != nil {
+		if err := o.clone(ctx, as, checkout, out); err != nil {
 			return err
 		}
 	}
@@ -358,7 +369,8 @@ func catchUp(repo repository, branch string) error {
 		return err
 	}
 
-	if repo.git("-c", "core.hooksPath=/dev/null", "rebase", "--quiet", pushed) == nil {
+	// Nobody is there to type the password of a signing key.
+	if repo.git("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "rebase", "--quiet", pushed) == nil {
 		repo.out.add("rebased the commits of the last run in %s onto what was pushed to %s; the commits before the rebase are at %s", repo.path, branch, kept)
 		repo.out.tell(
 			"Someone pushed to %s since the last run. Spotlight rebased the commits of the last run in %s onto the remote branch. The commits as they were before the rebase are at %s.",
@@ -368,7 +380,7 @@ func catchUp(repo repository, branch string) error {
 	}
 
 	_ = repo.git("rebase", "--abort")
-	if err := repo.git("reset", "--quiet", "--hard", pushed); err != nil {
+	if err := repo.reset(pushed); err != nil {
 		return err
 	}
 	repo.out.add("reset %s to what was pushed to %s: the commits of the last run did not rebase onto it cleanly; they are at %s", repo.path, branch, kept)
@@ -432,25 +444,27 @@ func finishInterrupted(repo repository) error {
 }
 
 func clearInterrupted(repo repository) error {
-	for _, each := range interruptions {
-		if err := os.RemoveAll(filepath.Join(repo.tree, ".git", each.marker)); err != nil {
-			return err
-		}
+	markers := make([]string, len(interruptions))
+	for i, each := range interruptions {
+		markers[i] = filepath.Join(repo.tree, ".git", each.marker)
 	}
-	return repo.git("reset", "--quiet", "--hard")
+	if err := shell.RemoveAll(repo.ctx, repo.as, markers...); err != nil {
+		return err
+	}
+	return repo.reset()
 }
 
 func (o Options) setAsideIfUnusable(repo repository, checkout protocol.Checkout) error {
-	reason := unusable(repo)
-	if reason == "" {
-		return nil
+	reason, err := unusable(repo)
+	if err != nil || reason == "" {
+		return err
 	}
 
 	aside := repo.tree + ".unusable"
 	for n := 2; exists(aside); n++ {
 		aside = fmt.Sprintf("%s.unusable-%d", repo.tree, n)
 	}
-	if err := os.Rename(repo.tree, aside); err != nil {
+	if err := shell.Rename(repo.ctx, repo.tree, aside, repo.as); err != nil {
 		return fmt.Errorf("move the unusable %s aside: %w", checkout.Path, err)
 	}
 
@@ -463,41 +477,62 @@ func (o Options) setAsideIfUnusable(repo repository, checkout protocol.Checkout)
 	return nil
 }
 
-func unusable(repo repository) string {
-	dir, err := shell.Git(repo.ctx, repo.tree, nil, "rev-parse", "--absolute-git-dir")
-	if err != nil || !sameDir(strings.TrimSpace(dir), filepath.Join(repo.tree, ".git")) {
-		return "it is not a working git repository"
+// unusable says why the last run's repository cannot be used. It is an error, and no reason, when git itself does not
+// work, as with a mistake in the agent's own git settings: a new clone would not help, and the repository may be fine.
+func unusable(repo repository) (string, error) {
+	dir, err := shell.Git(repo.ctx, repo.tree, repo.as, "rev-parse", "--absolute-git-dir")
+	switch {
+	case err != nil && !faultOfTheRepository(repo, err):
+		return "", fmt.Errorf("git does not work here, so Spotlight left %s as it is: %w: %s", repo.path, err, shell.Tail(dir))
+	case err != nil || !sameDir(dir, filepath.Join(repo.tree, ".git")):
+		return "it is not a working git repository", nil
 	}
-	if _, err := shell.Git(repo.ctx, repo.tree, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
-		return "its HEAD names no commit"
+	said, err := shell.Git(repo.ctx, repo.tree, repo.as, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	switch {
+	case err != nil && !answered(repo.ctx, err):
+		return "", fmt.Errorf("git does not work here, so Spotlight left %s as it is: %w: %s", repo.path, err, shell.Tail(said))
+	case err != nil:
+		return "its HEAD names no commit", nil
 	}
-	return ""
+	return "", nil
 }
 
-func (o Options) fetchFromMirror(ctx context.Context, checkout protocol.Checkout, out *output) {
+// faultOfTheRepository says whether git works elsewhere, and does not work here without the owner's settings either.
+func faultOfTheRepository(repo repository, err error) bool {
+	if !answered(repo.ctx, err) || shell.GitStarts(repo.ctx, repo.as) != nil {
+		return false
+	}
+	_, err = shell.Output(repo.ctx, shell.Command{
+		Dir: repo.tree, As: repo.as,
+		Env:  map[string]string{"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"},
+		Name: "git", Args: []string{"-c", "safe.directory=*", "rev-parse", "--absolute-git-dir"},
+	})
+	return err != nil && answered(repo.ctx, err)
+}
+
+// answered says whether git itself ended with the error, not something that kept it from working.
+func answered(ctx context.Context, err error) bool {
+	var exited *exec.ExitError
+	return ctx.Err() == nil && errors.As(err, &exited) && exited.ExitCode() > 0
+}
+
+func (o Options) fetchFromMirror(ctx context.Context, as account.Owner, checkout protocol.Checkout, out *output) {
 	source := filepath.Join(o.Mirrors, checkout.Path+".git")
 	if o.Mirrors == "" || !exists(source) {
 		return
 	}
 
-	trusting, err := configTrustingOtherOwners()
-	if err != nil {
-		out.add("fetching %s from origin alone: could not trust the host's mirror: %v", checkout.Path, err)
-		return
-	}
-	defer os.Remove(trusting)
-
 	tree := filepath.Join(o.Dir, checkout.Path)
-	output, err := shell.GitWith(ctx, tree, map[string]string{"GIT_CONFIG_GLOBAL": trusting}, nil,
-		"fetch", "--quiet", "--no-tags", source, "+refs/heads/*:refs/remotes/origin/*")
+	output, err := shell.Git(ctx, tree, as,
+		"fetch", "--quiet", "--no-tags", fromAnyOwner, source, "+refs/heads/*:refs/remotes/origin/*")
 	if err != nil {
 		out.add("fetching %s from origin alone: git fetch from the host's mirror: %v: %s", checkout.Path, err, shell.Tail(output))
 	}
 }
 
-func (o Options) clone(ctx context.Context, checkout protocol.Checkout, out *output, extra ...string) error {
+func (o Options) clone(ctx context.Context, as account.Owner, checkout protocol.Checkout, out *output, extra ...string) error {
 	tree := filepath.Join(o.Dir, checkout.Path)
-	if err := os.MkdirAll(filepath.Dir(tree), 0o755); err != nil {
+	if err := shell.MakeFolder(ctx, filepath.Dir(tree), as); err != nil {
 		return fmt.Errorf("make room for %s: %w", checkout.Path, err)
 	}
 
@@ -505,6 +540,8 @@ func (o Options) clone(ctx context.Context, checkout protocol.Checkout, out *out
 	output, err := retried(ctx, "git clone "+checkout.Path, out, func() (string, error) {
 		return shell.Run(ctx, shell.Command{
 			Dir:  o.Dir,
+			As:   as,
+			Most: mostCloneSays,
 			Env:  map[string]string{"GIT_TERMINAL_PROMPT": "0"},
 			Name: "git",
 			Args: args,
@@ -515,6 +552,11 @@ func (o Options) clone(ctx context.Context, checkout protocol.Checkout, out *out
 	}
 	return nil
 }
+
+const mostCloneSays = 16 << 20
+
+// fromAnyOwner has git read a repository on this machine that belongs to someone else, as the host's mirror does.
+const fromAnyOwner = "--upload-pack=git -c safe.directory=* upload-pack"
 
 // cloning starts the arguments of a git clone that reads no commit-graph. With --reference and --dissociate, a
 // commit-graph in the reference makes git fail the checkout with "unable to parse commit" (R11-P3-63).

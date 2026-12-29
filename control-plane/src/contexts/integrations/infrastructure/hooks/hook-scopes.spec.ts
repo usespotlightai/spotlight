@@ -23,6 +23,7 @@ const EVERY_EVENT: readonly HookEventFacts[] = [
   HookEventFacts.of({ on: 'handover.submitting', to: null, note: 'done' }),
   HookEventFacts.of({
     on: 'pull-request.opening',
+    pullRequest: null,
     repository,
     branch: 'feat/x',
     title: 'Add x',

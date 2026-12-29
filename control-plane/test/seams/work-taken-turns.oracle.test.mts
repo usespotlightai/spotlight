@@ -26,6 +26,7 @@ import type { RunJournalReaderPort } from '@work/application/ports/run-journal-r
 //   the run passes the task on, and word of it comes twice                 // → the task moves on once
 //   the run asks a person, and Spotlight fails before the run is kept      // → the person is asked once, and the run is kept
 //   a person moves the task while the turn is taken                        // → it stays where the person put it, and the run ends
+//   a person stops the run while the hooks look at where the task goes     // → the task stays, and waits for a person
 import {
   cannedJournalReadings,
   turnFacts,
@@ -56,6 +57,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -77,6 +79,7 @@ const TURNS = [
   'fails',
   'was stopped',
   'passes the task on, though asked to stop',
+  'says that the task is done, though asked to stop',
   'asks a person, though asked to stop',
   'passes the task on, though it failed',
 ] as const;
@@ -91,6 +94,7 @@ const AMID = [
   'nothing',
   'word of the same turn comes again',
   'a person moves the task',
+  'a person stops the run while the hooks are asked',
 ] as const;
 
 const TROUBLES = [
@@ -104,7 +108,7 @@ interface History {
   readonly task: (typeof TASKS)[number];
   readonly turn: (typeof TURNS)[number];
   readonly before: (typeof BEFORE)[number];
-  // Between the reading of the task and the first write.
+  // Between the reading of the task and the first write. No hook is asked for a run that hands nothing over, or that a person drives.
   readonly amid: (typeof AMID)[number];
   // It happens once.
   readonly trouble: (typeof TROUBLES)[number];
@@ -179,6 +183,7 @@ const ANNS_VIEW = {
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 };
 
 const notedBy = (voice: Voice, body: string) => ({
@@ -266,6 +271,8 @@ const factsOf = (turn: History['turn']): TurnFacts => {
       });
     case 'passes the task on, though asked to stop':
       return { ...handing('deploy'), stopRequested: true };
+    case 'says that the task is done, though asked to stop':
+      return { ...handing('done'), stopRequested: true };
     case 'asks a person, though asked to stop':
       return { ...handing('review'), stopRequested: true };
     case 'passes the task on, though it failed':
@@ -300,6 +307,8 @@ interface Outcome {
   readonly station: string;
   readonly run: string | null;
   readonly asksAPerson: boolean;
+  // No agent may answer it, as a person stopped the run.
+  readonly asksOnlyPeople: boolean;
   readonly isOnHold: boolean;
   readonly isDone: boolean;
   // How often the task was written, by the turn or by a person.
@@ -313,6 +322,7 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
     station: 'triage',
     run: null,
     asksAPerson: false,
+    asksOnlyPeople: false,
     isOnHold: false,
     isDone: false,
     writes: 1,
@@ -326,21 +336,27 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
   if (before === 'a person moved the task') {
     return moved;
   }
-  // A stop that comes once the run handed over ends the run, not what it handed over. Only a person's hold stays.
-  const isPassing =
-    turn === 'passes the task on' ||
-    (turn === 'passes the task on, though asked to stop' && !isHeld);
-  const isDone = turn === 'says that the task is done';
+  // A person who stops the run wants the task to stay, whatever the run handed over.
+  const isStoppedAmid =
+    amid === 'a person stops the run while the hooks are asked' &&
+    !isHeld &&
+    turn !== 'says nothing' &&
+    turn !== 'fails' &&
+    turn !== 'was stopped';
+  const isPassing = turn === 'passes the task on' && !isStoppedAmid;
+  const isDone = turn === 'says that the task is done' && !isStoppedAmid;
 
   // The run has not read the answer yet, so what it asks is asked too early.
   if (
     task === TASKS[1] &&
+    !isStoppedAmid &&
     (turn === 'asks a person' || turn === 'says nothing')
   ) {
     return {
       station: 'build',
       run: 'run_1',
       asksAPerson: false,
+      asksOnlyPeople: false,
       isOnHold: false,
       isDone: false,
       writes: 0,
@@ -358,17 +374,23 @@ const expectedOf = ({ task, turn, before, amid }: History): Outcome => {
       isDone,
       run: isPassing ? 'run_2' : null,
       asksAPerson: false,
+      asksOnlyPeople: false,
       isOnHold: false,
       writes: 1,
       turn: 'finished',
     };
   }
-  const isKept = turn === 'asks a person' || turn === 'says nothing';
+  const isKept =
+    !isStoppedAmid && (turn === 'asks a person' || turn === 'says nothing');
 
   return {
     station: 'build',
     run: isKept ? 'run_1' : null,
     asksAPerson: true,
+    asksOnlyPeople:
+      isStoppedAmid ||
+      turn === 'was stopped' ||
+      turn.endsWith('though asked to stop'),
     isOnHold: isHeld,
     isDone: false,
     writes: 1,
@@ -482,7 +504,11 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
     partial<TaskRepository>({
       find: async ({ value }) => (value === 'task_1' ? stored : null),
       save: async (saved) => {
-        if (amid !== 'nothing' && !isAmid) {
+        if (
+          !isAmid &&
+          (amid === 'a person moves the task' ||
+            amid === 'word of the same turn comes again')
+        ) {
           isAmid = true;
 
           if (amid === 'a person moves the task') {
@@ -500,7 +526,15 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
     partial<TaskViewsPort>({
       of: async () => partial<TaskViewDto>({ taskId: 'task_1' }),
     }),
-    partial<LifecycleHooksPort>({ before: async () => ({ kind: 'allowed' }) }),
+    partial<LifecycleHooksPort>({
+      before: async () => {
+        if (amid === 'a person stops the run while the hooks are asked') {
+          run = run && { ...run, stopRequested: true };
+        }
+
+        return { kind: 'allowed' };
+      },
+    }),
     partial<FilesLoader>({ takenIn: async () => {} }),
     new RunRouting(
       { placementsAt: async () => [] },
@@ -537,6 +571,7 @@ const aTurn = ({ task: how, turn, before, amid, trouble }: History) => {
       station: stored?.stationId.value.replace('station_', '') ?? 'gone',
       run: stored?.currentRunId?.value ?? null,
       asksAPerson: stored?.awaitingReview ?? false,
+      asksOnlyPeople: Boolean(stored?.pendingAsk?.stoppedAfter),
       isOnHold: stored?.onHold ?? false,
       isDone: stored?.finished ?? false,
       writes,
@@ -551,11 +586,11 @@ oracleProperty({
   id: 'work-taken-turns',
   law: {
     statement:
-      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only once the task waits with it for a person. A run that failed moves nothing on: a person is asked. A run that was asked to stop is never kept, though the hand-over it had written counts, unless a person holds the task. A task that a person moved meanwhile stays where they put it.',
+      'However often word of an ended turn comes, and wherever Spotlight fails on the way, the turn counts once. In the end the task moved on, or was put to a person, or its run went on, and the run is told the same: it is finished once the task no longer has it, and is kept only once the task waits with it for a person. A run that failed moves nothing on: a person is asked. A run that was asked to stop is never kept, and its task stays at its station for a person, whatever the run handed over, also when the stop comes while the hooks are asked. The question of such a task is marked as one for people only. A task that a person moved meanwhile stays where they put it.',
     authority:
       "take-turn.service.spec.ts: 'decides a redelivered turn once: the task is asked once and the turn stays kept (R5, R6)', 'keeps the turn on redelivery after the task was saved but before the run was kept (R6)' and 'resumes the run at once, asking nothing, when messages came in during the turn (R1)'.",
     limits:
-      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. What the note says is in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything. No task already waits for a person when its run fails or is stopped.',
+      'One task on one line, one trouble, and word of the turn until Spotlight takes it, and once more. A person who moves the task at the very moment that its run goes on is left out: the move ends that run itself. Who may answer after a stop is in work-stopped-answers, what the note says in work-handover-ends, and which way a turn goes in work-handover-routes. Hooks allow everything. No task already waits for a person when its run fails or is stopped.',
   },
   owns: [
     'src/contexts/work/application/services/take-turn.service.ts#TakeTurn',

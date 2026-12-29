@@ -31,6 +31,7 @@ const briefed = (
     heldOutTasks: 3,
     objective,
     keep,
+    unwritable: null,
     configCauses,
     asks,
     pattern,

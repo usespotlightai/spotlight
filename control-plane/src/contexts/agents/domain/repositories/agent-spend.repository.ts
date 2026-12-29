@@ -31,7 +31,7 @@ export interface AgentSpendRepository {
     max: number,
   ): Promise<readonly AgentSpend[]>;
 
-  // Charges reserved before this moment whose price never came, oldest first, and those after the last one that was read.
+  // Charges reserved before this moment whose price did not come yet, oldest first, and those after the last one that was read.
   reservedBefore(
     moment: Date,
     max: number,

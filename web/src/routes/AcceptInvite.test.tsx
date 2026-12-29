@@ -16,7 +16,7 @@ const navigate = vi.fn();
 const refetch = vi.fn();
 
 vi.mock('@/hooks/api/useInvite', () => ({
-  useInvite: () => invite(),
+  useInvite: (...args: unknown[]) => invite(...args),
 }));
 
 vi.mock('@/hooks/api/useSession', () => ({
@@ -53,7 +53,7 @@ const showing = () =>
 
 const preview = (over: Record<string, unknown> = {}) => ({
   data: {
-    email: 'ada@example.com',
+    viewerIsInvitee: true,
     workspaceName: 'Acme',
     invitedBy: 'Leon Liang',
     role: 'member',
@@ -124,15 +124,44 @@ describe('AcceptInvite', () => {
   });
 
   it('tells somebody signed out to sign in with GitHub', async () => {
+    invite.mockReturnValue(preview({ viewerIsInvitee: null }));
     showing();
 
-    expect(screen.queryByText(/Sign in as/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Accept invitation' }),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Continue with GitHub' }),
     );
 
     expect(signIn).toHaveBeenCalledWith('/invites/tok-123');
+  });
+
+  it('asks to sign in again once the server sees nobody signed in', () => {
+    invite.mockReturnValue(preview({ viewerIsInvitee: null }));
+    session.mockReturnValue({
+      data: { user: { id: 'user_ada', email: 'ada@example.com' } },
+      isPending: false,
+    });
+    showing();
+
+    expect(
+      screen.getByRole('button', { name: 'Continue with GitHub' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Accept invitation' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('reads the invitation for the account that is signed in', () => {
+    session.mockReturnValue({
+      data: { user: { id: 'user_ada', email: 'ada@example.com' } },
+      isPending: false,
+    });
+    showing();
+
+    expect(invite).toHaveBeenLastCalledWith('tok-123', 'user_ada');
   });
 
   it('takes the invitation up and lands in the workspace’s inbox', async () => {
@@ -154,20 +183,8 @@ describe('AcceptInvite', () => {
     });
   });
 
-  it('takes an address in any case as the same account', () => {
-    session.mockReturnValue({
-      data: { user: { email: 'Ada@Example.COM' } },
-      isPending: false,
-    });
-    showing();
-
-    expect(
-      screen.getByRole('button', { name: 'Accept invitation' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
   it('does not let somebody signed in as anybody else accept', () => {
+    invite.mockReturnValue(preview({ viewerIsInvitee: false }));
     session.mockReturnValue({
       data: { user: { email: 'grace@example.com' } },
       isPending: false,
@@ -179,7 +196,7 @@ describe('AcceptInvite', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /This invitation is for ada@example.com. You’re signed in as /,
+        'This invitation isn’t for grace@example.com. Sign in with the invited address.',
       ),
     ).toBeInTheDocument();
   });
@@ -188,10 +205,6 @@ describe('AcceptInvite', () => {
     ['accepted', 'This invitation has already been accepted.'],
     ['revoked', 'This invitation is revoked.'],
     ['expired', 'This invitation has expired. Request a new one.'],
-    [
-      'stopped',
-      'This invitation is no longer valid. Ask a workspace admin for a new one.',
-    ],
   ])('says an invitation that is %s is no longer open', (status, text) => {
     invite.mockReturnValue(preview({ status }));
     session.mockReturnValue({
@@ -232,11 +245,12 @@ describe('AcceptInvite', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows nothing while the session is read', () => {
+  it('shows nothing, and reads no invitation, while the session is read', () => {
     session.mockReturnValue({ data: null, isPending: true });
     const { container } = showing();
 
     expect(container).toBeEmptyDOMElement();
+    expect(invite).toHaveBeenLastCalledWith(undefined, undefined);
   });
 
   it('says the invitation could not be loaded, and tries again on request', async () => {

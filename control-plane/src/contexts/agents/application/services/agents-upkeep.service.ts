@@ -1,4 +1,5 @@
 import type { RunCharges } from '@agents/application/services/run-charges.service';
+import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
@@ -14,8 +15,6 @@ const EVERY_MS = 60_000;
 const HOUR_MS = 60 * 60_000;
 
 const LAPSES_AFTER_MS = 2 * HOUR_MS;
-
-const SETTLES_AFTER_MS = 3 * HOUR_MS;
 
 const AT_ONCE = 100;
 
@@ -79,12 +78,13 @@ export class AgentsUpkeep implements PendingJobsPort {
   }
 
   private async settle(now: Date): Promise<void> {
-    const before = new Date(now.getTime() - SETTLES_AFTER_MS);
+    // No run ends before its reservation, so the others are not due yet either.
+    const before = new Date(now.getTime() - AgentSpend.PRICE_COMES_WITHIN_MS);
     let page = await this.spends.reservedBefore(before, AT_ONCE, null);
 
     while (page.length > 0) {
-      for (const { key } of page) {
-        await this.unlessChanged(this.charges.settleForgotten(key));
+      for (const open of page) {
+        await this.unlessChanged(this.charges.settleForgotten(open));
       }
 
       page = await this.spends.reservedBefore(

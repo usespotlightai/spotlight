@@ -9,6 +9,7 @@ import type {
   StackLayerDto,
   ChangeStacksDto,
   StackCheckDto,
+  StackWaitDto,
 } from '@change-review/application/dto/change-stack.dto';
 import { checkReasonText } from '@change-review/application/rendering/check-reason.text';
 import {
@@ -27,6 +28,7 @@ import {
   StackCohortResponseDto,
   StackHunkResponseDto,
   StackLayerResponseDto,
+  StackWaitResponseDto,
 } from '@change-review/presentation/http/dto/change-stack.response.dto';
 import {
   PublicChangeStackResponseDto,
@@ -39,7 +41,6 @@ import {
   changeStackFailureText,
   publicChangeStackFailureText,
 } from '@change-review/presentation/http/mappers/change-stack-failure.text';
-import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 
 const stepOf = (step: CheckedStepDto): CheckedStepResponseDto =>
   new CheckedStepResponseDto(
@@ -154,7 +155,8 @@ const toStack = (stack: ChangeStackDto): ChangeStackResponseDto =>
     stack.runId,
     stack.push &&
       new PushOriginResponseDto(stack.push.head, stack.push.pushedBy),
-    stack.waiting && HOLD_WAITS[stack.waiting],
+    holdText(stack.waitsFor),
+    stack.waitsFor && new StackWaitResponseDto(stack.waitsFor),
     stack.awaitingDraftSince,
     stack.canGenerateAgain,
   );
@@ -200,9 +202,15 @@ const toPublicStack = (
     removedOf(stack.removed),
   );
 
-const HOLD_WAITS: Readonly<Record<HarnessHoldContract, string>> = {
-  'usage-limit': 'Waiting for the usage limit to reset.',
-  'rejected-credential': "Waiting for the runner's credential to be fixed.",
+// For a page from before `waitsFor`, which shows this sentence as it is.
+const holdText = (wait: StackWaitDto | null): string | null => {
+  if (wait?.reason === 'usage-limit') {
+    return 'Waiting for the usage limit to reset.';
+  }
+
+  return wait?.reason === 'rejected-credential'
+    ? "Waiting for the runner's credential to be fixed."
+    : null;
 };
 
 export const ChangeStackHttpMapper = {

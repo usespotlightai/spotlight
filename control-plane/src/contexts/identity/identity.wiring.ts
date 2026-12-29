@@ -778,7 +778,6 @@ const handlers: Provider[] = [
     DrizzleWorkspaceRepository,
     TOKEN_ISSUER,
     CLOCK,
-    TRANSACTION,
   ]),
   ...bindQueryHandler(ListUserEmailsQuery, ListUserEmailsHandler, [
     USER_EMAIL_READER,

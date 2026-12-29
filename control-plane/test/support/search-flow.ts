@@ -29,7 +29,10 @@ import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { heldOutShareOf } from '@replays/domain/value-objects/held-out-split.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
@@ -45,9 +48,11 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
@@ -239,16 +244,62 @@ export const CONFIG_LINE = `resource "spotlight_line" "core_delivery" {
 export const github = {
   files: new Map<string, string>(),
   commits: [] as RepositoryCommit[],
+  heads: new Map<string, string>(),
   opened: [] as PullRequestOpening[],
   closed: [] as PullRequestAt[],
   merged: [] as (PullRequestAt & { readonly head: string })[],
   comments: [] as { number: number; body: string }[],
-  statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
+  statuses: new Map<
+    number,
+    Pick<PullRequestStatusDto, 'state' | 'closedAt'> &
+      Partial<Pick<PullRequestStatusDto, 'head'>>
+  >(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
+  before: { keep: null, open: null, answer: null } as Record<
+    'keep' | 'open' | 'answer',
+    (() => Promise<void>) | null
+  >,
+};
+
+// Each commit has a name of its own, also one whose branch never moves.
+let written = 1;
+
+// Nothing is on it but the config of the line.
+export const gitHubEmptied = (): void => {
+  github.files.clear();
+  github.files.set(CONFIG_FILE, CONFIG_LINE);
+  github.files.set(PROMPT_FILE, 'Build it.');
+  github.commits.length = 0;
+  github.heads.clear();
+  github.before = { keep: null, open: null, answer: null };
+  written = 1;
+  github.opened.length = 0;
+  github.closed.length = 0;
+  github.merged.length = 0;
+  github.comments.length = 0;
+  github.statuses.clear();
+  github.failing = null;
+  github.commentFailing = null;
 };
 
 export const GITHUB_ID_BASE = 1_000;
+
+// What a test has happen once, right before Spotlight keeps which commit it writes, before its pull request opens, or before the answer to that comes.
+const comesBetween = async (
+  point: 'keep' | 'open' | 'answer',
+): Promise<void> => {
+  const happens = github.before[point];
+
+  github.before[point] = null;
+  await happens?.();
+};
+
+const isOpenOnHost = (number: number): boolean =>
+  (github.statuses.get(number)?.state ?? 'open') === 'open';
+
+const newestOf = (branch: string): number =>
+  github.opened.map((each) => each.branch).lastIndexOf(branch) + 1;
 
 const repositoryContents: RepositoryContentsPort = {
   fileAt: async (_workspace, repository, path) => {
@@ -274,30 +325,58 @@ const repositoryContents: RepositoryContentsPort = {
 
     return { commit: 'commit_1', defaultBranch: 'main' };
   },
-  pathsAt: async () => [...github.files.keys()],
+  tipOf: async () => 'commit_1',
+  pathsAt: async () =>
+    [...github.files.keys()].map((path) => ({ path, isLink: false })),
   filesUnder: async (_workspace, _repository, directory) =>
     [...github.files.entries()]
       .filter(([path]) => !directory || path.startsWith(`${directory}/`))
       .map(([path, content]) => ({ path, content })),
   filesIn: async () => [],
-  headCarries: async () => null,
-  committed: async (_workspace, _repository, commit) => {
+  headOfBranch: async (_workspace, _repository, branch, mark) => {
+    const head = lastOf(
+      github.commits.filter((each) => each.branch === branch),
+    );
+    const commit = github.heads.get(branch);
+
+    return head && nonEmpty(commit)
+      ? {
+          commit,
+          isMarked:
+            head.mark?.line === mark.line && head.mark.sealed === mark.sealed,
+        }
+      : null;
+  },
+  committed: async (_workspace, _repository, commit, keep) => {
+    written += 1;
+
+    const commitSha = `commit_${written}`;
+
+    await comesBetween('keep');
+    await keep?.(commitSha);
     github.commits.push(commit);
-    return `commit_${github.commits.length + 1}`;
+    github.heads.set(commit.branch, commitSha);
+    await comesBetween('open');
+    return commitSha;
   },
 };
 
+type PullRequestFound = NonNullable<
+  Awaited<ReturnType<PullRequestPort['newestFromBranch']>>
+>;
+
 const pullRequests: PullRequestPort = {
   open: async (opening) => {
-    const at = github.opened.findIndex(
-      (each) => each.branch === opening.branch,
-    );
+    const newest = newestOf(opening.branch);
+    const isKnown = newest > 0 && isOpenOnHost(newest);
 
-    if (at < 0) {
+    if (!isKnown) {
       github.opened.push(opening);
     }
 
-    const number = at < 0 ? github.opened.length : at + 1;
+    const number = isKnown ? newest : github.opened.length;
+
+    await comesBetween('answer');
 
     return {
       url: `https://github.com/${CONFIG}/pull/${number}`,
@@ -320,7 +399,19 @@ const pullRequests: PullRequestPort = {
     };
   },
   snapshotOf: async () => null,
-  newestFromBranch: async () => null,
+  newestFromBranch: async (_workspace, repository, branch) => {
+    const number = newestOf(branch);
+
+    return number === 0
+      ? null
+      : partial<PullRequestFound>({
+          url: PullRequestUrl.of(`https://github.com/${CONFIG}/pull/${number}`),
+          repository,
+          number,
+          gitHubId: GITHUB_ID_BASE + number,
+          ...(github.statuses.get(number) ?? { state: 'open', closedAt: null }),
+        });
+  },
   mergeabilityOf: async () => ({
     state: 'open',
     mergeable: true,
@@ -583,6 +674,16 @@ export const noticesSince = async (
     (each) => Date.parse(each.askedAt) >= at.getTime(),
   );
 
+// How often it handled an event; null while one still waits for it.
+export const handledBy = async (subscriber: string): Promise<number | null> => {
+  const rows = await db
+    .select()
+    .from(schema.eventDelivery)
+    .where(eq(schema.eventDelivery.subscriber, subscriber));
+
+  return rows.every((each) => each.deliveredAt !== null) ? rows.length : null;
+};
+
 export const subscriberDone = async (subscriber: string): Promise<boolean> => {
   const rows = await db
     .select()
@@ -828,7 +929,7 @@ type Plan = (
   original: string,
 ) => Planned | Promise<Planned>;
 
-const SETTLE_PAUSE_MS = 200;
+const SETTLE_PAUSE_MS = 50;
 
 const SETTLE_PATIENCE = { still: 20_000, atMost: 120_000 };
 
@@ -861,6 +962,82 @@ const unsettledReplayEntries = async () =>
     )
     .orderBy(schema.replayEntry.replayId, schema.replayEntry.position);
 
+// The work that settles entries: the events still to deliver, in turn or again after a failure, and the judgings.
+const workToCome = async () => {
+  const [deliveries, judgings] = await Promise.all([
+    db
+      .select({
+        event: schema.eventOutbox.kind,
+        eventId: schema.eventDelivery.eventId,
+        subscriber: schema.eventDelivery.subscriber,
+        tries: schema.eventDelivery.attempts,
+        dueAt: schema.eventDelivery.dueAt,
+        givenUpAt: schema.eventDelivery.deadLetteredAt,
+        lastError: schema.eventDelivery.lastError,
+      })
+      .from(schema.eventDelivery)
+      .innerJoin(
+        schema.eventOutbox,
+        eq(schema.eventOutbox.id, schema.eventDelivery.eventId),
+      )
+      .where(isNull(schema.eventDelivery.deliveredAt))
+      .orderBy(schema.eventDelivery.eventId, schema.eventDelivery.subscriber),
+    db
+      .select({
+        runId: schema.changeJudging.runId,
+        judging: schema.changeJudging.attempt,
+        tries: schema.changeJudging.jobAttempts,
+        dueAt: schema.changeJudging.jobDueAt,
+      })
+      .from(schema.changeJudging)
+      .where(eq(schema.changeJudging.pending, true))
+      .orderBy(schema.changeJudging.runId, schema.changeJudging.attempt),
+  ]);
+
+  return { deliveries, judgings };
+};
+
+type WorkToCome = Awaited<ReturnType<typeof workToCome>>;
+
+const plannedTries = ({ deliveries, judgings }: WorkToCome): Date[] => [
+  ...deliveries.flatMap((each) =>
+    each.givenUpAt === null ? [each.dueAt] : [],
+  ),
+  ...judgings.flatMap((each) => each.dueAt ?? []),
+];
+
+const LINES_SHOWN = 10;
+
+const linesOf = (what: string, rows: readonly object[]): string[] => [
+  `${what}: ${rows.length}`,
+  ...rows.slice(0, LINES_SHOWN).map((each) => `  ${JSON.stringify(each)}`),
+];
+
+const neverSettled = async (
+  open: Awaited<ReturnType<typeof unsettledReplayEntries>>,
+  { deliveries, judgings }: WorkToCome,
+): Promise<Error> => {
+  const runs = await Promise.all(
+    open.slice(0, LINES_SHOWN).map(async (each) => ({
+      ...each,
+      run: nonEmpty(each.runId)
+        ? ((await runRowOf(each.runId))?.state ?? 'gone')
+        : null,
+    })),
+  );
+  // Those that failed say most.
+  const failedFirst = [...deliveries].sort((a, b) => b.tries - a.tries);
+
+  return new Error(
+    [
+      'the replay entries never settled',
+      ...linesOf('open entries', [...runs, ...open.slice(LINES_SHOWN)]),
+      ...linesOf('events to deliver', failedFirst),
+      ...linesOf('judgings to do', judgings),
+    ].join('\n'),
+  );
+};
+
 const REPLAY_STARTS = [
   'replays.start-planned-search-replays',
   'replays.start-replay-of-started-check',
@@ -880,7 +1057,13 @@ const ORACLE_SCORE = 5;
 
 const ORACLE_COST = 0.1;
 
-const heldSearchRuns: Claimed[] = [];
+interface Held {
+  readonly claim: Claimed;
+  // What the control plane answered once the run was no longer this runner's.
+  refusedWith: number | null;
+}
+
+const heldSearchRuns: Held[] = [];
 
 const runRowOf = async (runId: string) =>
   firstOf(await db.select().from(schema.run).where(eq(schema.run.id, runId)));
@@ -892,7 +1075,30 @@ const heldBack = async (assignment: Claimed): Promise<void> => {
     throw new Error(`claimed ${assignment.runId}, which is no replay run`);
   }
 
-  heldSearchRuns.push(assignment);
+  heldSearchRuns.push({ claim: assignment, refusedWith: null });
+};
+
+const NO_LONGER_LEASED = [401, 404];
+
+// A runner that works on a run says so all the time, or the lease runs out and its token with it.
+const renewed = async (held: Held): Promise<void> => {
+  if (held.refusedWith !== null) {
+    return;
+  }
+
+  const { status } = await bearing(held.claim.token).post(
+    `/api/runs/${held.claim.runId}/lease`,
+  );
+
+  if (NO_LONGER_LEASED.includes(status)) {
+    held.refusedWith = status;
+  }
+};
+
+const heldRunsRenewed = async (): Promise<void> => {
+  for (const each of heldSearchRuns) {
+    await renewed(each);
+  }
 };
 
 const takenHeld = async (
@@ -900,14 +1106,23 @@ const takenHeld = async (
   iteration: number,
 ): Promise<Claimed | null> => {
   for (const [place, each] of heldSearchRuns.entries()) {
-    const row = await runRowOf(each.runId);
+    const { runId } = each.claim;
+    const row = await runRowOf(runId);
 
     if (
       row?.requesterId === searchId &&
       row.requesterToken === String(iteration)
     ) {
       heldSearchRuns.splice(place, 1);
-      return each;
+      await renewed(each);
+
+      if (each.refusedWith !== null) {
+        throw new Error(
+          `search run ${runId} (iteration ${iteration} of search ${searchId}) was held back and is no longer claimed: it is ${row.state}, and renewing its lease answered ${each.refusedWith}`,
+        );
+      }
+
+      return each.claim;
     }
   }
 
@@ -924,6 +1139,7 @@ const settled = async (): Promise<boolean> => {
   const waitsOnFor = patienceOf(SETTLE_PATIENCE);
 
   for (;;) {
+    await heldRunsRenewed();
     await judged();
     await app.get(DispatchReplayRuns).processDue();
 
@@ -936,8 +1152,11 @@ const settled = async (): Promise<boolean> => {
     if (open.length === 0) {
       return true;
     }
-    if (!waitsOnFor(open)) {
-      throw new Error('the replay entries never settled');
+
+    const work = await workToCome();
+
+    if (!waitsOnFor({ open, work }, plannedTries(work))) {
+      throw await neverSettled(open, work);
     }
 
     await new Promise((resolve) => setTimeout(resolve, SETTLE_PAUSE_MS));
@@ -959,6 +1178,7 @@ export const drained = async (plan: Plan): Promise<void> => {
   await eventually(replaysStarted, WITHIN);
 
   for (let turn = 0; turn < 200; turn += 1) {
+    await heldRunsRenewed();
     await app.get(DispatchReplayRuns).processDue();
 
     if ((await queuedReplayRuns()).length === 0) {
@@ -1123,6 +1343,29 @@ export let tenTasks: Original[];
 // oxlint-disable-next-line import/no-mutable-exports -- openSearchFlow sets it in beforeAll; specs read the live binding
 export let fiveTasks: Original[];
 
+// An oracle replay plays every run of the baseline once more and decides nothing in a search. For flows that read nothing of it.
+export const withoutOracles = (
+  module: TestingModuleBuilder,
+): TestingModuleBuilder =>
+  module
+    .overrideProvider(StartOracleReplay)
+    .useValue(
+      partial<StartOracleReplay>({ baselineEnded: async () => undefined }),
+    );
+
+const fewestProvableTasks = (): number => {
+  let tasks = 1;
+
+  while (heldOutShareOf(tasks) < MIN_PAIRED_TASKS) {
+    tasks += 1;
+  }
+
+  return tasks;
+};
+
+// The fewest tasks a candidate can pass every gate on: enough that a search holds out as many as a proven gain needs.
+export const PROVABLE_TASKS = fewestProvableTasks();
+
 export const openSearchFlow = (
   overriding: (module: TestingModuleBuilder) => TestingModuleBuilder = (
     module,
@@ -1132,16 +1375,7 @@ export const openSearchFlow = (
   beforeAll(async () => {
     github.files.clear();
     // The line's declared source says what its live config says, so a search finds no drift there (DOP-15).
-    github.files.set(CONFIG_FILE, CONFIG_LINE);
-    github.files.set(PROMPT_FILE, 'Build it.');
-    github.commits.length = 0;
-    github.opened.length = 0;
-    github.closed.length = 0;
-    github.merged.length = 0;
-    github.comments.length = 0;
-    github.statuses.clear();
-    github.failing = null;
-    github.commentFailing = null;
+    gitHubEmptied();
     heldSearchRuns.length = 0;
     app = await openApp(
       (module) =>

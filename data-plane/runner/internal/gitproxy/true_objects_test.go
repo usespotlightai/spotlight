@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -25,6 +26,12 @@ type host struct {
 }
 
 func hosted(t *testing.T, format string) host {
+	t.Helper()
+	return hostedBehind(t, format, func(http.ResponseWriter, *http.Request) bool { return false })
+}
+
+// hostedBehind first shows each request to a control plane, which says whether it answered.
+func hostedBehind(t *testing.T, format string, answers func(http.ResponseWriter, *http.Request) bool) host {
 	t.Helper()
 
 	t.Setenv("HOME", t.TempDir())
@@ -41,6 +48,9 @@ func hosted(t *testing.T, format string) host {
 		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "HOME=" + os.Getenv("HOME")},
 	}
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if answers(w, r) {
+			return
+		}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git-receive-pack") &&
 			r.Header.Get(gitproxy.FastForwardsHeader) == "" {
 			_, _ = io.Copy(io.Discard, r.Body)
@@ -55,7 +65,7 @@ func hosted(t *testing.T, format string) host {
 	}))
 	t.Cleanup(control.Close)
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", space, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -98,8 +108,9 @@ func TestKeepsTheCommitsOfOthersWhenTheCheckoutHoldsAFalseCommit(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			h := hosted(t, format)
 			seed := filepath.Join(t.TempDir(), "seed")
-			gitIn(t, h.space, "clone", "--quiet", h.origin, seed)
-			gitIn(t, seed, "switch", "--quiet", "--create", "main")
+			// A clone of an empty repository does not take its object format before git 2.41.
+			gitIn(t, h.space, "init", "--quiet", "--object-format", format, "--initial-branch", "main", seed)
+			gitIn(t, seed, "remote", "add", "origin", h.origin)
 			start := h.commit(seed, "start")
 			theirs := h.commit(seed, "theirs")
 			gitIn(t, seed, "push", "--quiet", "origin", "main")

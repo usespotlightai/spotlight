@@ -1064,10 +1064,6 @@ export type WorkspaceInviteResponseDto = {
   invitedBy: InviterResponseDto | null;
   invitedAt: string;
   expiresAt: string;
-  /**
-   * Whether its link works. A stopped one no longer does, until it is resent.
-   */
-  status: 'pending' | 'stopped';
 };
 
 export type InviteToWorkspaceRequestDto = {
@@ -1102,9 +1098,9 @@ export type InviteOutcomesResponseDto = {
 
 export type InvitePreviewResponseDto = {
   /**
-   * The address it was sent to, which is who may accept it.
+   * Whether it was sent to the signed-in account, or null when nobody is signed in.
    */
-  email: string;
+  viewerIsInvitee: boolean | null;
   workspaceName: string;
   /**
    * Who invited them, or null once their account is deleted.
@@ -1121,7 +1117,7 @@ export type InvitePreviewResponseDto = {
   /**
    * Whether it is still worth following.
    */
-  status: 'pending' | 'accepted' | 'revoked' | 'expired' | 'stopped';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
 };
 
 export type JoinedWorkspaceResponseDto = {
@@ -3929,7 +3925,7 @@ export type InboxItemResponseDto = {
    */
   section: 'open' | 'running' | 'following' | 'resolved';
   /**
-   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on
+   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team
    */
   standing: 'assignee' | 'asked' | 'team' | 'following' | null;
   /**
@@ -4241,7 +4237,7 @@ export type InboxItemViewResponseDto = {
    */
   section: 'open' | 'running' | 'following' | 'resolved';
   /**
-   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on
+   * How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team
    */
   standing: 'assignee' | 'asked' | 'team' | 'following' | null;
   /**
@@ -5914,6 +5910,9 @@ export type AgentPresenceResponseDto = {
    * Its chat with its whole team. Null when the caller is not on the team
    */
   mainChatId: string | null;
+  /**
+   * How it is. thinking says that its runs are queued: all of them still wait for a runner
+   */
   mood: 'idle' | 'thinking' | 'working' | 'waiting' | 'stuck' | 'merged' | 'asleep';
   /**
    * What it works on right now, where Spotlight can say it
@@ -13560,6 +13559,44 @@ export type PushOriginResponseDto = {
   pushedBy: string | null;
 };
 
+export type StackQuietHostsResponseDto = {
+  /**
+   * The hosts that could take the session, none of which reports in; empty when none is left
+   */
+  hosts: Array<string>;
+  /**
+   * When Spotlight last heard from one of them; null when none is left to hear from
+   */
+  since: string | null;
+};
+
+export type StackWaitResponseDto = {
+  /**
+   * The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits
+   */
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'platform-pool-disabled' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential' | 'shared-draft' | 'next-try';
+  /**
+   * When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential
+   */
+  until: string | null;
+  /**
+   * When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that
+   */
+  stopsAt: string | null;
+  /**
+   * The offline hosts it waits for; set for hosts-offline
+   */
+  quiet: StackQuietHostsResponseDto | null;
+  /**
+   * The image that no online host can start; set for image-unavailable
+   */
+  image: string | null;
+  /**
+   * The harness that is held, or that no online host has in the image of the session
+   */
+  harness: string | null;
+};
+
 export type ChangeStackResponseDto = {
   id: string;
   repository: string | null;
@@ -13584,9 +13621,13 @@ export type ChangeStackResponseDto = {
    */
   push: PushOriginResponseDto | null;
   /**
-   * What the stack still drafting waits for, in one sentence, or null
+   * The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait
    */
   waiting: string | null;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
   /**
    * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
    */
@@ -13627,6 +13668,10 @@ export type LatestChangeStackResponseDto = {
    * Lines removed across the stack
    */
   removed: number;
+  /**
+   * What the stack still drafting waits for; null when it does not wait, as while a session drafts it
+   */
+  waitsFor: StackWaitResponseDto | null;
 };
 
 export type NewestChangeStackResponseDto = {
@@ -14460,7 +14505,7 @@ export type HookMatchDto = {
    */
   repositories: Array<string>;
   /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db** match db and everything in it. ***.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when some of the files may be missing, for example because GitHub lists only so many
    */
   paths: Array<string>;
 };
@@ -14533,10 +14578,13 @@ export type HookSigningRequestDto = {
 
 export type HookDefinitionRequestDto = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   vars?: {
@@ -14589,12 +14637,12 @@ export type HookResourceResponseDto = {
    */
   key: string;
   /**
-   * The event the hook fires on
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
    */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   /**
@@ -14671,10 +14719,13 @@ export type HookSigningRequestDtoWritable = {
 
 export type HookDefinitionRequestDtoWritable = {
   key: string;
+  /**
+   * The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook.
+   */
   on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
   match?: HookMatchDto;
   /**
-   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
+   * A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional.
    */
   when?: string;
   vars?: {
@@ -17409,7 +17460,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out, or no longer working
+   * Already accepted, revoked or run out
    */
   409: unknown;
 };
@@ -17620,7 +17671,7 @@ export type ReadCatalogToolData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -17678,7 +17729,7 @@ export type ReadCatalogSkillData = {
      */
     name: unknown;
     /**
-     * The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches
+     * The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.
      */
     version: unknown;
   };
@@ -28864,7 +28915,7 @@ export type ProposeSearchCandidateErrors = {
    */
   409: ProblemResponseDto;
   /**
-   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path
+   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path
    */
   422: ProblemResponseDto;
 };

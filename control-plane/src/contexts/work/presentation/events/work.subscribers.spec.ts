@@ -25,6 +25,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { requestedBy } from '@work/application/ports/runs.fake-spec';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
+import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
@@ -97,6 +98,27 @@ describe('workSubscribers', () => {
       'chat.deleted',
     ]);
     expect(chatSandbox.on).toHaveBeenCalledWith(resolved);
+  });
+
+  it('tells the channel of a chat when its run ends or could not start', async () => {
+    const onChatRunEnded = vi.fn(async () => undefined);
+    const telling = workSubscribers(
+      partial<Reactions>({
+        channel: partial<Reactions['channel']>({ onChatRunEnded }),
+      }),
+    ).find((each) => each.name === 'work.notify-channel.run-ended');
+    const ended = new ChatRunEnded(
+      ChatId.of('chat_1'),
+      WorkspaceId.of('ws_1'),
+      UserId.of('user_1'),
+      RunId.of('run_1'),
+      false,
+    );
+
+    await telling?.handle(ended, anOutboxRecord());
+
+    expect(telling?.kinds).toEqual(['chat.run-ended', 'chat.run-not-started']);
+    expect(onChatRunEnded).toHaveBeenCalledWith(ended);
   });
 
   it('starts the tasks blocked by a task when it is completed, and not when it only finished at the end of its line', async () => {

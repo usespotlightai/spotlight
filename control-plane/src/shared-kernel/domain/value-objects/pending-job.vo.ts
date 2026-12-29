@@ -61,6 +61,11 @@ export class PendingJob {
     );
   }
 
+  /** Until when it may wait. One that does not wait yet begins to at `from`. */
+  waitsUntil(from: Date): Date {
+    return new Date((this.waitingSince ?? from).getTime() + MAX_WAIT_MS);
+  }
+
   isDue(now: Date): boolean {
     return (
       this.nextAttemptAt === null ||

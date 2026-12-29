@@ -140,7 +140,7 @@ export class WakeUp extends EventRecorder {
     return refused;
   }
 
-  /** Before its run is enqueued. A newer run takes the place of one that never began. */
+  /** Before its run is enqueued. A newer run takes the place of one that a person overtook, also when that one had begun. */
   start(runId: RunId, at: Date): WakeUp {
     const state = WAKE_UP_LIFECYCLE.next('start', this.state);
 

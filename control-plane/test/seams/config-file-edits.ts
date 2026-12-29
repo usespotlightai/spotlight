@@ -125,6 +125,7 @@ resource "spotlight_team" "core" {
   key  = "core"
   name = "Core"   
 }
+resource "spotlight_team" "growth" { key = "growth" }
 resource "spotlight_agent" "careful" { key = "reckless" }
 resource "spotlight_agent" "big" { key = "huge" }
 resource "spotlight_agent" "github" { integration = "gitlab" }
@@ -219,6 +220,15 @@ const OUTCOME = z.union([
     files: z.record(z.string(), z.string()),
     unchecked: NAMES,
     drifted: NAMES,
+    cautions: NAMES,
+    // The files that stay behind, and the ones to read instead.
+    left: z
+      .array(z.tuple([z.string(), z.string(), z.string().nullable()]))
+      .readonly(),
+    // The comments that stood at one item of a list and now stand at another.
+    moved: z
+      .array(z.tuple([z.string(), z.string(), z.string(), z.string()]))
+      .readonly(),
   }),
   z.object({ refused: z.string(), of: z.string().nullable() }),
 ]);
@@ -234,21 +244,41 @@ export const outcomeIn = (
 const folderOf = (path: string): string =>
   path.slice(0, path.lastIndexOf('/') + 1);
 
+// What the repository has and Spotlight does not read.
+export interface Unread {
+  // Other names for files.
+  readonly links?: readonly string[];
+  // Such as programs.
+  readonly files?: readonly string[];
+  // GitHub does not list every path.
+  readonly isCut?: boolean;
+  // Those that earlier edits made for the station.
+  readonly made?: readonly string[];
+}
+
 export const asked = async (
   path: string,
   files: Files,
   request: Request,
+  { links = [], files: unread = [], isCut = false, made = [] }: Unread = {},
 ): Promise<Outcome> => {
   const where = {
     file: { path, content: files[path] ?? '' },
+    teamId: 'team-core',
     teamKey: 'core',
     lineKey: 'delivery',
     // As Spotlight reads them: what is in the folder of the edited file and below, without the file itself.
     configFiles: Object.entries(files).flatMap(([each, content]) =>
-      each !== path && each.startsWith(folderOf(path))
+      each !== path && each.startsWith(folderOf(path)) && !unread.includes(each)
         ? [{ path: each, content }]
         : [],
     ),
+    repositoryPaths: isCut
+      ? null
+      : [
+          ...Object.keys(files).map((each) => ({ path: each, isLink: false })),
+          ...links.map((each) => ({ path: each, isLink: true })),
+        ],
   };
 
   const edited = await ('raise' in request
@@ -260,6 +290,7 @@ export const asked = async (
     : editor.edited({
         ...where,
         stationKey: 'build',
+        madeFiles: made,
         seed: StationBlock.of(request.from),
         candidate: StationBlock.of(request.to),
       }));
@@ -271,6 +302,18 @@ export const asked = async (
         ),
         unchecked: edited.unchecked,
         drifted: edited.drifted.map((each) => each.field),
+        cautions: edited.cautions,
+        left: edited.leftFiles.map(({ field, path: old, instead }) => [
+          field,
+          old,
+          instead,
+        ]),
+        moved: edited.movedComments.map(({ field, comment, was, now }) => [
+          field,
+          comment,
+          was,
+          now,
+        ]),
       }
     : { refused: edited.reason.code, of: edited.reason.attribute };
 };

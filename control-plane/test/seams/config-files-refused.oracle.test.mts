@@ -17,6 +17,7 @@ import {
   outcomeIn,
   type Request,
   STATION,
+  type Unread,
   type Written,
 } from './config-file-edits';
 import { noting, saying, seen } from './histories';
@@ -47,10 +48,13 @@ interface Trouble {
   readonly written?: Written;
   readonly text?: (text: string) => string;
   readonly files?: Files;
+  readonly unread?: Unread;
   // Why this change cannot be made; null when the trouble is not in its way.
   readonly refuses: (change: Change) => Refusal | null;
   readonly unchecked?: readonly string[];
   readonly drifted?: readonly string[];
+  // What the pull request has to say.
+  readonly cautions?: (change: Change) => readonly string[];
 }
 
 // By their names.
@@ -201,8 +205,17 @@ const BROKEN: readonly string[] = [
   '}',
   'locals {\n  a = [1 2]\n}',
   'locals {\n  a = "\\q"\n}',
+  'locals {\n  a = "\\U00110000"\n}',
+  'locals {\n  a = "\\ud83d"\n}',
+  `locals {\n  a = "${D}{var.x}\\UFFFFFFFF"\n}`,
   'locals {\n  a = <<EOT\n}',
   'locals {\n  a = \n}',
+  'locals {\n  a = 1\n  a = 2\n}',
+  'locals {\n  a = 1 b = 2\n}',
+  'locals { a = 1, b = 2 }',
+  'locals {\n  a = 1 }',
+  'locals\n{\n}',
+  'locals {\n  a = "b\nc"\n}',
   'a = "${',
   '<<<<<<< HEAD',
 ];
@@ -210,6 +223,225 @@ const BROKEN: readonly string[] = [
 const LINE_HEAD = /^resource {3}"spotlight_line".*$/m;
 const lineCopy = (text: string): string =>
   `${text}\nresource "spotlight_line" "again" {\n  team_id = spotlight_team.core.id\n  key = "delivery"\n}`;
+
+const used = (calls: readonly string[]): string =>
+  calls.map((each, at) => `module "m${at}" {\n  ${each}\n}\n`).join('');
+
+// The line alone, of a team that it does not declare.
+const ofTeam = (text: string, team: string): string =>
+  text
+    .replace(/^resource "spotlight_line"[^]*?\n\}\n/gm, '')
+    .replace('team_id=spotlight_team.core.id', `team_id=${team}`);
+
+const TEAM = 'team_id=spotlight_team.core.id';
+const teamed = (
+  team: string,
+  declared: string,
+  refuses: Trouble['refuses'] = () => null,
+): Trouble => ({
+  name: `a line of ${team}${declared === '' ? '' : `, with ${declared}`}`,
+  text: (text) => `${text.replace(TEAM, `team_id=${team}`)}\n${declared}`,
+  refuses,
+});
+// Nobody but Terraform can tell whose the only line with the key is.
+const unowned = (name: string, text: (text: string) => string): Trouble => ({
+  name,
+  text,
+  refuses: () => null,
+  cautions: () => ['owner-unknown'],
+});
+const overridden = (
+  name: string,
+  body: string,
+  refuses: Trouble['refuses'],
+  label = 'core_delivery',
+): Trouble => ({
+  name: `an override file that sets ${name}`,
+  files: {
+    'spotlight/main_override.tf': `resource "spotlight_line" "${label}" {\n${body}\n}\n`,
+  },
+  refuses,
+});
+
+const OWNERS: readonly Trouble[] = [
+  // The label of a resource says nothing, its key does.
+  teamed('spotlight_team.growth.id', '', always('block-not-found')),
+  {
+    name: 'a team that is only labelled as the right one',
+    text: (text) => text.replace('key  = "core"', 'key  = "other"'),
+    refuses: always('block-not-found'),
+  },
+  teamed(
+    'spotlight_team.renamed.id',
+    'resource "spotlight_team" "renamed" {\n  key = "core"\n}',
+  ),
+  teamed('"team-core"', ''),
+  teamed('"team-growth"', '', always('block-not-found')),
+  teamed(
+    'data.spotlight_team.found.id',
+    'data "spotlight_team" "found" {\n  key = "core"\n}',
+  ),
+  teamed(
+    'data.spotlight_team.core.id',
+    'data "spotlight_team" "core" {\n  key = "growth"\n}',
+    always('block-not-found'),
+  ),
+  ...[
+    'var.team_id',
+    'module.teams.core',
+    'local.ids["core"]',
+    'spotlight_team.missing.id',
+    'data.spotlight_team.missing.id',
+  ].map((team) =>
+    unowned(`only a line of ${team}`, (text) => ofTeam(text, team)),
+  ),
+  unowned('only a line of a team whose key Terraform works out', (text) =>
+    ofTeam(text, 'spotlight_team.core.id').replace(
+      'key  = "core"',
+      'key  = var.key',
+    ),
+  ),
+  unowned('only a line without a team', (text) =>
+    ofTeam(text, 'x').replace('  team_id=x\n', ''),
+  ),
+  unowned('only a line of another provider', (text) =>
+    ofTeam(text, 'spotlight_team.core.id').replace(
+      TEAM,
+      `provider = spotlight.other\n  ${TEAM}`,
+    ),
+  ),
+  {
+    name: 'the line again in another file of the module, under another name',
+    files: {
+      'spotlight/again.tf':
+        'resource "spotlight_line" "again" {\n  team_id = "team-core"\n  key = "delivery"\n}\n',
+    },
+    refuses: always('blocks-ambiguous'),
+  },
+  {
+    name: 'the line only in another file of the module',
+    text: (text) => text.replace('  key="delivery"', '  key="shipping"'),
+    files: {
+      'spotlight/again.tf':
+        'resource "spotlight_line" "again" {\n  team_id = spotlight_team.core.id\n  key = "delivery"\n}\n',
+    },
+    refuses: always('block-not-found'),
+  },
+  {
+    name: 'the line of another team in another file of the module',
+    files: {
+      'spotlight/again.tf':
+        'resource "spotlight_line" "again" {\n  team_id = spotlight_team.growth.id\n  key = "delivery"\n}\n',
+    },
+    refuses: () => null,
+  },
+  overridden(
+    'the station',
+    '  station {\n    key = "build"\n    model = "haiku"\n  }',
+    onStation('edit-failed'),
+  ),
+  overridden('the search block', '  search {\n    ceiling = 7\n  }', ({ of }) =>
+    of.some((each) => each.startsWith('search.'))
+      ? { refused: 'edit-failed', of: null }
+      : null,
+  ),
+  ...['key = "x"', 'team_id = var.x', 'count = 2'].map((set) =>
+    overridden(set, `  ${set}`, always('edit-failed')),
+  ),
+  overridden('the name', '  name = "Delivery"', () => null),
+  overridden('another line', '  key = "x"', () => null, 'core_other'),
+  {
+    name: 'a dynamic station beside the station',
+    text: (text) =>
+      text.replace(
+        '  lifecycle',
+        '  dynamic "station" {\n    for_each = var.more\n    content {\n      key = station.value\n    }\n  }\n  lifecycle',
+      ),
+    refuses: () => null,
+    cautions: ({ on }) => (on === 'station' ? ['dynamic-stations'] : []),
+  },
+  {
+    name: 'another line that stands for several',
+    text: (text) =>
+      `${text}\nresource "spotlight_line" "many" {\n  team_id = spotlight_team.core.id\n  key = each.key\n  for_each = var.more\n}`,
+    refuses: () => null,
+  },
+  // One block, several lines.
+  ...[
+    'for_each = var.teams',
+    'for_each = var.on ? { a = 1 } : {}',
+    'count = 2',
+    'count = length(var.teams)',
+    'count = var.on ? 2 : 0',
+    'count = var.on ? 1 : var.many',
+    'count = var.on ? 5 : var.off ? 1 : 0',
+    'count = 3 + (var.on ? 1 : 0)',
+    'count = var.on /* " */ ? 5 : var.off /* " */ ? 1 : 0',
+  ].map((repeats): Trouble => ({
+    name: `${repeats} on the line`,
+    text: (text) => text.replace(LINE_HEAD, `$&\n  ${repeats}`),
+    refuses: always('blocks-ambiguous'),
+  })),
+  ...(
+    [
+      ['once with for_each', [`source = "../"\n  for_each = var.teams`]],
+      ['once with count', ['source = "../"\n  count = 2']],
+      [
+        'twice, each time or not',
+        [
+          'source = "../"\n  count = var.on ? 1 : 0',
+          'source = "../"\n  count = var.on ? 0 : 1',
+        ],
+      ],
+      ['twice', ['source = "./.."', 'source = "../../spotlight"']],
+    ] as const
+  ).map(([name, calls]): Trouble => ({
+    name: `a module that is used ${name}`,
+    files: { 'spotlight/example/main.tf': used(calls) },
+    refuses: always('blocks-ambiguous'),
+  })),
+  {
+    name: 'a module that is used once by one that is used twice',
+    files: {
+      'spotlight/a/main.tf': used(['source = "../"']),
+      'spotlight/a/b/main.tf': used(['source = "../"', 'source = "./.."']),
+    },
+    refuses: always('blocks-ambiguous'),
+  },
+  // What looks like it, and is one line, or none.
+  ...[
+    'var.on ? 1 : 0',
+    'var.on ? 0 : 1',
+    'var.on == "a ? 5 : 6" && !(var.off)?1:0',
+  ].flatMap((count): readonly Trouble[] => [
+    {
+      name: `count = ${count} on the line`,
+      text: (text) => text.replace(LINE_HEAD, `$&\n  count = ${count}`),
+      refuses: () => null,
+    },
+    {
+      name: `a module that is used with count = ${count}`,
+      files: {
+        'spotlight/example/main.tf': used([
+          `source = "../"\n  count = ${count}`,
+        ]),
+      },
+      refuses: () => null,
+    },
+  ]),
+  {
+    name: 'a module that is used once, and others that are used often',
+    files: {
+      'spotlight/example/main.tf': used([
+        'source = "../"',
+        'source = "../other"\n  for_each = var.teams',
+        'source = "acme/spotlight"\n  count = 2',
+        'source = var.source',
+      ]),
+    },
+    refuses: () => null,
+  },
+];
 
 const WHOLE: readonly Trouble[] = [
   ...BROKEN.flatMap((broken): readonly Trouble[] => [
@@ -407,8 +639,7 @@ const TWICE: readonly Trouble[] = [
 ].map((field) => ({
   name: `${field} twice`,
   written: { end: `\n    ${field} = null\n    ${field} = null` },
-  refuses: ({ request }) =>
-    'raise' in request ? null : { refused: 'file-unparsable', of: field },
+  refuses: always('file-unparsable'),
 }));
 
 const MISSING: readonly Trouble[] = [
@@ -423,6 +654,21 @@ const MISSING: readonly Trouble[] = [
   files: { 'prompts/build.md': 'Build it.\n' },
   refuses: ({ request }: Change) =>
     'raise' in request ? null : { refused: 'file-missing', of: of ?? null },
+}));
+
+// A new prompt needs a new file, and nobody can say which name is free.
+const NO_NAME: readonly Trouble[] = (
+  [
+    ['in a repository that GitHub does not list to the end', { isCut: true }],
+    ['beside a link in place of a folder', { links: ['spotlight/prompts'] }],
+  ] as const
+).map(([name, unread]) => ({
+  name: `a prompt in a file, ${name}`,
+  written: { station: { prompt: `file("${D}{path.module}/shared.md")` } },
+  files: { 'spotlight/shared.md': 'Build it.\n' },
+  unread,
+  refuses: ({ of }: Change) =>
+    of.includes('prompt') ? { refused: 'edit-failed', of: 'prompt' } : null,
 }));
 
 // Of the block that holds the change: its values, or the block itself.
@@ -532,6 +778,48 @@ const JUDGES: readonly Trouble[] = [
   ),
 ];
 
+// The comment would have to go, or nobody can say where to.
+const COMMENTED: readonly Trouble[] = [
+  // Somebody else may read that file, so the new prompt gets one of its own.
+  ...[
+    `file(/* why */ "${D}{path.module}/shared.md")`,
+    `file(\n      # why\n      "${D}{path.module}/shared.md"\n    )`,
+  ].map((prompt): Trouble => ({
+    name: `prompt = ${JSON.stringify(prompt)}`,
+    written: { station: { prompt } },
+    files: { 'spotlight/shared.md': 'Build it.\n' },
+    refuses: ({ of }) =>
+      of.includes('prompt') ? { refused: 'edit-failed', of: 'prompt' } : null,
+  })),
+  ...[
+    '["careful", /* two */ "quick"]',
+    '[ # both\n      "careful", "quick"]',
+    '[\n      "careful", # one\n      "quick",\n    ]',
+    '[\n      # one\n      "careful",\n      "quick",\n    ]',
+    '[\n      "careful",\n      "quick" # two\n    ]',
+    '[\n      "careful",\n      # two\n      "quick",\n    ]',
+    '[\n      ("careful" /* one */),\n      "quick",\n    ]',
+    '[\n      "careful"\n      , # one\n      "quick",\n    ]',
+  ].map((skills): Trouble => ({
+    name: `skills = ${JSON.stringify(skills)}`,
+    written: { station: { skills } },
+    refuses: ({ of }) =>
+      of.includes('skills') ? { refused: 'edit-failed', of: 'skills' } : null,
+  })),
+  ...[
+    '["It builds.", /* two */ "It runs."]',
+    '[\n        "It builds.", # one\n        "It runs.",\n      ]',
+  ].map((claims) =>
+    inBlock(
+      `claims = ${JSON.stringify(claims)}`,
+      asJudge({ claims }),
+      [CLAIMS],
+      { refused: 'edit-failed', of: 'judge.claims' },
+      {},
+    ),
+  ),
+];
+
 const lineBlocks = (
   search: string,
   check = 'replay_check {\n    ceiling = 10\n  }',
@@ -625,6 +913,7 @@ const TOGETHER = [
   ...COMPUTED,
   ...MOVED,
   ...JUDGES,
+  ...COMMENTED,
   ...TWICE,
   ...MISSING,
 ].filter((_each, at) => at % 14 === 0);
@@ -643,11 +932,14 @@ const CHANGES = [...FIELD_CHANGES, ...RAISES];
 const TROUBLES = new Map(
   [
     ...WHOLE,
+    ...OWNERS,
     ...TWICE,
     ...MISSING,
+    ...NO_NAME,
     ...COMPUTED,
     ...MOVED,
     ...JUDGES,
+    ...COMMENTED,
     ...CEILINGS,
   ].map((each) => [each.name, each]),
 );
@@ -656,13 +948,14 @@ const troubled: readonly {
   readonly change: Change;
   readonly troubles: readonly Trouble[];
 }[] = [
-  ...[...WHOLE, ...TWICE, ...MISSING].flatMap((trouble) =>
-    [...FIELD_CHANGES, ...RAISES].map((change) => ({
-      change,
-      troubles: [trouble],
-    })),
+  ...[...WHOLE, ...OWNERS, ...TWICE, ...MISSING, ...NO_NAME].flatMap(
+    (trouble) =>
+      [...FIELD_CHANGES, ...RAISES].map((change) => ({
+        change,
+        troubles: [trouble],
+      })),
   ),
-  ...JUDGES.flatMap((trouble) =>
+  ...[...JUDGES, ...COMMENTED].flatMap((trouble) =>
     FIELD_CHANGES.map((change) => ({ change, troubles: [trouble] })),
   ),
   // Every change that it is in the way of, and two of the others in turn.
@@ -721,11 +1014,11 @@ oracleProperty({
   id: 'config-files-refused',
   law: {
     statement:
-      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there or is there twice, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, or a prompt file is missing or outside the repository. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since.',
+      'An edit that cannot be made safely is refused with its reason, and no file is written: the file or another one of its module is broken, the line or the station is not there, belongs to another team or is there twice, one block stands for several lines (a count that is 1 or 0 by a condition does not), an override file sets the same again, Terraform works the value out, the value is not the one the edit starts from, an attribute is set twice, a comment would be lost, a prompt file is missing or outside the repository, or nobody can say which file name is free for a new one. What is wrong with a value that the edit does not change is not in the way: the edit is made, says what was meant, touches only its own attribute, and names what it could not check and what changed since. It also says when only Terraform can tell whose the line is, or which other stations it has.',
     authority:
       "hcl-edit.spec.ts: 'does not change what it cannot resolve, and lists what it could not check', 'fails when no block or more than one block has the key', 'fails when the file changed a value the edit changes too' and 'writes the change onto a file that drifted in what it leaves alone, and says what drifted'. hcl-station-source-edits.spec.ts: 'fails when the judge claims are not a plain value in the file'.",
     limits:
-      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. A ceiling is raised also in a file that sets an attribute of the station twice, which Terraform refuses. Not held: messages, the expression a refusal quotes, and the values named beside what changed since. Left out are the known faults: for_each or count on the line is not refused, so an edit reaches every instance; a file with \\U00110000 ends in an error instead of a refusal; and the broken files that Spotlight reads anyway, which config-files-read names.',
+      'One trouble at a time, and pairs of some; with two, any of their reasons is a right one. The fields that change are prompt, harness, model, effort, profile, skills, tools and decisions, the claims of the judge, and four ceilings. Not held: messages, the expression a refusal quotes, and the values named beside what changed since.',
   },
   owns: [
     'src/platform/hcl/hcl-edit.ts#editedHclBlock',
@@ -745,6 +1038,7 @@ oracleProperty({
       reasons,
       unchecked: noted('unchecked'),
       drifted: noted('drifted'),
+      cautions: troubles.flatMap((each) => each.cautions?.(change) ?? []),
     };
   },
   driver: noting(async (history: History, observe) => {
@@ -755,7 +1049,18 @@ oracleProperty({
       ),
     ]);
 
-    observe('edit', await asked(PATH, files, changeOf(history).request));
+    observe(
+      'edit',
+      await asked(
+        PATH,
+        files,
+        changeOf(history).request,
+        troublesOf(history).reduce<Unread>(
+          (all, each) => ({ ...all, ...each.unread }),
+          {},
+        ),
+      ),
+    );
   }),
   check: (history, observations, owed): Verdict => {
     const { says } = changeOf(history);
@@ -798,6 +1103,12 @@ oracleProperty({
       ) ??
       differs(
         'edit',
+        'it says what it cannot tell',
+        edit.cautions,
+        owed.cautions,
+      ) ??
+      differs(
+        'edit',
         'only its own attribute',
         Object.keys(edit.files).length === 1 &&
           isKept(edit.files[PATH] ?? '', partsOf(history)),
@@ -811,10 +1122,7 @@ oracleProperty({
           after: { [PATH]: edit.files[PATH] ?? '' },
           asked: Object.keys(says).map((each) => `${PATH}/${each}`),
         }),
-        // Terraform refuses these before the edit as well.
-        troublesOf(history).some((each) => TWICE.includes(each))
-          ? { refused: true }
-          : { values: Object.values(says) },
+        { values: Object.values(says) },
       ) ??
       pass
     );
@@ -824,7 +1132,14 @@ oracleProperty({
       name: 'a broken file is edited',
       law: 'it is refused',
       history: { enumerated: 0 },
-      corrupt: saying('edit', { files: {}, unchecked: [], drifted: [] }),
+      corrupt: saying('edit', {
+        files: {},
+        unchecked: [],
+        drifted: [],
+        cautions: [],
+        left: [],
+        moved: [],
+      }),
     },
     {
       name: 'another reason',

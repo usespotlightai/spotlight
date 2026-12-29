@@ -7,17 +7,21 @@ import type {
   WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
+import type { RunCharges } from '@agents/application/services/run-charges.service';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class AgentWakeUps implements WakeUpsPort {
   constructor(
     private readonly requests: RequestWakeUps,
     private readonly wakeUps: WakeUpRepository,
+    private readonly charges: RunCharges,
+    private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -33,16 +37,24 @@ export class AgentWakeUps implements WakeUpsPort {
     );
   }
 
-  async start(wakeUpId: string, runId: RunId): Promise<'started' | 'over'> {
-    const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
+  start(wakeUpId: string, runId: RunId): Promise<'started' | 'over'> {
+    return this.transaction.inTransaction(async () => {
+      const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
 
-    if (!wakeUp || wakeUp.isClosed) {
-      return 'over';
-    }
+      if (!wakeUp || wakeUp.isClosed) {
+        return 'over';
+      }
 
-    await this.saved(wakeUp, wakeUp.start(runId, this.clock.now()));
+      const started = wakeUp.start(runId, this.clock.now());
 
-    return 'started';
+      if (started !== wakeUp && wakeUp.runId) {
+        await this.charges.overtake(wakeUp.id, wakeUp.runId, runId);
+      }
+
+      await this.saved(wakeUp, started);
+
+      return 'started';
+    });
   }
 
   async ended(runId: RunId, outcome: WakeUpOutcome): Promise<void> {

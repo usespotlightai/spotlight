@@ -795,8 +795,19 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       }),
     ]);
 
-    // The line's later proposals open their own pull requests, so this one goes back to opening.
-    const { state, open, dueAt, mergedAt, appliedAt } = present(pullRequest);
+    // The line's later proposals open their own pull requests, so this one goes back to opening, also where the app's own worker already failed it and left the reason.
+    const {
+      state,
+      open,
+      dueAt,
+      mergedAt,
+      appliedAt,
+      errorCode,
+      errorMessage,
+      errorAttribute,
+      errorExpression,
+      errorWanted,
+    } = present(pullRequest);
     await db
       .update(schema.configPullRequest)
       .set({
@@ -805,6 +816,11 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         dueAt,
         mergedAt,
         appliedAt,
+        errorCode,
+        errorMessage,
+        errorAttribute,
+        errorExpression,
+        errorWanted,
         version: sql`${schema.configPullRequest.version} + 1`,
       })
       .where(eq(schema.configPullRequest.id, present(pullRequest).id));

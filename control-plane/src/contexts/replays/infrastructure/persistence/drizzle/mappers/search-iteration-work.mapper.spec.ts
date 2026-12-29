@@ -51,6 +51,7 @@ const proposing: StoredSearchIterationWork = {
   runId: RUN,
   proposals: [PROPOSAL],
   attempts: 2,
+  unwritable: 'It holds a comment.',
   incumbent: null,
   result: null,
   reflectedOn: [],
@@ -62,6 +63,7 @@ const reflecting: StoredSearchIterationWork = {
   kind: 'reflect',
   proposals: [],
   attempts: 0,
+  unwritable: null,
   incumbent: INCUMBENT,
   result: 'continued',
   reflectedOn: [TASK],
@@ -78,10 +80,16 @@ describe('searchIterationWorkOf', () => {
       runId: RUN,
       proposals: [PROPOSAL],
       attempts: 2,
+      unwritable: 'It holds a comment.',
     });
     expect(
       searchIterationWorkOf({ ...proposing, kind: 'request', runId: null }),
-    ).toEqual({ kind: 'request', proposals: [PROPOSAL], attempts: 2 });
+    ).toEqual({
+      kind: 'request',
+      proposals: [PROPOSAL],
+      attempts: 2,
+      unwritable: 'It holds a comment.',
+    });
     expect(searchIterationWorkOf(reflecting)).toEqual({
       kind: 'reflect',
       runId: RUN,
@@ -144,6 +152,9 @@ describe('searchIterationWorkOf', () => {
     expect(() => searchIterationWorkOf({ ...reflecting, attempts: 1 })).toThrow(
       problem,
     );
+    expect(() =>
+      searchIterationWorkOf({ ...reflecting, unwritable: 'It is one line.' }),
+    ).toThrow(problem);
   });
 
   it('refuses tasks looked into without knowing whose failures they are', () => {

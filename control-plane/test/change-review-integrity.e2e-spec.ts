@@ -39,6 +39,10 @@ import { DrizzleReviewDeliveries } from '@change-review/infrastructure/persisten
 import { DrizzleReviewRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/review.repository';
 import { DrizzleRunChangeChecksReader } from '@change-review/infrastructure/persistence/drizzle/repositories/run-change-checks.reader';
 import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/stack-check.repository';
+import {
+  draftedStack,
+  heldStack,
+} from '@change-review/testing/held-stacks.fake-spec';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -74,6 +78,8 @@ const EVENTS = partial<DomainEventDispatcher>({
 });
 
 const CLOCK = { now: () => LATER, sleep: async () => {} };
+
+const READY = draftedStack(heldStack('line_ready'));
 
 let database: TestDatabase;
 let stacks: DrizzleChangeStackRepository;
@@ -203,6 +209,46 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await database.close();
+});
+
+describe('where the change stacks of a task stand on their way to a session', () => {
+  const NOON = new Date('2026-12-03T12:00:00.000Z');
+  const failed = heldStack('line_failed')
+    .want()
+    .leaseJob(NOON)
+    .scheduleRetry(NOON);
+  const waits = heldStack('line_waits').want().leaseJob(NOON).waitJob(NOON);
+  const held = heldStack('line_held', { repository: 'api', after: [READY] });
+  const trial = heldStack('line_trial', { trial: true });
+
+  beforeAll(async () => {
+    for (const each of [failed, waits, held, READY, trial]) {
+      await stacks.add(each);
+    }
+  });
+
+  it('is what the stacks themselves say, read without their changes and once for all that are shown', async () => {
+    const read = async (...ids: ChangeStack[]) =>
+      [...(await stacks.inLineWith(ids.map((each) => each.id)))].sort((a, b) =>
+        a.id.value.localeCompare(b.id.value),
+      );
+    const task = [failed, held, READY, waits].map((each) => each.inLine);
+
+    expect(await read(failed)).toEqual(task);
+    expect(await read(failed, waits, trial)).toEqual(
+      [failed, held, READY, trial, waits].map((each) => each.inLine),
+    );
+    expect(await read(trial)).toEqual([trial.inLine]);
+    expect(await read()).toEqual([]);
+  });
+
+  it('reads the changes of those that are compared, and of no other', async () => {
+    const read = await stacks.ofIds([failed.id, waits.id]);
+    const own = present(read.find((each) => each.id.equals(failed.id)));
+
+    expect(read).toHaveLength(2);
+    expect(read.some((each) => own.sameChangeAs(each))).toBe(true);
+  });
 });
 
 describe('reading a trial’s change that was checked again', () => {

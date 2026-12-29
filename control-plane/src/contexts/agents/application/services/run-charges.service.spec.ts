@@ -12,7 +12,7 @@ import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
-import { JUNO, NOON } from '@agents/domain/woken-agent.fake-spec';
+import { JUNO, minutesAfter, NOON } from '@agents/domain/woken-agent.fake-spec';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -28,20 +28,29 @@ const PRICE = RunPrice.of(
 const begun = (
   facts: readonly RunFacts[] = [runFact(RUN, { started: true, ended: true })],
   agent: Agent | null = juno(),
+  now = NOON,
 ) => {
   const wakeUps = new WakeUpsInMemory();
   const spends = new SpendsInMemory();
+  const asked: string[] = [];
 
   return {
+    asked,
     wakeUps,
     spends,
     charges: new RunCharges(
       new OneAgent(agent).port,
       spends.port,
       wakeUps.port,
-      { of: async () => facts },
+      {
+        of: async (ids) => {
+          asked.push(...ids.map((each) => each.value));
+
+          return facts;
+        },
+      },
       AT_ONCE,
-      { now: () => NOON, sleep: async () => {} },
+      { now: () => now, sleep: async () => {} },
     ),
     // A wake-up with its reservation and its run.
     woken: async () => {
@@ -59,11 +68,11 @@ const begun = (
         }).reserve('wake_1', NOON),
       );
     },
-    end: async () => {
+    end: async (at = NOON) => {
       const wakeUp = firstOf(wakeUps.stored);
 
       if (wakeUp) {
-        await wakeUps.port.save(wakeUp.end('spoke', NOON));
+        await wakeUps.port.save(wakeUp.end('spoke', at));
       }
     },
   };
@@ -112,16 +121,101 @@ describe('RunCharges', () => {
     expect(spends.charges).toEqual([]);
   });
 
-  it('charges the reservation for a run whose price never came, also when nobody knows the run', async () => {
-    const { charges, spends, woken, end } = begun([]);
+  it('keeps the reservation of a run that works, however long ago it was let go', async () => {
+    const { charges, spends, woken, end } = begun(
+      [runFact(RUN, { started: true, ended: false })],
+      juno(),
+      minutesAfter(24 * 60),
+    );
 
     await woken();
-    await charges.settleForgotten('wake_1');
+    await end();
+    await charges.settleForgotten({ key: 'wake_1', at: NOON });
+
+    expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+  });
+
+  it('charges a run that began before a person overtook it, and the one after it', async () => {
+    const { charges, spends, wakeUps, woken } = begun();
+    const next = RunId.of('run_2');
+
+    await woken();
+
+    const wakeUp = firstOf(wakeUps.stored);
+
+    if (wakeUp) {
+      await charges.overtake(wakeUp.id, RUN, next);
+      await wakeUps.port.save(wakeUp.start(next, NOON));
+    }
+
+    await charges.settle(next, PRICE);
+    await charges.settle(RUN, PRICE);
+
+    expect(spends.charges).toEqual([
+      ['wake_1', 'settled', 0.2],
+      ['run_1', 'settled', 0.2],
+    ]);
+  });
+
+  it('waits three hours after the end of the run, and takes a price that comes later still', async () => {
+    const endedAt = minutesAfter(240);
+    const ended = [runFact(RUN, { started: true, ended: true, endedAt })];
+    const early = begun(ended, juno(), minutesAfter(240 + 179));
+    const late = begun(ended, juno(), minutesAfter(240 + 180));
+
+    for (const { charges, woken, end } of [early, late]) {
+      await woken();
+      await end();
+      await charges.settleForgotten({ key: 'wake_1', at: NOON });
+    }
+
+    expect(early.spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+    expect(late.spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+    expect(late.asked).toEqual(['run_1']);
+
+    await late.charges.settle(
+      RUN,
+      RunPrice.of({ amount: 20, currency: 'USD' }, { calls: 0, cost: null }),
+    );
+
+    expect(late.spends.charges).toEqual([['wake_1', 'settled', 20]]);
+  });
+
+  it('counts from the end of the wake-up when nobody knows the run, and never while it is open', async () => {
+    const early = begun([], juno(), minutesAfter(60 + 179));
+    const late = begun([], juno(), minutesAfter(60 + 180));
+
+    for (const { charges, spends, woken, end } of [early, late]) {
+      await woken();
+      await charges.settleForgotten({ key: 'wake_1', at: NOON });
+      expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+
+      await end(minutesAfter(60));
+      await charges.settleForgotten({ key: 'wake_1', at: NOON });
+    }
+
+    expect(early.spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
+    expect(late.spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+  });
+
+  it('charges nothing for an unknown run that was overtaken, but the price of an unknown run', async () => {
+    const { charges, spends, wakeUps, woken } = begun([]);
+    const next = RunId.of('run_2');
+
+    await woken();
+
+    const wakeUp = firstOf(wakeUps.stored);
+
+    if (wakeUp) {
+      await charges.overtake(wakeUp.id, RUN, next);
+      await wakeUps.port.save(wakeUp.start(next, NOON));
+    }
+
     expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
 
-    await end();
-    await charges.settleForgotten('wake_1');
-    expect(spends.charges).toEqual([['wake_1', 'settled', 0.5]]);
+    await charges.settle(next, PRICE);
+
+    expect(spends.charges).toEqual([['wake_1', 'settled', 0.2]]);
   });
 
   it('tries again when somebody else charged the month meanwhile', async () => {

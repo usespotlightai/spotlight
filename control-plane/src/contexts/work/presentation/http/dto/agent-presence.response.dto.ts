@@ -1,10 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  AGENT_MOOD_NAMES,
   type AgentPresenceDto,
   type AgentWaitsForDto,
   WAITS_FOR_KINDS,
 } from '@work/application/dto/agent-presence.dto';
+import { AGENT_MOODS, type AgentMood } from '@work/domain/services/agent-mood';
+
+// A page that is still open breaks on a name it does not know, so a queued agent keeps the name it had.
+const moodName = (mood: AgentMood): string =>
+  mood === 'queued' ? 'thinking' : mood;
+
+const MOOD_NAMES = AGENT_MOODS.map(moodName);
 
 export class AgentWaitsForResponseDto {
   @ApiProperty({ enum: WAITS_FOR_KINDS })
@@ -35,7 +41,11 @@ export class AgentPresenceResponseDto {
   })
   readonly mainChatId: string | null;
 
-  @ApiProperty({ enum: AGENT_MOOD_NAMES })
+  @ApiProperty({
+    enum: MOOD_NAMES,
+    description:
+      'How it is. thinking says that its runs are queued: all of them still wait for a runner',
+  })
   readonly mood: string;
 
   @ApiProperty({
@@ -56,7 +66,7 @@ export class AgentPresenceResponseDto {
   constructor(from: AgentPresenceDto) {
     this.agentId = from.agentId;
     this.mainChatId = from.mainChatId;
-    this.mood = from.mood;
+    this.mood = moodName(from.mood);
     this.doing = from.doing;
     this.waitsFor = from.waitsFor
       ? new AgentWaitsForResponseDto(from.waitsFor)

@@ -223,6 +223,7 @@ const titling = ({
       sees: true,
       actsOn: teams.includes(each),
       joined: teams.includes(each),
+      actors: [],
     })),
   }));
 

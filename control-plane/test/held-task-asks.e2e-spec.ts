@@ -34,6 +34,8 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -130,6 +132,16 @@ const scopeOf = (viewer: UserId, actsOnTeam = true): InboxScope => ({
   teamsActedOn: new Set(actsOnTeam ? [teamId] : []),
   teamsJoined: new Set(actsOnTeam ? [teamId] : []),
   isAdmin: false,
+  teamActors: new Map([
+    [
+      teamId,
+      TeamActors.of(
+        [holder, asked, bystander, viewer].filter(
+          (each) => actsOnTeam || !each.equals(viewer),
+        ),
+      ),
+    ],
+  ]),
 });
 
 const heldAndAsking = async (): Promise<Task> => {
@@ -204,6 +216,7 @@ const onTeam = (person: UserId) => ({
     actsOnTeam: true,
     memberOfTeam: true,
   }),
+  actors: everybodyActs,
 });
 
 const added = (): Task => {
@@ -278,10 +291,10 @@ describe('a held task whose turn asks another person (e2e)', () => {
       conversationIn(await reader.open(scopeOf(asked, false)), task)
         ?.resolvable,
     ).toBe(false);
+    // The team is asked in their place.
     expect(
-      conversationIn(await reader.open(scopeOf(holder, false)), task)
-        ?.resolvable,
-    ).toBe(false);
+      conversationIn(await reader.open(scopeOf(holder, false)), task),
+    ).toBeUndefined();
   });
 
   it('lets the holder reopen the ask once resolved, only while they act on the team', async () => {
@@ -313,7 +326,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
       );
 
     expect((await resolvedFor(true))?.reopenable).toBe(true);
-    expect((await resolvedFor(false))?.reopenable).toBe(false);
+    expect(await resolvedFor(false)).toBeUndefined();
   });
 
   it('lists the ask for an admin off the team who drove the hold, who may answer and resolve it, and nothing for one who did not write', async () => {
@@ -332,6 +345,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
         actsOnTeam: true,
         memberOfTeam: false,
       }),
+      actors: everybodyActs,
     });
     const held = RunId.of(randomUUID());
     const turn = RunId.of(randomUUID());
@@ -588,7 +602,7 @@ describe('a held task whose turn asks another person (e2e)', () => {
       .putToAPerson(turn, said('Which queue?', Voice.station(turn)));
     const from = asking.openConversation?.from ?? NotePosition.of(0);
     const answered = asking
-      .read(from, NOW)
+      .read(from, NOW, holder)
       .answerAs(
         onTeam(holder),
         from,

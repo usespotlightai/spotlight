@@ -18,6 +18,7 @@ import {
 import type { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
 import type { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
+import type { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import type { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 export type InboxRequestAccess = 'seesTasks' | 'actsOnTasks';
@@ -27,6 +28,7 @@ export interface InboxRequestVisibility {
   readonly viewer: UserId;
   readonly assignee: UserId | null;
   readonly team: TeamStanding;
+  readonly actors: TeamActors;
 }
 
 export interface InboxRequestAudience {
@@ -222,15 +224,19 @@ export class InboxRequest extends EventRecorder {
       return visibility.team.actsOnTasks;
     }
 
-    return visibility.assignee
-      ? visibility.assignee.equals(audience.assignee)
+    const assignee = visibility.actors.assigneeWhoCounts(visibility.assignee);
+
+    return assignee
+      ? assignee.equals(audience.assignee)
       : audience.unassigned && visibility.team.seesTasks;
   }
 
   static standingOf(
     visibility: InboxRequestVisibility,
   ): ConversationStanding | null {
-    if (visibility.assignee?.equals(visibility.viewer)) {
+    const assignee = visibility.actors.assigneeWhoCounts(visibility.assignee);
+
+    if (assignee?.equals(visibility.viewer)) {
       return 'assignee';
     }
 
@@ -239,7 +245,26 @@ export class InboxRequest extends EventRecorder {
         ? visibility.team.actsOnTasks
         : visibility.team.takesTasks;
 
-    return visibility.assignee === null && forTheTeam ? 'team' : null;
+    return assignee === null && forTheTeam ? 'team' : null;
+  }
+
+  // Whoever can settle an open request is told of it. Others only find it in their inbox.
+  static waitsFor(
+    visibility: InboxRequestVisibility,
+    resolvedAt: Date | null,
+  ): boolean {
+    return (
+      InboxRequest.visibleTo(visibility) &&
+      InboxRequest.resolvableBy(visibility.team, resolvedAt)
+    );
+  }
+
+  // It is shown to the viewer only because the assignee of its task cannot act.
+  static standsIn(visibility: InboxRequestVisibility): boolean {
+    return (
+      InboxRequest.requiredAccess(visibility.form) !== 'actsOnTasks' &&
+      visibility.actors.standInFor(visibility.assignee)
+    );
   }
 
   static unread(seen: {

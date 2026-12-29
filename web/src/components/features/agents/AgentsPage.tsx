@@ -1,12 +1,11 @@
-import { Bot, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { AgentColumns } from '@/components/features/agents/AgentColumns';
 import { AgentRow } from '@/components/features/agents/AgentRow';
 import { NewAgentDialog } from '@/components/features/agents/NewAgentDialog';
-import { EmptyState } from '@/components/shared/EmptyState';
-import { Notice } from '@/components/shared/Notice';
+import { NoAgents } from '@/components/features/agents/NoAgents';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -41,15 +40,7 @@ export function AgentsPage({ slug, teams }: AgentsPageProps) {
       />
 
       {agents.length === 0 ? (
-        <Notice>
-          <EmptyState
-            icon={Bot}
-            title={t('agents.agentsPage.empty')}
-            action={create}
-          >
-            {t('agents.agentsPage.emptyDescription')}
-          </EmptyState>
-        </Notice>
+        <NoAgents action={create} />
       ) : (
         <ScrollArea
           className="min-h-0 flex-1"

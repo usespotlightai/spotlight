@@ -3,6 +3,7 @@ import {
   hookAt,
 } from '@integrations/application/rendering/hook-problems';
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
+import { readsChangedPaths } from '@integrations/domain/services/changed-path-reads';
 import { readsASecret } from '@integrations/domain/services/secret-reads';
 import { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import {
@@ -37,6 +38,7 @@ import {
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
 import type {
+  ConditionParts,
   Expression,
   ExpressionEnginePort,
   ExpressionSpan,
@@ -94,6 +96,8 @@ export interface HookIR {
   readonly hook: Hook;
   readonly on: HookEventName;
   readonly when: Expression | null;
+  // Of a condition that reads the changed paths.
+  readonly whenParts: ConditionParts | null;
   readonly vars: Readonly<Record<string, string>>;
   readonly steps: readonly HookStepIR[];
   readonly brief: Templated | null;
@@ -475,6 +479,10 @@ export const compileHook = (
       hook,
       on,
       when,
+      whenParts:
+        when && readsChangedPaths(when.source)
+          ? expressions.partsOf(when.source)
+          : null,
       vars: file.vars,
       steps,
       brief,

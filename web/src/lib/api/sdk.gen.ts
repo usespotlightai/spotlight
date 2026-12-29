@@ -1695,7 +1695,7 @@ export const readInboxItem = <ThrowOnError extends boolean = false>(options: Opt
 export const readInboxNotice = <ThrowOnError extends boolean = false>(options: Options<ReadInboxNoticeData, ThrowOnError>): RequestResult<ReadInboxNoticeResponses, ReadInboxNoticeErrors, ThrowOnError> => (options.client ?? client).get<ReadInboxNoticeResponses, ReadInboxNoticeErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/notices/{noticeId}', ...options });
 
 /**
- * Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee
+ * Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee
  */
 export const answerInboxItem = <ThrowOnError extends boolean = false>(options: Options<AnswerInboxItemData, ThrowOnError>): RequestResult<AnswerInboxItemResponses, AnswerInboxItemErrors, ThrowOnError> => (options.client ?? client).post<AnswerInboxItemResponses, AnswerInboxItemErrors, ThrowOnError>({
   url: '/workspaces/{slug}/inbox/{itemId}/answer',
@@ -1712,7 +1712,7 @@ export const answerInboxItem = <ThrowOnError extends boolean = false>(options: O
 export const markInboxItemRead = <ThrowOnError extends boolean = false>(options: Options<MarkInboxItemReadData, ThrowOnError>): RequestResult<MarkInboxItemReadResponses, MarkInboxItemReadErrors, ThrowOnError> => (options.client ?? client).post<MarkInboxItemReadResponses, MarkInboxItemReadErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}/read', ...options });
 
 /**
- * Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee
+ * Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee
  */
 export const resolveInboxItem = <ThrowOnError extends boolean = false>(options: Options<ResolveInboxItemData, ThrowOnError>): RequestResult<ResolveInboxItemResponses, ResolveInboxItemErrors, ThrowOnError> => (options.client ?? client).post<ResolveInboxItemResponses, ResolveInboxItemErrors, ThrowOnError>({ url: '/workspaces/{slug}/inbox/{itemId}/resolve', ...options });
 

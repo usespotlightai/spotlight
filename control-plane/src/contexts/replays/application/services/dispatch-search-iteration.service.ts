@@ -211,6 +211,7 @@ export class DispatchSearchIteration {
       heldOutTasks: search.split.heldOutTasks,
       objective: search.objective,
       keep: search.keep,
+      unwritable: search.unwritable,
       configCauses: (reflection?.causes ?? []).filter(
         (each) => each.configCanFix,
       ),

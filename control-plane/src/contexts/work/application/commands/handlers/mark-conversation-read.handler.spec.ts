@@ -26,6 +26,8 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -59,7 +61,7 @@ const delivery = (workspaceId = 'ws_1', backlogId = 'station_1') =>
     ],
   });
 
-const waiting = () =>
+const added = () =>
   Task.add({
     line: delivery(),
     at: StationId.of('station_1'),
@@ -68,7 +70,10 @@ const waiting = () =>
     createdBy: UserId.of('user_1'),
     now: new Date('2026-08-30T08:00:00.000Z'),
     newId: () => 'task_1',
-  }).askedAbout(
+  });
+
+const waiting = (task = added()) =>
+  task.askedAbout(
     {
       voice: Voice.station(),
       line: null,
@@ -112,20 +117,20 @@ const tasks = (found: Task | null) =>
 const lines = () =>
   ({
     find: vi.fn(async () => null),
-    findByStation: vi.fn(async () => null),
+    findByStation: vi.fn(async () => delivery()),
     ofWorkspace: vi.fn(async () => []),
     ofTeam: vi.fn(async () => []),
     candidate: vi.fn(),
   }) satisfies LineMapsPort;
 
-const read = (found: Task | null, by = 'user_1') => {
+const read = (
+  found: Task | null,
+  by = 'user_1',
+  access = workAccessSeeing(() => true),
+) => {
   const repository = tasks(found);
   const handler = new MarkConversationReadHandler(
-    new ConversationLoader(
-      repository,
-      lines(),
-      workAccessSeeing(() => false),
-    ),
+    new ConversationLoader(repository, lines(), access),
     repository,
     clock,
   );
@@ -144,11 +149,16 @@ describe('MarkConversationRead', () => {
   it('marks what was put to them as seen', async () => {
     await read(waiting()).done;
 
-    expect(saved?.notes[0]?.readAt).toEqual(NOW);
+    expect(saved?.notes[0]).toMatchObject({
+      readAt: NOW,
+      readBy: UserId.of('user_1'),
+    });
   });
 
   it('does not write when it had already been read', async () => {
-    const { repository, done } = read(waiting().read(NotePosition.of(0), NOW));
+    const { repository, done } = read(
+      waiting().read(NotePosition.of(0), NOW, UserId.of('user_1')),
+    );
     await done;
 
     expect(repository.save).not.toHaveBeenCalled();
@@ -158,6 +168,53 @@ describe('MarkConversationRead', () => {
     await expect(read(waiting(), 'user_2').done).rejects.toThrow(
       ApplicationError,
     );
+  });
+
+  it('marks nothing for the person who has the task while they cannot act on its team, and refuses a colleague', async () => {
+    const seen = workAccessSeeing(() => true, {
+      onTeam: () => false,
+      actors: TeamActors.nobody(),
+    });
+    const { repository, done } = read(waiting(), 'user_1', seen);
+    await done;
+
+    expect(repository.save).not.toHaveBeenCalled();
+    await expect(read(waiting(), 'user_2', seen).done).rejects.toThrow(
+      ApplicationError,
+    );
+  });
+
+  it('marks nothing for a colleague who wrote in the task either, while neither can act on its team', async () => {
+    const follower = UserId.of('user_2');
+    const seen = workAccessSeeing(() => true, {
+      onTeam: () => false,
+      actors: TeamActors.nobody(),
+    });
+    const task = added();
+    const written = task.receiveMessage(
+      null,
+      {
+        voice: Voice.person(follower),
+        line: null,
+        body: TaskNoteBody.of('It is about uploads.'),
+        at: NOW,
+      },
+      task.stationId,
+      {
+        person: follower,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+        actors: TeamActors.of([UserId.of('user_1'), follower]),
+      },
+    );
+    const { repository, done } = read(waiting(written), 'user_2', seen);
+    await done;
+
+    expect(repository.save).not.toHaveBeenCalled();
+    expect(written.assignee).toEqual(UserId.of('user_1'));
   });
 
   it('reads again when another read of the same task landed first', async () => {

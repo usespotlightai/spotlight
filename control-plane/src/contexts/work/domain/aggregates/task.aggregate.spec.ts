@@ -79,6 +79,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -92,6 +93,7 @@ const senderOf = (
 ): Parameters<Task['receiveMessage']>[3] => ({
   person: note.voice.author ?? UserId.of('user_nobody'),
   team,
+  actors: everybodyActs,
 });
 
 const ACTING = TeamStanding.of({
@@ -100,7 +102,11 @@ const ACTING = TeamStanding.of({
   memberOfTeam: true,
 });
 
-const OWNER = { person: UserId.of('user_1'), team: ACTING };
+const OWNER = {
+  person: UserId.of('user_1'),
+  team: ACTING,
+  actors: everybodyActs,
+};
 
 const NOTHING_HELD = { line: null, ranksAtHeldMove: [] };
 
@@ -1099,6 +1105,7 @@ describe('Task, what it is doing', () => {
         actsOnTeam: true,
         memberOfTeam: MEMBERS.includes(person),
       }),
+      actors: everybodyActs,
     });
     const unowned = () =>
       Task.add({
@@ -1126,6 +1133,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('team');
       expect(
@@ -1136,6 +1144,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: false,
             memberOfTeam: false,
           }),
+          actors: everybodyActs,
         }),
       ).toBeNull();
     });
@@ -1157,6 +1166,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBeNull();
     });
@@ -1195,6 +1205,7 @@ describe('Task, what it is doing', () => {
           actsOnTeam: false,
           memberOfTeam: false,
         }),
+        actors: everybodyActs,
       };
 
       expect(() =>
@@ -1316,7 +1327,7 @@ describe('Task, what it is doing', () => {
         [SEES_ONLY, TeamMembershipRequiredError],
         [OUTSIDE, UnknownTaskError],
       ] as const) {
-        const viewer = { person: BEN, team };
+        const viewer = { person: BEN, team, actors: everybodyActs };
 
         expect(() => unowned().answerAs(viewer, ASKED, said(BEN))).toThrow(
           error,
@@ -1335,16 +1346,24 @@ describe('Task, what it is doing', () => {
 
       expect(() =>
         resolved.reopenAs(
-          { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+          { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
           ASKED,
           said(ADMIN),
         ),
       ).toThrow(NotOnTheTeamAskedError);
       expect(() =>
-        resolved.reopenAs({ person: BEN, team: SEES_ONLY }, ASKED, said(BEN)),
+        resolved.reopenAs(
+          { person: BEN, team: SEES_ONLY, actors: everybodyActs },
+          ASKED,
+          said(BEN),
+        ),
       ).toThrow(TeamMembershipRequiredError);
       expect(() =>
-        resolved.reopenAs({ person: BEN, team: OUTSIDE }, ASKED, said(BEN)),
+        resolved.reopenAs(
+          { person: BEN, team: OUTSIDE, actors: everybodyActs },
+          ASKED,
+          said(BEN),
+        ),
       ).toThrow(UnknownTaskError);
       expect(
         resolved.reopenAs(onTeam(BEN), ASKED, said(BEN)).openConversation,
@@ -1366,7 +1385,7 @@ describe('Task, what it is doing', () => {
         [SEES_ONLY, TeamMembershipRequiredError],
         [OUTSIDE, UnknownTaskError],
       ] as const) {
-        const viewer = { person: BEN, team };
+        const viewer = { person: BEN, team, actors: everybodyActs };
 
         expect(() =>
           unowned().receiveMessage(RUN, said(BEN), HERE, viewer),
@@ -1407,7 +1426,7 @@ describe('Task, what it is doing', () => {
 
       expect(() =>
         unowned().resolveAs(
-          { person: ADMIN, team: ADMIN_OFF_THE_TEAM },
+          { person: ADMIN, team: ADMIN_OFF_THE_TEAM, actors: everybodyActs },
           ASKED,
           said(ADMIN),
         ),
@@ -1448,6 +1467,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('following');
       expect(
@@ -1458,6 +1478,7 @@ describe('Task, what it is doing', () => {
             actsOnTeam: true,
             memberOfTeam: true,
           }),
+          actors: everybodyActs,
         }),
       ).toBe('assignee');
     });
@@ -1465,6 +1486,7 @@ describe('Task, what it is doing', () => {
 
   describe('reading what was put to a person', () => {
     const READ = new Date('2026-08-29T12:30:00.000Z');
+    const READER = UserId.of('user_1');
     const asked = () => added().askedAbout(newNote, null);
 
     it('leaves an ask unread until the person opens it', () => {
@@ -1472,25 +1494,30 @@ describe('Task, what it is doing', () => {
     });
 
     it('marks it read when they do', () => {
-      expect(asked().read(NotePosition.of(0), READ).notes[0]?.readAt).toEqual(
-        READ,
-      );
+      expect(
+        asked().read(NotePosition.of(0), READ, READER).notes[0]?.readAt,
+      ).toEqual(READ);
     });
 
     it('says a conversation has something unseen, until it is read', () => {
       expect(asked().unreadFrom(NotePosition.of(0))).toBe(true);
       expect(
-        asked().read(NotePosition.of(0), READ).unreadFrom(NotePosition.of(0)),
+        asked()
+          .read(NotePosition.of(0), READ, READER)
+          .unreadFrom(NotePosition.of(0)),
       ).toBe(false);
     });
 
     it('leaves what was already read when it was first read', () => {
-      const read = asked().read(NotePosition.of(0), READ);
+      const read = asked().read(NotePosition.of(0), READ, READER);
 
       expect(
-        read.read(NotePosition.of(0), new Date('2026-08-29T13:00:00.000Z'))
-          .notes[0]?.readAt,
-      ).toEqual(READ);
+        read.read(
+          NotePosition.of(0),
+          new Date('2026-08-29T13:00:00.000Z'),
+          UserId.of('user_2'),
+        ).notes[0],
+      ).toMatchObject({ readAt: READ, readBy: READER });
     });
 
     it('reads the whole conversation, not only the note it opens with', () => {
@@ -1500,7 +1527,7 @@ describe('Task, what it is doing', () => {
           voice: Voice.person(UserId.of('user_1')),
         })
         .askedAbout(newNote, null)
-        .read(NotePosition.of(0), READ);
+        .read(NotePosition.of(0), READ, READER);
 
       expect(carried.notes.map((note) => note.unread)).toEqual([
         false,
@@ -1511,7 +1538,7 @@ describe('Task, what it is doing', () => {
 
     it('is unread again when the station asks something new', () => {
       const again = asked()
-        .read(NotePosition.of(0), READ)
+        .read(NotePosition.of(0), READ, READER)
         .answerAs(OWNER, NotePosition.of(0), {
           ...newNote,
           voice: Voice.person(UserId.of('user_1')),
@@ -1522,7 +1549,7 @@ describe('Task, what it is doing', () => {
     });
 
     it('will not read a conversation that does not begin there', () => {
-      expect(() => asked().read(NotePosition.of(1), READ)).toThrow(
+      expect(() => asked().read(NotePosition.of(1), READ, READER)).toThrow(
         InvalidTaskTransitionError,
       );
     });
@@ -2519,6 +2546,11 @@ describe('Task, what it is doing', () => {
             .pullRequestReopened(url, null);
 
           expect(both.openPullRequests).toEqual([url, next]);
+          // A push adds to the newest one, and only in its own repository.
+          expect(both.openPullRequestIn(widgets)).toEqual(next);
+          expect(
+            both.openPullRequestIn(Repository.of('acme/others')),
+          ).toBeNull();
           expect(both.pullRequestStep(widgets)).toEqual({
             kind: 'edit',
             pullRequest: next,
@@ -3464,6 +3496,214 @@ describe('Task, a failure reported on it', () => {
 
     expect(failed.notes.map((each) => each.kind)).toEqual(['asked', 'message']);
     expect(failed.openConversation?.from).toEqual(NotePosition.of(0));
+  });
+
+  describe('that comes again after something else', () => {
+    const minute = (minutes: number) => new Date(+NOW + minutes * 60_000);
+    const run = RunId.of('run_2');
+    const failedOnce = (raised: TaskFailure, by: RunId | null) =>
+      (by ? withRun() : added()).failed(
+        raised,
+        failure('It failed.'),
+        by,
+        LINE,
+      );
+    const askedAgain = (raised: TaskFailure, by: RunId | null) =>
+      failedOnce(raised, by)
+        .answerAs(OWNER, NotePosition.of(0), {
+          ...newNote,
+          body: TaskNoteBody.of('Try again.'),
+          voice: Voice.person(UserId.of('user_1')),
+        })
+        .assignRun(run, LINE)
+        .putToAPerson(run, {
+          ...newNote,
+          at: minute(1),
+          body: TaskNoteBody.of('Which queue?'),
+        });
+    const told = (task: Task) =>
+      task.notes.map(({ kind, failure: of, unread }) => [
+        kind,
+        of?.occurrences ?? 0,
+        unread,
+      ]);
+
+    it.each([
+      ['the run', RUN_EXITED, RUN, run],
+      ['a hook', LOOPED, null, null],
+    ])(
+      'is said after a later question, which is unread again: %s',
+      (_what, raised, first, second) => {
+        const failed = askedAgain(raised, first)
+          .read(NotePosition.of(0), minute(2), UserId.of('user_1'))
+          .failed(
+            raised,
+            { ...failure('It failed again.'), at: minute(3) },
+            second,
+            LINE,
+          );
+
+        expect(told(failed)).toEqual([
+          ['asked', 1, false],
+          ['answered', 0, false],
+          ['asked', 0, true],
+          ['message', 2, false],
+        ]);
+        expect(failed.notes[3]?.at).toEqual(minute(3));
+        expect(failed.notes[2]?.readBy).toBeNull();
+      },
+    );
+
+    it('is said after somebody opened the conversation again, and is unread again', () => {
+      const by = UserId.of('user_1');
+      const said = { ...newNote, voice: Voice.person(by) };
+      const reopened = failedOnce(LOOPED, null)
+        .read(NotePosition.of(0), minute(1), by)
+        .resolveAs(OWNER, NotePosition.of(0), said)
+        .reopenAs(OWNER, NotePosition.of(0), said);
+      const failed = reopened.failed(
+        LOOPED,
+        failure('Stopped it again.'),
+        null,
+        LINE,
+      );
+
+      expect(told(failed)).toEqual([
+        ['asked', 1, true],
+        ['passed', 0, false],
+        ['reopened', 0, false],
+        ['message', 2, false],
+      ]);
+    });
+
+    it('is counted on that note when it comes once more, and is unread again', () => {
+      const failed = askedAgain(LOOPED, null)
+        .failed(LOOPED, failure('Stopped it again.'), null, LINE)
+        .read(NotePosition.of(0), minute(2), UserId.of('user_1'))
+        .failed(LOOPED, failure('Stopped it once more.'), null, LINE);
+
+      expect(told(failed)).toEqual([
+        ['asked', 1, false],
+        ['answered', 0, false],
+        ['asked', 0, true],
+        ['message', 3, false],
+      ]);
+    });
+  });
+
+  describe('below something that waits for an answer', () => {
+    const minute = (minutes: number) => new Date(+NOW + minutes * 60_000);
+    const AUDITED = TaskFailure.fromHook('audit', 'loop');
+    const reader = UserId.of('user_1');
+    const asking = () =>
+      withRun().putToAPerson(RUN, {
+        ...newNote,
+        body: TaskNoteBody.of('Which queue?'),
+        voice: Voice.station(RUN),
+      });
+    const opened = (task: Task, at: number) =>
+      task.read(NotePosition.of(0), minute(at), reader);
+    const failing = (
+      task: Task,
+      raised: TaskFailure,
+      at: number,
+      by: RunId | null = null,
+    ) =>
+      task.failed(
+        raised,
+        { ...failure('It failed.'), at: minute(at) },
+        by,
+        LINE,
+      );
+    const told = (task: Task) =>
+      task.notes.map(({ kind, failure: of }) =>
+        of ? `${kind} ${of.source} ×${of.occurrences}` : kind,
+      );
+    const question = (task: Task) => ({
+      isUnread: task.notes[0]?.unread,
+      readBy: task.notes[0]?.readBy ?? null,
+    });
+    const UNREAD = { isUnread: true, readBy: null };
+    const READ = { isUnread: false, readBy: reader };
+
+    it.each([
+      ['its run', RUN_EXITED, RUN],
+      ['a hook', LOOPED, null],
+    ])('makes the question unread again: %s', (_what, raised, by) => {
+      const failed = failing(opened(asking(), 1), raised, 2, by);
+
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual(['asked', `message ${raised.source} ×1`]);
+    });
+
+    it('makes the question unread again for each different failure', () => {
+      const once = opened(failing(asking(), LOOPED, 1), 2);
+      const failed = failing(once, AUDITED, 3);
+
+      expect(question(once)).toEqual(READ);
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual([
+        'asked',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+      ]);
+    });
+
+    it('makes a failure that waits unread again for a different one', () => {
+      const failed = failing(
+        opened(failing(added(), LOOPED, 1), 2),
+        AUDITED,
+        3,
+      );
+
+      expect(question(failed)).toEqual(UNREAD);
+      expect(told(failed)).toEqual([
+        'asked hook:notify ×1',
+        'message hook:audit ×1',
+      ]);
+    });
+
+    it('says failures that come in turn, each as the first in a row, and leaves the question read', () => {
+      const both = failing(failing(asking(), LOOPED, 1), AUDITED, 2);
+      const again = failing(opened(both, 3), LOOPED, 4);
+      const inTurn = failing(failing(again, AUDITED, 5), LOOPED, 6);
+
+      expect(question(again)).toEqual(READ);
+      expect(question(inTurn)).toEqual(READ);
+      expect(told(inTurn)).toEqual([
+        'asked',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+        'message hook:notify ×1',
+        'message hook:audit ×1',
+        'message hook:notify ×1',
+      ]);
+    });
+
+    it('takes a failure of before the next question for a new one', () => {
+      const both = failing(failing(asking(), LOOPED, 1), AUDITED, 2);
+      const answered = both.answerAs(OWNER, NotePosition.of(0), {
+        ...newNote,
+        body: TaskNoteBody.of('The main one.'),
+        voice: Voice.person(reader),
+      });
+      const next = RunId.of('run_2');
+      const askedAgain = answered.assignRun(next, LINE).putToAPerson(next, {
+        ...newNote,
+        body: TaskNoteBody.of('And which account?'),
+        voice: Voice.station(next),
+      });
+      const failed = failing(opened(askedAgain, 3), LOOPED, 4);
+
+      expect(failed.notes.map(({ kind, unread }) => [kind, unread])).toEqual([
+        ['asked', false],
+        ['message', false],
+        ['message', false],
+        ['answered', false],
+        ['asked', true],
+        ['message', false],
+      ]);
+    });
   });
 
   it('detaches the run working it when the failure is not that run’s', () => {

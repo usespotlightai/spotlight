@@ -112,6 +112,7 @@ const posting = (
 
           return {
             id: stack.id.value,
+            runId: each.run,
             repository: stack.repository?.value ?? null,
             state:
               each.generating === true

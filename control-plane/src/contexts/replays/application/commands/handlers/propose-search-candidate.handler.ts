@@ -7,6 +7,7 @@ import type {
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type {
   StationConfigs,
   ValidatedCandidate,
@@ -18,12 +19,14 @@ import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { inTheFormOf } from '@replays/domain/services/field-comparison';
 import { searchedProposalOf } from '@replays/domain/services/searched-proposal';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
@@ -33,6 +36,8 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
+import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const textOf = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
@@ -44,6 +49,19 @@ interface Proposal {
   readonly validated: Extract<ValidatedCandidate, { ok: true }>;
 }
 
+type Unwritable = Extract<SourceDrift, { kind: 'unwritable' }>;
+
+const unwritableProblem = ({
+  path,
+  repository,
+  reason,
+}: Unwritable): ConfigurationProblem =>
+  ConfigurationProblem.of({
+    path: '',
+    at: FieldPath.of(['station']),
+    reason: `can't be written into ${path} in ${repository}, so Spotlight doesn't replay it. A person would be told: “${reason}” Don't edit that file yourself: propose a change that leaves this part as it is`,
+  });
+
 export class ProposeSearchCandidateHandler implements CommandHandlerPort<
   ProposeSearchCandidateCommand,
   SearchCandidateProposed
@@ -52,6 +70,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     private readonly people: PeoplePort,
     private readonly lines: LinesPort,
     private readonly configs: StationConfigs,
+    private readonly drifts: StationSourceDrifts,
     private readonly searchRuns: SearchRunDispatching,
     private readonly searches: SearchRepository,
     private readonly candidates: CandidateRepository,
@@ -92,7 +111,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       const validated = await this.configs.validate(
         lineId,
         stationId,
-        command.station,
+        seed ? inTheFormOf(seed.block, command.station) : command.station,
       );
 
       if (!station || !nonEmpty(teamKey) || !seed || !validated) {
@@ -127,6 +146,17 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         };
       }
 
+      const unwritable = await this.unwritable(seen, validated.block);
+
+      if (unwritable) {
+        await this.rejected(seen, run, unwritable.reason);
+
+        return {
+          outcome: 'invalid',
+          problems: [unwritableProblem(unwritable)],
+        };
+      }
+
       return await this.acceptProposal(seen, run, station, teamKey, {
         name: proposal.name,
         hypothesis: proposal.hypothesis,
@@ -136,6 +166,24 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  // Replays of a change that can't become a pull request would be paid for nothing, unless somebody asked for the search. Where the file takes no edit at all, or differs from the live config, a person searches knowing that, and the pick waits for the file.
+  private async unwritable(
+    search: Search,
+    block: StationBlock,
+  ): Promise<Unwritable | null> {
+    if (search.somebodyAskedForIt) {
+      return null;
+    }
+
+    const { lineId, stationId } = search.station;
+    const drift = await this.drifts.of(lineId, stationId, block);
+
+    return drift.kind === 'unwritable' &&
+      (await this.drifts.of(lineId, stationId)).kind === 'matches'
+      ? drift
+      : null;
   }
 
   private proposedBy(
@@ -157,7 +205,11 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       : null;
   }
 
-  private rejected(seen: Search, run: RunId): Promise<void> {
+  private rejected(
+    seen: Search,
+    run: RunId,
+    unwritable: string | null = null,
+  ): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(seen.id);
 
@@ -165,7 +217,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         throw new SearchRunNotActiveError();
       }
 
-      await this.searches.save(search.proposalRejected(run));
+      await this.searches.save(search.proposalRejected(run, unwritable));
     });
   }
 

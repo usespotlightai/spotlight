@@ -2,6 +2,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { unread } from '@work/domain/services/unread';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type {
@@ -75,6 +76,8 @@ export class TaskNote {
     readonly answeredAt: Date | null,
     readonly kind: TaskNoteKind,
     readonly readAt: Date | null,
+    // Null too where Spotlight did not note yet who reads, and where the answer came from an agent, a rule of the line or somebody without an account.
+    readonly readBy: UserId | null,
     readonly acknowledgedAt: Date | null,
     readonly form: TaskNoteForm,
     readonly attachments: readonly Attachment[],
@@ -89,6 +92,8 @@ export class TaskNote {
     readonly notice: string | null,
     // The agents that a person tagged in it, the first one named first.
     readonly tagged: readonly SpeakingAgent[],
+    // The last note before a person stopped the run that asked this or waited with it. Null when nobody did.
+    readonly stoppedAfter: NotePosition | null,
   ) {}
 
   static of(input: {
@@ -102,6 +107,7 @@ export class TaskNote {
     answeredAt?: Date | null;
     kind: TaskNoteKind;
     readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     form?: TaskNoteForm;
     attachments?: readonly Attachment[];
@@ -114,6 +120,7 @@ export class TaskNote {
     move?: NoteMove | null;
     notice?: string | null;
     tagged?: readonly SpeakingAgent[];
+    stoppedAfter?: NotePosition | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -194,6 +201,13 @@ export class TaskNote {
       );
     }
 
+    if (input.stoppedAfter && input.kind !== 'asked') {
+      throw new InconsistentStateError(
+        'task note',
+        `waits for people after a stop on a ${input.kind} note`,
+      );
+    }
+
     if (input.deferredMove && input.kind !== 'message') {
       throw new InconsistentStateError(
         'task note',
@@ -240,6 +254,7 @@ export class TaskNote {
       input.answeredAt ?? null,
       input.kind,
       input.readAt ?? null,
+      input.readBy ?? null,
       input.acknowledgedAt ?? null,
       input.form ?? 'words',
       input.attachments ?? [],
@@ -252,6 +267,7 @@ export class TaskNote {
       input.move ?? null,
       notice,
       tagged,
+      input.stoppedAfter ?? null,
     );
   }
 
@@ -342,6 +358,10 @@ export class TaskNote {
       : this;
   }
 
+  runStopped(after: NotePosition): TaskNote {
+    return this.with({ stoppedAfter: after });
+  }
+
   recurred(as: TaskFailure): TaskNote {
     return this.failure
       ? new TaskNote(
@@ -355,6 +375,7 @@ export class TaskNote {
           this.answeredAt,
           this.kind,
           null,
+          null,
           this.acknowledgedAt,
           this.form,
           this.attachments,
@@ -367,6 +388,7 @@ export class TaskNote {
           this.move,
           this.notice,
           this.tagged,
+          this.stoppedAfter,
         )
       : this;
   }
@@ -394,16 +416,22 @@ export class TaskNote {
       : this.with({ acknowledgedAt: null });
   }
 
-  read(at: Date): TaskNote {
-    return this.unread ? this.with({ readAt: at }) : this;
+  read(at: Date, by: UserId | null): TaskNote {
+    return this.unread ? this.with({ readAt: at, readBy: by }) : this;
+  }
+
+  unreadAgain(): TaskNote {
+    return this.with({ readAt: null, readBy: null });
   }
 
   private with(part: {
-    readAt?: Date;
+    readAt?: Date | null;
+    readBy?: UserId | null;
     acknowledgedAt?: Date | null;
     answeredAt?: Date;
     approval?: Approval;
     connectionAsk?: ConnectionAsk;
+    stoppedAfter?: NotePosition;
   }): TaskNote {
     return new TaskNote(
       this.position,
@@ -415,7 +443,8 @@ export class TaskNote {
       this.anchor,
       part.answeredAt ?? this.answeredAt,
       this.kind,
-      part.readAt ?? this.readAt,
+      part.readAt === undefined ? this.readAt : part.readAt,
+      part.readBy === undefined ? this.readBy : part.readBy,
       part.acknowledgedAt === undefined
         ? this.acknowledgedAt
         : part.acknowledgedAt,
@@ -430,6 +459,7 @@ export class TaskNote {
       this.move,
       this.notice,
       this.tagged,
+      part.stoppedAfter ?? this.stoppedAfter,
     );
   }
 }

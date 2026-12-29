@@ -116,6 +116,7 @@ export class RunBeforeHooks {
     const budget = HookDecision.budgetFrom(instance.at, until);
     const sections: HookBrief[] = [];
     const skipped: SkippedHook[] = [];
+    let failed = false;
 
     const listening = await this.runtime.listening(
       task.teamId,
@@ -147,9 +148,10 @@ export class RunBeforeHooks {
         );
 
         if (decision.denies) {
-          return decision;
+          return decision.withFailure();
         }
 
+        failed = true;
         continue;
       }
 
@@ -178,9 +180,10 @@ export class RunBeforeHooks {
         );
 
         if (decision.denies) {
-          return decision;
+          return decision.withFailure();
         }
 
+        failed = true;
         continue;
       }
 
@@ -210,10 +213,13 @@ export class RunBeforeHooks {
         return decision;
       }
 
+      failed ||= decision.afterFailure;
       sections.push(...decision.sections);
     }
 
-    return HookDecision.allowed(sections, skipped);
+    const allowed = HookDecision.allowed(sections, skipped);
+
+    return failed ? allowed.withFailure() : allowed;
   }
 
   private async ran(
@@ -265,7 +271,9 @@ export class RunBeforeHooks {
       });
 
       if (decision?.denies) {
-        return decision;
+        return stepResult.denyReason === null
+          ? decision.withFailure()
+          : decision;
       }
 
       if (stepResult.outcome.status !== 'done') {
@@ -279,6 +287,8 @@ export class RunBeforeHooks {
       failed,
     );
 
-    return HookDecision.allowed(section ? [section] : []);
+    const allowed = HookDecision.allowed(section ? [section] : []);
+
+    return failed ? allowed.withFailure() : allowed;
   }
 }

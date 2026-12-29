@@ -8,4 +8,8 @@ export class HooksListening {
   async on(teamId: TeamId, on: HookEventName): Promise<boolean> {
     return (await this.runtime.listening(teamId, on)).length > 0;
   }
+
+  revisionOf(teamId: TeamId, on: HookEventName): Promise<string | null> {
+    return this.runtime.revisionOf(teamId, on);
+  }
 }

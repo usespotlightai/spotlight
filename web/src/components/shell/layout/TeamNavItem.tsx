@@ -4,6 +4,7 @@ import { useMatch } from 'react-router';
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
 import { Disclosure } from '@/components/shell/layout/Disclosure';
 import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
+import { TeamChatsLink } from '@/components/shell/layout/TeamChatsLink';
 import { TeamLines } from '@/components/shell/layout/TeamLines';
 import { TeamSectionLink } from '@/components/shell/layout/TeamSectionLink';
 import { useLines } from '@/hooks/api/useLines';
@@ -70,8 +71,8 @@ export function TeamNavItem({
       </button>
 
       <Disclosure open={expanded} slot="team-sections">
-        {(team.agents ?? []).length === 0 && (
-          <TeamSectionLink slug={slug} teamId={team.id} section="agent" />
+        {team.agents?.length === 0 && (
+          <TeamChatsLink slug={slug} teamId={team.id} shown={expanded} />
         )}
 
         <TeamLines

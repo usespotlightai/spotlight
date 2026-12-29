@@ -33,6 +33,7 @@ const presenceFor = async (
             sees: true,
             actsOn: true,
             joined: true,
+            actors: [],
             ...team,
           }),
         ],
@@ -100,6 +101,18 @@ describe('ListAgentPresenceHandler', () => {
         waitsFor: null,
         unread: false,
       },
+    ]);
+  });
+
+  it('says what it does only of a run that a runner has', async () => {
+    const queued = { progress: 'queued', about: 'Fix the login' } as const;
+    const runs = { progress: 'in-progress', about: 'Read the builds' } as const;
+
+    expect(await presenceFor({ atWork: [queued] })).toMatchObject([
+      { mood: 'queued', doing: null },
+    ]);
+    expect(await presenceFor({ atWork: [queued, runs] })).toMatchObject([
+      { mood: 'working', doing: 'Read the builds' },
     ]);
   });
 

@@ -249,6 +249,16 @@ describe('conversationActivityOf', () => {
     });
   });
 
+  it('rests in the team chat while its run elsewhere is only queued', () => {
+    const team = chatWith('juno', { messages, scope: 'main' }).chat;
+
+    expect(conversationActivityOf(team, said, 'queued')).toMatchObject({
+      working: false,
+      resting: said[1],
+    });
+    expect(conversationActivityOf(team, said, 'working').working).toBe(true);
+  });
+
   it('rests at what it said last, only in the team chat', () => {
     const team = chatWith('juno', { messages, scope: 'main' }).chat;
     const thread = chatWith('juno', { messages, scope: 'thread' }).chat;

@@ -1086,16 +1086,52 @@ export class Replay extends EventRecorder {
     return this.state.entries.filter((each) => each.runSpent !== null).length;
   }
 
+  // Whether its ceiling counts all that a run that ended spent. A call that nobody could price, or one in another currency,
+  // leaves the run without a price, however much is known of the rest. So does a harness that says 0, as one does that
+  // knows no price of its model, or that told nothing before the run died, though its tool calls have a price.
+  // A replay that charges a rate counts it for each call that nobody could price; a harness that says 0 adds nothing there.
+  private isPriced({ measures }: ReplayEntry): boolean {
+    if (measures === null) {
+      return false;
+    }
+
+    const { ceiling, unpricedRate } = this.state;
+    const { harnessCost, metered, spent } = measures;
+    const costsMoney = spentIn(spent, ceiling.currency).amount > 0;
+    const hasUnpriced = this.unpricedIn(spent) > 0;
+    const harnessPriced =
+      harnessCost === null ? metered.calls === 0 : harnessCost.amount > 0;
+
+    return unpricedRate === null
+      ? costsMoney && !hasUnpriced && harnessPriced
+      : costsMoney || hasUnpriced;
+  }
+
+  // Until then its ceiling bounds none of its runs in flight.
+  get hasPricedRun(): boolean {
+    return this.state.entries.some((each) => this.isPriced(each));
+  }
+
+  // The runs that share what is spent, for the mean cost of one. Without a rate, those without a price would make the
+  // others look cheaper. While none has a price, what is known of their cost is shared among all that ended.
+  private get runsToAverageOver(): number {
+    const priced = this.state.entries.filter((each) =>
+      this.isPriced(each),
+    ).length;
+
+    return this.state.unpricedRate === null && priced > 0
+      ? priced
+      : this.measuredRuns;
+  }
+
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const measured = this.measuredRuns;
+    const runs = this.runsToAverageOver;
     const charged = this.charged;
 
     return (
-      measured === 0 ||
-      charged
-        .plus(charged.scaled(inFlight + 1, measured))
-        .isWithin(this.runCeiling)
+      runs === 0 ||
+      charged.plus(charged.scaled(inFlight + 1, runs)).isWithin(this.runCeiling)
     );
   }
 

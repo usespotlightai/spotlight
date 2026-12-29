@@ -74,6 +74,9 @@ const WRITTEN = {
   marker: formatHcl([
     block('locals', [], [attribute('text', 'a\n  EOT\nb\n')]),
   ]),
+  markerBehindNextLine: formatHcl([
+    block('locals', [], [attribute('text', 'a\n\u0085EOT\nb\n')]),
+  ]),
   escaped: formatHcl([
     // oxlint-disable-next-line no-template-curly-in-string -- HCL interpolation, written literally
     block('locals', [], [attribute('text', '${a} %{b} "c" \\ \t\u0001')]),
@@ -183,6 +186,8 @@ describe('formatHcl', () => {
 
   it('picks a heredoc marker the text does not contain', () => {
     expect(WRITTEN.marker).toContain('text = <<EOT1\na\n  EOT\nb\nEOT1\n');
+    // Terraform takes a next line character for a space, which trim() doesn't.
+    expect(WRITTEN.markerBehindNextLine).toContain('text = <<EOT1\n');
   });
 
   it('escapes what a quoted string cannot contain, and interpolation', () => {

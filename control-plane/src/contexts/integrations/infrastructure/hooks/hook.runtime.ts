@@ -9,6 +9,7 @@ import {
   type WrittenStep,
 } from '@integrations/application/ports/hook-runtime.port';
 import type { ConditionUnanswered } from '@integrations/domain/aggregates/hook-firing.aggregate';
+import { dependsOnChangedPaths } from '@integrations/domain/services/changed-path-reads';
 import { HookAddress } from '@integrations/domain/value-objects/hook-address.vo';
 import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
@@ -40,13 +41,16 @@ import {
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
 import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
-import type { ExpressionEnginePort } from '@platform/expressions/expression-engine.port';
+import type {
+  ConditionParts,
+  ExpressionEnginePort,
+} from '@platform/expressions/expression-engine.port';
 import {
   ExpressionError,
   ExpressionFailedError,
   TooLargeToReadError,
 } from '@platform/expressions/expression.errors';
-import { truthOf, required } from '@platform/expressions/readings';
+import { isFalse, truthOf, required } from '@platform/expressions/readings';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { MOST_ADDRESS_CHARACTERS } from '@shared-kernel/domain/address-without-password';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -121,6 +125,32 @@ const celVariablesFor = (
     ]),
   ),
 });
+
+// A name left out without a word would change the answer of a condition that goes by the names.
+const budgetOf = (hook: ListeningHook): EvaluationBudget =>
+  hook.blocks
+    ? EvaluationBudget.refusingReservedNames()
+    : new EvaluationBudget();
+
+// A part has to say false to count. One that fails or reads the paths says nothing.
+const isFalseForAnyPaths = (
+  parts: ConditionParts,
+  variables: CelVariables,
+): boolean => {
+  switch (parts.kind) {
+    case 'all':
+      return parts.parts.some((each) => isFalseForAnyPaths(each, variables));
+    case 'any':
+      return parts.parts.every((each) => isFalseForAnyPaths(each, variables));
+    case 'one':
+      return (
+        !dependsOnChangedPaths(parts.expression.source) &&
+        isFalse(parts.expression, variables)
+      );
+    case 'unknown':
+      return false;
+  }
+};
 
 const defaultBody = (hook: Readable, instance: HookEventInstance) => ({
   hook: hook.key.value,
@@ -236,6 +266,14 @@ export class CompiledHookRuntime implements HookRuntimePort {
     return [...live, ...asPlanned].sort(byKey);
   }
 
+  async revisionOf(teamId: TeamId, on: HookEventName): Promise<string | null> {
+    const stored = await this.hooks.listening(teamId, on);
+
+    return stored.length === 0
+      ? null
+      : stored.map(({ id, version }) => `${id.value}@${version}`).join(' ');
+  }
+
   async hook(hookId: HookDefinitionId): Promise<ListeningHook | null> {
     const hook = await this.hooks.withId(hookId);
 
@@ -253,10 +291,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
       return 'holds';
     }
 
-    // A name left out without a word would change the answer of a condition that goes by the names.
-    const budget = hook.blocks
-      ? EvaluationBudget.refusingReservedNames()
-      : new EvaluationBudget();
+    const budget = budgetOf(hook);
     let variables: CelVariables;
 
     try {
@@ -285,6 +320,26 @@ export class CompiledHookRuntime implements HookRuntimePort {
     }
 
     return truth === 'false' ? 'does-not-hold' : truth;
+  }
+
+  isFalseForAnyPaths(
+    hook: ListeningHook,
+    instance: HookEventInstance,
+  ): boolean {
+    const compiled = this.readableOf(hook);
+
+    if (!compiled?.ir.whenParts) {
+      return false;
+    }
+
+    const budget = budgetOf(hook);
+
+    return (
+      isFalseForAnyPaths(
+        compiled.ir.whenParts,
+        celVariablesFor(compiled, instance, [], budget),
+      ) && budget.allAnswered
+    );
   }
 
   written(

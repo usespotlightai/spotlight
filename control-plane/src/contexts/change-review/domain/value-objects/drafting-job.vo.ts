@@ -133,6 +133,14 @@ export class DraftingJob {
     return this.session === null ? null : waitingSince;
   }
 
+  /** When the day to wait for its session is over. Before it waits for one, that day begins once a server asks for it. */
+  waitsUntil(now: Date): Date {
+    const { nextAttemptAt } = this.job;
+    const rests = this.awaitsSession && !this.job.isDue(now);
+
+    return this.job.waitsUntil(rests && nextAttemptAt ? nextAttemptAt : now);
+  }
+
   /** Gives its try back unused and looks again in `WAIT_MS`. Unlike waiting, this takes nothing from its day. */
   stepBack(now: Date): DraftingJob {
     const next = new Date(now.getTime() + WAIT_MS);

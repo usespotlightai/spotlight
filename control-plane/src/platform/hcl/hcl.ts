@@ -1,3 +1,5 @@
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
+
 // oxlint-disable-next-line no-template-curly-in-string -- a Terraform interpolation
 const MODULE_PATH = '${path.module}';
 
@@ -101,7 +103,19 @@ const escapedLiteral = (text: string): string =>
       `\\u${found.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 
-export const quoted = (text: string): string => `"${escapedLiteral(text)}"`;
+// What Terraform takes for a space. A byte order mark is none.
+const SPACE =
+  '[\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+
+export const LEADING_SPACES = new RegExp(`^${SPACE}*`);
+
+const TRAILING_SPACES = new RegExp(`(?<!${SPACE})${SPACE}+$`);
+
+export const trimmedLine = (line: string): string =>
+  line.replace(LEADING_SPACES, '').replace(TRAILING_SPACES, '');
+
+export const quoted = (text: string): string =>
+  `"${escapedLiteral(joinedAccents(text))}"`;
 
 export const withoutInterpolation = (text: string): string =>
   text.replace(/\$\{|%\{/g, (found) => ESCAPED[found] ?? found);

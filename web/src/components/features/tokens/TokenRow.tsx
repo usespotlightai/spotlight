@@ -1,8 +1,7 @@
-import { KeyRound } from 'lucide-react';
-
+import { RowValue } from '@/components/features/settings/RowValue';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { TokenActions } from '@/components/features/tokens/TokenActions';
-import { RowIcon } from '@/components/shared/RowIcon';
+import { WithTooltip } from '@/components/shared/WithTooltip';
 import {
   describeCreated,
   describeExpiry,
@@ -17,17 +16,18 @@ type TokenRowProps = {
 
 export function TokenRow({ token, onRevoke }: TokenRowProps) {
   return (
-    <div data-slot="token-row" className="group/token">
+    <div data-slot="token-row">
       <SettingsRow
         label={token.name}
-        leading={<RowIcon icon={KeyRound} />}
-        description={[
-          describeCreated(token.issuedAt),
-          describeExpiry(token.expiresAt),
-          describeScopes(token.scopes),
-        ].join(' · ')}
+        stack
+        description={describeScopes(token.scopes)}
+        actions={<TokenActions name={token.name} onRevoke={onRevoke} />}
       >
-        <TokenActions name={token.name} onRevoke={onRevoke} />
+        <RowValue>
+          <WithTooltip tooltip={describeCreated(token.issuedAt)}>
+            <span>{describeExpiry(token.expiresAt)}</span>
+          </WithTooltip>
+        </RowValue>
       </SettingsRow>
     </div>
   );

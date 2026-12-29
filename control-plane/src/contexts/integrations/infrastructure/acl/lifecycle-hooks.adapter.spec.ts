@@ -4,10 +4,13 @@ import type { RunBeforeHooks } from '@integrations/application/services/run-befo
 import { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import { runStarting } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { LifecycleHooks } from '@integrations/infrastructure/acl/lifecycle-hooks.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -104,6 +107,52 @@ describe('LifecycleHooks', () => {
       until,
     );
   });
+
+  it.each([
+    [null, null],
+    [
+      'https://github.com/acme/api/pull/7',
+      PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+    ],
+  ])(
+    'asks about a push onto the pull request %s, and says when a hook failed',
+    async (pullRequest, told) => {
+      const decide = vi
+        .fn()
+        .mockResolvedValue(HookDecision.denied('no').withFailure());
+      const { hooks } = setUp(decide);
+      const until = new Date('2026-11-27T09:01:00.000Z');
+
+      await expect(
+        hooks.beforePush(
+          TASK,
+          {
+            on: 'pull-request.opening',
+            pullRequest,
+            repository: 'acme/api',
+            branch: 'fix/queue',
+            title: 'Fix the queue',
+            changed: ['db/1.sql'],
+            changedComplete: true,
+          },
+          until,
+        ),
+      ).resolves.toEqual({ denial: 'no', afterFailure: true });
+      expect(decide).toHaveBeenCalledWith(
+        expect.objectContaining({ taskId: TaskId.of('task_1') }),
+        HookEventFacts.of({
+          on: 'pull-request.opening',
+          pullRequest: told,
+          repository: Repository.of('acme/api'),
+          branch: 'fix/queue',
+          title: 'Fix the queue',
+          changed: ['db/1.sql'],
+          changedComplete: true,
+        }),
+        until,
+      );
+    },
+  );
 
   it('answers a tool hook with no briefing sections', async () => {
     const section = HookBrief.from(HookKey.of('audit'), 'some text');

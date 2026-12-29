@@ -27,6 +27,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
@@ -104,6 +105,50 @@ describe('Task with an agent that follows it', () => {
     expect(() =>
       taskOf(JUNO).answeredByAgent(said('Yes', Voice.agent(JUNO))),
     ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('takes no answer of its agent while a person holds the task, or for a connection', () => {
+    const answer = said('The users table.', Voice.agent(JUNO));
+    const works = taskOf(JUNO).assignRun(RunId.of('run_0'), LINE);
+    const held = asking(
+      works.heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: TeamMembers.of([PEOPLE.maya]),
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        said('Wait.', Voice.person(PEOPLE.maya)),
+        works.stationId,
+        actingAs(PEOPLE.maya),
+      ),
+    );
+    const run = RunId.of('run_1');
+    const { task: connecting } = taskOf(JUNO)
+      .assignRun(run, LINE)
+      .askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run)),
+        ConnectionAsk.of({
+          teamId: LINE.teamId,
+          integration: IntegrationName.of('linear'),
+          providedBy: 'Linear',
+          personId: PEOPLE.maya,
+        }),
+      );
+
+    expect(held.onHold).toBe(true);
+    expect(held.waitsOnAQuestion).toBe(true);
+    expect(held.firstResponder).toBeNull();
+    expect(connecting.awaitingReview).toBe(true);
+
+    for (const task of [held, connecting]) {
+      expect(() => task.answeredByAgent(answer)).toThrow(
+        InvalidTaskTransitionError,
+      );
+    }
   });
 
   it('waits for people once its agent passes the question on, with what it found', () => {
@@ -189,6 +234,156 @@ describe('Task with an agent that follows it', () => {
   });
 });
 
+describe('Task whose run a person stopped', () => {
+  const MEMBERS = TeamMembers.of([PEOPLE.maya]);
+  const stopped = (task: Task) =>
+    task.askedAbout(
+      { ...said('A person stopped the run.', Voice.station()), stopped: true },
+      null,
+    );
+  const tagged = (task: Task, agent: SpeakingAgent) =>
+    task.tagAgents(
+      [agent],
+      said('Go on with it.', Voice.person(PEOPLE.maya)),
+      actingAs(PEOPLE.maya),
+      MEMBERS,
+    );
+  const answer = (agent: SpeakingAgent) =>
+    said('The users table.', Voice.agent(agent));
+  const told = (task: Task) =>
+    task
+      .pullEvents()
+      .flatMap((event) =>
+        event instanceof TaskToldAgent
+          ? [[event.agent.value, event.what, event.note.value]]
+          : [],
+      );
+
+  it('asks people at once, and tells its agent once without asking it', () => {
+    const task = stopped(taskOf(JUNO));
+    const events = task.pullEvents();
+
+    expect(task.firstResponder).toBeNull();
+    expect(events.filter((each) => each instanceof TaskAskedAgent)).toEqual([]);
+    expect(
+      events.filter((each) => each instanceof TaskToldAgent),
+    ).toMatchObject([{ agent: JUNO.id, what: 'stopped', note: { value: 0 } }]);
+    expect(told(stopped(taskOf(null)))).toEqual([]);
+  });
+
+  it('takes no answer of an agent, not even once it takes the task over', () => {
+    const task = stopped(taskOf(JUNO));
+    const taken = task.takenOver(said('Mine.', Voice.agent(JUNO)));
+
+    expect(() => task.answeredByAgent(answer(JUNO))).toThrow(
+      /A person stopped its run/,
+    );
+    expect(taken.firstResponder).toBeNull();
+    expect(() => taken.answeredByAgent(answer(JUNO))).toThrow(
+      InvalidTaskTransitionError,
+    );
+  });
+
+  it('still lets its agent advise people', () => {
+    const advised = stopped(taskOf(JUNO)).passedToPeople(answer(JUNO));
+
+    expect(advised.waitsOnAQuestion).toBe(true);
+    expect(advised.notes).toHaveLength(2);
+  });
+
+  it('takes the answer of the very agent that a person tagged after the stop', () => {
+    const task = tagged(stopped(taskOf(JUNO)), MILO);
+
+    expect(task.answeredByAgent(answer(MILO)).waitsOnAQuestion).toBe(false);
+    expect(
+      task.takenOver(said('Mine.', Voice.agent(MILO))).firstResponder?.agent,
+    ).toEqual(MILO);
+    expect(() => task.answeredByAgent(answer(JUNO))).toThrow(
+      InvalidTaskTransitionError,
+    );
+    expect(() =>
+      stopped(tagged(taskOf(JUNO), MILO)).answeredByAgent(answer(MILO)),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('takes the question that already waits away from its agent', () => {
+    const waiting = tagged(asking(taskOf(JUNO)), MILO);
+
+    waiting.pullEvents();
+
+    const held = waiting.runStoppedByAPerson(START);
+    const left = held
+      .pullEvents()
+      .filter((each) => each instanceof TaskAskLeftToPeople);
+
+    expect(held.firstResponder).toBeNull();
+    expect(left).toHaveLength(1);
+    expect(told(waiting.runStoppedByAPerson(START))).toEqual([
+      [JUNO.id.value, 'stopped', 0],
+    ]);
+
+    for (const agent of [JUNO, MILO]) {
+      expect(() => held.answeredByAgent(answer(agent))).toThrow(
+        InvalidTaskTransitionError,
+      );
+      expect(
+        tagged(held, agent).answeredByAgent(answer(agent)).waitsOnAQuestion,
+      ).toBe(false);
+    }
+  });
+
+  it('counts only a tag after the last stop', () => {
+    const again = tagged(stopped(taskOf(JUNO)), JUNO).runStoppedByAPerson(
+      START,
+    );
+
+    expect(() => again.answeredByAgent(answer(JUNO))).toThrow(
+      InvalidTaskTransitionError,
+    );
+  });
+
+  it('takes the answer of each agent that a person tagged in one note', () => {
+    const both = stopped(taskOf(null)).tagAgents(
+      [JUNO, MILO],
+      said('Look at it, both of you.', Voice.person(PEOPLE.maya)),
+      actingAs(PEOPLE.maya),
+      MEMBERS,
+    );
+
+    for (const agent of [JUNO, MILO]) {
+      expect(both.answeredByAgent(answer(agent)).waitsOnAQuestion).toBe(false);
+    }
+  });
+
+  it('asks its agent first again on a new question after a person closed the stopped one', () => {
+    const closed = stopped(taskOf(JUNO)).resolveAs(
+      actingAs(PEOPLE.maya),
+      NotePosition.of(0),
+      said('Not needed.', Voice.person(PEOPLE.maya)),
+    );
+
+    expect(asking(closed).firstResponder?.is(JUNO.id)).toBe(true);
+  });
+
+  it('changes nothing on a task that waits for nobody', () => {
+    const task = taskOf(JUNO);
+
+    expect(task.runStoppedByAPerson(START)).toBe(task);
+  });
+
+  it('asks its agent first again on the next question after a person answered', () => {
+    const answered = stopped(taskOf(JUNO)).answerAs(
+      actingAs(PEOPLE.maya),
+      NotePosition.of(0),
+      said('Go on.', Voice.person(PEOPLE.maya)),
+    );
+    const next = asking(answered);
+
+    expect(next.firstResponder?.is(JUNO.id)).toBe(true);
+    expect(next.answeredByAgent(answer(JUNO)).waitsOnAQuestion).toBe(false);
+  });
+});
+
 describe('Task on which a person tags an agent', () => {
   const MEMBERS = TeamMembers.of([PEOPLE.maya]);
   const tagging = (task: Task, ...agents: readonly SpeakingAgent[]) =>
@@ -209,6 +404,30 @@ describe('Task on which a person tags an agent', () => {
     expect(
       tagged.pullEvents().filter((event) => event instanceof TaskAgentsTagged),
     ).toMatchObject([{ agents: [MILO], note: { value: 1 } }]);
+  });
+
+  it('becomes the person’s who tags or corrects an agent while its assignee cannot act on the team', () => {
+    const maya = {
+      ...actingAs(PEOPLE.maya),
+      actors: TeamActors.of([PEOPLE.maya]),
+    };
+    const leons = (task: Task) =>
+      task.assign(PEOPLE.leon, TeamMembers.of([PEOPLE.leon]));
+    const words = said('No, the accounts table.', Voice.person(PEOPLE.maya));
+    const answered = leons(asking(taskOf(JUNO))).answeredByAgent(
+      said('The users table.', Voice.agent(JUNO)),
+    );
+
+    expect(
+      leons(asking(taskOf(null))).tagAgents([MILO], words, maya, MEMBERS)
+        .assignee,
+    ).toEqual(PEOPLE.maya);
+    expect(answered.corrected(words, maya, MEMBERS).assignee).toEqual(
+      PEOPLE.maya,
+    );
+    expect(
+      answered.corrected(words, actingAs(PEOPLE.maya), MEMBERS).assignee,
+    ).toEqual(PEOPLE.leon);
   });
 
   it('tells the line nothing of a tag or of advice', () => {

@@ -275,8 +275,12 @@ export const taskNote = pgTable(
     connectionAsk: jsonb('connection_ask').$type<ConnectionAskRow>(),
     resumption: jsonb('resumption').$type<ResumptionRow>(),
     suggestsClosing: boolean('suggests_closing').notNull().default(false),
+    // The last note before a person stopped the run that asked it or waited with it.
+    stoppedAfter: integer('stopped_after'),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
+    readBy: text('read_by'),
+    readByAt: timestamptz('read_by_at'),
     acknowledgedAt: timestamptz('acknowledged_at'),
   },
   (table) => [

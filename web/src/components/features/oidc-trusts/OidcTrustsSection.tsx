@@ -17,11 +17,12 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
   return (
     <SettingsSection
       title={t('oidcTrusts.oidcTrustsSection.title')}
-      count={trusts.data?.length}
+      description={t('oidcTrusts.oidcTrustsSection.hint')}
     >
       {loading(trusts) && (
         <LoadingStatus label={t('oidcTrusts.oidcTrustsSection.loading')}>
           <IconRowSkeleton
+            icon={false}
             nameWidth="w-24"
             aboutWidth="w-72"
             trailingWidth="w-20"

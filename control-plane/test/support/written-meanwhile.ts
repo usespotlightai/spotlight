@@ -6,7 +6,7 @@ import { eventually } from './eventually';
 
 type Transaction = Parameters<Parameters<DrizzleDatabase['transaction']>[0]>[0];
 
-// Acts while another writer has changed the same row and has yet to commit. It commits once such a statement of whoever acts waits for it, so that they read the row before the change and write it after. Fails when they never waited, as nothing raced then.
+// Acts while another writer has changed the same row and has yet to commit. It commits once such a statement of whoever acts waits for it, also when another one that waits stands before it in line, so that they read the row before the change and write it after. Fails when they never waited, as nothing raced then.
 export const writtenMeanwhile = async <T>(
   db: DrizzleDatabase,
   write: (tx: Transaction) => Promise<unknown>,
@@ -31,19 +31,33 @@ export const writtenMeanwhile = async <T>(
     });
     writing.catch(reject);
   });
-  const acting = act();
+  const acted = { ended: false };
+  const acting = act().finally(() => {
+    acted.ended = true;
+  });
   // Seen by whoever awaits it below.
   acting.catch(() => undefined);
 
   try {
     await eventually(async () => {
       const { rows } = await db.execute(
-        sql`select 1 from pg_stat_activity
-            where ${pid}::int = any(pg_blocking_pids(pid)) and query ilike ${waiting}`,
+        sql`with recursive line (pid) as (
+              select ${pid}::int
+              union
+              select activity.pid from pg_stat_activity activity, line
+              where line.pid = any(pg_blocking_pids(activity.pid))
+            )
+            select 1 from pg_stat_activity join line using (pid)
+            where pid <> ${pid}::int and query ilike ${waiting}`,
       );
 
-      return rows.length > 0;
+      return rows.length > 0 || acted.ended;
     });
+
+    if (acted.ended) {
+      await acting;
+      throw new Error('it ended without waiting for the other writer');
+    }
   } finally {
     commit();
     await writing;

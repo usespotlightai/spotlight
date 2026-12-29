@@ -5603,7 +5603,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out, or no longer working"
+            "description": "Already accepted, revoked or run out"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -5881,7 +5881,7 @@
             "name": "version",
             "required": true,
             "in": "query",
-            "description": "The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches",
+            "description": "The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.",
             "schema": {
               "example": "~> 1.0"
             }
@@ -6002,7 +6002,7 @@
             "name": "version",
             "required": true,
             "in": "query",
-            "description": "The versions you accept, as Terraform writes a constraint; Spotlight returns the newest version that matches",
+            "description": "The versions you accept, written as a Terraform version constraint. Spotlight returns the newest version that matches. Unlike Terraform, ~> 1 stops below 2.0.0.",
             "schema": {
               "example": "~> 1.0"
             }
@@ -13826,7 +13826,7 @@
             "description": "Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
           }
         },
-        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee",
+        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -13912,7 +13912,7 @@
             "description": "The conversation is already closed, or another person is the assignee of the task and the caller is a member of the team who follows it"
           }
         },
-        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee",
+        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -27048,7 +27048,7 @@
             }
           },
           "422": {
-            "description": "A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path",
+            "description": "A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not, or, in a search that nobody asked for, a change that Spotlight can’t write into the station’s config file; errors name each problem’s path",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35073,15 +35073,6 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
-          },
-          "status": {
-            "type": "string",
-            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
-            "enum": [
-              "pending",
-              "stopped"
-            ],
-            "example": "pending"
           }
         },
         "required": [
@@ -35091,8 +35082,7 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt",
-          "status"
+          "expiresAt"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -35179,10 +35169,11 @@
       "InvitePreviewResponseDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "description": "The address it was sent to, which is who may accept it.",
-            "example": "ada@example.com"
+          "viewerIsInvitee": {
+            "type": "boolean",
+            "description": "Whether it was sent to the signed-in account, or null when nobody is signed in.",
+            "nullable": true,
+            "example": true
           },
           "workspaceName": {
             "type": "string",
@@ -35220,14 +35211,13 @@
               "pending",
               "accepted",
               "revoked",
-              "expired",
-              "stopped"
+              "expired"
             ],
             "example": "pending"
           }
         },
         "required": [
-          "email",
+          "viewerIsInvitee",
           "workspaceName",
           "invitedBy",
           "role",
@@ -41429,7 +41419,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -42114,7 +42104,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -46090,7 +46080,8 @@
               "stuck",
               "merged",
               "asleep"
-            ]
+            ],
+            "description": "How it is. thinking says that its runs are queued: all of them still wait for a runner"
           },
           "doing": {
             "type": "string",
@@ -63779,6 +63770,94 @@
           "pushedBy"
         ]
       },
+      "StackQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "description": "The hosts that could take the session, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "StackWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-pull",
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "harness-unavailable",
+              "no-pool-has-room",
+              "platform-pool-not-allowed",
+              "platform-pool-disabled",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential",
+              "shared-draft",
+              "next-try"
+            ],
+            "example": "next-try",
+            "description": "The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential"
+          },
+          "stopsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts it waits for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The harness that is held, or that no online host has in the image of the session"
+          }
+        },
+        "required": [
+          "reason",
+          "until",
+          "stopsAt",
+          "quiet",
+          "image",
+          "harness"
+        ]
+      },
       "ChangeStackResponseDto": {
         "type": "object",
         "properties": {
@@ -63849,7 +63928,17 @@
             "type": "string",
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
-            "description": "What the stack still drafting waits for, in one sentence, or null"
+            "description": "The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           },
           "awaitingDraftSince": {
             "type": "string",
@@ -63874,6 +63963,7 @@
           "runId",
           "push",
           "waiting",
+          "waitsFor",
           "awaitingDraftSince",
           "canGenerateAgain"
         ]
@@ -63946,6 +64036,16 @@
             "type": "number",
             "example": 11,
             "description": "Lines removed across the stack"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -63953,7 +64053,8 @@
           "state",
           "checkStatus",
           "added",
-          "removed"
+          "removed",
+          "waitsFor"
         ]
       },
       "NewestChangeStackResponseDto": {
@@ -65889,7 +65990,7 @@
             "example": [
               "db/migrations/**"
             ],
-            "description": "Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db/** match db and everything in it. **/*.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when GitHub names so many files that some may be missing",
+            "description": "Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged. db/ and db/** match db and everything in it. **/*.sql matches in every folder, also at the root. A file that moved counts under both its paths. The hook also fires when some of the files may be missing, for example because GitHub lists only so many",
             "type": "array",
             "items": {
               "type": "string"
@@ -66062,7 +66163,8 @@
               "task.opened",
               "task.moved"
             ],
-            "example": "pull-request.opening"
+            "example": "pull-request.opening",
+            "description": "The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook."
           },
           "match": {
             "$ref": "#/components/schemas/HookMatchDto"
@@ -66070,7 +66172,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.exists(path, path.startsWith(vars.migrations))",
-            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
           },
           "vars": {
             "type": "object",
@@ -66189,7 +66291,7 @@
               "task.moved"
             ],
             "example": "pull-request.opening",
-            "description": "The event the hook fires on"
+            "description": "The event the hook fires on. pull-request.opening fires before Spotlight opens a pull request, and again before a push that adds a file to the open pull request. event.pullRequest is empty when the pull request opens, and has its address on a later push. event.changed then has the files that the pull request changes after the push. The hook doesn’t fire for a push that adds no file, for a push straight to GitHub, or for a branch without a Spotlight task. Later pushes need a current runner: an older runner pushes without asking the hook."
           },
           "match": {
             "$ref": "#/components/schemas/HookMatchDto"
@@ -66197,7 +66299,7 @@
           "when": {
             "type": "string",
             "example": "event.changed.size() > 0",
-            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
+            "description": "A CEL condition the event must meet, besides match. event.changed has at most 512 paths. If some may be missing, event.changedComplete is false, and a condition that reads event.changed counts as met. It doesn’t count as met if a part that reads neither of the two makes the whole condition false whatever paths changed. So event.pullRequest == '' && (…) asks only when the pull request opens, and never on a later push. With failure: block, the hook is also asked when its condition gives neither true nor false, or cannot be evaluated, for example because an input is missing. To have it asked only for some tools, name them in match.tools. A check for the input, as in has(event.inputs.sql) && …, works too, but an agent can then avoid the hook by leaving out an input that is optional."
           },
           "vars": {
             "type": "object",

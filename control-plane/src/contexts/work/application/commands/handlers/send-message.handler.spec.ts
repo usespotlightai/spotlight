@@ -43,6 +43,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -383,7 +384,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Now the docs.');
@@ -410,7 +411,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await sendMessage(held, 'Also the docs.', 'teammate');
@@ -438,7 +439,7 @@ describe('SendMessageHandler', () => {
         voice: Voice.person(OWNER),
       },
       REVIEW,
-      { person: OWNER, team: MEMBER },
+      { person: OWNER, team: MEMBER, actors: everybodyActs },
     );
 
     await expect(

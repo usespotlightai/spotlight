@@ -1,26 +1,33 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   BoardChanges,
   BoardChangesPort,
 } from '@work/application/ports/board-changes.port';
+import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskReaderPort } from '@work/application/ports/task-reader.port';
 import { ReadBoardChangesHandler } from '@work/application/queries/handlers/read-board-changes.handler';
 import { ReadBoardChangesQuery } from '@work/application/queries/read-board-changes.query';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
-const HELD = '4.ab12.member';
+const LEON = UserId.of('user_leon');
+const MAYA = UserId.of('user_maya');
+const HELD = '4.ab12.member.userleonusermaya';
 
 const reading = ({
   changes,
   seesTeam = true,
+  actors = [LEON, MAYA],
   since = HELD,
 }: {
   readonly changes: BoardChanges;
   readonly seesTeam?: boolean;
+  readonly actors?: readonly UserId[];
   readonly since?: string | null;
 }) => {
   const calls: string[] = [];
@@ -37,13 +44,17 @@ const reading = ({
       },
     }),
     partial<WorkAccess>({
-      standingOn: async () => {
+      viewerOn: async (_teamId, person) => {
         calls.push('standing');
-        return TeamStanding.of({
-          seesTeam,
-          actsOnTeam: seesTeam,
-          memberOfTeam: seesTeam,
-        });
+        return {
+          person,
+          team: TeamStanding.of({
+            seesTeam,
+            actsOnTeam: seesTeam,
+            memberOfTeam: seesTeam,
+          }),
+          actors: TeamActors.of(actors),
+        };
       },
     }),
     partial<LineMapsPort>({
@@ -51,6 +62,10 @@ const reading = ({
         calls.push('lines');
         return [];
       },
+    }),
+    // The ids themselves, in letters that a position may have.
+    partial<ContentHashPort>({
+      sha256: (text) => text.replaceAll(/[^a-z]/gu, ''),
     }),
   );
 
@@ -83,14 +98,18 @@ describe('ReadBoardChangesHandler', () => {
       whole: false,
       tasks: [],
       removed: ['task_1'],
-      position: '9.ab12.member',
+      position: '9.ab12.member.userleonusermaya',
     });
   });
 
   it.each([
     ['no position', { changes: CHANGED, since: null }],
     ['other lines', { changes: { ...CHANGED, layout: 'cd34' } }],
-    ['other rights', { changes: CHANGED, since: '4.ab12.reader' }],
+    [
+      'other rights',
+      { changes: CHANGED, since: '4.ab12.reader.userleonusermaya' },
+    ],
+    ['a colleague who can no longer act', { changes: CHANGED, actors: [LEON] }],
     ['an incomplete log', { changes: { ...CHANGED, taskIds: null } }],
   ])('reads the whole board for %s', async (_why, given) => {
     const { answer, onBoard } = reading(given);

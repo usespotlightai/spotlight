@@ -1,5 +1,6 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type {
+  TeamAccessOfPerson,
   WorkspaceAccessPort,
   WorkspaceTeamAccess,
 } from '@identity/application/ports/workspace-access.port';
@@ -16,6 +17,8 @@ import {
   ChatAccess,
   type ChatOwnership,
 } from '@work/domain/services/chat-access';
+import type { ConversationViewer } from '@work/domain/services/conversation-audience';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
@@ -27,9 +30,17 @@ export interface SeenTeam {
   readonly origin: TeamOriginName;
 }
 
+const teamActorsIn = (
+  access: WorkspaceTeamAccess,
+): ReadonlyMap<string, TeamActors> =>
+  new Map(
+    access.teams.map((each) => [each.teamId.value, TeamActors.of(each.actors)]),
+  );
+
 const inboxScopeOf = (
   access: WorkspaceTeamAccess,
   viewer: UserId,
+  teamActors = teamActorsIn(access),
 ): InboxScope => ({
   workspaceId: access.workspaceId.value,
   viewer,
@@ -42,6 +53,7 @@ const inboxScopeOf = (
   teamsJoined: new Set(
     access.teams.filter((each) => each.joined).map((each) => each.teamId.value),
   ),
+  teamActors,
   isAdmin: access.isAdmin,
 });
 
@@ -61,11 +73,31 @@ export class WorkAccess {
   }
 
   async standingOn(teamId: TeamId, viewer: UserId): Promise<TeamStanding> {
-    const { actsOn, joined } = await this.access.accessOnTeam(
+    return this.standingBy(
+      await this.access.accessOnTeam(teamId, PersonPrincipal.of(viewer)),
+      teamId,
+      viewer,
+    );
+  }
+
+  async viewerOn(teamId: TeamId, viewer: UserId): Promise<ConversationViewer> {
+    const access = await this.access.accessAmongActors(
       teamId,
       PersonPrincipal.of(viewer),
     );
 
+    return {
+      person: viewer,
+      team: await this.standingBy(access, teamId, viewer),
+      actors: TeamActors.of(access.actors),
+    };
+  }
+
+  private async standingBy(
+    { actsOn, joined }: TeamAccessOfPerson,
+    teamId: TeamId,
+    viewer: UserId,
+  ): Promise<TeamStanding> {
     return TeamStanding.of({
       actsOnTeam: actsOn,
       memberOfTeam: joined,
@@ -117,9 +149,23 @@ export class WorkAccess {
   }
 
   async inboxesIn(workspaceId: WorkspaceId): Promise<InboxScope[]> {
-    return (await this.access.teamAccessOfMembers(workspaceId)).map((each) =>
-      inboxScopeOf(each, each.viewer),
-    );
+    const members = await this.access.teamAccessOfMembers(workspaceId);
+    // The same people act on a team, whoever looks.
+    const teamActors =
+      members.length > 0
+        ? teamActorsIn(members[0])
+        : new Map<string, TeamActors>();
+
+    return members.map((each) => inboxScopeOf(each, each.viewer, teamActors));
+  }
+
+  async inboxOfMember(
+    workspaceId: WorkspaceId,
+    viewer: UserId,
+  ): Promise<InboxScope | null> {
+    const access = await this.access.teamAccessOfMember(workspaceId, viewer);
+
+    return access ? inboxScopeOf(access, viewer) : null;
   }
 
   async inboxOf(slug: string, viewer: UserId): Promise<InboxScope | null> {

@@ -204,7 +204,7 @@ export class GenerateChangeStack {
   async letTwinGoFirst(stack: ChangeStack): Promise<boolean> {
     const { taskId } = stack;
 
-    if (!taskId || !stack.asksForDraft || !stack.needsModel) {
+    if (!taskId || !stack.inLine.asksForDraft || !stack.needsModel) {
       return false;
     }
 

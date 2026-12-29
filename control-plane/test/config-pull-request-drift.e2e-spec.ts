@@ -6,7 +6,7 @@ import {
 } from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { autoSearched } from './support/app';
 import {
@@ -36,9 +36,9 @@ import {
   leasedSearchRun,
   liveBlock,
   openSearchFlow,
-  oraclesForgotten,
   PROMPT_FILE,
   proposing,
+  PROVABLE_TASKS,
   replayEnded,
   searchedAt,
   searchRow,
@@ -47,9 +47,10 @@ import {
   team,
   teamNotices,
   WITHIN,
+  withoutOracles,
 } from './support/search-flow';
 
-openSearchFlow();
+openSearchFlow(withoutOracles);
 
 const TERMS = { iterations: 1, ceiling: 60, objective: 'success' } as const;
 
@@ -63,6 +64,9 @@ const harnessIs = (harness: string) =>
     ),
   );
 
+// The prompt's file is not named as the station's own, so its new text gets one that is.
+const made = () => [`teams/core/prompts/${team.slug}/delivery/build.md`];
+
 const pullRequestOf = async (searchId: string) =>
   firstOf(
     await db
@@ -72,13 +76,15 @@ const pullRequestOf = async (searchId: string) =>
   );
 
 describe('a picked change whose config pull request the repository stops (DOP-15)', () => {
-  it('spends nothing on a search while the declared source differs from the live config, keeps a pick the file conflicts with, and opens it on the file once the file lets it, noting the drift', async () => {
+  beforeAll(async () => {
     const tasks = [];
-    for (let each = 0; each < 17; each += 1) {
+    for (let each = 0; each < PROVABLE_TASKS; each += 1) {
       tasks.push(await anOriginal());
     }
     await createSet(tasks);
-    await oraclesForgotten();
+  }, 120_000);
+
+  it('spends nothing on a search while the declared source differs from the live config', async () => {
     harnessIs('codex');
     github.files.set(PROMPT_FILE, 'Build it.');
 
@@ -96,8 +102,11 @@ describe('a picked change whose config pull request the repository stops (DOP-15
         .from(schema.replaySearch)
         .where(eq(schema.replaySearch.stationId, BUILD)),
     ).toEqual([]);
+  }, 60_000);
 
+  it('keeps a pick the file conflicts with, and opens it on the file once the file lets it, noting the drift', async () => {
     harnessIs('claude-code');
+    github.files.set(PROMPT_FILE, 'Build it.');
 
     const { id, seedReplayId } = await startSearch(TERMS);
 
@@ -175,14 +184,23 @@ describe('a picked change whose config pull request the repository stops (DOP-15
     };
 
     await delivered(merged);
-    await app.get(OpenConfigPullRequests).processDue();
 
-    expect(await pullRequestOf(id)).toMatchObject({
+    // The app's own worker can hold it already, so one turn here may leave it to that one.
+    const reopened = await eventually(async () => {
+      await app.get(OpenConfigPullRequests).processDue();
+      const row = await pullRequestOf(id);
+
+      return row?.state === 'opened' ? row : null;
+    }, WITHIN);
+
+    expect(reopened).toMatchObject({
       state: 'opened',
       blockedSince: null,
       errorCode: null,
       url: `https://github.com/${CONFIG}/pull/1`,
+      madeFiles: made(),
     });
+    expect(github.opened).toHaveLength(1);
     expect(
       await eventually(async () => {
         const notices = await teamNotices();
@@ -216,5 +234,9 @@ describe('a picked change whose config pull request the repository stops (DOP-15
     expect(github.commits[0]?.files[0]?.content).toContain(
       'harness   = "codex"',
     );
-  }, 180_000);
+    expect(github.commits[0]?.files.map((each) => each.path)).toEqual([
+      CONFIG_FILE,
+      ...made(),
+    ]);
+  }, 400_000);
 });

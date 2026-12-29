@@ -15,6 +15,7 @@ import { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
   aBudget,
   AGENT,
+  aSearch,
   aSet,
   BY,
   candidateOf,
@@ -23,6 +24,7 @@ import {
   replayedAs,
   replayFor,
   SEARCH_ID,
+  searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
@@ -144,7 +146,7 @@ export const reproduced = (search: Search, runIds: () => RunId): Search =>
     runIds,
   );
 
-export const scoreOf = (
+const scoreOf = (
   candidateId: CandidateId,
   replayId: ReplayId,
   seed: boolean,
@@ -319,4 +321,60 @@ export const ranToItsEnd = (
       },
     ),
   );
+};
+
+// A search that ended with its one candidate picked, for a canary.
+export const pickedSearch = ({
+  id,
+  candidateId,
+  name,
+  repicked = false,
+}: {
+  readonly id: string;
+  readonly candidateId: CandidateId;
+  readonly name: string;
+  readonly repicked?: boolean;
+}): Search => {
+  const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
+  const runIds = searchRunIds();
+  const replayId = ReplayId.of(`replay_of_${name}`);
+  let search = aSearch({ id })
+    .recordReplayEndState(SEED, 'finished', charged, NOW, runIds, true)
+    .acceptProposal(
+      RunId.of('search_run_1'),
+      { candidateId, name: CandidateName.searched(name), replayId },
+      null,
+    )
+    .recordReplayEndState(
+      replayId,
+      'finished',
+      charged,
+      later(1),
+      runIds,
+      true,
+    );
+
+  while (search.activeRun) {
+    const run = search.activeRun;
+
+    search = search
+      .recordRunEnd(run, { failed: false, started: true }, later(2), runIds)
+      .recordAgentSpend(run, ModelSpent.of([], 0), later(2), runIds);
+  }
+
+  return search
+    .heldOutFrom(
+      { seed: scoreOf(search.seed.candidateId, SEED, true), candidates: [] },
+      () => ReplayId.of('replay_held_out'),
+      later(3),
+    )
+    .picked(
+      {
+        outcome: 'picked',
+        candidateId,
+        forCanary: true,
+        ...(repicked ? { repicked } : {}),
+      },
+      later(4),
+    );
 };

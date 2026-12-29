@@ -1119,7 +1119,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out, or no longer working"
+            "description": "Already accepted, revoked or run out"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -2036,7 +2036,7 @@
             "description": "Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
           }
         },
-        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task becomes its assignee",
+        "summary": "Reply to a conversation to resume it. The first team member to reply to an unassigned task, or to one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -2122,7 +2122,7 @@
             "description": "The conversation is already closed, or another person is the assignee of the task and the caller is a member of the team who follows it"
           }
         },
-        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task becomes its assignee",
+        "summary": "Close a conversation without replying and stop any active task run. The first team member to resolve an unassigned task, or one whose assignee cannot act on its team, becomes its assignee",
         "tags": [
           "inbox"
         ]
@@ -10921,15 +10921,6 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
-          },
-          "status": {
-            "type": "string",
-            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
-            "enum": [
-              "pending",
-              "stopped"
-            ],
-            "example": "pending"
           }
         },
         "required": [
@@ -10939,8 +10930,7 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt",
-          "status"
+          "expiresAt"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -11027,10 +11017,11 @@
       "InvitePreviewResponseDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "description": "The address it was sent to, which is who may accept it.",
-            "example": "ada@example.com"
+          "viewerIsInvitee": {
+            "type": "boolean",
+            "description": "Whether it was sent to the signed-in account, or null when nobody is signed in.",
+            "nullable": true,
+            "example": true
           },
           "workspaceName": {
             "type": "string",
@@ -11068,14 +11059,13 @@
               "pending",
               "accepted",
               "revoked",
-              "expired",
-              "stopped"
+              "expired"
             ],
             "example": "pending"
           }
         },
         "required": [
-          "email",
+          "viewerIsInvitee",
           "workspaceName",
           "invitedBy",
           "role",
@@ -13558,7 +13548,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -14243,7 +14233,7 @@
             ],
             "nullable": true,
             "example": "assignee",
-            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on"
+            "description": "How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team"
           },
           "answerable": {
             "type": "boolean",
@@ -18219,7 +18209,8 @@
               "stuck",
               "merged",
               "asleep"
-            ]
+            ],
+            "description": "How it is. thinking says that its runs are queued: all of them still wait for a runner"
           },
           "doing": {
             "type": "string",
@@ -24158,6 +24149,94 @@
           "pushedBy"
         ]
       },
+      "StackQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "description": "The hosts that could take the session, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "StackWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-pull",
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "harness-unavailable",
+              "no-pool-has-room",
+              "platform-pool-not-allowed",
+              "platform-pool-disabled",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential",
+              "shared-draft",
+              "next-try"
+            ],
+            "example": "next-try",
+            "description": "The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential"
+          },
+          "stopsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts it waits for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The harness that is held, or that no online host has in the image of the session"
+          }
+        },
+        "required": [
+          "reason",
+          "until",
+          "stopsAt",
+          "quiet",
+          "image",
+          "harness"
+        ]
+      },
       "ChangeStackResponseDto": {
         "type": "object",
         "properties": {
@@ -24228,7 +24307,17 @@
             "type": "string",
             "nullable": true,
             "example": "Waiting for the usage limit to reset.",
-            "description": "What the stack still drafting waits for, in one sentence, or null"
+            "description": "The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           },
           "awaitingDraftSince": {
             "type": "string",
@@ -24253,6 +24342,7 @@
           "runId",
           "push",
           "waiting",
+          "waitsFor",
           "awaitingDraftSince",
           "canGenerateAgain"
         ]
@@ -24325,6 +24415,16 @@
             "type": "number",
             "example": 11,
             "description": "Lines removed across the stack"
+          },
+          "waitsFor": {
+            "nullable": true,
+            "description": "What the stack still drafting waits for; null when it does not wait, as while a session drafts it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StackWaitResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -24332,7 +24432,8 @@
           "state",
           "checkStatus",
           "added",
-          "removed"
+          "removed",
+          "waitsFor"
         ]
       },
       "NewestChangeStackResponseDto": {

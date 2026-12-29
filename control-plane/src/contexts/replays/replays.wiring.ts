@@ -1739,6 +1739,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       REPLAYS_LINES,
       StationConfigs,
+      SourceDrifts,
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
@@ -1935,6 +1936,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
       StationConfigs,
+      FollowConfigPullRequests,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1957,6 +1959,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
       stationConfigs: StationConfigs,
+      following: FollowConfigPullRequests,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1979,6 +1982,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         stationConfigs,
+        following,
       ),
   },
   {
@@ -2614,6 +2618,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       CONFIG_REPOSITORY,
       STATION_SOURCE_EDITOR,
+      DrizzleConfigPullRequestRepository,
       LOGGER,
     ],
     useFactory: (
@@ -2622,8 +2627,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       configs: ConfigRepositoryPort,
       editor: StationSourceEditorPort,
+      pullRequests: DrizzleConfigPullRequestRepository,
       logger: LoggerPort,
-    ) => new SourceDrifts(lines, stations, people, configs, editor, logger),
+    ) =>
+      new SourceDrifts(
+        lines,
+        stations,
+        people,
+        configs,
+        editor,
+        pullRequests,
+        logger,
+      ),
   },
   {
     provide: SEARCH_OUTCOMES,

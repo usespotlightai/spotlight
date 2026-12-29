@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, MousePointer2, Play, Spool } from 'lucide-react';
+import { ChartNoAxesColumn, MessagesSquare, Play, Spool } from 'lucide-react';
 
 import { t } from '@/lib/i18n';
 import type { TeamAgent } from '@/lib/team-agent';
@@ -7,12 +7,12 @@ export type Team = {
   readonly id: string;
   readonly name: string;
   readonly avatarUrl?: string | null;
-  // A team that has named agents shows them in the sidebar's own section, not the plain agent.
+  // Undefined until they are known. A team without any shows the viewer's chats instead.
   readonly agents?: readonly TeamAgent[];
 };
 
 export const TEAM_SECTIONS = {
-  agent: { label: t('common.team.agent'), icon: MousePointer2 },
+  agent: { label: t('common.team.chats'), icon: MessagesSquare },
   runs: { label: t('common.team.runs'), icon: Play },
   insights: { label: t('common.team.insights'), icon: ChartNoAxesColumn },
   memory: { label: t('common.team.memory'), icon: Spool },

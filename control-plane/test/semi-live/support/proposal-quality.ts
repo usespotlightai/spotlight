@@ -195,6 +195,7 @@ export const proposeFor = async (
     heldOutTasks: SEARCH_SHAPE.heldOutTasks,
     keep: [],
     objective: aim ? 'pattern' : 'success',
+    unwritable: null,
     configCauses: [],
     asks: [hypothesis],
     pattern: aim && {

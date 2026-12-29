@@ -144,6 +144,7 @@
     "movedTo": "The task moved to {{name}}. No reply needed.",
     "followerReadOnly": "You’re following this task. Only the assignee can reply here.",
     "assigneeOnly": "Only the assignee can reply here.",
+    "teamOnly": "Only team members can reply here.",
     "viewerReadOnly": "You have view-only access to this team’s tasks.",
     "conversationClosed": "This conversation is closed."
   },

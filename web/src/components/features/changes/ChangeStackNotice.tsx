@@ -1,6 +1,7 @@
 import { CircleDashed, Layers, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { StackWaitText } from '@/components/features/changes/StackWaitText';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import type { ChangeStack } from '@/lib/change-stack';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { useStackTeam } from '@/lib/review-context';
+import { isStackHeld } from '@/lib/stack-wait';
 
 export interface StackNoticeBack {
   readonly to: string;
@@ -92,6 +94,26 @@ export function ChangeStackNotice({
       {target.label}
     </ButtonLink>
   );
+
+  // An old server does not send it, and says a hold alone.
+  const waitsFor = stack?.waitsFor ?? null;
+
+  if (stack?.state === 'generating' && waitsFor !== null) {
+    return (
+      <Notice>
+        <EmptyState
+          icon={CircleDashed}
+          title={
+            isStackHeld(waitsFor)
+              ? t('changes.changeStackNotice.onHold')
+              : t('changes.changeStackNotice.waiting')
+          }
+        >
+          <StackWaitText wait={waitsFor} />
+        </EmptyState>
+      </Notice>
+    );
+  }
 
   if (stack?.state === 'generating' && stack.waiting !== null) {
     return (

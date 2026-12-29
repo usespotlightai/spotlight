@@ -24,8 +24,8 @@ type StartChatInput = {
   attachments: string[];
   traces: string[];
   targetStation?: string;
-  // The named agent to talk to, which brings its own model.
-  agentId?: string;
+  // The agent to talk to, which brings its own model.
+  agentId: string;
 };
 
 export function useStartChat(): UseMutationResult<
