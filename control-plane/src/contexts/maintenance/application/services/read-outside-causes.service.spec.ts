@@ -1006,4 +1006,22 @@ describe('a pass that starts while another is on its way', () => {
     goOn();
     await first;
   });
+
+  it('reads no cause after the one it is at once the process stops, and leaves the others on the queue', async () => {
+    const stopping = new AbortController();
+    const { job, asked } = reading({
+      due: [conflict, conflictOf('corr_2')],
+      patterns: [],
+      pushes: async () => {
+        stopping.abort();
+        return MOVED;
+      },
+    });
+
+    await job.processDue(stopping.signal);
+    expect(asked.count).toBe(1);
+
+    await job.processDue();
+    expect(asked.count).toBe(2);
+  });
 });

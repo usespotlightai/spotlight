@@ -337,20 +337,23 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
 
     await this.#sweeps.run(now, async () => {
       // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
       try {
-        await this.followedThrough(now);
+        await this.followedThrough(now, stopping);
       } finally {
-        await this.slotsFilled();
+        await this.slotsFilled(stopping);
       }
     });
   }
 
-  private async followedThrough(now: Date): Promise<void> {
+  private async followedThrough(
+    now: Date,
+    stopping?: AbortSignal,
+  ): Promise<void> {
     await this.each(
       'fixing',
       searchAskersFirst(await this.patterns.fixing()),
@@ -365,6 +368,7 @@ export class FollowThrough implements PendingJobsPort {
 
         return this.untakenLeft(next, now);
       },
+      stopping,
     );
 
     // A merged config change can be undone after its pattern resolved; a search that ended can look again.
@@ -375,12 +379,14 @@ export class FollowThrough implements PendingJobsPort {
         ...(await this.patterns.afterEndedSearches(this.followedSince())),
       ]),
       (pattern) => this.searchFollowed(pattern),
+      stopping,
     );
 
     await this.each(
       'awaiting verdict',
       await this.patterns.awaitingChangeVerdict(),
       (pattern) => this.changeJudged(pattern, now),
+      stopping,
     );
 
     // Also frees the slots of patterns whose task completed, or was handed back, while nothing heard it, as ones stuck since before this release.
@@ -409,6 +415,7 @@ export class FollowThrough implements PendingJobsPort {
 
         return followed;
       },
+      stopping,
     );
 
     // Its fix may have merged after all.
@@ -416,6 +423,7 @@ export class FollowThrough implements PendingJobsPort {
       'dismissed',
       await this.patterns.closedInTasks(now),
       (pattern) => this.endedFixFollowed(pattern, now),
+      stopping,
     );
 
     // Its fix may have been reverted after it resolved or came back while nothing heard it: the correction that the revert left does not say so by itself.
@@ -425,6 +433,7 @@ export class FollowThrough implements PendingJobsPort {
         new Date(now.getTime() - REVERTS_HEARD_WITHIN_MS),
       ),
       (pattern) => this.fixRevertedEarlier(pattern),
+      stopping,
     );
 
     // Its task may have landed the reverted fix again while nothing heard it.
@@ -435,6 +444,7 @@ export class FollowThrough implements PendingJobsPort {
         ({ fixRevert }) => fixRevert !== null && fixRevert.madeAt !== null,
       ),
       (pattern) => this.landedAgainFollowed(pattern, now),
+      stopping,
     );
   }
 
@@ -443,8 +453,13 @@ export class FollowThrough implements PendingJobsPort {
     step: string,
     patterns: readonly Pattern[],
     follow: (pattern: Pattern) => Promise<Pattern>,
+    stopping?: AbortSignal,
   ): Promise<void> {
     for (const pattern of patterns) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       await this.#entries.work(
         {
           key: `${step} ${pattern.id.value}`,
@@ -599,18 +614,22 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // Spotlight may have started with rules that decide a refusal otherwise, so its first sweep asks each again (R11-P3-27).
-  private async slotsFilled(): Promise<void> {
+  private async slotsFilled(stopping?: AbortSignal): Promise<void> {
     for (const line of await this.lines.all()) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       if (!line.files) {
         continue;
       }
 
       if (!this.#refusalsAsked.has(line.id.value)) {
         try {
-          await this.filing.refusalsAskedAgain({
-            lineId: line.id,
-            stationId: null,
-          });
+          await this.filing.refusalsAskedAgain(
+            { lineId: line.id, stationId: null },
+            stopping,
+          );
           this.#refusalsAsked.add(line.id.value);
         } catch (error) {
           this.logger.warn(
@@ -621,7 +640,7 @@ export class FollowThrough implements PendingJobsPort {
       }
 
       try {
-        await this.filing.fillSlots(line.id);
+        await this.filing.fillSlots(line.id, stopping);
       } catch (error) {
         this.logger.warn(
           { err: error, lineId: line.id.value },

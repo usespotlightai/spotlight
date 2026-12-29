@@ -530,4 +530,18 @@ describe('digesting run attempts', () => {
       0, 0, 0,
     ]);
   });
+
+  it('digests no attempt of a page once the process stops', async () => {
+    const { added, digesting } = world({ attempts: [['run_1', 1]] });
+
+    await digesting.page({
+      after: null,
+      limit: 10,
+      stopping: AbortSignal.abort(),
+    });
+    expect(added.size).toBe(0);
+
+    await digesting.page({ after: null, limit: 10 });
+    expect(added.size).toBe(1);
+  });
 });
