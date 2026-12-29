@@ -207,12 +207,12 @@ oracleProperty({
     statement:
       'The main chat and the threads for questions know the same: from each of them the agent finds the words of all of them. What a thread for a question publishes is the main chat’s, and the main chat hears how a task ended that was proposed there. A thread that a person started finds the words of the main chat and publishes there, but hears of its own tasks itself. A thread about something outside, and a private chat, have only their own.',
     authority:
-      "ChatScope.continuesMain: 'A thread that a person started, or that is for a question of a task, continues the main chat, for the same people. A thread of another service can have people from outside the team in it.' SearchConversationTool: 'In your main conversation, also those of the threads where you weighed a question of a task'. ArtifactAccess: 'Where people from outside the team can read along, that is only what was published there.' MainChatStandIns.holderOf: 'that hears about it, when this chat opens or proposes it'.",
+      "ChatScope.sharesWithMain: 'Its artifacts and the words of the main chat are for the same people. A thread of another service can have people from outside the team in it.' ChatScope.standsInForMain: 'its agent hears in the main chat what becomes of its tasks'. SearchConversationTool: 'In your main conversation, also those of the threads where you weighed a question of a task'. ArtifactAccess: 'Where people from outside the team can read along, that is only what was published there.' MainChatStandIns.holderOf: 'that hears about it, when this chat opens or proposes it'.",
     limits:
       'One agent, at most one chat of each kind and two questions, and no text of the messages: which chats are read, not what is found in them.',
   },
   owns: [
-    'src/contexts/work/domain/value-objects/chat-scope.vo.ts#ChatScope.continuesMain',
+    'src/contexts/work/domain/value-objects/chat-scope.vo.ts#ChatScope.sharesWithMain',
     'src/contexts/work/domain/value-objects/chat-scope.vo.ts#ChatScope.staysInTeam',
     'src/contexts/work/domain/value-objects/chat-scope.vo.ts#ChatScope.standsInForMain',
     'src/contexts/work/application/services/agent-tools/search-conversation.tool.ts#SearchConversationTool.readFrom',
