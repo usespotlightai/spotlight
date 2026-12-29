@@ -113,6 +113,11 @@ export class ChatRunWork implements RunWork {
         repository,
         followsTextFromOutside: this.chat.followsTextFromOutside,
         onlyLooksBack: this.chat.onlyLooksBack,
+        replacedFrom: await this.standIns.replacedFrom(
+          this.chat,
+          repository,
+          update,
+        ),
       });
 
       if (refusal) {
@@ -124,7 +129,7 @@ export class ChatRunWork implements RunWork {
       this.chat,
       this.run.runId,
       repository,
-      updates.flatMap(({ branch }) => (branch ? [branch] : [])),
+      updates,
     );
 
     return (

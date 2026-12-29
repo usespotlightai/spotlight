@@ -4,6 +4,8 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
+import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
 
 export const MAIN_CHATS = Symbol('MAIN_CHATS');
 
@@ -27,4 +29,18 @@ export interface MainChatsPort {
 
   // The same run again changes nothing.
   recordPush(runId: RunId, to: BranchOfMain): Promise<void>;
+
+  // Null for a commit that none of these chats pushed to the branch in the last 30 days.
+  pushedFrom(
+    chat: ChatId,
+    to: BranchOfMain,
+    commit: CommitSha,
+  ): Promise<PushedFrom | null>;
+
+  // Also when a hook or GitHub then refuses the push: such a commit never becomes the head, so no push replaces it.
+  recordCommit(
+    chat: ChatId,
+    to: BranchOfMain,
+    commit: CommitSha,
+  ): Promise<void>;
 }

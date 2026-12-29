@@ -234,6 +234,7 @@ describe('the work of a chat run', () => {
         CLOCK,
         partial<MainChatStandIns>({
           holderOf: async () => chat.id,
+          replacedFrom: async () => null,
           takenBranch: async () => Branch.of('fix/retries'),
         }),
       );

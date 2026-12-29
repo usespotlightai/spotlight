@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -109,6 +109,13 @@ const threadOf = (agent: AgentId, question: TaskQuestion | null) =>
     }),
   );
 
+// A new commit on the branch, unless it is named.
+const to = (
+  branch: Branch,
+  commit = createHash('sha1').update(randomUUID()).digest('hex'),
+  from = '0'.repeat(40),
+) => RefUpdate.of({ ref: `refs/heads/${branch.value}`, from, to: commit });
+
 const aQuestion = () =>
   TaskQuestion.of(TaskId.of(randomUUID()), NotePosition.of(3));
 
@@ -118,7 +125,7 @@ const pushOf = async (chat: Chat, ...branches: Branch[]) =>
       chat,
       present(chat.currentRunId),
       WEB,
-      branches.length > 0 ? branches : [FIX],
+      (branches.length > 0 ? branches : [FIX]).map((each) => to(each)),
     )
   )?.value ?? null;
 
@@ -188,7 +195,7 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
           chat,
           present(chat.currentRunId),
           Repository.of(repository),
-          [FIX],
+          [to(FIX)],
         )
       )?.value ?? null;
 
@@ -196,6 +203,89 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
     expect(await pushTo(asked, 'acme/web')).toBe('fix/retries');
     expect(await pushTo(asked, 'acme/api')).toBeNull();
     expect(await pushTo(main, 'acme/API')).toBe('fix/retries');
+  });
+
+  it('knows from which chat a commit came, on its branch and in its repository', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const asked = await threadOf(agent, aQuestion());
+    const talk = await threadOf(agent, null);
+    const first = '1'.repeat(40);
+    const second = '2'.repeat(40);
+    const unknown = '3'.repeat(40);
+    const pushes = async (chat: Chat, commit: string) => {
+      expect(
+        await standIns.takenBranch(chat, present(chat.currentRunId), WEB, [
+          to(FIX, commit),
+        ]),
+      ).toBeNull();
+
+      return over(chat);
+    };
+    const replacing = (
+      chat: Chat,
+      commit: string,
+      branch = FIX,
+      repository = WEB,
+    ) =>
+      standIns.replacedFrom(
+        chat,
+        repository,
+        to(branch, '9'.repeat(40), commit),
+      );
+
+    await pushes(main, first);
+    await pushes(asked, second);
+
+    expect(await replacing(main, second)).toBe('another-chat');
+    expect(await replacing(asked, second)).toBe('this-chat');
+    expect(await replacing(main, first)).toBe('this-chat');
+    expect(await replacing(asked, first)).toBe('another-chat');
+    expect(await replacing(main, second, FIX, Repository.of('Acme/Web'))).toBe(
+      'another-chat',
+    );
+
+    // Nobody pushed these there, or the chat shares its branches with nobody.
+    expect(await replacing(main, unknown)).toBeNull();
+    expect(await replacing(main, second, Branch.of('fix/more'))).toBeNull();
+    expect(
+      await replacing(main, second, FIX, Repository.of('acme/api')),
+    ).toBeNull();
+    expect(await replacing(talk, second)).toBeNull();
+    expect(await standIns.replacedFrom(main, WEB, to(FIX))).toBeNull();
+
+    // It has the commit too, as after it took the branch back to it.
+    const again = await threadOf(agent, aQuestion());
+
+    await pushes(again, first);
+
+    expect(await replacing(again, first)).toBe('this-chat');
+    expect(await replacing(main, first)).toBe('this-chat');
+    expect(await replacing(asked, first)).toBe('another-chat');
+  });
+
+  it('knows only the commit of the push that went, when two chats push at once', async () => {
+    const agent = AgentId.of(randomUUID());
+    const pushing = [
+      await mainOf(agent),
+      await threadOf(agent, aQuestion()),
+    ].map((chat, at) => ({ chat, update: to(FIX, String(at + 1).repeat(40)) }));
+    const push = ({ chat, update }: (typeof pushing)[number]) =>
+      standIns.takenBranch(chat, present(chat.currentRunId), WEB, [update]);
+    const known = ({ chat, update }: (typeof pushing)[number]) =>
+      standIns.replacedFrom(
+        chat,
+        WEB,
+        to(FIX, '9'.repeat(40), update.to.value),
+      );
+    const taken = await Promise.all(pushing.map(push));
+
+    expect(taken.filter((each) => each === null)).toHaveLength(1);
+    expect(await Promise.all(pushing.map(known))).toEqual(
+      taken.map((each) => (each === null ? 'this-chat' : null)),
+    );
+    // The same run may push the same commit again.
+    expect(await Promise.all(pushing.map(push))).toEqual(taken);
   });
 
   it('frees the branch of a run that was lost, or that lost its chat', async () => {

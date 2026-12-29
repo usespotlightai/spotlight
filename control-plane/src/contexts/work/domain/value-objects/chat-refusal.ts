@@ -23,6 +23,11 @@ export type ChatRefusal =
   | { readonly kind: 'push-after-text-from-outside'; readonly branch: Branch }
   | { readonly kind: 'push-while-looking-back'; readonly branch: Branch }
   | { readonly kind: 'branch-of-another-task'; readonly branch: Branch }
+  // The main chat and the threads that stand in for it share branches, but each has its own copy of them.
+  | {
+      readonly kind: 'push-replaces-commits-of-another-chat';
+      readonly branch: Branch;
+    }
   // The agent works in two chats at once, and the other run has the branch. Whether this run can plan to come back.
   | {
       readonly kind: 'branch-of-another-run';

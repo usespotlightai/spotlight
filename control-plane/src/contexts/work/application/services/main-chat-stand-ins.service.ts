@@ -6,6 +6,8 @@ import type { MainChatsPort } from '@work/application/ports/main-chats.port';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
+import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 type Standing = Pick<Chat, 'id' | 'teamId' | 'scope'>;
 
@@ -23,6 +25,21 @@ export class MainChatStandIns {
       : id;
   }
 
+  /** Where the commit that this update replaces was pushed. Null for each chat that shares its branches with no other. */
+  async replacedFrom(
+    chat: Standing,
+    repository: Repository,
+    { branch, replaced }: RefUpdate,
+  ): Promise<PushedFrom | null> {
+    return chat.scope.actsAsMain && branch && replaced
+      ? this.mains.pushedFrom(
+          chat.id,
+          { main: await this.holderOf(chat), repository, branch },
+          replaced,
+        )
+      : null;
+  }
+
   /**
    * The first of these branches that another run for the same main chat pushed to and may still be working on. When there
    * is none, the run has them all from now on, until it ends.
@@ -31,22 +48,26 @@ export class MainChatStandIns {
     chat: Standing,
     runId: RunId,
     repository: Repository,
-    branches: readonly Branch[],
+    updates: readonly RefUpdate[],
   ): Promise<Branch | null> {
     const { scope } = chat;
 
     return scope.agent && scope.actsAsMain
-      ? this.takenFrom(scope.agent, chat, runId, repository, branches)
+      ? this.takenFrom(scope.agent, chat, runId, repository, updates)
       : null;
   }
 
   private takenFrom(
     agent: AgentId,
-    { teamId }: Standing,
+    { id, teamId }: Standing,
     runId: RunId,
     repository: Repository,
-    branches: readonly Branch[],
+    updates: readonly RefUpdate[],
   ): Promise<Branch | null> {
+    const pushed = updates.flatMap(({ branch, to }) =>
+      branch ? [{ branch, commit: to }] : [],
+    );
+
     return this.transaction.inTransaction(async () => {
       // Keeps the main chat, so that of two runs that push at once, one is first.
       const main = await this.mains.heldMainOf(teamId, agent);
@@ -59,7 +80,7 @@ export class MainChatStandIns {
         (each) => !each.equals(runId),
       );
 
-      for (const branch of branches) {
+      for (const { branch } of pushed) {
         for (const other of others) {
           if (await this.mains.hasPushed(other, { main, repository, branch })) {
             return branch;
@@ -67,8 +88,11 @@ export class MainChatStandIns {
         }
       }
 
-      for (const branch of branches) {
-        await this.mains.recordPush(runId, { main, repository, branch });
+      for (const { branch, commit } of pushed) {
+        const to = { main, repository, branch };
+
+        await this.mains.recordPush(runId, to);
+        await this.mains.recordCommit(id, to, commit);
       }
 
       return null;

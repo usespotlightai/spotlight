@@ -12,15 +12,33 @@ import type {
   MainChatsPort,
 } from '@work/application/ports/main-chats.port';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
+import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import { and, eq, isNotNull, or } from 'drizzle-orm';
 
-const pushOf = (
-  runId: RunId,
-  { main, repository, branch }: BranchOfMain,
-): Effect => ({
-  scope: `chat-push:${main.value}:${repository.value.toLowerCase()}:${branch.value}`,
+const placeOf = ({ main, repository, branch }: BranchOfMain): string =>
+  `${main.value}:${repository.value.toLowerCase()}:${branch.value}`;
+
+const pushOf = (runId: RunId, to: BranchOfMain): Effect => ({
+  scope: `chat-push:${placeOf(to)}`,
   key: runId.value,
+  request: null,
+});
+
+const commitOn = (to: BranchOfMain, commit: CommitSha): Effect => ({
+  scope: `chat-commit:${placeOf(to)}`,
+  key: commit.value,
+  request: null,
+});
+
+const commitFrom = (
+  from: ChatId,
+  to: BranchOfMain,
+  commit: CommitSha,
+): Effect => ({
+  scope: `chat-commit-from:${from.value}:${placeOf(to)}`,
+  key: commit.value,
   request: null,
 });
 
@@ -80,11 +98,36 @@ export class DrizzleMainChats implements MainChatsPort {
   }
 
   async hasPushed(runId: RunId, to: BranchOfMain): Promise<boolean> {
-    return (await this.effects.find(pushOf(runId, to))).state !== 'none';
+    return this.has(pushOf(runId, to));
   }
 
   async recordPush(runId: RunId, to: BranchOfMain): Promise<void> {
     await this.effects.claim(pushOf(runId, to));
+  }
+
+  async pushedFrom(
+    from: ChatId,
+    to: BranchOfMain,
+    commit: CommitSha,
+  ): Promise<PushedFrom | null> {
+    if (await this.has(commitFrom(from, to, commit))) {
+      return 'this-chat';
+    }
+
+    return (await this.has(commitOn(to, commit))) ? 'another-chat' : null;
+  }
+
+  async recordCommit(
+    from: ChatId,
+    to: BranchOfMain,
+    commit: CommitSha,
+  ): Promise<void> {
+    await this.effects.claim(commitOn(to, commit));
+    await this.effects.claim(commitFrom(from, to, commit));
+  }
+
+  private async has(effect: Effect): Promise<boolean> {
+    return (await this.effects.find(effect)).state !== 'none';
   }
 
   // On the connection of the transaction, unlike the effects that others claim.

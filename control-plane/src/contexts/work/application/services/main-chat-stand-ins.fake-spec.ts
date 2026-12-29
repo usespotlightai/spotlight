@@ -7,23 +7,25 @@ import type {
 } from '@work/application/ports/main-chats.port';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 
 /** What the database says of these chats. */
 export const mainsAmong = (
   chats: () => Iterable<Chat>,
 ): MainChatsPort & Pick<ChatReaderPort, 'questionThreadsOf'> => {
   const pushes = new Set<string>();
+  const commits = new Map<string, ReadonlySet<string>>();
   const of = (agent: AgentId): readonly Chat[] =>
     [...chats()].filter((each) => each.scope.agent?.equals(agent));
   const mainOf: MainChatsPort['mainOf'] = async (_team, agent) =>
     of(agent).find((each) => each.scope.isMain)?.id ?? null;
-  const keyOf = (runId: RunId, { main, repository, branch }: BranchOfMain) =>
-    [
-      runId.value,
-      main.value,
-      repository.value.toLowerCase(),
-      branch.value,
-    ].join(' ');
+  const keyOf = (
+    what: RunId | CommitSha,
+    { main, repository, branch }: BranchOfMain,
+  ) =>
+    [what.value, main.value, repository.value.toLowerCase(), branch.value].join(
+      ' ',
+    );
 
   return {
     mainOf,
@@ -37,6 +39,16 @@ export const mainsAmong = (
     hasPushed: async (runId, to) => pushes.has(keyOf(runId, to)),
     recordPush: async (runId, to) => {
       pushes.add(keyOf(runId, to));
+    },
+    pushedFrom: async (chat, to, commit) => {
+      const by = commits.get(keyOf(commit, to));
+
+      return by ? (by.has(chat.value) ? 'this-chat' : 'another-chat') : null;
+    },
+    recordCommit: async (chat, to, commit) => {
+      const key = keyOf(commit, to);
+
+      commits.set(key, new Set(commits.get(key)).add(chat.value));
     },
   };
 };
