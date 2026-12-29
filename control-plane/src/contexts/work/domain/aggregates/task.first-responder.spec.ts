@@ -109,15 +109,21 @@ describe('Task with an agent that follows it', () => {
 
   it('takes no answer of its agent while a person holds the task, or for a connection', () => {
     const answer = said('The users table.', Voice.agent(JUNO));
+    const works = taskOf(JUNO).assignRun(RunId.of('run_0'), LINE);
     const held = asking(
-      taskOf(JUNO).hold({
-        id: HoldId.of('hold_1'),
-        by: PEOPLE.maya,
-        members: TeamMembers.of([PEOPLE.maya]),
-        line: LINE,
-        currentRunStarted: false,
-        at: START,
-      }),
+      works.heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: TeamMembers.of([PEOPLE.maya]),
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        said('Wait.', Voice.person(PEOPLE.maya)),
+        works.stationId,
+        actingAs(PEOPLE.maya),
+      ),
     );
     const run = RunId.of('run_1');
     const { task: connecting } = taskOf(JUNO)
