@@ -238,6 +238,23 @@ describe('the turn of a run that holds it', () => {
       expect(() => Run.rehydrate(stored(run))).not.toThrow();
     });
 
+    it('says which turn told them, also after a later turn tells none', () => {
+      const told = claimed().reportTurn(RUNNER, CLEAN, ASKED_AT_HEAD, NOW);
+
+      expect(told.endHeadsAttempt).toBe(1);
+
+      const after = Run.rehydrate({
+        ...stored(claimed()),
+        attempt: 2,
+        endHeads: [HEAD],
+        endHeadsAttempt: 1,
+      }).reportTurn(RUNNER, CLEAN, ASKED, NOW);
+
+      expect(after.attempt.number).toBe(2);
+      expect(after.endHeads).toEqual([HEAD]);
+      expect(after.endHeadsAttempt).toBe(1);
+    });
+
     it('tells two reports apart by their heads', () => {
       expect(ASKED.equals(ASKED_AT_HEAD)).toBe(false);
       expect(

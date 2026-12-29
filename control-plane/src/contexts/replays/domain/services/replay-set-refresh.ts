@@ -106,6 +106,27 @@ interface Pickable {
 const isTooOld = (endedAt: Date, at: Date): boolean =>
   at.getTime() - endedAt.getTime() > KEPT_RUN_MAX_AGE_MS;
 
+// The runs a refresh may take in, whether or not it has room: accepted, replayable first runs of the station, not too old, not dropped by a person, of a task not blamed.
+export const pickableRuns = (
+  set: ReplaySet,
+  runs: readonly Replayable[],
+  { references, firstRuns }: Pick<Originals, 'references' | 'firstRuns'>,
+  at: Date,
+  taskCaused: ReadonlySet<string>,
+): readonly { readonly run: Replayable; readonly task: string }[] =>
+  runs.flatMap((run) =>
+    run.unreplayableReason === null &&
+    run.taskId !== null &&
+    !set.wasDropped(run.runId) &&
+    firstRuns.has(run.runId.value) &&
+    references.has(run.runId.value) &&
+    (run.stationId?.equals(set.station.stationId) ?? false) &&
+    !taskCaused.has(run.taskId.value) &&
+    !isTooOld(run.endedAt, at)
+      ? [{ run, task: run.taskId.value }]
+      : [],
+  );
+
 // Fills the room with runs of the shortest outcomes; where none is short, with the newest run whose outcome is known, and only then with one nobody knows the outcome of.
 const filled = (
   setOutcomes: readonly OriginalOutcome[],
@@ -196,23 +217,11 @@ export const refreshOf = (
     ...repinned,
   ];
   const pickable = newestOfEachTask(
-    recent.flatMap((run) =>
-      run.unreplayableReason === null &&
-      run.taskId !== null &&
-      !set.wasDropped(run.runId) &&
-      firstRuns.has(run.runId.value) &&
-      references.has(run.runId.value) &&
-      (run.stationId?.equals(set.station.stationId) ?? false) &&
-      !taskCaused.has(run.taskId.value) &&
-      !isTooOld(run.endedAt, at)
-        ? [
-            {
-              run,
-              task: run.taskId.value,
-              outcome: originalOutcomeOf(outcomes, run.runId.value),
-            },
-          ]
-        : [],
+    pickableRuns(set, recent, { references, firstRuns }, at, taskCaused).map(
+      (each) => ({
+        ...each,
+        outcome: originalOutcomeOf(outcomes, each.run.runId.value),
+      }),
     ),
     kept.map((each) => each.taskId.value),
   );

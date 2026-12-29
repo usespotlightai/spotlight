@@ -20,6 +20,14 @@ export class RunGrantEndings implements RunGrantsPort {
     return this.changes.changed(run, (current) => current.loseLease(run.lease));
   }
 
+  handedBack(back: RunLeaseDto): Promise<void> {
+    const { lease } = runOf(back);
+
+    return this.changes.changedIfExists(lease.runId, (current) =>
+      current.handBack(lease),
+    );
+  }
+
   endedFor(ended: RunLeaseDto): Promise<void> {
     return this.changes.changed(runOf(ended), (current) =>
       current.end(this.clock.now()),

@@ -43,13 +43,13 @@ export const Blocking = {
 
       if (!line.teamId.equals(teamId)) {
         throw new InvalidTaskBlockerError(
-          `Task ${blocker.id.value} is on another team. A proposal can only wait for the open tasks of its team.`,
+          `Task ${blocker.id.value} belongs to another team. Proposals can only depend on open tasks on the same team.`,
         );
       }
 
       if (blocker.completedOn(line)) {
         throw new InvalidTaskBlockerError(
-          `Task ${blocker.id.value} is completed. A proposal can only wait for open tasks.`,
+          `Task ${blocker.id.value} is complete. Proposals can only depend on open tasks.`,
         );
       }
     }

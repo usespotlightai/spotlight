@@ -270,6 +270,7 @@ oracleProperty({
           reviewedPullRequest: null,
           reviewing: false,
           currentRunId: null,
+          working: false,
         }),
       }),
       partial<DecisionSetRepository>({

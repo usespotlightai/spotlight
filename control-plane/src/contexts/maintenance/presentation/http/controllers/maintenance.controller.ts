@@ -63,6 +63,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiExtraModels,
+  ApiForbiddenResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -77,7 +78,7 @@ import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
 
 const UNCLEAR_TASK =
-  'Sorry, the body must give title, description and stationId as text, if it gives them.';
+  'If provided, title, description and stationId must be strings.';
 
 const textOrNone = (body: object, field: string): string | null => {
   const value: unknown = Reflect.get(body, field);
@@ -113,12 +114,15 @@ const dismissReasonOf = (raw: unknown): string | null => {
     return null;
   }
   if (typeof value !== 'string') {
-    throw new BadRequestException(
-      'Sorry, the body must give the reason as text, if it gives one.',
-    );
+    throw new BadRequestException('If provided, reason must be a string.');
   }
 
   return value;
+};
+
+const NOT_THE_TEAM = {
+  description:
+    'The caller is neither a member of the team nor an admin of its workspace',
 };
 
 @ApiTags('maintenance')
@@ -167,6 +171,7 @@ export class MaintenanceController {
   })
   @ApiParam({ name: 'lineId', type: String })
   @ApiAcceptedResponse({ type: UsageSweepResponseDto })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   async sweepUsage(
     @Param('teamId') teamId: string,
     @Param('lineId') lineId: string,
@@ -299,6 +304,7 @@ export class MaintenanceController {
   @ApiBadRequestResponse({
     description: 'A title, description or station that is not text',
   })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   @ApiConflictResponse({
     description:
       'The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line',
@@ -337,6 +343,7 @@ export class MaintenanceController {
     description:
       'The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles',
   })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   async dismiss(
     @Param('teamId') teamId: string,
     @Param('patternId') patternId: string,
@@ -369,6 +376,7 @@ export class MaintenanceController {
   @ApiUnprocessableEntityResponse({
     description: 'The pattern is not linked to another',
   })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   async unlink(
     @Param('teamId') teamId: string,
     @Param('patternId') patternId: string,
@@ -433,6 +441,7 @@ export class MaintenanceController {
   @ApiOkResponse({ type: TaskCorrectionResponseDto })
   @ApiNotFoundResponse({ description: 'No such correction on this team' })
   @ApiConflictResponse({ description: 'The correction changed meanwhile' })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   async retract(
     @Param('teamId') teamId: string,
     @Param('correctionId') correctionId: string,
@@ -451,6 +460,7 @@ export class MaintenanceController {
   @ApiOkResponse({ type: TaskCorrectionResponseDto })
   @ApiNotFoundResponse({ description: 'No such correction on this team' })
   @ApiConflictResponse({ description: 'The correction changed meanwhile' })
+  @ApiForbiddenResponse(NOT_THE_TEAM)
   async restore(
     @Param('teamId') teamId: string,
     @Param('correctionId') correctionId: string,

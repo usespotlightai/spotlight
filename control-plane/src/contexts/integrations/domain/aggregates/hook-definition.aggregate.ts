@@ -7,6 +7,7 @@ import {
   type HookAllowances,
   providesTool,
 } from '@integrations/domain/services/hook-allowances';
+import type { HookRefusal } from '@integrations/domain/services/hook-refusals';
 import type { DefinitionDocument } from '@integrations/domain/value-objects/definition-document.vo';
 import type { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
@@ -16,6 +17,7 @@ import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
@@ -57,12 +59,21 @@ interface Signing {
 export interface Compiled {
   readonly hook: Hook;
   readonly document: DefinitionDocument;
+  readonly refusedOnSaving: readonly HookRefusal[];
 }
 
 export type SigningSecretChange =
   | { readonly kind: 'supplied'; readonly versioned: VersionedSigningSecret }
   | { readonly kind: 'unchanged'; readonly version: number }
   | { readonly kind: 'none' };
+
+const guardSavable = ({ refusedOnSaving }: Compiled): void => {
+  const refusal = firstOf(refusedOnSaving);
+
+  if (refusal) {
+    throw new InvalidHookError(refusal.at, refusal.reason);
+  }
+};
 
 const guardAllowed = (hook: Hook, allowances: HookAllowances): void => {
   const missing = hook.match.tools.filter(
@@ -160,6 +171,7 @@ export class HookDefinition extends EventRecorder {
       by: ChangeActor;
     },
   ): HookDefinition {
+    guardSavable(input);
     guardAllowed(input.hook, input.allowances);
 
     const { signing, supplied } = signingFor(input.hook, input.secret, null);
@@ -227,6 +239,7 @@ export class HookDefinition extends EventRecorder {
       );
     }
 
+    guardSavable(compiled);
     guardAllowed(compiled.hook, allowances);
 
     const { signing, supplied } = signingFor(

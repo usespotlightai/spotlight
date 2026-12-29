@@ -106,7 +106,7 @@ describe('RunRow, what a run is doing', () => {
   });
 
   it.each([
-    ['cancelled', 'Cancelled', 'lucide-circle-slash'],
+    ['cancelled', 'Canceled', 'lucide-circle-slash'],
     ['superseded', 'Superseded', 'lucide-circle-arrow-right'],
   ] as const)(
     'shows a %s run in the same pill as waiting for you, with its own icon',

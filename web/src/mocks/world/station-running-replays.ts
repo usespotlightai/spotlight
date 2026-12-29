@@ -110,6 +110,16 @@ export const CALIBRATION_WAITING_FOR_POOL: RunningCalibrationResponseDto = {
   },
 };
 
+// A calibration that stopped at its ceiling and waits for a higher one.
+export const CALIBRATION_PAUSED: RunningCalibrationResponseDto = {
+  replayId: 'replay_calibration_paused',
+  startedAt: hoursAgo(9),
+  spent: { amount: 9.1, currency: 'USD' },
+  ceiling: { amount: 9, currency: 'USD' },
+  pausedAt: hoursAgo(8),
+  waiting: null,
+};
+
 // The station runs only this calibration, so none ended after it.
 export const calibrateAt = (
   stationId: string,

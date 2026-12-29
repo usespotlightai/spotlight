@@ -151,7 +151,7 @@ export class UserEmail extends EventRecorder implements State {
 
   verify(input: { by: UserId; owner: UserId | null; now: Date }): UserEmail {
     if (!input.by.equals(this.userId)) {
-      throw new NotYourEmailError(this.email.value);
+      throw new NotYourEmailError();
     }
     if (this.verifiedAt) {
       return this;

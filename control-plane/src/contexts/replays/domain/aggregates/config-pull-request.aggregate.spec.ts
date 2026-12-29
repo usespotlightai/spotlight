@@ -19,12 +19,15 @@ import type { ChangeStatus } from '@replays/domain/services/change-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -128,6 +131,69 @@ describe('ConfigPullRequest', () => {
     ]);
   });
 
+  it.each([
+    { merged: true, current: 'merged' },
+    { merged: false, current: 'closed' },
+  ])(
+    'tells nobody that one opened that was $current before Spotlight knew of it, and starts no canary for it',
+    ({ merged, current }) => {
+      const blocked = picked().blocked(
+        ConfigPullRequestReason.of({
+          code: 'base-changed',
+          message: 'moved on',
+        }),
+        NOW,
+      );
+
+      blocked.pullEvents();
+
+      const settled = blocked.openedAndSettled(
+        OPENED,
+        { merged, at: later(1) },
+        later(2),
+      );
+
+      expect(settled).toMatchObject({
+        current,
+        number: 7,
+        canaryRoute: null,
+        basedOn: BASED_ON,
+        proposing: PROPOSED,
+        stateAt: later(1),
+      });
+      expect(settled.pullEvents().map((each) => each.kind)).toEqual([
+        'config-pull-request.unblocked',
+        `config-pull-request.${current}`,
+      ]);
+    },
+  );
+
+  it('knows the files of the commit it kept, and of no other that its pull request holds', () => {
+    const kept = picked().commit(CommitSha.of('c1'), ['prompts/b-2.md'], NOW);
+
+    expect(kept.holding(CommitSha.of('c1'), later(1))).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: ['prompts/b-2.md'],
+    });
+    expect(kept.holding(CommitSha.of('c2'), later(1))).toMatchObject({
+      lastCommit: 'c2',
+      madeFiles: [],
+    });
+    expect(kept.withoutMadeFiles()).toMatchObject({
+      lastCommit: 'c1',
+      madeFiles: [],
+    });
+  });
+
+  it('is still claimed while nothing but its commit was kept since', () => {
+    const at = (version: number) => partial<ConfigPullRequest>({ version });
+    const claimed = picked();
+
+    expect(claimed.isStillClaimed(at(1))).toBe(true);
+    expect(claimed.isStillClaimed(at(2))).toBe(false);
+    expect(claimed.isStillClaimed(null)).toBe(false);
+  });
+
   it('retries later after a failure, and fails after the last try', () => {
     let pullRequest = picked();
 
@@ -212,6 +278,32 @@ describe('ConfigPullRequest', () => {
       again.tried('GitHub is down', new Date(NOW.getTime() + BLOCKED_FOR_MS))
         .current,
     ).toBe('failed');
+  });
+
+  it('names what it kept, when it gives up on claims for the judge', () => {
+    const proposed = ConfigPullRequest.proposeJudge({
+      id: ConfigPullRequestId.of('pr_judge'),
+      proposalId: JudgeProposalId.of('proposal_1'),
+      station: STATION,
+      stationKey: 'build',
+      lineKey: 'delivery',
+      source: SOURCE,
+      at: NOW,
+      by: BY,
+    });
+    const missing = ConfigPullRequestReason.of({
+      code: 'file-missing',
+      message: 'gone',
+    });
+
+    expect(
+      proposed
+        .blocked(missing, NOW)
+        .blocked(missing, new Date(NOW.getTime() + BLOCKED_FOR_MS)).reason
+        ?.message,
+    ).toBe(
+      "Spotlight kept the judge's claims for 7 days, but could not write it onto the file in the repository. gone",
+    );
   });
 
   it('fails rather than keeps a pick stopped by anything but its file, or whose live config moved on, and says when it stops waiting', () => {

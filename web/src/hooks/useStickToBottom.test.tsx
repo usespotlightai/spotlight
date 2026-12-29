@@ -118,6 +118,27 @@ describe('useStickToBottom', () => {
     expect(box.scrollTop).toBe(1400);
   });
 
+  it('keeps following when the log shrinks and grows again at once, as when a message is sent', () => {
+    render(<Log />);
+    const box = screen.getByTestId('scroller');
+    Object.defineProperty(box, 'clientHeight', {
+      configurable: true,
+      value: 500,
+    });
+    grown(box, 1400);
+
+    // The browser moved it up while it was shorter.
+    box.scrollTop = 800;
+    Object.defineProperty(box, 'scrollHeight', {
+      configurable: true,
+      value: 1390,
+    });
+    fireEvent.scroll(box);
+    grow();
+
+    expect(box.scrollTop).toBe(1390);
+  });
+
   it('goes back to the bottom when the box itself changes size', () => {
     render(<Log />);
     const box = screen.getByTestId('scroller');
@@ -136,6 +157,35 @@ describe('useStickToBottom', () => {
 
     expect(box.scrollTop).toBe(300);
   });
+
+  it.each([
+    ['wheel', (box: HTMLElement) => fireEvent.wheel(box)],
+    ['touch', (box: HTMLElement) => fireEvent.touchMove(box)],
+    ['key', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'PageUp' })],
+    [
+      'scrollbar',
+      (box: HTMLElement) =>
+        fireEvent.pointerDown(box.parentElement ?? document.body),
+    ],
+  ])(
+    'stops following when the person scrolls up by %s just as the log grew',
+    (_by, moves) => {
+      render(<Log />);
+      const box = screen.getByTestId('scroller');
+      grown(box, 1400);
+
+      moves(box);
+      box.scrollTop = 300;
+      Object.defineProperty(box, 'scrollHeight', {
+        configurable: true,
+        value: 1420,
+      });
+      fireEvent.scroll(box);
+      grow();
+
+      expect(box.scrollTop).toBe(300);
+    },
+  );
 
   it('stays in place when a step is opened', () => {
     render(<Log />);

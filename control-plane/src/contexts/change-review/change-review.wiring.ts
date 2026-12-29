@@ -3,7 +3,12 @@ import {
   type AssistSessionLabelsPort,
 } from '@assist/application/ports/assist-session-labels.port';
 import {
+  ASSIST_SESSION_WAITS,
+  type AssistSessionWaitsPort,
+} from '@assist/application/ports/assist-session-waits.port';
+import {
   ASSIST_SESSIONS,
+  type AssistSessionStatesPort,
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
@@ -13,6 +18,7 @@ import { DraftReviewCommentCommand } from '@change-review/application/commands/d
 import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import { EditReviewCommentCommand } from '@change-review/application/commands/edit-review-comment.command';
 import { FailPushDiffCommand } from '@change-review/application/commands/fail-push-diff.command';
+import { GenerateChangeStackAgainCommand } from '@change-review/application/commands/generate-change-stack-again.command';
 import { GenerateRunChangeStackCommand } from '@change-review/application/commands/generate-run-change-stack.command';
 import { AnswerQuestionHandler } from '@change-review/application/commands/handlers/answer-question.handler';
 import { DeleteReviewCommentHandler } from '@change-review/application/commands/handlers/delete-review-comment.handler';
@@ -21,6 +27,7 @@ import { DraftReviewCommentHandler } from '@change-review/application/commands/h
 import { DraftViewedChangeStacksHandler } from '@change-review/application/commands/handlers/draft-viewed-change-stacks.handler';
 import { EditReviewCommentHandler } from '@change-review/application/commands/handlers/edit-review-comment.handler';
 import { FailPushDiffHandler } from '@change-review/application/commands/handlers/fail-push-diff.handler';
+import { GenerateChangeStackAgainHandler } from '@change-review/application/commands/handlers/generate-change-stack-again.handler';
 import { GenerateRunChangeStackHandler } from '@change-review/application/commands/handlers/generate-run-change-stack.handler';
 import { RecordChangeStackCheckHandler } from '@change-review/application/commands/handlers/record-change-stack-check.handler';
 import { RecordPushDiffHandler } from '@change-review/application/commands/handlers/record-push-diff.handler';
@@ -71,6 +78,10 @@ import {
   DIFF_READER,
   type DiffReaderPort,
 } from '@change-review/application/ports/diff-reader.port';
+import {
+  DRAFTING_WAITS,
+  type DraftingWaitsPort,
+} from '@change-review/application/ports/drafting-waits.port';
 import { HELD_RUN_STACKS } from '@change-review/application/ports/held-run-stacks.port';
 import {
   PATCH_WRITER,
@@ -130,6 +141,7 @@ import { ListPublicRunChangeStacksHandler } from '@change-review/application/que
 import { ListPublicTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-public-task-change-stacks.handler';
 import { ListRunChangeStacksHandler } from '@change-review/application/queries/handlers/list-run-change-stacks.handler';
 import { ListTaskChangeStacksHandler } from '@change-review/application/queries/handlers/list-task-change-stacks.handler';
+import { ReadChangeStackHandler } from '@change-review/application/queries/handlers/read-change-stack.handler';
 import { ReadQuestionAnswerHandler } from '@change-review/application/queries/handlers/read-question-answer.handler';
 import { ReadTaskChangeStackHandler } from '@change-review/application/queries/handlers/read-task-change-stack.handler';
 import { ReadTaskDecisionsHandler } from '@change-review/application/queries/handlers/read-task-decisions.handler';
@@ -139,6 +151,7 @@ import { ListPublicRunChangeStacksQuery } from '@change-review/application/queri
 import { ListPublicTaskChangeStacksQuery } from '@change-review/application/queries/list-public-task-change-stacks.query';
 import { ListRunChangeStacksQuery } from '@change-review/application/queries/list-run-change-stacks.query';
 import { ListTaskChangeStacksQuery } from '@change-review/application/queries/list-task-change-stacks.query';
+import { ReadChangeStackQuery } from '@change-review/application/queries/read-change-stack.query';
 import { ReadQuestionAnswerQuery } from '@change-review/application/queries/read-question-answer.query';
 import { ReadTaskChangeStackQuery } from '@change-review/application/queries/read-task-change-stack.query';
 import { ReadTaskDecisionsQuery } from '@change-review/application/queries/read-task-decisions.query';
@@ -160,8 +173,10 @@ import { ReceiveReviewComment } from '@change-review/application/services/receiv
 import { RecheckTrialChanges } from '@change-review/application/services/recheck-trial-changes.service';
 import { RedraftChangeStack } from '@change-review/application/services/redraft-change-stack.service';
 import { ReviewWorkAccess } from '@change-review/application/services/review-work-access.service';
+import { ReviewedCommits } from '@change-review/application/services/reviewed-commits.service';
 import { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
 import { StackPushes } from '@change-review/application/services/stack-pushes.service';
+import { StackWaits } from '@change-review/application/services/stack-waits.service';
 import { SubmitReview } from '@change-review/application/services/submit-review.service';
 import { TeamWorkAccess } from '@change-review/application/services/team-work-access.service';
 import { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
@@ -177,6 +192,7 @@ import { RunOwnChanges } from '@change-review/infrastructure/acl/run-own-changes
 import { Work } from '@change-review/infrastructure/acl/work.adapter';
 import { Workspaces } from '@change-review/infrastructure/acl/workspaces.adapter';
 import { AssistAnswerGrader } from '@change-review/infrastructure/answers/assist-answer.grader';
+import { AssistDraftingWaits } from '@change-review/infrastructure/assist/assist-drafting-waits';
 import { AssistRounds } from '@change-review/infrastructure/assist/assist-rounds';
 import { AssistChangeStackGenerator } from '@change-review/infrastructure/change-stacks/assist-change-stack.generator';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
@@ -259,7 +275,10 @@ import {
   RUNNERS,
   type RunnersPort,
 } from '@runners/application/ports/runners.port';
-import { HELD_HARNESSES } from '@runs/application/ports/held-harnesses.port';
+import {
+  HELD_HARNESSES,
+  type HeldHarnessesPort,
+} from '@runs/application/ports/held-harnesses.port';
 import { REVIEW_WORK_PROVISIONING } from '@runs/application/ports/review-work-provisioning.port';
 import { REVIEW_WORK } from '@runs/application/ports/review-work.port';
 import { RUN_LEASES } from '@runs/application/ports/run-leases.port';
@@ -457,9 +476,30 @@ const adapters: Provider[] = [
   },
   { provide: ASSIST_ROUNDS, useClass: AssistRounds },
   {
+    provide: DRAFTING_WAITS,
+    inject: [ASSIST_SESSION_WAITS],
+    useFactory: (sessions: AssistSessionWaitsPort) =>
+      new AssistDraftingWaits(sessions),
+  },
+  {
+    provide: StackWaits,
+    inject: [
+      DrizzleChangeStackRepository,
+      DRAFTING_WAITS,
+      HELD_HARNESSES,
+      CLOCK,
+    ],
+    useFactory: (
+      stacks: DrizzleChangeStackRepository,
+      sessions: DraftingWaitsPort,
+      holds: HeldHarnessesPort,
+      clock: ClockPort,
+    ) => new StackWaits(stacks, sessions, holds, clock),
+  },
+  {
     provide: ANSWER_GRADER,
     inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
+    useFactory: (sessions: AssistSessionsPort & AssistSessionStatesPort) =>
       new AssistAnswerGrader(sessions),
   },
   {
@@ -844,6 +884,12 @@ const services: Provider[] = [
     ) => new SubmitReview(comments, reviews, transaction, ids, clock),
   },
   {
+    provide: ReviewedCommits,
+    inject: [DrizzleChangeStackRepository, WORK],
+    useFactory: (stacks: DrizzleChangeStackRepository, work: WorkPort) =>
+      new ReviewedCommits(stacks, work),
+  },
+  {
     provide: DeliverReviews,
     inject: [
       REVIEW_DELIVERIES,
@@ -926,6 +972,7 @@ const services: Provider[] = [
       WORK,
       DrizzleReviewCommentRepository,
       SubmitReview,
+      ReviewedCommits,
       ID_GENERATOR,
       CLOCK,
     ],
@@ -933,9 +980,10 @@ const services: Provider[] = [
       work: WorkPort,
       comments: DrizzleReviewCommentRepository,
       submitting: SubmitReview,
+      commits: ReviewedCommits,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new AgentReviews(work, comments, submitting, ids, clock),
+    ) => new AgentReviews(work, comments, submitting, commits, ids, clock),
   },
 ];
 
@@ -959,6 +1007,7 @@ const handlers: Provider[] = [
   ...bindCommandHandler(SubmitReviewCommand, SubmitReviewHandler, [
     TeamWorkAccess,
     SubmitReview,
+    ReviewedCommits,
   ]),
   ...bindCommandHandler(
     GenerateRunChangeStackCommand,
@@ -992,6 +1041,7 @@ const handlers: Provider[] = [
     TeamWorkAccess,
     CHANGE_STACK_READER,
     CLOCK,
+    StackWaits,
   ]),
   ...bindCommandHandler(RecordRunDecisionsCommand, RecordRunDecisionsHandler, [
     WORK,
@@ -1018,6 +1068,11 @@ const handlers: Provider[] = [
     DECISION_READER,
     PEOPLE,
   ]),
+  ...bindCommandHandler(
+    GenerateChangeStackAgainCommand,
+    GenerateChangeStackAgainHandler,
+    [TeamWorkAccess, DrizzleChangeStackRepository],
+  ),
   ...bindCommandHandler(AnswerQuestionCommand, AnswerQuestionHandler, [
     TeamWorkAccess,
     DrizzleChangeStackRepository,
@@ -1029,17 +1084,23 @@ const handlers: Provider[] = [
     TeamWorkAccess,
     CHANGE_STACK_READER,
   ]),
+  ...bindQueryHandler(ReadChangeStackQuery, ReadChangeStackHandler, [
+    TeamWorkAccess,
+    CHANGE_STACK_READER,
+    CLOCK,
+    StackWaits,
+  ]),
   ...bindQueryHandler(ListRunChangeStacksQuery, ListRunChangeStacksHandler, [
     TeamWorkAccess,
     CHANGE_STACK_READER,
     CLOCK,
-    HELD_HARNESSES,
+    StackWaits,
   ]),
   ...bindQueryHandler(ListTaskChangeStacksQuery, ListTaskChangeStacksHandler, [
     TeamWorkAccess,
     CHANGE_STACK_READER,
     CLOCK,
-    HELD_HARNESSES,
+    StackWaits,
   ]),
   ...bindQueryHandler(
     ListPublicRunChangeStacksQuery,

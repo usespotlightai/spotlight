@@ -140,7 +140,7 @@ const rereading = (
       },
     },
     {
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (each) => {
         groupings.push(each);
       },
@@ -251,5 +251,14 @@ describe('ReviewsInOwnWords, an agent’s review read again in the reviewer’s 
     expect(queued.size).toBe(0);
     expect(saved).toHaveLength(1);
     expect(logged).toMatchObject([{ entry: 'corr_0', workspaceId: 'ws_0' }]);
+  });
+
+  it('reads no review once the process stops, and leaves it on the queue', async () => {
+    const { job, saved, queued } = rereading(reviewOf(true));
+
+    await job.processDue(AbortSignal.abort());
+
+    expect(saved).toEqual([]);
+    expect(queued.size).toBe(1);
   });
 });

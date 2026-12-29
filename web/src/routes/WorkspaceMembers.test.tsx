@@ -165,7 +165,9 @@ const answering = (left: Record<string, unknown>) =>
       onSuccess({
         tokens: [],
         trusts: [],
-        unread: { tokens: false, trusts: false },
+        invites: [],
+        accepted: [],
+        unread: { tokens: false, trusts: false, invites: false },
         ...left,
       }),
   );
@@ -201,6 +203,12 @@ const askToSuspendMaya = async () => {
   );
   await userEvent.click(
     await screen.findByRole('menuitem', { name: 'Suspend' }),
+  );
+  // A menu that closes gives the focus back, and could take it from the dialog.
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('menu', { hidden: true }),
+    ).not.toBeInTheDocument(),
   );
   return within(await screen.findByRole('dialog'));
 };
@@ -290,13 +298,15 @@ describe('WorkspaceMembers', () => {
     const list = membersList();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*4/ }),
+      screen.getByRole('heading', { name: 'Members' }),
     ).toBeInTheDocument();
-    expect(within(list).getByText('Maya Chen')).toBeInTheDocument();
-    expect(within(list).getByText('maya.chen@acme.dev')).toBeInTheDocument();
-    expect(within(list).getByText('Platform')).toBeInTheDocument();
-    expect(within(list).getByText('lena.park@acme.dev')).toBeInTheDocument();
-    expect(within(list).getByText('No team')).toBeInTheDocument();
+    expect(within(list).getByText('Maya Chen')).toHaveAccessibleDescription(
+      'Email: maya.chen@acme.dev. Role: Member. Teams: Platform.',
+    );
+    expect(within(list).getByText('Lena Park')).toHaveAccessibleDescription(
+      'Email: lena.park@acme.dev. Role: Member.',
+    );
+    expect(within(list).queryByText('Member')).not.toBeInTheDocument();
     expect(within(list).getByText('Owner')).toBeInTheDocument();
     expect(within(list).getByText('Admin')).toBeInTheDocument();
   });
@@ -307,37 +317,34 @@ describe('WorkspaceMembers', () => {
     const list = invitesList();
 
     expect(
-      screen.getByRole('heading', { name: /Pending invites\s*1/ }),
+      screen.getByRole('heading', { name: 'Pending invites' }),
     ).toBeInTheDocument();
-    expect(within(list).getByText('jordan.lee@acme.dev')).toBeInTheDocument();
     expect(
-      within(list).getByText(
-        'Platform · Invited by Sam Rivera · Expires in 6 days',
-      ),
-    ).toBeInTheDocument();
-    expect(within(list).getByText('Member')).toBeInTheDocument();
+      within(list).getByText('jordan.lee@acme.dev'),
+    ).toHaveAccessibleDescription(
+      /^Expires: .+\. Invited by: Sam Rivera\. Role: Member\. Teams: Platform\.$/,
+    );
+    expect(within(list).queryByText('Member')).not.toBeInTheDocument();
   });
 
-  it('says someone who has left sent an invite whose sender’s account is gone', () => {
+  it('says in the row that an invite has expired', () => {
+    invites.mockReturnValue([
+      pendingInvite({ expiresAt: '2020-01-01T00:00:00.000Z' }),
+    ]);
+    showing();
+
+    expect(within(invitesList()).getByText('Expired')).toBeInTheDocument();
+  });
+
+  it('says who sent an invite only while their account exists', () => {
     invites.mockReturnValue([pendingInvite({ invitedBy: null })]);
     showing();
 
     expect(
-      within(invitesList()).getByText(
-        'Platform · Invited by someone who has left · Expires in 6 days',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('says an invite whose sender is no longer an admin is stopped, and how to make it work', () => {
-    invites.mockReturnValue([pendingInvite({ status: 'stopped' })]);
-    showing();
-
-    expect(
-      within(invitesList()).getByText(
-        'Platform · Invited by Sam Rivera · Stopped: its sender is no longer an admin. Check the address, then resend it.',
-      ),
-    ).toBeInTheDocument();
+      within(invitesList()).getByText('jordan.lee@acme.dev'),
+    ).toHaveAccessibleDescription(
+      /^Expires: [^.]+\. Role: Member\. Teams: Platform\.$/,
+    );
   });
 
   it('leaves the pending invites out while nobody is invited', () => {
@@ -355,7 +362,7 @@ describe('WorkspaceMembers', () => {
     const list = membersList();
 
     expect(
-      screen.getByRole('heading', { name: /Members\s*2/ }),
+      screen.getByRole('heading', { level: 2, name: 'Members' }),
     ).toBeInTheDocument();
     expect(within(list).getByText('Maya Chen')).toBeInTheDocument();
     expect(within(list).queryByText('Sam Rivera')).not.toBeInTheDocument();
@@ -390,9 +397,7 @@ describe('WorkspaceMembers', () => {
     showing('/w/acme/settings/members?show=admin');
 
     expect(
-      screen.getByText(
-        'No admins match. Please clear the filter to see everyone.',
-      ),
+      screen.getByText('No matching admins. Clear the filter to see everyone.'),
     ).toBeInTheDocument();
   });
 
@@ -410,9 +415,7 @@ describe('WorkspaceMembers', () => {
     );
 
     expect(screen.getByTestId('where')).toHaveTextContent('?show=admin');
-    expect(
-      screen.getByRole('heading', { name: /Admins\s*1/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Admins' })).toBeInTheDocument();
   });
 
   it('changes a member’s role to an assignable role', async () => {
@@ -466,8 +469,8 @@ describe('WorkspaceMembers', () => {
         name: 'Maya Chen',
         change: 'suspend',
         changed: false,
-        revoke: [],
-        unrevoked: [],
+        revoke: { tokens: [], invites: [] },
+        unrevoked: { tokens: [], invites: [] },
         keep: new Set(),
       },
       expect.anything(),
@@ -490,7 +493,7 @@ describe('WorkspaceMembers', () => {
 
     expect(
       dialog.getByRole('list', {
-        name: 'Maya Chen created 2 tokens that still work',
+        name: 'Maya Chen created 2 active tokens',
       }),
     ).toBeInTheDocument();
     expect(
@@ -500,7 +503,7 @@ describe('WorkspaceMembers', () => {
     );
     expect(
       dialog.getByText(
-        /If you revoke one that your CI uses, the CI stops until you give it a new token\. You can’t undo revoking\./,
+        /Revoking a CI token stops CI until you provide a replacement\. Revocation is permanent\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -527,8 +530,11 @@ describe('WorkspaceMembers', () => {
         name: 'Maya Chen',
         change: 'suspend',
         changed: false,
-        revoke: [expect.objectContaining({ id: 'token_terraform' })],
-        unrevoked: [],
+        revoke: {
+          tokens: [expect.objectContaining({ id: 'token_terraform' })],
+          invites: [],
+        },
+        unrevoked: { tokens: [], invites: [] },
         keep: new Set(['token_reports', 'trust_github-main']),
       },
       expect.anything(),
@@ -560,12 +566,134 @@ describe('WorkspaceMembers', () => {
     expect(endAccess).toHaveBeenLastCalledWith(
       expect.objectContaining({
         changed: true,
-        revoke: [expect.objectContaining({ version: 2 })],
+        revoke: {
+          tokens: [expect.objectContaining({ version: 2 })],
+          invites: [],
+        },
       }),
       expect.anything(),
     );
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('ticks the admin invites the member sent, and revokes only those ticked', async () => {
+    const from = (id: string, name: string) => ({ id, name, image: null });
+    invites.mockReturnValue([
+      pendingInvite({
+        id: 'invite_ravi',
+        email: 'ravi.shah@acme.dev',
+        role: 'admin',
+        invitedBy: from('user_3', 'Maya Chen'),
+      }),
+      pendingInvite({
+        id: 'invite_kim',
+        email: 'kim.ortiz@acme.dev',
+        invitedBy: from('user_3', 'Maya Chen'),
+      }),
+      pendingInvite({ invitedBy: from('user_1', 'Sam Rivera') }),
+    ]);
+    showing();
+    const dialog = await askToSuspendMaya();
+    const list = within(
+      dialog.getByRole('list', { name: 'Maya Chen sent 2 open invites' }),
+    );
+
+    expect(
+      list.getAllByRole('checkbox').map((each) => each.ariaChecked),
+    ).toEqual(['true', 'false']);
+    expect(
+      list.getByRole('checkbox', { name: 'Revoke ravi.shah@acme.dev' }),
+    ).toHaveAccessibleDescription('Admin');
+
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    );
+
+    expect(endAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        revoke: {
+          tokens: [],
+          invites: [expect.objectContaining({ id: 'invite_ravi' })],
+        },
+        keep: new Set(['invite_kim']),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('keeps an admin invite that is unticked, and revokes a member invite that is ticked', async () => {
+    const invitedBy = { id: 'user_3', name: 'Maya Chen', image: null };
+    invites.mockReturnValue([
+      pendingInvite({
+        id: 'invite_ravi',
+        email: 'ravi.shah@acme.dev',
+        role: 'admin',
+        invitedBy,
+      }),
+      pendingInvite({
+        id: 'invite_kim',
+        email: 'kim.ortiz@acme.dev',
+        invitedBy,
+      }),
+    ]);
+    showing();
+    const dialog = await askToSuspendMaya();
+
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke ravi.shah@acme.dev' }),
+    );
+    expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke kim.ortiz@acme.dev' }),
+    );
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    );
+
+    expect(endAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        revoke: {
+          tokens: [],
+          invites: [expect.objectContaining({ id: 'invite_kim' })],
+        },
+        keep: new Set(['invite_ravi']),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('says which invite still works once the member is suspended, and tries it again', async () => {
+    const sent = pendingInvite({
+      invitedBy: { id: 'user_3', name: 'Maya Chen', image: null },
+    });
+    invites.mockReturnValue([sent]);
+    answering({ invites: [sent] });
+    showing();
+    const dialog = await askToSuspendMaya();
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke jordan.lee@acme.dev' }),
+    );
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    );
+
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      'Maya Chen is suspended, but the invite to jordan.lee@acme.dev still works. Try again.',
+    );
+
+    answering({});
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Revoke 1 invite' }),
+    );
+
+    expect(endAccess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changed: true,
+        revoke: { tokens: [], invites: [sent] },
+      }),
+      expect.anything(),
     );
   });
 
@@ -619,9 +747,7 @@ describe('WorkspaceMembers', () => {
     showing();
     const dialog = await askToSuspendMaya();
 
-    expect(
-      dialog.getByText('Sorry, the tokens couldn’t be checked.'),
-    ).toBeInTheDocument();
+    expect(dialog.getByText('Couldn’t check tokens.')).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
 
     await userEvent.click(dialog.getByRole('button', { name: 'Check again' }));
@@ -633,7 +759,7 @@ describe('WorkspaceMembers', () => {
     tokens.mockReturnValue([token('terraform')]);
     answering({
       tokens: [token('terraform')],
-      unread: { tokens: true, trusts: false },
+      unread: { tokens: true, trusts: false, invites: false },
     });
     showing();
     const dialog = await askToSuspendMaya();
@@ -653,8 +779,11 @@ describe('WorkspaceMembers', () => {
     expect(endAccess).toHaveBeenLastCalledWith(
       expect.objectContaining({
         changed: true,
-        revoke: [],
-        unrevoked: [expect.objectContaining({ id: 'token_terraform' })],
+        revoke: { tokens: [], invites: [] },
+        unrevoked: {
+          tokens: [expect.objectContaining({ id: 'token_terraform' })],
+          invites: [],
+        },
       }),
       expect.anything(),
     );
@@ -682,8 +811,8 @@ describe('WorkspaceMembers', () => {
   });
 
   it.each([
-    ['owner', 'only another owner can give you your role back.'],
-    ['admin', 'only another admin or an owner can give you your role back.'],
+    ['owner', 'Only another owner can restore your role.'],
+    ['admin', 'Only another admin or an owner can restore your role.'],
   ])('tells an %s who lowers their own role that %s', async (role, back) => {
     members.mockReturnValue([
       member({ role, assignableRoles: ['member'], mayLeave: true }),
@@ -693,7 +822,7 @@ describe('WorkspaceMembers', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(dialog).toHaveTextContent(
-      `You can no longer change the workspace’s configuration, and ${back} Tokens and OIDC trusts you created keep working, and invitations you sent stop.`,
+      `You’ll lose permission to change workspace settings. Questions waiting for you in teams you’re not on go to those teams. ${back} Your tokens, OIDC trusts and invites remain active.`,
     );
     expect(changeRole).not.toHaveBeenCalled();
     await userEvent.click(
@@ -707,12 +836,15 @@ describe('WorkspaceMembers', () => {
   });
 
   it.each([
-    ['owner', 'another owner can let you back in. Tokens and OIDC trusts'],
+    [
+      'owner',
+      'Another owner can restore your access. Your tokens, OIDC trusts and invites',
+    ],
     [
       'admin',
-      'an admin or an owner can let you back in. Tokens and OIDC trusts',
+      'An admin or owner can restore your access. Your tokens, OIDC trusts and invites',
     ],
-    ['member', 'an admin or an owner can let you back in.Cancel'],
+    ['member', 'An admin or owner can restore your access.Cancel'],
   ])('tells a leaving %s that %s', async (role, told) => {
     members.mockReturnValue([member({ role, mayLeave: true })]);
     showing();
@@ -810,7 +942,7 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(
-      screen.getByRole('heading', { name: /Suspended\s*1/ }),
+      screen.getByRole('heading', { name: 'Suspended' }),
     ).toBeInTheDocument();
     expect(within(suspendedList()).getByText('Maya Chen')).toBeInTheDocument();
     expect(
@@ -950,10 +1082,10 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the members' }),
+      screen.getByRole('status', { name: 'Loading members' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('status', { name: 'Loading the pending invites' }),
+      screen.queryByRole('status', { name: 'Loading pending invites' }),
     ).toBeNull();
   });
 
@@ -963,7 +1095,7 @@ describe('WorkspaceMembers', () => {
     showing();
 
     expect(within(membersList()).getByRole('alert')).toHaveTextContent(
-      'Members could not be loaded.',
+      'Couldn’t load members.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

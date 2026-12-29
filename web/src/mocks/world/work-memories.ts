@@ -57,6 +57,7 @@ const proposal = (
     acceptedBy: null,
     closedBy: null,
     settledAt: null,
+    ending: null,
     harness: 'claude-code',
     steps: [],
     notes: [],
@@ -85,6 +86,7 @@ const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
         repository: GONE.repository,
         paths: GONE.paths,
         state: 'merged',
+        ending: 'merged',
         pullRequest: {
           url: `${HANDBOOK_PULL}41`,
           state: 'merged',
@@ -118,6 +120,7 @@ const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
           state: 'closed',
           held: false,
         },
+        ending: 'dismissed',
         closedBy: { id: MAYA.id, name: MAYA.name, image: MAYA.image },
       }),
     ],

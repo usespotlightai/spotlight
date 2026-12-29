@@ -73,7 +73,7 @@ export class ServerForwardController {
 
     if (!forward) {
       throw new NotFoundException(
-        `No task ${asked.task} that you may forward a server from.`,
+        `Can’t forward a port for task ${asked.task}. The task may not exist or you may not have access.`,
       );
     }
 

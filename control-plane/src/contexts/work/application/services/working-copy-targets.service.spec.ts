@@ -9,6 +9,7 @@ import { WorkingCopyTargets } from '@work/application/services/working-copy-targ
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { describe, expect, it } from 'vitest';
 
 const HERE = WorkspaceId.of('ws_1');
@@ -31,7 +32,12 @@ const targetsWhere = ({
     { workspaceOf: async () => HERE, teamOf },
     partial<ChatRepository>({
       find: async () =>
-        partial<Chat>({ startedBy: ADA, teamId: TEAM, workspaceId: HERE }),
+        partial<Chat>({
+          startedBy: ADA,
+          scope: ChatScope.private(),
+          teamId: TEAM,
+          workspaceId: HERE,
+        }),
     }),
     workAccessSeeing(() => sees, { onTeam: () => acts }),
   );

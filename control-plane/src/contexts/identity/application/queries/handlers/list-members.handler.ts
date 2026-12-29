@@ -50,6 +50,7 @@ export class ListMembersHandler implements QueryHandlerPort<
         assignableRoles: workspace
           .assignableRolesFor(UserId.of(member.id), viewer)
           .map((role) => role.value),
+        suspendedAt: member.suspendedAt?.toISOString() ?? null,
       }));
     } catch (error) {
       rethrowAsApplicationError(error);

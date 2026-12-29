@@ -348,6 +348,7 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
       stationId: StationId.of('station_build'),
       at: AT,
       by: 'person' as const,
+      revert: false,
     });
     const held = ids
       .slice(1, 200)
@@ -440,6 +441,7 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
         stationId: StationId.of('station_build'),
         at: AT,
         by: 'person' as const,
+        revert: false,
       },
       surfaces: true,
     });
@@ -468,5 +470,19 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
       ['p_2', 'run_build'],
       ['p_3', 'run_build'],
     ]);
+  });
+
+  it('attributes no line after the one it is at once the process stops, and leaves the others on the queue', async () => {
+    const stopping = new AbortController();
+    const { service, done, read } = twoLines(() => {
+      stopping.abort();
+      return null;
+    });
+
+    await service.processDue(stopping.signal);
+    expect([done, read()]).toEqual([['p_1', 'p_2'], 1]);
+
+    await service.processDue();
+    expect(done).toEqual(['p_1', 'p_2', 'q_1']);
   });
 });

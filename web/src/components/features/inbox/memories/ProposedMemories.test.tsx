@@ -52,6 +52,7 @@ const memory = (over: Partial<ProposedMemory>): ProposedMemory => ({
   acceptedBy: null,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -78,8 +79,15 @@ const RUN_TITLE = 'Add retries to the billing webhook';
 const showing = (
   memories: ProposedMemory[],
   failures: MemoryDraftFailureResponseDto[] = [],
+  mayDecide = true,
 ) => {
-  reviewState.data = { taskId: 'task_1', runId: 'run_1', memories, failures };
+  reviewState.data = {
+    taskId: 'task_1',
+    runId: 'run_1',
+    memories,
+    failures,
+    mayDecide,
+  };
   return render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
     wrapper: MemoryRouter,
   });
@@ -109,6 +117,56 @@ describe('ProposedMemories', () => {
     expect(screen.getByText('The code no longer does this.')).toBeVisible();
   });
 
+  it.each([
+    ['Dismiss memory 1', {}],
+    ['Remember memory 1', {}],
+    ['Forget memory 1', { forgets: { key: 'retries', reason: 'Gone.' } }],
+    ['Dismiss memory 1', { state: 'opened' }],
+  ] as const)(
+    'tells a person who is not on the team why they cannot decide: %s (%j)',
+    (name, over) => {
+      showing([memory(over)], [], false);
+
+      expect(
+        screen.getByRole('button', {
+          name,
+          description:
+            /Only members of the team and workspace admins can decide on its memories\.$/,
+        }),
+      ).toBeDisabled();
+    },
+  );
+
+  it('lets them decide where an older server does not say whether they may', () => {
+    reviewState.data = {
+      taskId: 'task_1',
+      runId: 'run_1',
+      memories: [memory({})],
+      failures: [],
+    };
+    render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+      wrapper: MemoryRouter,
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Remember memory 1' }),
+    ).toBeEnabled();
+  });
+
+  it('still lets a person who is not on the team copy a memory Spotlight cannot write', () => {
+    const { draft } = memory({});
+
+    showing(
+      [memory({ state: 'accepted', draft: { ...draft, writable: false } })],
+      [],
+      false,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Copy file for memory 1' }),
+    ).toBeEnabled();
+  });
+
   it('shows the pull request that writes a memory, and still takes a dismissal', () => {
     showing([
       memory({ state: 'opened', pullRequest: PULL_REQUEST, acceptedBy: ADA }),
@@ -122,7 +180,7 @@ describe('ProposedMemories', () => {
     expect(
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Remember memory 1' }),
     ).toBeNull();
@@ -142,7 +200,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Spotlight could not write to acme/api: Repository was archived so is read-only. It tries again each hour.',
+        'Couldn’t write to acme/api. Reason: Repository was archived so is read-only. Spotlight retries hourly.',
       ),
     ).toBeVisible();
   });
@@ -165,7 +223,7 @@ describe('ProposedMemories', () => {
   it('offers nothing to copy before a person accepts it, even where Spotlight cannot write it', () => {
     showing([memory({ draft: { ...memory({}).draft, writable: false } })]);
 
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /as HCL$/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Remember memory 1' }),
@@ -185,7 +243,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Ada chose to remember it. Spotlight cannot write to its memory folder. Copy it into your configuration.',
+        'Ada chose to remember it. Spotlight can’t write to the memory folder. Copy this memory into your configuration.',
       ),
     ).toBeVisible();
     expect(
@@ -197,7 +255,7 @@ describe('ProposedMemories', () => {
     ).toBeVisible();
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Copy the file of memory 1' }),
+      screen.getByRole('button', { name: 'Copy file for memory 1' }),
     );
     expect(writeText).toHaveBeenCalledWith('Name branches after the ticket.\n');
 
@@ -299,7 +357,7 @@ describe('ProposedMemories', () => {
 
     const [card] = screen.getAllByRole('listitem');
     expect(card.querySelector('p')).toHaveTextContent(
-      /^Remember this as branch-names for the whole team, learned in /,
+      /^Save branch-names for the whole team based on /,
     );
   });
 
@@ -337,13 +395,13 @@ describe('ProposedMemories', () => {
     expect(screen.getByRole('heading', { name: 'Remembering' })).toBeVisible();
     expect(
       screen.getByText(
-        'Ada chose to remember it. Spotlight is writing it into the memory pull request.',
+        'Ada chose to remember it. Adding this change to the memory pull request.',
       ),
     ).toBeVisible();
     expect(
       screen.queryByRole('button', { name: 'Remember memory 1' }),
     ).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy file for/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeEnabled();
@@ -364,7 +422,7 @@ describe('ProposedMemories', () => {
     const [card] = screen.getAllByRole('listitem');
     expect(
       within(card).getByText(
-        'Ada chose to remember it. Spotlight could not write to acme/handbook: Repository was archived so is read-only. It tries again each hour.',
+        'Ada chose to remember it. Couldn’t write to acme/handbook. Reason: Repository was archived so is read-only. Spotlight retries hourly.',
       ),
     ).toBeVisible();
     expect(screen.queryByText(/is writing it/)).toBeNull();
@@ -382,7 +440,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByText(
-        'Ada chose to forget it. Spotlight is writing it into the memory pull request.',
+        'Ada chose to forget it. Adding this change to the memory pull request.',
       ),
     ).toBeVisible();
   });
@@ -484,7 +542,7 @@ describe('ProposedMemories', () => {
 
     expect(
       screen.getByRole('status', {
-        name: 'Loading the memories this run proposed',
+        name: 'Loading proposed memories',
       }),
     ).toBeInTheDocument();
   });

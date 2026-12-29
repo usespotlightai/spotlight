@@ -212,8 +212,7 @@ describe('the station config a run ran with', () => {
 
     expect(await stationRuns.endedRun(runId)).toMatchObject({
       runId,
-      teamId: 'team_2',
-      lineId,
+      station: { teamId: 'team_2', lineId },
       stationId,
       taskId,
       fingerprint: 'a'.repeat(64),

@@ -26,6 +26,7 @@ import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
+import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ChangeNotices } from '@platform/live/change-notices';
 import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -89,6 +90,10 @@ import {
   type AttachedSandboxesPort,
 } from '@runners/application/ports/attached-sandboxes.port';
 import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
+import {
+  CONTENT_HASH,
+  type ContentHashPort,
+} from '@runners/application/ports/content-hash.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import { EDITOR_SESSIONS } from '@runners/application/ports/editor-sessions.port';
 import { ENDED_PLATFORM_RUNNERS } from '@runners/application/ports/ended-platform-runners.port';
@@ -784,6 +789,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       SANDBOX_TUNNELS,
       TRANSACTION,
       CLOCK,
+      CONTENT_HASH,
     ],
     useFactory: (
       authenticated: SandboxesPort,
@@ -794,6 +800,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       tunnels: SandboxTunnelsPort,
       transaction: TransactionPort,
       clock: ClockPort,
+      hash: ContentHashPort,
     ) =>
       new SandboxServers(
         authenticated,
@@ -804,8 +811,10 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         tunnels,
         transaction,
         clock,
+        hash,
       ),
   },
+  { provide: CONTENT_HASH, useClass: Sha256ContentHash },
   { provide: SANDBOX_SERVERS, useExisting: SandboxServers },
   {
     provide: SandboxForwards,

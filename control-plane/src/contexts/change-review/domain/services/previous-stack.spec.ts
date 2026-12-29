@@ -262,6 +262,27 @@ describe('PreviousStack', () => {
         )[0]?.layers.map((each) => each.hunks),
       ).toEqual([[{ hunk: 'h1' }], [{ hunk: 'h2' }], [{ hunk: 'h3' }]]);
     });
+
+    it('sees the diff changed by a mode, and keeps the hunks the mode does not touch', () => {
+      const script = {
+        ...file('h1', 'run.sh', 'first'),
+        hunks: [
+          ...file('h1', 'run.sh', 'first').hunks,
+          ...file('h2', 'run.sh', 'second', 20).hunks,
+        ],
+      };
+      const plain = Diff.of([script]);
+      const executable = Diff.of([
+        { ...script, modes: { before: '100644', after: '100755' } },
+      ]);
+      const revised = PreviousStack.of(
+        snapshot({ diff: plain, facts: factsOf(plain) }),
+        { diff: executable, facts: factsOf(executable) },
+      );
+
+      expect(revised.diffUnchanged).toBe(false);
+      expect(revised.addedHunks).toEqual(['h1']);
+    });
   });
 
   describe('revising new layers', () => {

@@ -111,11 +111,13 @@ const STEP_IDS: readonly StepId[] = [WHOLE_STEP, FIRST, SECOND];
 const PLANNED: PlannedCheck = {
   steps: STEP_IDS.map((id) => ({
     id,
+    startsOver: true,
     hunks: [],
     stopsOnFailure: false,
     runsSetup: false,
   })),
   layers: [FIRST, SECOND],
+  leftOut: [],
 };
 
 const went = (step: StepId, passed: boolean): CheckedStep => ({

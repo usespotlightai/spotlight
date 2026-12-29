@@ -46,22 +46,43 @@ const automatic = () => {
 
 const SEARCH = SearchId.of('search_running');
 
+// Each request joins a search of its own, so the day counts each.
+const searchOf = (request: string) => SearchId.of(`search_of_${request}`);
+
 const join = (
   request: string,
   at: Date,
   requestsPerDay = 3,
   ofSearch: (each: CandidateId) => boolean = () => false,
 ) => ({
-  searchId: SEARCH,
+  searchId: searchOf(request),
   request: CandidateId.of(request),
   at,
   requestsPerDay,
   ofSearch,
 });
 
+// As a server stores it, for the next one to read.
+const stateOf = (schedule: StationSearchSchedule) => ({
+  station: schedule.station,
+  setId: schedule.setId,
+  lastStartedAt: schedule.lastStartedAt,
+  lastSkip: schedule.lastSkip,
+  searchedTasks: schedule.searchedTasks,
+  alertPendingSince: schedule.alertPendingSince,
+  rejected: schedule.rejected,
+  rejectedAgainst: schedule.rejectedAgainst,
+  lastRejectedAt: schedule.lastRejectedAt,
+  lastImprovedAt: schedule.lastImprovedAt,
+  requests: schedule.requests,
+  pendingSteps: schedule.pendingSteps,
+  checkAfter: schedule.checkAfter,
+  version: schedule.version,
+});
+
 const joinOf = (request: string) => ({
   kind: 'join' as const,
-  searchId: SEARCH,
+  searchId: searchOf(request),
   request: CandidateId.of(request),
 });
 
@@ -370,8 +391,10 @@ describe('StationSearchSchedule', () => {
     const once = created().requested(join('a', day, 1));
     const joined = once.requested(join('b', day, 1, ofSearch));
 
-    expect(once.takesJoinOn(day, 1, ofSearch)).toBe(true);
-    expect(once.takesJoinOn(day, 1, () => false)).toBe(false);
+    expect(once.takesJoinOn(day, 1, SEARCH, ofSearch)).toBe(true);
+    expect(
+      once.takesJoinOn(day, 1, SearchId.of('search_next'), () => false),
+    ).toBe(false);
     expect(joined.requests?.counted).toEqual([CandidateId.of('a')]);
     expect(joined.pendingSteps.map((each) => each.request)).toEqual([
       CandidateId.of('a'),
@@ -382,6 +405,129 @@ describe('StationSearchSchedule', () => {
         join('c', new Date('2026-10-30T08:00:00.000Z'), 1, ofSearch),
       ).requests,
     ).toEqual({ day: '2026-10-30', counted: [CandidateId.of('c')] });
+  });
+
+  describe('two requests that join a search at the same moment', () => {
+    const day = new Date('2026-10-29T08:00:00.000Z');
+    const same = <T>(step: T) => ({ ...step, searchId: SEARCH });
+    const both = () =>
+      created()
+        .requested(same(join('a', day, 1)))
+        .requested(same(join('b', day, 1)));
+    const counted = (schedule: StationSearchSchedule) =>
+      schedule.requests?.counted.map((each) => each.value) ?? [];
+
+    it('count as one, however they end', () => {
+      expect(counted(both())).toEqual(['a']);
+      for (const [one, other] of [
+        ['a', 'b'],
+        ['b', 'a'],
+      ]) {
+        expect(
+          counted(
+            both()
+              .stepConfirmed(same(joinOf(one)))
+              .stepConfirmed(same(joinOf(other))),
+          ),
+        ).toHaveLength(1);
+        expect(
+          counted(
+            both()
+              .stepConfirmed(same(joinOf(one)))
+              .stepWithdrawn(same(joinOf(other))),
+          ),
+        ).toEqual([one]);
+        expect(
+          counted(
+            both()
+              .stepWithdrawn(same(joinOf(one)))
+              .stepConfirmed(same(joinOf(other))),
+          ),
+        ).toEqual([other]);
+        expect(
+          counted(
+            both()
+              .stepWithdrawn(same(joinOf(one)))
+              .stepWithdrawn(same(joinOf(other))),
+          ),
+        ).toEqual([]);
+      }
+    });
+
+    it('count as one while the start of that search is not confirmed yet', () => {
+      const step = { ...automatic(), searchId: SEARCH };
+      const starting = created()
+        .started({
+          ...step,
+          searched: tasks('a'),
+          inSet: tasks('a'),
+          at: day,
+          cooldownMilliseconds: 10,
+        })
+        .requested(same(join('a', day)))
+        .requested(same(join('b', day)));
+
+      expect(counted(starting)).toEqual(['a']);
+      expect(counted(starting.stepWithdrawn(same(joinOf('a'))))).toEqual(['b']);
+    });
+
+    it('count as one from then on where the release before counted both, whichever comes to an end first, and the schedule loads again', () => {
+      const both = StationSearchSchedule.rehydrate({
+        ...stateOf(
+          created()
+            .requested(same(join('a', day)))
+            .requested(same(join('b', day))),
+        ),
+        requests: {
+          day: '2026-10-29',
+          counted: [CandidateId.of('a'), CandidateId.of('b')],
+        },
+      });
+
+      expect(counted(both)).toEqual(['a', 'b']);
+      for (const [one, other] of [
+        ['a', 'b'],
+        ['b', 'a'],
+      ]) {
+        const confirmed = both.stepConfirmed(same(joinOf(one)));
+        const withdrawn = both.stepWithdrawn(same(joinOf(one)));
+
+        expect(counted(confirmed)).toEqual([one]);
+        expect(counted(withdrawn)).toEqual([other]);
+        for (const each of [confirmed, withdrawn]) {
+          expect(
+            counted(StationSearchSchedule.rehydrate(stateOf(each))),
+          ).toEqual(counted(each));
+        }
+      }
+    });
+
+    it('count again on the next day', () => {
+      const next = new Date('2026-10-30T00:00:00.000Z');
+
+      expect(both().takesJoinOn(day, 1, SEARCH, () => false)).toBe(true);
+      expect(counted(both().requested(same(join('c', next, 1))))).toEqual([
+        'c',
+      ]);
+    });
+
+    it('count as two when they join two searches', () => {
+      const two = created()
+        .requested(join('a', day, 2))
+        .requested(join('b', day, 2));
+
+      expect(counted(two)).toEqual(['a', 'b']);
+      expect(counted(two.stepWithdrawn(joinOf('a')))).toEqual(['b']);
+    });
+
+    it('do not take over the count of a request that leaves another search', () => {
+      const three = both()
+        .stepConfirmed(same(joinOf('a')))
+        .requested(join('c', day, 2));
+
+      expect(counted(three)).toEqual(['a', 'c']);
+      expect(counted(three.stepWithdrawn(joinOf('c')))).toEqual(['a']);
+    });
   });
 
   it('takes no request for a search that only proposes a change for a canary (DOP-12)', () => {
@@ -533,7 +679,7 @@ describe('StationSearchSchedule', () => {
     expect(withdrawn.alertPendingSince).toEqual(later(3));
     expect(withdrawn.lastStartedAt).toBeNull();
     expect(withdrawn.searchedTasks).toEqual([]);
-    expect(withdrawn.checkAfter).toEqual(later(3));
+    expect(withdrawn.checkAfter).toEqual(later(1));
     expect(withdrawn.pendingSteps).toEqual([]);
   });
 
@@ -558,6 +704,21 @@ describe('StationSearchSchedule', () => {
       searchedTasks: [],
       pendingSteps: [],
     });
+  });
+
+  it('is due again once a start is withdrawn, also when a look since then made it wait for the period of that start', () => {
+    const start = { ...automatic(), searched: tasks('a'), inSet: tasks('a') };
+    const waiting = created()
+      .started({ ...start, at: later(2), cooldownMilliseconds: 100 })
+      .postponed(later(702));
+    const withdrawn = waiting.stepWithdrawn({
+      kind: 'start',
+      searchId: start.searchId,
+      request: null,
+    });
+
+    expect(withdrawn.lastStartedAt).toBeNull();
+    expect(withdrawn.isDue(later(3))).toBe(true);
   });
 
   it('keeps a later start when an earlier start is withdrawn, and undoes a step once', () => {

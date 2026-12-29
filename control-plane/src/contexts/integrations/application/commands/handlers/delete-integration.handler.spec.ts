@@ -120,6 +120,21 @@ describe('DeleteIntegrationHandler', () => {
     expect(repository.save).not.toHaveBeenCalled();
   });
 
+  it('keeps an integration that an agent may use as a whole', async () => {
+    const { remove, repository } = deleting({
+      enabled: ToolUses.of([
+        { tool: storedAt(3).integration, by: 'the agent juno' },
+      ]),
+    });
+
+    expect(await remove()).toEqual({
+      outcome: 'in-use',
+      reason:
+        'Integration linear would stop offering tools in use. Tools in use: linear (used by the agent juno)',
+    });
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   it('deletes the requested version', async () => {
     const { remove, repository } = deleting();
 

@@ -34,6 +34,7 @@ const reading = (
       installUrl: vi.fn(async () =>
         over.installUrl === undefined ? INSTALL : over.installUrl,
       ),
+      slug: async () => null,
     } satisfies GitHubAppPort,
   );
 

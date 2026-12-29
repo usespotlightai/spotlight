@@ -166,17 +166,27 @@ export class Notice extends EventRecorder {
     );
   }
 
+  // What an agent asks comes from a chat of its team, so only who reads those chats sees it.
+  private static comesFromTeamChat(form: NoticeForm): boolean {
+    return form === 'asked';
+  }
+
   // A person's inbox shows a team notice addressed to them, or to the team, of a team they see, and a notice about the whole workspace to its owners and admins.
   static shownTo(input: {
+    readonly form: NoticeForm;
     readonly teamId: string | null;
     readonly addressee: UserId | null;
     readonly person: UserId;
     readonly teamsSeen: ReadonlySet<string>;
+    readonly teamsJoined: Pick<ReadonlySet<string>, 'has'>;
     readonly isAdmin: boolean;
   }): boolean {
     return input.teamId === null
       ? input.isAdmin
-      : input.teamsSeen.has(input.teamId) &&
+      : (Notice.comesFromTeamChat(input.form)
+          ? input.teamsJoined
+          : input.teamsSeen
+        ).has(input.teamId) &&
           Notice.addressedTo(input.addressee, input.person);
   }
 
@@ -206,8 +216,24 @@ export class Notice extends EventRecorder {
     );
   }
 
-  static unread(resolvedAt: Date | null): boolean {
-    return resolvedAt === null;
+  // What a team was told before a person joined is not new to them, though it can still be open. What names them always is.
+  static unread(input: {
+    readonly resolvedAt: Date | null;
+    readonly teamId: string | null;
+    readonly addressee: UserId | null;
+    readonly raisedAt: Date;
+    // And since when.
+    readonly teamsJoined: ReadonlyMap<string, Date>;
+  }): boolean {
+    const joinedAt =
+      input.teamId === null ? undefined : input.teamsJoined.get(input.teamId);
+
+    return (
+      input.resolvedAt === null &&
+      (input.addressee !== null ||
+        joinedAt === undefined ||
+        input.raisedAt >= joinedAt)
+    );
   }
 
   static rehydrate(state: NoticeState): Notice {
@@ -308,11 +334,18 @@ export class Notice extends EventRecorder {
     return Notice.addressedTo(this.state.addressee, person);
   }
 
+  readBy(standing: NoticeStanding): boolean {
+    return (
+      !Notice.comesFromTeamChat(this.state.form) ||
+      (standing.kind === 'team' && standing.team.readsTeamChats)
+    );
+  }
+
   get openToTeam(): boolean {
     return (
       this.state.teamId !== null &&
       this.state.addressee === null &&
-      Notice.unread(this.state.resolvedAt)
+      this.state.resolvedAt === null
     );
   }
 

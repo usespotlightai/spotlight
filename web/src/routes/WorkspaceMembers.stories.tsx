@@ -61,11 +61,23 @@ const makeMayaAdmin: Interaction = async (screen, user) => {
   await user.keyboard('{Enter}');
 };
 
+/**
+ * A menu that has faded out gives the focus back. A play is quick enough to end
+ * the dialog's work before that. A person is not.
+ */
+const menuIsGone = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole('menu', { hidden: true }),
+    ).not.toBeInTheDocument(),
+  );
+
 const askToSuspend: Interaction = async (screen, user) => {
   await user.click(
     await screen.findByRole('button', { name: 'Actions for Tom Becker' }),
   );
   await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+  await menuIsGone();
 };
 
 const suspend: Interaction = async (screen, user) => {
@@ -158,7 +170,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the members' }),
+      await canvas.findByRole('status', { name: 'Loading members' }),
     ).toBeVisible();
   },
 };
@@ -168,10 +180,10 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Members could not be loaded.'),
+      await canvas.findByText('Couldn’t load members.'),
     ).toBeVisible();
     await expect(
-      canvas.getByText('Pending invites could not be loaded.'),
+      canvas.getByText('Couldn’t load pending invites.'),
     ).toBeVisible();
   },
 };
@@ -181,7 +193,7 @@ export const ForAMember: Story = {
   args: { account: 'member' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Choose an item in the list to open it.'),
+      await canvas.findByText('Select an item to open it.'),
     ).toBeVisible();
     await expect(canvas.queryByText('Tom Becker')).toBeNull();
   },
@@ -286,8 +298,8 @@ export const ChangingARoleFails: Story = {
     await showsFailure();
     await waitFor(() =>
       expect(
-        within(rowOf(canvas.getByText('Maya Chen'))).getByText('Member'),
-      ).toBeVisible(),
+        within(rowOf(canvas.getByText('Maya Chen'))).queryByText('Admin'),
+      ).toBeNull(),
     );
   },
 };
@@ -328,6 +340,52 @@ export const ConfirmingASuspensionWithTokens: Story = {
     await waitFor(() =>
       expect(dialog.getByText('infra-nightly')).toBeVisible(),
     );
+  },
+};
+
+export const SuspendingSomebodyWhoInvitedAnAdmin: Story = {
+  beforeEach: () => {
+    for (const each of membersWorld().invites) {
+      if (each.role === 'admin') {
+        each.invitedBy = { id: TOM.id, name: TOM.name, image: TOM.image };
+      }
+    }
+  },
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await expect(
+      await dialog.findByRole('checkbox', {
+        name: 'Revoke alex.morgan@acme.dev',
+      }),
+    ).toBeChecked();
+    await expect(
+      dialog.getByRole('checkbox', {
+        name: 'Revoke dana.wright@contractors.io',
+      }),
+    ).not.toBeChecked();
+    await expect(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    ).toBeEnabled();
+  },
+};
+
+export const RevokingAnInviteWhileSuspending: Story = {
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await userEvent.click(
+      await dialog.findByRole('checkbox', {
+        name: 'Revoke dana.wright@contractors.io',
+      }),
+    );
+    await expect(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 invite' }),
+    ).toBeEnabled();
   },
 };
 
@@ -420,7 +478,9 @@ export const LoweringYourOwnRole: Story = {
       name: 'Make yourself a member?',
     });
     await waitFor(() => expect(dialog).toBeVisible());
-    await expect(dialog).toHaveTextContent('only another owner can');
+    await expect(dialog).toHaveTextContent(
+      'Only another owner can restore your role.',
+    );
   },
 };
 
@@ -436,10 +496,7 @@ export const TokensThatCannotBeChecked: Story = {
       await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
     );
     await waitFor(
-      () =>
-        expect(
-          dialog.getByText('Sorry, the tokens couldn’t be checked.'),
-        ).toBeVisible(),
+      () => expect(dialog.getByText('Couldn’t check tokens.')).toBeVisible(),
       { timeout: 10_000 },
     );
     await expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
@@ -456,7 +513,7 @@ export const SuspendingSomebodyWithTokens: Story = {
       ).findByRole('button', { name: 'Suspend and revoke 2 tokens' }),
     );
     await expect(
-      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+      await canvas.findByRole('heading', { name: 'Suspended' }),
     ).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await expect(
@@ -469,7 +526,7 @@ export const ASuspendedMember: Story = {
   play: async ({ canvas, userEvent }) => {
     await suspend(screen, userEvent);
     await expect(
-      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+      await canvas.findByRole('heading', { name: 'Suspended' }),
     ).toBeVisible();
     await expect(
       within(canvas.getByRole('list', { name: 'Suspended' })).getByText(
@@ -543,8 +600,10 @@ export const RevokingAnInvite: Story = {
       expect(canvas.queryByText('jordan.lee@acme.dev')).toBeNull(),
     );
     await expect(
-      canvas.getByRole('heading', { name: /^Pending invites\s*3/ }),
-    ).toBeVisible();
+      within(
+        canvas.getByRole('list', { name: 'Pending invites' }),
+      ).getAllByRole('listitem'),
+    ).toHaveLength(3);
   },
 };
 
@@ -585,7 +644,7 @@ export const InvitingIsNoLongerAllowed: Story = {
 
     await expect(
       await screen.findByText(
-        'Sorry, you can no longer invite people to this workspace.',
+        'You no longer have permission to invite people to this workspace.',
       ),
     ).toBeVisible();
     await expect(
@@ -671,7 +730,7 @@ export const TooManyAddresses: Story = {
     );
 
     await expect(within(dialog).getByRole('alert')).toHaveTextContent(
-      'Sorry, the list has 51 addresses. Please invite at most 50 at once.',
+      'You entered 51 addresses. You can invite up to 50 people at a time.',
     );
     await expect(
       within(dialog).getByRole('button', { name: 'Send invites' }),

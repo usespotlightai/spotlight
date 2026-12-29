@@ -230,6 +230,26 @@ describe('the runner of a push diff', () => {
     return diff;
   };
 
+  it('reads on for the newer push once its commit is pushed back, and the diff is of that push', async () => {
+    const diffId = await aWaitingDiff();
+    const runner = await eventually(claim);
+    const later = new Date(Date.now() + 60_000);
+    const push = {
+      head: sha('b'),
+      baseTip: sha('c'),
+      pushedBy: Pusher.of('hubot'),
+      pushedAt: later,
+    };
+
+    await diffs().save((await stored(diffId)).pushedAgain(push, later));
+
+    const again = await stored(diffId);
+
+    expect(again.push).toEqual(push);
+    expect(again.recordedAt).toEqual(later);
+    expect((await renewedBy(runner, diffId)).status).toBe(200);
+  });
+
   const passedOn: Readonly<Record<string, (diffId: string) => Promise<void>>> =
     {
       'another runner claims the diff': async () => {

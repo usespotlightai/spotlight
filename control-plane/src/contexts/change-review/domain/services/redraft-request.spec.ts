@@ -103,7 +103,11 @@ const checkOf = (built = stack(), output = TYPE_ERROR) =>
     .claimedFor(CHECKER, RunnerOffer.none(), NOW)
     .recordResult(
       CHECKER,
-      { steps: built.checkSteps(built.entries()), layers: built.layers() },
+      {
+        steps: built.checkSteps(built.entries()),
+        layers: built.layers(),
+        leftOut: [],
+      },
       [
         { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 },
         {

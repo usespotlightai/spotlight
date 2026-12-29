@@ -8,6 +8,11 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import {
+  BUSY_MESSAGE,
+  RETRY_AFTER_SECONDS,
+  reportExhaustedConnections,
+} from '@platform/http/exhausted-connections';
 import { httpExceptionOf } from '@platform/http/filters/application-error.filter';
 import { loggablePath } from '@platform/http/loggable-path';
 import { noteRefusal } from '@platform/http/refusal';
@@ -40,16 +45,6 @@ import {
 
 const SERVER_ERROR: number = HttpStatus.INTERNAL_SERVER_ERROR;
 
-const RETRY_AFTER_SECONDS = '5';
-
-const CONNECTIONS_REFUSED_METRIC = 'spotlight_db_connection_refused_total';
-
-class DatabaseConnectionsExhausted extends Error {
-  constructor(readonly cause: unknown) {
-    super('The database refused a connection');
-  }
-}
-
 type LoggableRequest = {
   method?: string;
   url?: string;
@@ -64,7 +59,7 @@ const problemOf = (exception: unknown): Problem => {
   if (connectionsExhausted(exception)) {
     return ProblemException.withStatus(
       HttpStatus.SERVICE_UNAVAILABLE,
-      'The service is busy. Please retry shortly.',
+      BUSY_MESSAGE,
     ).problem;
   }
 
@@ -79,7 +74,7 @@ const problemOf = (exception: unknown): Problem => {
 
   return ProblemException.withStatus(
     HttpStatus.INTERNAL_SERVER_ERROR,
-    'The server failed with an unexpected error.',
+    'Unexpected server error.',
   ).problem;
 };
 
@@ -101,13 +96,14 @@ export class ProblemFilter implements ExceptionFilter {
     const refused = connectionsExhausted(exception);
 
     if (refused) {
-      this.telemetry.count(CONNECTIONS_REFUSED_METRIC);
-      this.reports.report(new DatabaseConnectionsExhausted(exception), {
-        source: 'db.pool_exhausted',
-      });
-      this.logger.error(
-        { err: exception, context: ProblemFilter.name },
-        'Refused a database connection',
+      reportExhaustedConnections(
+        {
+          telemetry: this.telemetry,
+          reports: this.reports,
+          logger: this.logger,
+        },
+        exception,
+        ProblemFilter.name,
       );
     } else if (problem.status >= SERVER_ERROR) {
       if (!(exception instanceof ApplicationError)) {

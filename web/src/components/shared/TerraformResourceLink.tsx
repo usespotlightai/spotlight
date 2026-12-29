@@ -3,7 +3,7 @@ import { DOCS_URL } from '@/lib/docs';
 const DOCS = `${DOCS_URL}/docs/reference/terraform`;
 
 type TerraformResourceLinkProps = {
-  resource: 'secret' | 'skill' | 'memories';
+  resource: 'integration' | 'secret' | 'skill' | 'memories';
 };
 
 export function TerraformResourceLink({

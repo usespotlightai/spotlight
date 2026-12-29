@@ -141,6 +141,25 @@ describe('acting on a task’s inbox item', () => {
     );
   });
 
+  it('reads a part again when something new comes on it while the item is open, and only once', async () => {
+    const asking = (over: Partial<InboxPart> = {}) =>
+      itemWith([part('request_1', over)]);
+    const { rerender } = renderHook(
+      ({ item }: { item: InboxItemView }) => useMarkReadOnView(SLUG, item),
+      { wrapper, initialProps: { item: asking() } },
+    );
+    const later = { at: '2026-11-27T10:00:00.000Z' };
+
+    rerender({ item: asking() });
+    rerender({ item: asking({ unread: false }) });
+    rerender({ item: asking(later) });
+    rerender({ item: asking(later) });
+
+    await waitFor(() =>
+      expect(api.markInboxRequestRead).toHaveBeenCalledTimes(2),
+    );
+  });
+
   it('reads nothing when nothing on it is new for the person', () => {
     renderHook(
       () =>

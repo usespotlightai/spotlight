@@ -289,6 +289,13 @@ export class ReplaySet extends EventRecorder {
     return this.state.entries.some((each) => each.runId.equals(run));
   }
 
+  holdsSameRunsAs(other: ReplaySet): boolean {
+    return (
+      this.state.entries.length === other.state.entries.length &&
+      other.state.entries.every((each) => this.includes(each.runId))
+    );
+  }
+
   isAtStation(stationId: StationId): boolean {
     return this.state.station.stationId.equals(stationId);
   }
@@ -382,6 +389,7 @@ export class ReplaySet extends EventRecorder {
         this.workspaceId,
         this.state.station.lineId,
         this.state.station.stationId,
+        entries.length !== this.state.entries.length,
       ),
     );
 
@@ -441,6 +449,7 @@ export class ReplaySet extends EventRecorder {
         this.workspaceId,
         this.state.station.lineId,
         this.state.station.stationId,
+        true,
       ),
     );
 

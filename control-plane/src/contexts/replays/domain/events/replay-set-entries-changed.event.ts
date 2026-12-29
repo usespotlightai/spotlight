@@ -13,5 +13,7 @@ export class ReplaySetEntriesChanged implements DomainEvent {
     // The set's line and station; null on events recorded before they were kept.
     readonly lineId: LineId | null,
     readonly stationId: StationId | null,
+    // Whether it holds more or fewer runs than before, rather than others in their place; null on events recorded before it was kept.
+    readonly sizeChanged: boolean | null,
   ) {}
 }

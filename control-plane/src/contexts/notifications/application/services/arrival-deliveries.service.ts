@@ -4,22 +4,22 @@ import type { InboxLinksPort } from '@notifications/application/ports/inbox-link
 import type { NotificationStreamPort } from '@notifications/application/ports/notification-stream.port';
 import type { WebPushPort } from '@notifications/application/ports/web-push.port';
 import { NotificationText } from '@notifications/application/services/notification-text';
+import type { PushReceipts } from '@notifications/application/services/push-receipts.service';
 import type { PushSubscription } from '@notifications/domain/aggregates/push-subscription.aggregate';
 import { PushSubscriptionVersionConflictError } from '@notifications/domain/exceptions/push-subscription-version-conflict.error';
 import type { PushSubscriptionRepository } from '@notifications/domain/repositories/push-subscription.repository';
+import { ArrivalStanding } from '@notifications/domain/services/arrival-standing';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { MemberInboxesPort } from '@work/application/ports/member-inboxes.port';
 
 export interface ArrivedItem {
   readonly workspaceId: string;
   readonly personId: string;
   readonly itemId: string;
   readonly itemKind: 'task' | 'notice';
-  readonly title: string;
-  readonly summary: string | null;
-  readonly askedAt: string;
 }
 
 export class ArrivalDeliveries {
@@ -27,6 +27,8 @@ export class ArrivalDeliveries {
     private readonly stream: NotificationStreamPort,
     private readonly push: WebPushPort,
     private readonly subscriptions: PushSubscriptionRepository,
+    private readonly receipts: PushReceipts,
+    private readonly inboxes: MemberInboxesPort,
     private readonly workspaces: WorkspaceReaderPort,
     private readonly links: InboxLinksPort,
     private readonly logger: LoggerPort,
@@ -45,9 +47,7 @@ export class ArrivalDeliveries {
       return;
     }
 
-    const subscriptions = await this.servedSubscriptionsOf(item.personId);
-
-    if (subscriptions.length === 0) {
+    if ((await this.servedSubscriptionsOf(item.personId)).length === 0) {
       return;
     }
 
@@ -57,6 +57,10 @@ export class ArrivalDeliveries {
       return;
     }
 
+    // Read again, since somebody else may have taken a browser over meanwhile.
+    const subscriptions = await this.receipts.without(
+      await this.servedSubscriptionsOf(item.personId),
+    );
     const payload = JSON.stringify(notification);
     const outcomes = await Promise.allSettled(
       subscriptions.map((each) => this.pushedTo(each, payload, item.personId)),
@@ -73,6 +77,9 @@ export class ArrivalDeliveries {
     }
 
     if (failures.length > 0) {
+      await this.receipts.keep(
+        subscriptions.filter((_, at) => outcomes[at]?.status === 'fulfilled'),
+      );
       throw new AggregateError(failures, 'Pushes to some browsers failed');
     }
   }
@@ -135,13 +142,25 @@ export class ArrivalDeliveries {
   private async notificationOf(
     item: ArrivedItem,
   ): Promise<NotificationDto | null> {
+    // What it says now, not when it arrived: a title may have been corrected since.
+    const inboxed = await this.inboxes.itemOf({
+      workspaceId: item.workspaceId,
+      personId: item.personId,
+      kind: item.itemKind,
+      id: item.itemId,
+    });
+
+    if (!inboxed || !ArrivalStanding.asks(inboxed)) {
+      return null;
+    }
+
     const slug = await this.workspaces.slugOf(WorkspaceId.of(item.workspaceId));
 
     if (!nonEmpty(slug)) {
       return null;
     }
 
-    const text = NotificationText.of(item.title, item.summary);
+    const text = NotificationText.of(inboxed.title, inboxed.summary);
 
     return {
       id: item.itemId,
@@ -149,7 +168,7 @@ export class ArrivalDeliveries {
       title: text.title,
       body: text.body,
       path: this.links.pathTo(slug, item.itemKind, item.itemId),
-      at: item.askedAt,
+      at: inboxed.toldAt.toISOString(),
     };
   }
 }

@@ -89,7 +89,7 @@ describe('AuthorizeDevice', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('WDJB-MJHT')).toBeInTheDocument();
     expect(
-      screen.getByText(/The CLI acts as ada@example.com in every workspace/),
+      screen.getByText(/The CLI can act as ada@example.com in every workspace/),
     ).toBeInTheDocument();
   });
 
@@ -145,8 +145,8 @@ describe('AuthorizeDevice', () => {
   });
 
   it.each([
-    ['approved', 'Spotlight CLI is logged in'],
-    ['denied', 'Login denied'],
+    ['approved', 'Spotlight CLI is signed in'],
+    ['denied', 'Sign-in denied'],
   ])('says a code that is %s is decided', (decided, heading) => {
     device.mockReturnValue(status(decided));
     showing();

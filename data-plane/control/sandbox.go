@@ -79,7 +79,7 @@ func (s *Sandbox) HoldArchiveLease(ctx context.Context, runID string, attempt in
 		Attempt int `json:"attempt"`
 	}{Attempt: attempt}
 
-	if err := s.client.do(ctx, http.MethodPut, s.archiveLeasePath(runID), lease, nil); err != nil {
+	if err := s.client.renew(ctx, http.MethodPut, s.archiveLeasePath(runID), lease, nil); err != nil {
 		return fmt.Errorf("hold the sandbox for the archive: %w", err)
 	}
 

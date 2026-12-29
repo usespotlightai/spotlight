@@ -1,6 +1,7 @@
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookTaskNotes } from '@integrations/infrastructure/acl/hook-task-notes.adapter';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -9,6 +10,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 class TaskGoneError extends DomainError {
   readonly kind = 'not-found' as const;
+}
+
+class BusyError extends ApplicationError {
+  readonly kind = 'unavailable' as const;
 }
 
 const REPORT = {
@@ -48,6 +53,14 @@ describe('HookTaskNotes', () => {
     ).loopNotice(REPORT);
 
     expect(notice.kind === 'failed' && notice.failure.code).toBe('errored');
+  });
+
+  it('tries again later when Work is too busy for the notice', async () => {
+    const notice = await noticesFailingWith(
+      new BusyError('Please try again.'),
+    ).loopNotice(REPORT);
+
+    expect(notice.kind === 'failed' && notice.failure.code).toBe('unavailable');
   });
 
   it('tries again later when Work could not be reached', async () => {

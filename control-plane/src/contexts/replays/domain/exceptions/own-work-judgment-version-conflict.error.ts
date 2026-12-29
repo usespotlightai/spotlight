@@ -6,7 +6,7 @@ export class OwnWorkJudgmentVersionConflictError extends DomainError {
 
   constructor(original: RunId) {
     super(
-      `The judging of run ${original.value}'s own work changed since it was loaded. Please try again.`,
+      `The judging of run ${original.value}'s own work has changed. Try again.`,
     );
     this.name = 'OwnWorkJudgmentVersionConflictError';
   }

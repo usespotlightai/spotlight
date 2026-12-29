@@ -154,6 +154,8 @@ export interface ReadinessInput {
   readonly perIteration?: number | null;
   readonly agentless: boolean;
   readonly aim?: PatternAim | null;
+  // The set as it will be once the search starts, while another one still holds it; without it, the set as it is stored.
+  readonly refreshed?: ReplaySet | null;
 }
 
 export class CheckSearchReadiness {
@@ -179,7 +181,8 @@ export class CheckSearchReadiness {
 
   async check(input: ReadinessInput): Promise<SearchReadiness> {
     const { policy } = input;
-    const set = (await this.sets.find(input.set.id)) ?? input.set;
+    const set =
+      input.refreshed ?? (await this.sets.find(input.set.id)) ?? input.set;
     const standard = await this.healths.standardAt(set.station);
     const aim = input.aim ?? null;
     const gates = await this.gatesOf(set, standard, policy.objective, aim);
@@ -322,7 +325,11 @@ export class CheckSearchReadiness {
     const unheld = setVerdict({ ...verdictInput, calibrating: false });
 
     if (growing && !overMonth && unheld.kind === 'go') {
-      await this.calibrations.grow(set);
+      // The set may be as a refresh would leave it, not saved: the growth takes the same tasks in.
+      await this.calibrations.grow(
+        set,
+        aim && !aim.provesOnCanary ? aim.tasks : [],
+      );
     }
 
     const verdict =

@@ -153,7 +153,7 @@ export class HostController {
     if (heartbeat.outcome === 'host-in-use') {
       throw new ConflictException({
         reason: 'host-in-use',
-        message: `Host ${hostId} is in use by another pool or trust. Please stop it there, or give it its own state directory.`,
+        message: `Host ${hostId} is active in another pool or trust. Stop it there or give it a separate state directory.`,
       });
     }
 

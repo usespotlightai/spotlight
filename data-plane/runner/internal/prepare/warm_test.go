@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -30,7 +31,7 @@ func TestAWarmCheckoutIsClonedFromTheHostsMirrorAtItsDefaultBranch(t *testing.T)
 	mirrors, dir := t.TempDir(), t.TempDir()
 	mirrorOf(t, mirrors, "web")
 
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -47,7 +48,7 @@ func TestAWarmCheckoutIsClonedFromAMirrorThatAnotherUserOwns(t *testing.T) {
 	mirrorOf(t, mirrors, "web")
 	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
 
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "web", "package-lock.json")); err != nil {
@@ -62,7 +63,7 @@ func TestAWarmCheckoutKeepsTheUsersGlobalGitConfig(t *testing.T) {
 	write(t, filepath.Join(home, ".gitconfig"), "[clone]\n\tdefaultRemoteName = upstream\n")
 	t.Setenv("HOME", home)
 
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, filepath.Join(dir, "web"), "remote"); got != "upstream" {
@@ -73,7 +74,7 @@ func TestAWarmCheckoutKeepsTheUsersGlobalGitConfig(t *testing.T) {
 func TestAWarmCheckoutRefusesAMissingMirrorOrAMirrorWithNoDefaultBranch(t *testing.T) {
 	mirrors, dir := t.TempDir(), t.TempDir()
 
-	err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"})
+	err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"})
 	if err == nil || !strings.Contains(err.Error(), "no mirror of web") {
 		t.Errorf("a missing mirror gave %v", err)
 	}
@@ -81,7 +82,7 @@ func TestAWarmCheckoutRefusesAMissingMirrorOrAMirrorWithNoDefaultBranch(t *testi
 	mirror := mirrorOf(t, mirrors, "api")
 	git(t, mirror, "symbolic-ref", "HEAD", "refs/heads/gone")
 
-	err = prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "api"})
+	err = prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "api"})
 	if err == nil || !strings.Contains(err.Error(), "names no default branch") {
 		t.Errorf("a mirror with a dangling HEAD gave %v", err)
 	}
@@ -92,7 +93,7 @@ func TestAWarmCheckoutRefusesAMissingMirrorOrAMirrorWithNoDefaultBranch(t *testi
 
 func TestAWarmCheckoutRefusesAPathOutsideTheWorkspace(t *testing.T) {
 	for _, path := range []string{"../web", "a/b", ""} {
-		if err := prepare.FromMirror(context.Background(), t.TempDir(), t.TempDir(), protocol.WarmCheckout{Path: path}); err == nil {
+		if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), t.TempDir(), t.TempDir(), protocol.WarmCheckout{Path: path}); err == nil {
 			t.Errorf("the path %q was taken", path)
 		}
 	}
@@ -108,7 +109,7 @@ func TestALatestCheckoutMovesToTheMirrorsHeadAndKeepsOnlyIgnoredFiles(t *testing
 	mirror := filepath.Join(mirrors, "web.git")
 	git(t, mirrors, "clone", "--quiet", "--bare", source, mirror)
 	checkout := protocol.WarmCheckout{Path: "web"}
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, checkout); err != nil {
 		t.Fatal(err)
 	}
 	tree := filepath.Join(dir, "web")
@@ -121,14 +122,14 @@ func TestALatestCheckoutMovesToTheMirrorsHeadAndKeepsOnlyIgnoredFiles(t *testing
 	git(t, mirror, "fetch", "--quiet", source, "+refs/heads/*:refs/heads/*")
 	head := git(t, source, "rev-parse", "HEAD")
 
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, checkout); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, tree, "rev-parse", "HEAD"); got == head {
 		t.Error("a plain warm checkout moved to the mirror's head")
 	}
 
-	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+	if err := prepare.LatestFromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, checkout); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
@@ -157,7 +158,7 @@ func latestFixture(t *testing.T) (source, mirror, mirrors, dir, tree string) {
 	git(t, source, "commit", "--quiet", "-m", "one")
 	mirror = filepath.Join(mirrors, "web.git")
 	git(t, mirrors, "clone", "--quiet", "--bare", source, mirror)
-	if err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	return source, mirror, mirrors, dir, filepath.Join(dir, "web")
@@ -176,7 +177,7 @@ func TestALatestCheckoutFindsTheDefaultBranchBesideATagOfItsName(t *testing.T) {
 	git(t, mirror, "tag", "trunk")
 	head := advance(t, source, mirror, "two\n")
 
-	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.LatestFromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
@@ -199,7 +200,7 @@ func TestALatestCheckoutEndsARebaseInProgress(t *testing.T) {
 		t.Fatal("the rebase had no conflict")
 	}
 
-	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+	if err := prepare.LatestFromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(tree, ".git", "rebase-merge")); !os.IsNotExist(err) {
@@ -210,5 +211,27 @@ func TestALatestCheckoutEndsARebaseInProgress(t *testing.T) {
 	}
 	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
 		t.Errorf("the checkout is at %s, want %s", got, head)
+	}
+}
+
+func TestABaseIsMadeAgainOverFoldersThatTheirOwnerMayNotWriteTo(t *testing.T) {
+	mirrors, dir := t.TempDir(), t.TempDir()
+	mirrorOf(t, mirrors, "web")
+	web := protocol.WarmCheckout{Path: "web"}
+	if err := prepare.FromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, web); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(dir, "web", "cache")
+	write(t, filepath.Join(cache, "module"), "read only")
+	if err := os.Chmod(cache, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cache, 0o755) })
+
+	if err := prepare.LatestFromMirror(context.Background(), account.OwnerOf(nil), mirrors, dir, web); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Errorf("the folder is still there: %v", err)
 	}
 }

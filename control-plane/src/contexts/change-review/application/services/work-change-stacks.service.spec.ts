@@ -325,12 +325,17 @@ describe('WorkChangeStacks', () => {
 
     await worked.tick(new Date(NOW.getTime() + JOB_LEASE_MS + 1));
     expect(worked.stored().state).toBe('ready');
+    expect(
+      worked.generate.mock.calls.map(([request]) => request.round.attempt),
+    ).toEqual([1]);
   });
 
   it('dead-letters a job interrupted every time without requesting it again', async () => {
     let interrupted = generating();
-    for (let day = 0; day < MAX_JOB_ATTEMPTS; day += 1) {
-      interrupted = interrupted.leaseJob(new Date(NOW.getTime() + day * DAY));
+    for (let times = 0; times < MAX_JOB_ATTEMPTS; times += 1) {
+      interrupted = interrupted.leaseJob(
+        new Date(NOW.getTime() + times * JOB_LEASE_MS),
+      );
     }
     const worked = working(interrupted, () =>
       drafting(layered([['h1', 'h2']])),

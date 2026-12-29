@@ -1,5 +1,4 @@
 import {
-  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_SIZE,
   type Replayable,
   type ReplaySet,
@@ -11,6 +10,7 @@ import {
   type Originals,
   type RefreshChanges,
   oldestOfCommonest,
+  pickableRuns,
   refreshOf,
   type StationRuns,
 } from '@replays/domain/services/replay-set-refresh';
@@ -23,7 +23,7 @@ export const MOST_PATTERN_ENTRIES = REPLAY_SET_SIZE / 2;
 // How far back a search for a pattern looks for runs of its tasks.
 export const PATTERN_TASKS_PICKED_FROM = 500;
 
-// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, each asked again when the set changes, would otherwise take each other's runs out in turn.
+// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, asked for in turn, would otherwise take each other's runs out in turn.
 const PATTERN_ROOM_HELD_MS = 15 * 60 * 1_000;
 
 const lastIndexOf = <T>(
@@ -70,6 +70,49 @@ interface PatternRefresh {
   readonly at: Date;
 }
 
+// The runs of the pattern's tasks a refresh may take in, whether or not the set has room, newest first.
+const pickablePatternRuns = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+): ReturnType<typeof pickableRuns> => {
+  const wanted = new Set(input.tasks.map((each) => each.value));
+
+  return pickableRuns(
+    input.set,
+    input.newestFirst,
+    input.originals,
+    input.at,
+    input.taskCaused,
+  ).filter((each) => wanted.has(each.task));
+};
+
+// Those of the pattern's tasks with a run the set may take in, whether or not it has room.
+export const replayablePatternTasks = (
+  input: Omit<PatternRefresh, 'changes' | 'runs'>,
+): readonly TaskId[] => {
+  const replayable = new Set(
+    pickablePatternRuns(input).map((each) => each.task),
+  );
+
+  return input.tasks.filter((each) => replayable.has(each.value));
+};
+
+// Why a set holds none of a pattern's tasks: none has a run it may take in, no refresh got to take one in, or a refresh found no room.
+export type PatternTasksLack =
+  | 'unreplayable'
+  | 'not-refreshed'
+  | 'without-room';
+
+export const patternTasksLackOf = (input: {
+  readonly replayable: readonly TaskId[];
+  readonly refreshed: boolean;
+}): PatternTasksLack => {
+  if (input.replayable.length === 0) {
+    return 'unreplayable';
+  }
+
+  return input.refreshed ? 'without-room' : 'not-refreshed';
+};
+
 /**
  * A refresh that also brings in a run of each of the pattern's tasks the set
  * lacks, newest first, so its seed replays them. It makes room by leaving out
@@ -90,22 +133,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     ...changes.add.flatMap((each) => (each.taskId ? [each.taskId.value] : [])),
   ];
   const already = present.filter((each) => wanted.has(each)).length;
-  const picks = newestOfEachTask(
-    input.newestFirst.flatMap((run) =>
-      run.unreplayableReason === null &&
-      run.taskId !== null &&
-      wanted.has(run.taskId.value) &&
-      !set.wasDropped(run.runId) &&
-      originals.firstRuns.has(run.runId.value) &&
-      changes.references.has(run.runId.value) &&
-      (run.stationId?.equals(set.station.stationId) ?? false) &&
-      !input.taskCaused.has(run.taskId.value) &&
-      input.at.getTime() - run.endedAt.getTime() <= KEPT_RUN_MAX_AGE_MS
-        ? [{ run, task: run.taskId.value }]
-        : [],
-    ),
-    present,
-  )
+  const picks = newestOfEachTask(pickablePatternRuns(input), present)
     .slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already))
     .map((each) => each.run);
 
@@ -133,6 +161,43 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
   }
 
   return changes;
+};
+
+// How many refreshes ahead `takeablePatternTasks` looks. A set settles in a few, as each changes the mix of outcomes the next evens out; the limit only makes sure that it answers.
+const REFRESHES_AHEAD = 10;
+
+// Those of the pattern's tasks the set lacks that refreshes to come would bring in, with the runs known now: one after another until none changes the set, each late enough that no run the one before took in still holds its room. Real refreshes come sooner than that, so in rare cases the set settles otherwise.
+export const takeablePatternTasks = (
+  input: Omit<PatternRefresh, 'changes'>,
+): readonly TaskId[] => {
+  let { set, at, originals } = input;
+
+  for (let ahead = 0; ahead < REFRESHES_AHEAD; ahead += 1) {
+    at = new Date(at.getTime() + PATTERN_ROOM_HELD_MS);
+
+    const { add, remove, references } = withPatternTasks({
+      ...input,
+      set,
+      originals,
+      changes: refreshOf(set, input.runs, originals, at, input.taskCaused),
+      at,
+    });
+
+    if (add.length === 0 && remove.length === 0) {
+      break;
+    }
+
+    set = set.refresh({ add, remove, references }, at, SetUsers.none());
+    // Every pin was made readable by this refresh.
+    originals = { ...originals, unresolved: new Set() };
+  }
+
+  const holds = (held: ReplaySet, task: TaskId): boolean =>
+    held.entries.some((each) => each.taskId.equals(task));
+
+  return input.tasks.filter(
+    (task) => holds(set, task) && !holds(input.set, task),
+  );
 };
 
 // The refresh with these of the pattern's runs taken in, and the room made for them.

@@ -1,5 +1,7 @@
 import type { OnGitHub } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewVerdict } from '@change-review/domain/aggregates/review.aggregate';
+import type { ReviewOnCommit } from '@change-review/domain/services/review-coverage';
+import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { ReviewSide } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -39,13 +41,14 @@ export interface PostedReview {
 }
 
 export interface ReviewPostingPort {
+  headOf(target: PostingTarget): Promise<CommitSha>;
+
   submit(
-    input: PostingTarget & {
-      readonly verdict: ReviewVerdict;
-      readonly body: string;
-      readonly comments: readonly LineReviewComment[];
-      readonly onFiles: readonly FileReviewComment[];
-    },
+    input: PostingTarget &
+      ReviewOnCommit & {
+        readonly comments: readonly LineReviewComment[];
+        readonly onFiles: readonly FileReviewComment[];
+      },
   ): Promise<PostedReview>;
 
   reply(

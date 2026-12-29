@@ -2,7 +2,7 @@
   "addBlockerMenu": {
     "addBlocker": "Add blocker",
     "empty": "No other open tasks.",
-    "tooltip": "The task starts when each blocker is completed."
+    "tooltip": "This task starts once all blocking tasks are complete."
   },
   "assigneePicker": {
     "assign": "Assign",
@@ -23,11 +23,11 @@
     "completed": "Completed"
   },
   "boardSkeleton": {
-    "loading": "Loading the line"
+    "loading": "Loading line"
   },
   "completedTasksMore": {
-    "completedTasks": "The completed tasks",
-    "loading": "Loading the completed tasks"
+    "completedTasks": "Couldn’t load the completed tasks.",
+    "loading": "Loading completed tasks"
   },
   "linkedTaskRow": {
     "removeBlocker": "Remove blocker {{title}}"
@@ -47,23 +47,23 @@
     "unnamedTask": "The task",
     "namedTask": "“{{title}}”",
     "notDone": {
-      "add": "{{task}} was not added",
-      "move": "{{task}} was not moved",
+      "add": "Couldn’t add {{task}}",
+      "move": "Couldn’t move {{task}}",
       "assign": "{{task}} keeps its assignee",
-      "block": "{{task}} keeps its blocking tasks",
-      "delete": "{{task}} was not deleted"
+      "block": "{{task}} keeps its blockers",
+      "delete": "Couldn’t delete {{task}}"
     },
-    "moveConflict": "Someone else moved it first.",
-    "changeConflict": "Someone else changed it first."
+    "moveConflict": "Someone else already moved this task.",
+    "changeConflict": "Someone else already updated this task."
   },
   "selectionBar": {
     "actions": "Actions"
   },
   "sendBackDialog": {
-    "title": "Send it back to {{station}}",
-    "description": "The task leaves its station and {{station}} works on it again. The next run reads your reason.",
+    "title": "Send back to {{station}}",
+    "description": "The task returns to {{station}} for another run. The agent will see your reason.",
     "sendBack": "Send back",
-    "reasonPlaceholder": "Say what to change…",
+    "reasonPlaceholder": "Describe what needs to change…",
     "reasonLabel": "Reason"
   },
   "stationSection": {
@@ -79,28 +79,28 @@
   },
   "stopRunDialog": {
     "title": "Move \"{{title}}\" to {{station}}?",
-    "description": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. You can’t undo this.",
-    "keepRunning": "Keep it running",
+    "description": "Moving this task stops the active run. Any unpushed changes will be lost. You can’t undo this.",
+    "keepRunning": "Keep running",
     "stopRunAndMove": "Stop run and move"
   },
   "task": {
     "skips": "Skips {{skipped}}",
     "denial": {
-      "betweenWorkStations": "Only runs move it here",
-      "outOfCompleted": "A completed task stays completed",
+      "betweenWorkStations": "Only a run can move the task here",
+      "outOfCompleted": "Completed tasks stay complete",
       "onHold": "On hold for someone else",
-      "blocked": "Waits for the tasks it is blocked by"
+      "blocked": "Waits for blocking tasks to finish"
     },
-    "sendsBack": "Sends it back with a reason",
+    "sendsBack": "Sends the task back with a reason",
     "reroutes": "Reroutes this maintenance task",
     "otherTeamTask": "A task on another team",
     "blockedTitle": "Blocked",
-    "blockedDescription": "The task starts when each blocker is completed.",
+    "blockedDescription": "This task starts once all blocking tasks are complete.",
     "blockedBy": "Blocked by",
     "blockingTitle": "Blocking",
-    "blockingDescription": "Each task starts when its blockers are completed.",
+    "blockingDescription": "Each task starts once all its blockers are complete.",
     "blocks": "Blocks",
-    "changedDuringRun": "{{changed}} changed after this run started. Answering keeps the old run.",
+    "changedDuringRun": "{{changed}} changed after this run started. Replying continues the original run.",
     "configurationChanged": {
       "image": "the runner image",
       "setup": "a repository’s setup",
@@ -112,15 +112,15 @@
     "startOver": "Start over",
     "deleteTask": "Delete task",
     "deleteTitle": "Delete \"{{title}}\"?",
-    "deleteDescription": "Spotlight also deletes the station notes on this task. You can’t undo this.",
+    "deleteDescription": "This also deletes the task’s station notes. You can’t undo this.",
     "keep": "Keep it",
     "taskOptions": "Task options",
     "stopRunAndDelete": "Stop run and delete",
-    "deleteDescriptionRunning": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. Spotlight also deletes the station notes on this task. You can’t undo this."
+    "deleteDescriptionRunning": "Deleting this task stops the active run and deletes the task’s station notes. Any unpushed changes will be lost. You can’t undo this."
   },
   "taskCouldNotLoad": {
     "task": "Task",
-    "loadErrorSubject": "The task"
+    "loadErrorSubject": "Couldn’t load the task."
   },
   "taskLinkChips": {
     "blocked": "Blocked",
@@ -136,8 +136,8 @@
   "taskProposal": {
     "proposedCount_one": "This run proposed {{count}} task",
     "proposedCount_other": "This run proposed {{count}} tasks",
-    "openToDecide": "{{proposed}}, {{open}} to decide",
-    "allDecided": "{{proposed}}, all decided"
+    "openToDecide": "{{proposed}}, {{open}} pending",
+    "allDecided": "{{proposed}}, all reviewed"
   },
   "taskPullRequestLink": {
     "pullRequestInRepository": "Pull request in {{repository}}",
@@ -152,11 +152,11 @@
   "taskSkeleton": {
     "properties": "Properties",
     "activity": "Activity",
-    "loading": "Loading the task"
+    "loading": "Loading task"
   },
   "taskWrites": {
-    "unsentChanges_one": "{{count}} change not sent yet",
-    "unsentChanges_other": "{{count}} changes not sent yet"
+    "unsentChanges_one": "{{count}} unsent change",
+    "unsentChanges_other": "{{count}} unsent changes"
   },
   "stationMention": {
     "stationInLine": "<station/> in <line/>"

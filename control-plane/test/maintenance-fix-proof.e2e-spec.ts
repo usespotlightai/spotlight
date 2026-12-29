@@ -67,8 +67,10 @@ const work = partial<WorkPort>({
 const changed = new Map<string, readonly ChangedFile[]>();
 
 const fixChanges: FixChangesPort = {
-  changedIn: async (_workspaceId, pullRequest) =>
-    changed.get(pullRequest) ?? [],
+  changedIn: async (_workspaceId, pullRequest) => ({
+    files: changed.get(pullRequest) ?? [],
+    complete: true,
+  }),
 };
 
 const heads = new Map<string, string>();
@@ -111,6 +113,7 @@ const filedFix = async (): Promise<{
     stationId: StationId.of('station_build'),
     at,
     by: 'person' as const,
+    revert: false,
   });
   const fixTask = TaskId.of(randomUUID());
   const pullRequest = `https://github.com/${REPOSITORY}/pull/${Math.floor(Math.random() * 1_000_000)}`;
@@ -138,6 +141,7 @@ const filedFix = async (): Promise<{
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Make the slow fixtures fast',
+    finishedAt: null,
     pullRequests: [{ url: pullRequest, merged: false, closed: false }],
   });
 

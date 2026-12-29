@@ -16,6 +16,7 @@ import {
   USAGE_PATTERN_ID,
   WASTED_ORDER_PATTERN_ID,
   WATCHED_REMOVAL_PATTERN_ID,
+  patternViewer,
 } from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -74,6 +75,23 @@ export const CorrectionPattern: Story = opens(
   PATTERN_ID,
   'Agents read optional settings without a null check',
 );
+
+export const NotOnTheTeam: Story = {
+  name: 'Not on the team',
+  args: { pattern: PATTERN_ID },
+  beforeEach: () => {
+    patternViewer().mayChange = false;
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', {
+        name: 'Dismiss',
+        description:
+          'Only members of the team and workspace admins can dismiss its patterns.',
+      }),
+    ).toBeDisabled();
+  },
+};
 
 export const UsagePattern: Story = opens(
   'Pattern from usage',
@@ -150,7 +168,7 @@ export const Empty: Story = {
     await waitFor(() =>
       expect(
         canvas.getAllByText(
-          'No repeated correction and no usage pattern in the runs.',
+          'No recurring corrections or usage patterns found.',
         ),
       ).toHaveLength(2),
     );
@@ -162,7 +180,7 @@ export const Loading: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('status', {
-        name: /^Loading the patterns on Delivery/,
+        name: /^Loading patterns on Delivery/,
       }),
     ).toBeVisible();
   },
@@ -173,7 +191,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The patterns on Delivery could not be loaded.'),
+      await canvas.findByText('Couldn’t load the patterns on Delivery.'),
     ).toBeVisible();
   },
 };

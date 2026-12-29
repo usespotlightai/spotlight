@@ -22,7 +22,7 @@ describe('isoTimeOf', () => {
   ])('refuses %s, naming the field', (raw) => {
     expect(() => isoTimeOf('since', raw)).toThrow(BadRequestException);
     expect(() => isoTimeOf('since', raw)).toThrow(
-      'Sorry, since must be an ISO 8601 time',
+      'since must be an ISO 8601 timestamp',
     );
   });
 });

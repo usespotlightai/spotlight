@@ -150,6 +150,30 @@ describe('RunGrants', () => {
     expect(regranted.allows(SECOND, grant())).toBe(true);
   });
 
+  it('seals to another recipient once the runner gave the run back on the same attempt', () => {
+    const pinned = begun().grant(FIRST, [grant()]).recordFetch(FIRST, SIDECAR);
+
+    const back = pinned.handBack(FIRST);
+
+    expect(back.fetcher).toBeNull();
+    expect(back.recordFetch(FIRST, SHARED).fetcher).toEqual(SHARED);
+    expect(back.allows(FIRST, grant())).toBe(true);
+  });
+
+  it('hands nothing back for an attempt that is over, or one that nobody fetched for', () => {
+    const later = begun().recordFetch(SECOND, SIDECAR);
+    const lost = later.loseLease(SECOND);
+    const ended = later.end(ENDED_AT);
+
+    expect(later.handBack(FIRST)).toBe(later);
+    expect(lost.handBack(SECOND)).toBe(lost);
+    expect(ended.handBack(SECOND)).toBe(ended);
+    expect(begun().handBack(FIRST).version).toBe(0);
+    expect(() => later.handBack(RunLease.of(RunId.of('run_2'), 2))).toThrow(
+      InconsistentStateError,
+    );
+  });
+
   it('keeps a later lease when an earlier one is lost', () => {
     const later = begun().grant(SECOND, [grant()]);
 

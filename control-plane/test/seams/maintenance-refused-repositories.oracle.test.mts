@@ -245,6 +245,7 @@ oracleProperty({
                 teamId: TEAM,
                 lineId: LINE,
                 title: 'Add a team filter',
+                finishedAt: null,
                 pullRequests: urls,
               };
         },

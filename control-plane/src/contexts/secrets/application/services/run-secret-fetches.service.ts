@@ -4,7 +4,11 @@ import type {
   FetchedSecrets,
   RunSecretFetch,
 } from '@secrets/application/contracts/run-secret-fetch.contract';
-import type { RunSecretFetchesPort } from '@secrets/application/ports/run-secret-fetches.port';
+import { RunGrantsBusyError } from '@secrets/application/errors/run-grants-busy.error';
+import type {
+  RunSecretFetchesPort,
+  WhileRunIsHeld,
+} from '@secrets/application/ports/run-secret-fetches.port';
 import type {
   SealingRecipient,
   SecretSealingPort,
@@ -16,6 +20,7 @@ import type {
 import { deniedFor } from '@secrets/application/services/denied-secrets';
 import type { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
 import { NoSuchSecretError } from '@secrets/domain/exceptions/no-such-secret.error';
+import { RunGrantsVersionConflictError } from '@secrets/domain/exceptions/run-grants-version-conflict.error';
 import { EgressId } from '@secrets/domain/value-objects/egress-id.vo';
 import { Recipient } from '@secrets/domain/value-objects/recipient.vo';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
@@ -38,7 +43,10 @@ export class RunSecretFetches implements RunSecretFetchesPort {
     private readonly sealing: SecretSealingPort,
   ) {}
 
-  async fetchSecrets(request: RunSecretFetch): Promise<FetchedSecrets> {
+  async fetchSecrets(
+    request: RunSecretFetch,
+    whileHeld: WhileRunIsHeld,
+  ): Promise<FetchedSecrets | null> {
     const recipient = this.sealing.recipientOf(request.recipient);
     const workspaceId = WorkspaceId.of(request.workspaceId);
     const runId = RunId.of(request.runId);
@@ -69,22 +77,26 @@ export class RunSecretFetches implements RunSecretFetchesPort {
       }
     }
 
-    await this.changes.changed({ lease, workspaceId }, (current) =>
-      current
-        .grant(
-          lease,
-          granting.flatMap((each) => each.grants),
-        )
-        .recordFetch(
-          lease,
-          SecretFetcher.of(
-            Recipient.of(recipient.key),
-            request.sharedEgress === null
-              ? null
-              : EgressId.of(request.sharedEgress),
-          ),
-        ),
+    const fetcher = SecretFetcher.of(
+      Recipient.of(recipient.key),
+      request.sharedEgress === null ? null : EgressId.of(request.sharedEgress),
     );
+    const recorded = await this.recording(runId, () =>
+      whileHeld(() =>
+        this.changes.changed({ lease, workspaceId }, (current) =>
+          current
+            .grant(
+              lease,
+              granting.flatMap((each) => each.grants),
+            )
+            .recordFetch(lease, fetcher),
+        ),
+      ),
+    );
+
+    if (!recorded) {
+      return null;
+    }
 
     const secrets: FetchedSecret[] = [];
 
@@ -103,6 +115,22 @@ export class RunSecretFetches implements RunSecretFetchesPort {
     }
 
     return { secrets, denied };
+  }
+
+  // An egress sidecar gives up on a refusal, and asks again where the server only cannot answer now.
+  private async recording(
+    runId: RunId,
+    record: () => Promise<boolean>,
+  ): Promise<boolean> {
+    try {
+      return await record();
+    } catch (error) {
+      if (error instanceof RunGrantsVersionConflictError) {
+        throw new RunGrantsBusyError(runId.value);
+      }
+
+      throw error;
+    }
   }
 
   private async fetched(

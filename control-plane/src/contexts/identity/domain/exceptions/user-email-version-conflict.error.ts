@@ -4,9 +4,7 @@ export class UserEmailVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(userEmailId: string) {
-    super(
-      `Email ${userEmailId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Email ${userEmailId} has changed. Reload and try again.`);
     this.name = 'UserEmailVersionConflictError';
   }
 }

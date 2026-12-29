@@ -11,13 +11,16 @@ import { WorkChangeJudgings } from '@replays/application/services/work-change-ju
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
 import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
+import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { judgeStampOf } from '@replays/domain/value-objects/team-judge.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import {
   HOLD_MS,
+  JOB_LEASE_MS,
   WAIT_MS,
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -45,6 +48,7 @@ const working = async (
   reading?: () => JudgeReading,
   judgedBy: string | null = null,
   refusals = new InMemoryJudgeRefusals(),
+  needed: () => boolean = () => true,
 ) => {
   const judgings = new InMemoryChangeJudgings();
   await judgings.add(
@@ -65,6 +69,7 @@ const working = async (
     {
       judgingAtCeiling: async () => (atCeiling() ? 'stops' : 'judges'),
     },
+    { needed: async () => needed() },
     judgesReading(reading),
     refusals,
     { now: at, sleep: async () => {} },
@@ -271,5 +276,164 @@ describe('WorkChangeJudgings', () => {
     expect((await refusals.ofTeam(TeamId.of('team_1')))?.stamp).toBe(
       judgeStampOf(A_JUDGE, A_JUDGE_PROFILE),
     );
+  });
+
+  describe('a judging nobody needs any more', () => {
+    const unneeded = (
+      judge: FakeChangeJudge,
+      reading?: () => JudgeReading,
+      needed: () => boolean = () => false,
+      at: () => Date = () => NOW,
+    ) =>
+      working(
+        judge,
+        at,
+        () => false,
+        reading,
+        null,
+        new InMemoryJudgeRefusals(),
+        needed,
+      );
+
+    it('takes its session back and ends, though it awaits none', async () => {
+      const judge = new FakeChangeJudge();
+
+      const { judging } = await unneeded(judge);
+
+      expect(judge.withdrawn).toEqual([
+        {
+          workspaceId: 'ws_1',
+          judge: A_JUDGE,
+          judgeProfile: A_JUDGE_PROFILE,
+          round: ChangeJudgingRound.of({
+            runId: RunId.of('replay_1'),
+            judging: 1,
+            attempt: 1,
+          }),
+        },
+      ]);
+      expect(judge.orders).toHaveLength(0);
+      expect(judging?.hasPendingJob).toBe(false);
+      expect(judging?.failure?.code).toBe('stopped-before-judging');
+    });
+
+    it('ends the one that waits for a judge no runner took', async () => {
+      const judge = new FakeChangeJudge();
+      judge.awaiting = true;
+      let needed = true;
+      let now = NOW;
+      const { work, judgings } = await unneeded(
+        judge,
+        undefined,
+        () => needed,
+        () => now,
+      );
+      needed = false;
+      now = new Date(NOW.getTime() + WAIT_MS);
+
+      await work.processDue();
+      await work.idle();
+
+      expect(judge.withdrawn).toHaveLength(1);
+      expect(judge.orders).toHaveLength(1);
+      expect((await judgings.of(RunId.of('replay_1'), 1))?.failure?.code).toBe(
+        'stopped-before-judging',
+      );
+    });
+
+    it('looks again while its judge may still answer', async () => {
+      const judge = new FakeChangeJudge();
+      judge.underWay = true;
+      judge.awaiting = true;
+
+      const { judging } = await unneeded(judge);
+
+      expect(judge.orders).toHaveLength(1);
+      expect(judging?.failure).toBeNull();
+      expect(judging?.job?.attempts).toBe(0);
+      expect(judging?.job?.nextAttemptAt).toEqual(
+        new Date(NOW.getTime() + WAIT_MS),
+      );
+    });
+
+    it('goes on to its verdict when a runner took its judge', async () => {
+      const judge = new FakeChangeJudge();
+      judge.underWay = true;
+
+      const { judging } = await unneeded(judge);
+
+      expect(judge.orders).toHaveLength(1);
+      expect(judging?.failure?.code).not.toBe('stopped-before-judging');
+    });
+
+    it('takes back the session of a server that died after it asked for it', async () => {
+      const judge = new FakeChangeJudge();
+      judge.awaiting = true;
+      let needed = true;
+      let now = NOW;
+      const { work, judgings } = await unneeded(
+        judge,
+        undefined,
+        () => needed,
+        () => now,
+      );
+      const asked = present(await judgings.of(RunId.of('replay_1'), 1));
+      // Leased, and never saved after.
+      now = new Date(NOW.getTime() + WAIT_MS);
+      await judgings.save(asked.leaseJob(now));
+      needed = false;
+      now = new Date(now.getTime() + JOB_LEASE_MS);
+
+      await work.processDue();
+      await work.idle();
+
+      expect(judge.withdrawn.map((each) => each.round.attempt)).toEqual([1, 2]);
+      expect(judge.orders).toHaveLength(1);
+      expect((await judgings.of(RunId.of('replay_1'), 1))?.failure?.code).toBe(
+        'stopped-before-judging',
+      );
+    });
+
+    it('takes its session back, or lets it finish, also at the ceiling of its replay', async () => {
+      const atCeiling = async (underWay: boolean) => {
+        const judge = new FakeChangeJudge();
+        judge.underWay = underWay;
+        judge.awaiting = true;
+        const { judging } = await working(
+          judge,
+          () => NOW,
+          () => true,
+          undefined,
+          null,
+          new InMemoryJudgeRefusals(),
+          () => false,
+        );
+
+        return [judge.withdrawn.length, judging?.failure?.code ?? null];
+      };
+
+      expect(await atCeiling(false)).toEqual([1, 'stopped-before-judging']);
+      expect(await atCeiling(true)).toEqual([1, null]);
+    });
+
+    it('is held, as any other, without a judge that can judge: its own may be under way', async () => {
+      const judge = new FakeChangeJudge();
+
+      const { judging } = await unneeded(judge, () => ({ status: 'unset' }));
+
+      expect(judge.withdrawn).toEqual([]);
+      expect(judging?.failure).toBeNull();
+      expect(judging?.job?.nextAttemptAt).toEqual(
+        new Date(NOW.getTime() + HOLD_MS),
+      );
+    });
+
+    it('takes no session back that is still needed', async () => {
+      const judge = new FakeChangeJudge();
+
+      await working(judge);
+
+      expect(judge.withdrawn).toEqual([]);
+    });
   });
 });

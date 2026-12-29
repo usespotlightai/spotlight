@@ -1,3 +1,4 @@
+import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import type { StationTheme } from '@replays/application/ports/station-themes.port';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import {
@@ -25,6 +26,7 @@ import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggrega
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { HeldJudgeProposalOutdatedError } from '@replays/domain/exceptions/held-judge-proposal-outdated.error';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
@@ -54,6 +56,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -140,6 +143,7 @@ const proposals = (
   waits: JudgeBudgetWait[] = [],
   transaction: TransactionPort = TRANSACTION,
   endAdvice: () => Promise<void> = async () => {},
+  advise: SearchNoticesPort['advise'] = async () => {},
 ) =>
   new JudgeProposals(
     memory.proposalRepository,
@@ -156,7 +160,7 @@ const proposals = (
     suppliers.lines,
     {
       notify: async () => {},
-      advise: async () => {},
+      advise,
       adviseUntilEnded: async () => {},
       endAdvice,
     },
@@ -255,6 +259,32 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
     expect(
       drafted?.draft.sentBack?.passed.map((each) => each.value).sort(),
     ).toEqual(sentBack.slice(1).sort());
+  });
+
+  it('drafts the same claim, taken once, whichever way the accents of the pattern are stored', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+    const spec = (summary: string): readonly StationTheme[] => [
+      { ...SPEC, summary },
+    ];
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+    await ownWorkJudged(sentBack, sentBack.slice(1));
+
+    themes = spec('The agent skipped updating the cafe\u0301 page.');
+    const taken = await proposals().proposeDraft(SET, BY);
+
+    expect(taken.markedClaims).toEqual(['The change updates the café page.']);
+
+    themes = spec('The agent skipped updating the café page.');
+
+    expect(
+      (await proposals().stationDraft(SET))?.taken?.id.equals(taken.id),
+    ).toBe(true);
   });
 
   it('rewords the claim the judge fails accepted work on, from its own reasons, with no proof to fund', async () => {
@@ -580,6 +610,7 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
     pending: 0,
     agreement: 0.5,
     unstable: true,
+    unread: false,
     readAt: NOW,
     newer: { replayId: ReplayId.of('replay_live'), at: NOW },
     earlierConfig: false,
@@ -646,6 +677,22 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
     expect(waits).toEqual([]);
   });
 
+  it('asks only the judge of that reading for its second judgings, also where its first ones are stored without one', async () => {
+    await proposals(memory.months(), unstable).processDue();
+
+    const { judgedBy } = present(
+      await memory.replayRepository.find(ReplayId.of('replay_live')),
+    );
+    const again = [...judgings.stored.values()].filter(
+      (each) => each.attempt === 2,
+    );
+
+    expect(again).toHaveLength(24);
+    expect(new Set(again.map((each) => each.judgedBy))).toEqual(
+      new Set([judgedBy]),
+    );
+  });
+
   it('waits with judging the newest reading twice when a search took the room of the month meanwhile', async () => {
     memory.beforeMonthLock = () => searchAdmitted(47);
 
@@ -655,6 +702,78 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
 
     expect(await judgedTwice()).toBe(0);
     expect(waits.map((each) => each.kind)).toEqual(['judged-twice']);
+  });
+});
+
+describe('JudgeProposals tells the team about the claims its judge keeps', () => {
+  it('tells it of other claims than before, and of the same ones as one and the same notice', async () => {
+    const abouts: string[] = [];
+    const keeping = async (id: string, claims: readonly string[]) => {
+      await memory.proposalRepository.add(
+        JudgeProposal.start({
+          id: JudgeProposalId.of(id),
+          station: STATION,
+          stationKey: 'implementation',
+          setId: SET.id,
+          replayId: ReplayId.of('replay_live'),
+          seedCandidateId: LIVE.id,
+          fingerprint: FINGERPRINT,
+          rubricVersion: LIVE.scoring.rubricVersion,
+          evidence: id,
+          claims: [WORKS, NOTE],
+          passThreshold: 1,
+          mustHold: [],
+          hardened: [],
+          added: [],
+          removed: [],
+          tightened: [],
+          kept: claims.map((claim) => ({
+            claim,
+            failed: 6,
+            theme: {
+              key: 'spec',
+              summary: 'A spec.',
+              corrections: 3,
+              tasks: 3,
+            },
+            since: NOW,
+            olderRuns: 6,
+            runs: 6,
+          })),
+          toMark: [],
+          estimate: Money.none('USD'),
+          before: figuresOf({
+            runs: 24,
+            succeeded: 0,
+            uncorrectedTasks: 12,
+            pairedTasks: 12,
+            discordantTasks: 0,
+          }),
+          createdAt: NOW,
+        }),
+      );
+      await proposals(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async ({ about }) => {
+          abouts.push(about);
+        },
+      ).lookedAgain(SET);
+    };
+
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+    await keeping('first', [WORKS]);
+    await keeping('again', [WORKS]);
+    await keeping('both', [NOTE, WORKS]);
+
+    expect(abouts).toHaveLength(3);
+    expect(abouts[1]).toBe(abouts[0]);
+    expect(abouts[2]).not.toBe(abouts[0]);
   });
 });
 
@@ -869,6 +988,47 @@ describe('JudgeProposals holds one looser judge at a station', () => {
 
     expect(stages()).toMatchObject({ newest: 'proposed', meanwhile: 'held' });
     expect(adviceEnded).toBe(0);
+  });
+
+  it('refuses to send a hold for a config that is not live any more, keeps it, and sends it once that config is live again', async () => {
+    await threeHeld();
+
+    const { live } = suppliers.candidates;
+
+    suppliers.candidates.live = async () => ({
+      ...present(await live()),
+      fingerprint: StationFingerprint.of('9'.repeat(64)),
+    });
+
+    await expect(
+      inTransactions().sentByAPerson(STATION.stationId, BY),
+    ).rejects.toThrow(HeldJudgeProposalOutdatedError);
+
+    expect(stages()).toEqual({ oldest: 'held', older: 'held', newest: 'held' });
+    expect(pullRequests.stored.size).toBe(0);
+    expect(adviceEnded).toBe(0);
+
+    suppliers.candidates.live = live;
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toMatchObject({ newest: 'proposed' });
+  });
+
+  it('declines one that was proved against a config that is not live any more, and keeps the hold it would replace', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    const { live } = suppliers.candidates;
+
+    suppliers.candidates.live = async () => ({
+      ...present(await live()),
+      fingerprint: StationFingerprint.of('9'.repeat(64)),
+    });
+    await looked();
+
+    expect(stages()).toEqual({ older: 'held', newer: 'declined' });
   });
 
   it('still holds the newer one when a person sends the earlier one meanwhile', async () => {

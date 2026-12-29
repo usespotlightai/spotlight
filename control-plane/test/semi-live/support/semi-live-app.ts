@@ -9,11 +9,6 @@ import {
   type RunLeasesPort,
 } from '@runs/application/ports/run-leases.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import {
-  BriefedMemories,
-  type BriefedMemoriesParts,
-  type NamedMemory,
-} from '@work/domain/value-objects/briefed-memories.vo';
 
 import type { DevStack } from './dev-stack';
 import { pointDatabaseAt } from './settings';
@@ -65,34 +60,6 @@ export class SemiLiveLeases implements RunLeasesPort {
   }
 }
 
-/**
- * Dispatches written before #1344 name their briefed memories by `handle`, and the product now reads `key`: it cannot
- * read those runs at all (R11-P3-37). Until the product reads them, the suite reads a handle as the key, in its own
- * process only, so that it can judge the stored runs from before that change.
- */
-const readsLegacyHandles = (): void => {
-  const of = BriefedMemories.of.bind(BriefedMemories);
-  const keyed = (memory: NamedMemory): NamedMemory => {
-    const stored: Partial<NamedMemory> & { readonly handle?: string } = memory;
-
-    const key = stored.key ?? stored.handle;
-
-    if (key === undefined) {
-      throw new Error(
-        `briefed memory ${memory.id} has neither a key nor a handle`,
-      );
-    }
-
-    return { id: memory.id, key };
-  };
-
-  BriefedMemories.of = (parts: BriefedMemoriesParts): BriefedMemories =>
-    of({
-      briefed: parts.briefed.map(keyed),
-      omitted: parts.omitted.map(keyed),
-    });
-};
-
 export const openSemiLiveApp = async (
   stack: DevStack,
   overrides: {
@@ -101,7 +68,6 @@ export const openSemiLiveApp = async (
   },
 ): Promise<SemiLiveApp> => {
   pointDatabaseAt(stack.databaseUrl);
-  readsLegacyHandles();
 
   const { AppModule } = await import('@/app.module');
   const env = { ...parseEnv(), DATABASE_URL: stack.databaseUrl };

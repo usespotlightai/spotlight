@@ -11,6 +11,7 @@ import { StartChatCommand } from '@work/application/commands/chat.commands';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
+import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import type { TracesLoader } from '@work/application/services/traces-loader.service';
 import type {
   SeenTeam,
@@ -54,6 +55,7 @@ const starting = ({ member = true }: { member?: boolean } = {}) => {
     partial<HarnessLaunchPort>({
       catalogue: () => [partial<HarnessCatalogueEntry>({ id: 'claude-code' })],
     }),
+    agentsOf([]),
     { generate: () => 'chat_1' },
     partial<ClockPort>({ now: () => NOW }),
     partial<TransactionPort>({

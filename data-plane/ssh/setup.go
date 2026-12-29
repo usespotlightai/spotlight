@@ -97,11 +97,11 @@ func (c cli) setup(ctx context.Context, args []string) error {
 func loginCheck(address string, saved credentials.Login) check {
 	switch {
 	case saved.Token == "":
-		return check{level: console.Warned, text: "There is no login for " + address + ".", fix: loginCommand(address)}
+		return check{level: console.Warned, text: "You’re not signed in to " + address + ".", fix: loginCommand(address)}
 	case saved.User != "":
-		return check{level: console.Passed, text: "Logged in to " + address + " as " + saved.User + "."}
+		return check{level: console.Passed, text: "Signed in to " + address + " as " + saved.User + "."}
 	default:
-		return check{level: console.Passed, text: "Logged in to " + address + "."}
+		return check{level: console.Passed, text: "Signed in to " + address + "."}
 	}
 }
 
@@ -124,7 +124,7 @@ func (c cli) loggedIn(ctx context.Context, address string, explicit bool) (strin
 	if explicit {
 		given = address
 	}
-	fmt.Fprintln(c.out, "The editor connects to sandboxes as you, so log in first.")
+	fmt.Fprintln(c.out, "Sign in so your editor can connect to sandboxes using your account.")
 	logged, err := c.login(ctx, given)
 	if errors.Is(err, login.ErrStopped) {
 		fmt.Fprintln(c.errs, "Stopped. Nothing was written.")
@@ -163,7 +163,7 @@ func (c cli) editorChecks(home string, setTimeout, keepTimeout bool) []check {
 		state := readEditorTimeout(each)
 		shown := homeShown(each.settings, home)
 		if state.err != nil {
-			checks = append(checks, check{level: console.Failed, text: fmt.Sprintf("Sorry, %s cannot be read: %v.", shown, state.err), fix: "add " + timeoutSetting + " to " + shown})
+			checks = append(checks, check{level: console.Failed, text: fmt.Sprintf("Couldn’t read %s: %v.", shown, state.err), fix: "add " + timeoutSetting + " to " + shown})
 			continue
 		}
 		if state.enough() {
@@ -183,7 +183,7 @@ func (c cli) editorChecks(home string, setTimeout, keepTimeout bool) []check {
 
 		if change {
 			if err := writeEditorTimeout(each); err != nil {
-				checks = append(checks, check{level: console.Failed, text: fmt.Sprintf("Sorry, %s cannot be changed: %v.", shown, err), fix: "add " + timeoutSetting + " to " + shown})
+				checks = append(checks, check{level: console.Failed, text: fmt.Sprintf("Couldn’t update %s: %v.", shown, err), fix: "add " + timeoutSetting + " to " + shown})
 				continue
 			}
 			checks = append(checks, check{level: console.Passed, text: fmt.Sprintf("Set %s to %d in %s.", timeoutKey, editorTimeout, shown)})

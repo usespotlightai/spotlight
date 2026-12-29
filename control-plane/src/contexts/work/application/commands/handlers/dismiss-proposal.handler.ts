@@ -5,6 +5,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { DismissProposalCommand } from '@work/application/commands/chat.commands';
 import type { ChatLoader } from '@work/application/services/chat-loader.service';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { DismissalReason } from '@work/domain/value-objects/dismissal-reason.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 export class DismissProposalHandler implements CommandHandlerPort<
@@ -28,6 +29,7 @@ export class DismissProposalHandler implements CommandHandlerPort<
         MessagePosition.of(command.position),
         UserId.of(command.dismissedBy),
         this.clock.now(),
+        DismissalReason.fromInput(command.because),
       );
 
       await this.chats.save(dismissed);

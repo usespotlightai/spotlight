@@ -659,6 +659,38 @@ const loadOf = (teamId: string, window: Window, unanswered: number) => {
   };
 };
 
+// Agents took the questions of some runs that nobody on the team had to act on.
+const agentAnswersOf = (runs: readonly HistoryRun[]) => {
+  const answered = Math.floor(
+    runs.filter((run) => run.humanAction === null).length / 5,
+  );
+
+  const passedOn = Math.floor(answered / 4);
+  const reasons = {
+    tooLate: Math.floor(answered / 8),
+    runFailed: Math.floor(answered / 12),
+    saidNothing: 0,
+    atCeiling: Math.floor(answered / 15),
+    paused: Math.floor(answered / 10),
+    agentGone: 0,
+    stopped: Math.floor(answered / 20),
+    needsAPerson: 0,
+    notKnown: 0,
+  };
+  const handled = answered + passedOn;
+
+  return {
+    answered,
+    passedOn,
+    corrected: Math.floor(answered / 10),
+    reasons,
+    handledShare: shareOf(
+      handled,
+      handled + reasons.tooLate + reasons.runFailed + reasons.atCeiling,
+    ),
+  };
+};
+
 const lastActOf = (runs: readonly HistoryRun[], personId: string) =>
   runs
     .filter((run) => run.openedBy === personId)
@@ -722,6 +754,7 @@ export const peopleOf = (
       ),
       dismissed: changeOf(load.dismissed, before.dismissed, 'down'),
     },
+    agentAnswers: agentAnswersOf(now),
     adoption: {
       activeCount: active.length,
       activeChange: changeOf(active.length, activeIn(span.before).length, 'up'),

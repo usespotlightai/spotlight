@@ -121,11 +121,15 @@ describe('a secret injected into a tool call that the control plane makes (e2e)'
     waiting: null,
   });
 
-  const comment = async (runId = 'run_1', attempt = 1) => {
+  const comment = async (
+    runId = 'run_1',
+    attempt = 1,
+    tool = 'linear.comment',
+  ) => {
     const resolved = present(
       await app
         .get<IntegrationToolCallsPort>(INTEGRATION_TOOL_CALLS)
-        .resolve('linear.comment', task(), { runId, attempt }, null),
+        .resolve(tool, task(), { runId, attempt }, null),
     );
 
     return resolved.call({ body: 'Fixed in the queue worker.' });
@@ -392,6 +396,36 @@ describe('a secret injected into a tool call that the control plane makes (e2e)'
         blocked: true,
         mayHaveTakenEffect: false,
         reason: 'Secret LINEAR_API_KEY is not bound to https://api.linear.app.',
+      },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing to another port of the host, and says what to do', async () => {
+    await post(
+      `/api/v1/resources/workspaces/${workspaceId}/secrets`,
+      secretBoundTo('api.linear.app'),
+    );
+    await post(`/api/v1/resources/teams/${workspaceId}/integrations`, {
+      ...LINEAR,
+      integration: 'moved',
+      actions: {
+        comment: {
+          request: {
+            ...LINEAR.actions.comment.request,
+            url: 'https://api.linear.app:8443/graphql',
+          },
+        },
+      },
+    }).expect(201);
+
+    await expect(comment('run_1', 1, 'moved.comment')).resolves.toEqual({
+      outcome: 'failed',
+      failure: {
+        blocked: true,
+        mayHaveTakenEffect: false,
+        reason:
+          'Secret LINEAR_API_KEY is bound to api.linear.app, but only on port 443. Spotlight did not send it to port 8443. Serve the address on port 443, and remove the port from the URL.',
       },
     });
     expect(fetch).not.toHaveBeenCalled();

@@ -37,12 +37,28 @@ export interface TeamPermissions extends WorkspacePermissions {
   readonly teamId: TeamId;
 }
 
+// Somebody who acts on a team: a member of it, or an admin of its workspace.
+export interface TeamActor {
+  readonly workspaceId: WorkspaceId;
+  // False only for a token without the scope to plan; a person who acts on the team always may.
+  readonly mayPlan: boolean;
+}
+
 interface TeamAccessEntry {
   readonly teamId: TeamId;
   readonly sees: boolean;
   readonly actsOn: boolean;
   readonly joined: boolean;
+  // Everybody who acts on the team now: its members and the admins of the workspace, without those who are suspended.
+  readonly actors: readonly UserId[];
 }
+
+export type TeamAccessOfPerson = Pick<TeamAccessEntry, 'actsOn' | 'joined'>;
+
+export type TeamAccessAmongActors = Pick<
+  TeamAccessEntry,
+  'actsOn' | 'joined' | 'actors'
+>;
 
 export interface WorkspaceTeamAccess {
   readonly workspaceId: WorkspaceId;
@@ -70,6 +86,12 @@ export interface WorkspaceAccessPort {
 
   teamAccessIn(
     slug: string,
+    viewer: UserId,
+  ): Promise<WorkspaceTeamAccess | null>;
+
+  // Null for one who is no member of the workspace, or is suspended from it.
+  teamAccessOfMember(
+    workspaceId: WorkspaceId,
     viewer: UserId,
   ): Promise<WorkspaceTeamAccess | null>;
 
@@ -102,10 +124,19 @@ export interface WorkspaceAccessPort {
     principal: Principal,
   ): Promise<TeamPermissions | null>;
 
+  // Null for one who does not act on the team.
+  actorOnTeam(teamId: TeamId, principal: Principal): Promise<TeamActor | null>;
+
   accessOnTeam(
     teamId: TeamId,
     principal: Principal,
-  ): Promise<Pick<TeamAccessEntry, 'actsOn' | 'joined'>>;
+  ): Promise<TeamAccessOfPerson>;
+
+  // With everybody else who acts on the team. That takes a look at each member of the workspace.
+  accessAmongActors(
+    teamId: TeamId,
+    principal: Principal,
+  ): Promise<TeamAccessAmongActors>;
 
   mayPlan(principal: Principal): boolean;
 }

@@ -5,7 +5,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { SentBackNotesPort } from '@work/application/ports/sent-back-notes.port';
 import type { SentBackBy } from '@work/application/ports/sent-back-runs.port';
 import { taskNote } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, eq, isNull, lte, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, lte, ne, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleSentBackNotes implements SentBackNotesPort {
@@ -20,6 +20,7 @@ export class DrizzleSentBackNotes implements SentBackNotesPort {
         eq(taskNote.authorId, by.value),
         eq(taskNote.at, at),
         eq(taskNote.kind, 'message'),
+        ne(taskNote.form, 'agent-talk'),
         isNull(taskNote.anchor),
         isNull(taskNote.move),
       ),

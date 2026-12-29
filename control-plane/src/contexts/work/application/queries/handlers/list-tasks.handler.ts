@@ -32,12 +32,12 @@ export class ListTasksHandler implements QueryHandlerPort<
       const teamId = TeamId.of(query.teamId);
       const viewer = UserId.of(query.viewerId);
 
-      const [standing, lines] = await Promise.all([
-        this.access.standingOn(teamId, viewer),
+      const [person, lines] = await Promise.all([
+        this.access.viewerOn(teamId, viewer),
         this.lines.ofTeam(teamId),
       ]);
 
-      if (!standing.seesTasks) {
+      if (!person.team.seesTasks) {
         return null;
       }
 
@@ -55,10 +55,7 @@ export class ListTasksHandler implements QueryHandlerPort<
             },
       );
 
-      const reading = messageReadingOf(
-        { person: viewer, team: standing },
-        lines,
-      );
+      const reading = messageReadingOf(person, lines);
 
       const teamsSeen = await blockerTeamsSeen(
         this.access,
@@ -90,16 +87,16 @@ export class ReadTaskHandler implements QueryHandlerPort<
     try {
       const teamId = TeamId.of(query.teamId);
       const viewer = UserId.of(query.viewerId);
-      const [standing, found, lines] = await Promise.all([
-        this.access.standingOn(teamId, viewer),
+      const [person, found, lines] = await Promise.all([
+        this.access.viewerOn(teamId, viewer),
         this.tasks.findInTeam(teamId, TaskId.of(query.taskId)),
         this.lines.ofTeam(teamId),
       ]);
 
-      return standing.seesTasks && found
+      return person.team.seesTasks && found
         ? TaskMapper.summaryToDto(
             found,
-            messageReadingOf({ person: viewer, team: standing }, lines),
+            messageReadingOf(person, lines),
             await blockerTeamsSeen(this.access, teamId, viewer, [found]),
           )
         : null;

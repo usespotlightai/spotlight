@@ -22,6 +22,7 @@ const TASK = {
   teamId: TeamId.of('team_1'),
   lineId: LineId.of('line_1'),
   title: 'Add the alert note',
+  finishedAt: null,
   pullRequests: [
     { url: 'https://github.com/acme/api/pull/7', merged: true, closed: true },
   ],

@@ -1,0 +1,160 @@
+import { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import { WakeUpNotAdmittedError } from '@agents/domain/exceptions/wake-up-not-admitted.error';
+import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import {
+  causeOf,
+  JUNO,
+  minutesAfter,
+  NOON,
+} from '@agents/domain/woken-agent.fake-spec';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const FIRST = RunId.of('run_1');
+const SECOND = RunId.of('run_2');
+
+const waiting = () =>
+  WakeUp.request({
+    id: WakeUpId.of('wake_1'),
+    agent: JUNO,
+    place: WakeUpPlace.main,
+    cause: causeOf('a'),
+    at: NOON,
+  });
+
+const admitted = () => waiting().admit(minutesAfter(1));
+
+const kinds = (wakeUp: WakeUp) => wakeUp.pullEvents().map((each) => each.kind);
+
+const lastOf = (wakeUp: WakeUp) => firstOf(wakeUp.pullEvents().slice(-1));
+
+describe('WakeUp', () => {
+  it('gathers causes while it waits, and counts the same occurrence once', () => {
+    const joined = waiting()
+      .join(causeOf('b'), NOON)
+      .join(causeOf('a'), NOON)
+      .join(causeOf('b'), NOON);
+
+    expect(joined.causes.map((each) => each.key)).toEqual(['a', 'b']);
+  });
+
+  it('asks to be looked at again when a person joins it', () => {
+    const tag = causeOf('tag', 'task-tagged');
+
+    expect(kinds(waiting().join(causeOf('b'), NOON))).toHaveLength(1);
+    expect(kinds(waiting().join(tag, NOON))).toEqual([
+      'wake-up.requested',
+      'wake-up.requested',
+    ]);
+  });
+
+  it('asks to be looked at again when a question joins what may rest', () => {
+    const asked = waiting().join(causeOf('asked', 'task-asked'), NOON);
+
+    expect(asked.isOwnWork).toBe(false);
+    expect(kinds(asked)).toHaveLength(2);
+    expect(
+      kinds(
+        waiting()
+          .join(causeOf('asked', 'task-asked'), NOON)
+          .join(causeOf('again', 'task-asked'), NOON),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('never looks back in the same run as other work', () => {
+    const look = causeOf('look', 'team-task-ended');
+    const looking = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: look,
+      at: NOON,
+    });
+
+    expect(looking.queue).not.toBe(waiting().queue);
+    expect(() => waiting().join(look, NOON)).toThrow(/look back/);
+    expect(() => looking.join(causeOf('b'), NOON)).toThrow(/look back/);
+    expect(
+      looking.join(causeOf('more', 'team-task-ended'), NOON).causes,
+    ).toHaveLength(2);
+  });
+
+  it('takes no more causes once it may begin', () => {
+    expect(() => admitted().join(causeOf('b'), NOON)).toThrow(/while admitted/);
+  });
+
+  it('is told with its causes when it may begin', () => {
+    expect(lastOf(admitted())).toMatchObject({
+      kind: 'wake-up.admitted',
+      causes: [{ key: 'a' }],
+    });
+  });
+
+  it('starts no run before it may begin, or after it ended', () => {
+    const ended = admitted().start(FIRST, NOON).end('quiet', NOON);
+
+    for (const each of [waiting(), ended, waiting().refuse('paused', NOON)]) {
+      expect(() => each.start(FIRST, NOON)).toThrow(WakeUpNotAdmittedError);
+    }
+  });
+
+  it('takes a newer run, and stays as it is for the same one', () => {
+    const started = admitted().start(FIRST, minutesAfter(2));
+    const again = started.start(SECOND, minutesAfter(3));
+
+    expect(started.start(FIRST, minutesAfter(9))).toBe(started);
+    expect(again.runId).toBe(SECOND);
+    expect(again.movedAt).toEqual(minutesAfter(3));
+  });
+
+  it('ends once, with how its run went', () => {
+    const ended = admitted().start(FIRST, NOON).end('spoke', minutesAfter(5));
+
+    expect(ended.outcome).toBe('spoke');
+    expect(ended.end('failed', NOON)).toBe(ended);
+    expect(ended.cancel('conversation-gone', NOON)).toBe(ended);
+    expect(ended.lapse({ began: false, at: NOON })).toBe(ended);
+    expect(kinds(ended)).toEqual([
+      'wake-up.requested',
+      'wake-up.admitted',
+      'wake-up.ended',
+    ]);
+  });
+
+  it('is over once it was refused, ended, lapsed or cancelled', () => {
+    const started = admitted().start(FIRST, NOON);
+
+    expect(
+      [waiting(), admitted(), started].map((each) => each.isClosed),
+    ).toEqual([false, false, false]);
+    expect(
+      [
+        waiting().refuse('paused', NOON),
+        started.end('spoke', NOON),
+        admitted().lapse({ began: false, at: NOON }),
+        started.cancel('conversation-gone', NOON),
+      ].map((each) => each.isClosed),
+    ).toEqual([true, true, true, true]);
+  });
+
+  it('lapses only while it is in flight', () => {
+    expect(waiting().lapse({ began: false, at: NOON }).state).toBe('waiting');
+    expect(admitted().lapse({ began: false, at: NOON }).state).toBe('lapsed');
+  });
+
+  it('is cancelled at any time before it ends', () => {
+    for (const each of [waiting(), admitted(), admitted().start(FIRST, NOON)]) {
+      expect(each.cancel('conversation-gone', NOON).state).toBe('cancelled');
+    }
+  });
+
+  it('goes with its agent without telling anybody more', () => {
+    const gone = waiting().delete();
+
+    expect(gone.isDeleted).toBe(true);
+    expect(kinds(gone)).toEqual(['wake-up.requested']);
+  });
+});

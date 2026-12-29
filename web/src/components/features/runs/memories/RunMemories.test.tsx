@@ -60,6 +60,7 @@ const proposal = (over: Partial<ProposedMemory>): ProposedMemory => ({
   acceptedBy: null,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -202,7 +203,9 @@ describe('RunMemories', () => {
 
     await opened();
 
-    const wrong = screen.getAllByRole('link', { name: 'This was wrong' });
+    const wrong = screen.getAllByRole('link', {
+      name: 'Delete memory on GitHub',
+    });
     expect(wrong).toHaveLength(1);
     expect(wrong[0]).toHaveAttribute(
       'href',
@@ -216,7 +219,7 @@ describe('RunMemories', () => {
     await opened();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the run’s memories' }),
+      screen.getByRole('status', { name: 'Loading run memories' }),
     ).toBeInTheDocument();
   });
 

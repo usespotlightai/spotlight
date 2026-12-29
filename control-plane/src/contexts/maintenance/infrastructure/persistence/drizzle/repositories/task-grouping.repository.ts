@@ -10,7 +10,7 @@ import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, count, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 type Row = typeof taskGrouping.$inferSelect;
 
@@ -21,6 +21,7 @@ const groupingOf = (row: Row): TaskGrouping =>
     teamId: TeamId.of(row.teamId),
     lineId: LineId.of(row.lineId),
     round: row.round,
+    decided: row.decided,
     pending: row.pending,
     job: PendingJob.rehydrate({
       attempts: row.jobAttempts,
@@ -35,6 +36,7 @@ const columnsOf = (grouping: TaskGrouping) => ({
   teamId: grouping.teamId.value,
   lineId: grouping.lineId.value,
   round: grouping.round,
+  decided: grouping.isDecided,
   pending: grouping.pending,
   jobAttempts: grouping.job.attempts,
   jobDueAt: grouping.job.nextAttemptAt,
@@ -51,6 +53,33 @@ export class DrizzleTaskGroupingRepository implements TaskGroupingRepository {
         .select()
         .from(taskGrouping)
         .where(eq(taskGrouping.taskId, taskId.value)),
+    );
+
+    return row ? groupingOf(row) : null;
+  }
+
+  async ofTaskLocked(taskId: TaskId): Promise<TaskGrouping | null> {
+    const found = await this.rowLocked(taskId);
+
+    if (found) {
+      return found;
+    }
+
+    // There is no row to lock yet: whoever starts the grouping and whoever records a correction take turns on the task.
+    await this.context.db.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`correction-grouping:${taskId.value}`}, 0))`,
+    );
+
+    return this.rowLocked(taskId);
+  }
+
+  private async rowLocked(taskId: TaskId): Promise<TaskGrouping | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(taskGrouping)
+        .where(eq(taskGrouping.taskId, taskId.value))
+        .for('update'),
     );
 
     return row ? groupingOf(row) : null;

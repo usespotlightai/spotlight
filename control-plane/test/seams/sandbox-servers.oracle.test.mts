@@ -6,6 +6,7 @@
 //   the same; the old sandbox reports web                        // → web, stopped: the old one is too late
 //   docs is left running, and before that is written:
 //     a run starts a new sandbox; it leaves the web server running   // → web, stopped: what the new one kept stays
+import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import {
   type ReportedPort,
@@ -345,6 +346,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       },
     },
     clock,
+    new Sha256ContentHash(),
   );
   const retirement = new SandboxRetirement(service, servers);
   const subscribers = runnersSubscribers({

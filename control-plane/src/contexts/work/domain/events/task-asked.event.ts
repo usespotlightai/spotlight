@@ -18,5 +18,7 @@ export class TaskAsked implements DomainEvent {
     readonly by: RunId | null,
     readonly driver: RunDriver,
     readonly runAsked: boolean,
+    // An agent of the team has it first. People get it once that agent leaves it to them.
+    readonly agentFirst = false,
   ) {}
 }

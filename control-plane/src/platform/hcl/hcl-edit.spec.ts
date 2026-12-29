@@ -1,3 +1,4 @@
+import { listWithComments } from '@platform/hcl/hcl-comments';
 import {
   editedHclBlock,
   type HclBlockEdit,
@@ -57,7 +58,7 @@ resource "spotlight_line" "core_delivery" {
     passes_to = ["completed"]
 
     judge {
-      rubric         = file("\${path.module}/judges/build.md")
+      rubric         = file("\${path.module}/judges/good.md")
       pass_threshold = 0.6
     }
   }
@@ -82,7 +83,7 @@ resource "spotlight_line" "review" {
 
 const FILES: Readonly<Record<string, string>> = {
   'teams/core/prompts/shared.md': 'Build it.\n',
-  'teams/core/judges/build.md': 'Good runs ship.\n',
+  'teams/core/judges/good.md': 'Good runs ship.\n',
 };
 
 const SKILLS: HclReferenceRule = {
@@ -148,8 +149,7 @@ const ownedBy = (key: string): HclBlockEdit['owner'] => ({
   attribute: 'team_id',
   type: 'spotlight_team',
   key,
-  label: key,
-  labelOf: (owned) => `${key}_${owned}`,
+  id: `id-of-${key}`,
 });
 
 const editOf = (
@@ -164,6 +164,12 @@ const editOf = (
   fields: fieldsOf(BUILD, desired),
   blocks: [JUDGE],
   module: [],
+  files: Object.entries(files).map(([path, content]) => ({ path, content })),
+  repository: ['teams/core/lines.tf', ...Object.keys(files)].map((path) => ({
+    path,
+    isLink: false,
+  })),
+  made: [],
   read: async (path) => files[path] ?? null,
   ...more,
 });
@@ -207,7 +213,7 @@ describe('parsedHcl', () => {
     const readOf = (from: typeof build, name: string) =>
       from.body.attributes.find((each) => each.name === name)?.read;
 
-    expect(readOf(build, 'skills')).toEqual({
+    expect(readOf(build, 'skills')).toMatchObject({
       kind: 'list',
       items: [
         {
@@ -342,6 +348,439 @@ describe('editedHclBlock', () => {
     ]);
   });
 
+  it('says why it changes nothing when one block stands for several lines', async () => {
+    const rest =
+      ' One block can then create several of them, and an edit would change them all. Edit it manually in the Terraform source.';
+    const withLine = (attributes: string): HclBlockEdit['file'] => ({
+      path: 'teams/core/lines.tf',
+      content: LINES.replace(
+        /^resource "spotlight_line" .*$/m,
+        `$&\n  ${attributes}`,
+      ),
+    });
+
+    // At most one line.
+    expect(
+      await mainOf(
+        editOf({ model: 'opus' }, { file: withLine('count = var.on ? 1 : 0') }),
+      ),
+    ).toContain('"opus"');
+    expect(
+      await errorOf(
+        editOf({ model: 'opus' }, { file: withLine('for_each = var.teams') }),
+      ),
+    ).toMatchObject({
+      code: 'blocks-ambiguous',
+      message: `The resource "spotlight_line" with key "delivery" uses \`for_each\`.${rest}`,
+    });
+    expect(
+      await errorOf(
+        editOf(
+          { model: 'opus' },
+          {},
+          {
+            ...FILES,
+            'teams/core/example/main.tf':
+              'module "each" {\n  source   = "../"\n  for_each = var.teams\n}\n',
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'blocks-ambiguous',
+      message: `The resource "spotlight_line" with key "delivery" is in a Terraform module, and \`module.each\` calls that module with \`for_each\`.${rest}`,
+    });
+  });
+
+  it('says why it changes nothing when an override file sets the station again', async () => {
+    const path = 'teams/core/lines_override.tf';
+
+    expect(
+      await errorOf(
+        editOf(
+          { model: 'opus' },
+          { module: [path] },
+          {
+            ...FILES,
+            [path]:
+              'resource "spotlight_line" "core_delivery" {\n  station {\n    key = "build"\n  }\n}\n',
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      message:
+        '"teams/core/lines_override.tf" overrides `station` of the resource "spotlight_line" with key "delivery", so an edit of this file may have no effect. Edit it manually in the Terraform source.',
+    });
+  });
+
+  it('goes by the key or the id of the team, not by the names of the resources', async () => {
+    const declaring = (team: string, key: string): HclBlockEdit['file'] => ({
+      path: 'teams/core/lines.tf',
+      content: `resource "spotlight_team" "core" {\n  key = "${key}"\n}\n${LINES.replaceAll('spotlight_team.core.id', team)}`,
+    });
+
+    for (const [team, key] of [
+      ['spotlight_team.core.id', 'growth'],
+      ['"id-of-growth"', 'core'],
+    ] as const) {
+      expect(
+        await errorOf(
+          editOf({ model: 'opus' }, { file: declaring(team, key) }),
+        ),
+      ).toMatchObject({ code: 'block-not-found' });
+    }
+    for (const [team, cautions] of [
+      ['spotlight_team.core.id', []],
+      ['"id-of-core"', []],
+      ['var.team_id', ['owner-unknown']],
+    ] as const) {
+      expect(
+        await editedTo(
+          editOf({ model: 'opus' }, { file: declaring(team, 'core') }),
+        ),
+      ).toMatchObject({ cautions });
+    }
+  });
+
+  describe('beside another reader of the station’s own prompt file', () => {
+    const OWN_PROMPT = 'teams/core/prompts/core/delivery/build.md';
+    const own = LINES.replace(
+      /( {4}prompt {4}= .*)shared\.md/,
+      '$1core/delivery/build.md',
+    );
+    const promptPathBeside = async (
+      others: Readonly<Record<string, string>>,
+      more: Partial<HclBlockEdit> = {},
+    ) => {
+      const edited = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { file: { path: 'teams/core/lines.tf', content: own }, ...more },
+          { ...FILES, [OWN_PROMPT]: 'Build it.\n', ...others },
+        ),
+      );
+
+      return edited.files.find((each) => each.content === 'Ship it.\n')?.path;
+    };
+    const FRESH = 'teams/core/prompts/core/delivery/build-2.md';
+
+    it('writes a new file when anything in the module or in a module inside may read it', async () => {
+      // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+      const reads = '"${path.module}/prompts/core/delivery/build.md"';
+
+      const READERS: readonly Readonly<Record<string, string>>[] = [
+        { 'teams/core/a.tf': `locals {\n  a = trimspace(file(${reads}))\n}\n` },
+        {
+          'teams/core/a.tf': `locals {\n  a = templatefile(${reads}, {})\n}\n`,
+        },
+        {
+          'teams/core/a.tf': 'locals {\n  a = fileset(path.module, "**")\n}\n',
+        },
+        { 'teams/core/a.tf': 'locals {\n  a = file(var.path)\n}\n' },
+        {
+          'teams/core/more/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/../prompts/core/delivery/build.md")\n}\n',
+        },
+        { 'teams/core/a.tf': '# See build.md.\n' },
+        { 'teams/core/check.sh': 'wc -c prompts/core/delivery/build.md\n' },
+        {
+          // oxlint-disable-next-line no-template-curly-in-string -- a template that Terraform fills in
+          'teams/core/all.md': '${file("prompts/core/delivery/build.md")}\n',
+        },
+        { 'teams/core/more/broken.tf': 'locals {' },
+        { 'teams/core/more/a.tf.json': '{}' },
+      ];
+
+      for (const others of READERS) {
+        expect(await promptPathBeside(others)).toBe(FRESH);
+      }
+    });
+
+    it('writes a new file when the repository has Terraform that was not read', async () => {
+      const paths = ['teams/core/lines.tf', OWN_PROMPT];
+
+      expect(
+        await promptPathBeside(
+          {},
+          {
+            repository: [...paths, 'modules/line/main.tf'].map((path) => ({
+              path,
+              isLink: false,
+            })),
+          },
+        ),
+      ).toBe(FRESH);
+    });
+
+    it('goes on in a file it made when only Terraform outside the folder was not read', async () => {
+      const pathOf = (made: readonly string[], unread: string) =>
+        promptPathBeside(
+          {},
+          {
+            made,
+            repository: ['teams/core/lines.tf', OWN_PROMPT, unread].map(
+              (path) => ({ path, isLink: false }),
+            ),
+          },
+        );
+
+      expect(await pathOf([OWN_PROMPT], 'modules/line/main.tf')).toBe(
+        OWN_PROMPT,
+      );
+      expect(await pathOf([FRESH], 'modules/line/main.tf')).toBe(FRESH);
+      expect(await pathOf([OWN_PROMPT], 'teams/core/more/main.tf')).toBe(FRESH);
+    });
+
+    it('warns of Terraform outside the folder that may read a file it made and changes', async () => {
+      const cautionsBeside = async (unread: readonly string[]) =>
+        (
+          await editedTo(
+            editOf(
+              { prompt: 'Ship it.\n' },
+              {
+                file: { path: 'teams/core/lines.tf', content: own },
+                made: [OWN_PROMPT],
+                repository: ['teams/core/lines.tf', OWN_PROMPT, ...unread].map(
+                  (path) => ({ path, isLink: false }),
+                ),
+              },
+              { ...FILES, [OWN_PROMPT]: 'Build it.\n' },
+            ),
+          )
+        ).cautions;
+
+      expect(await cautionsBeside(['modules/line/main.tf'])).toContain(
+        'made-file-shared',
+      );
+      expect(await cautionsBeside([])).not.toContain('made-file-shared');
+    });
+
+    it('changes nothing when nobody can say which file name is free', async () => {
+      const file = { path: 'teams/core/lines.tf', content: LINES };
+
+      expect(
+        await errorOf(
+          editOf({ prompt: 'Ship it.\n' }, { file, repository: null }),
+        ),
+      ).toMatchObject({
+        code: 'edit-failed',
+        attribute: 'prompt',
+        message:
+          "The new `prompt` needs a new file. The repository has too many files to list, so Spotlight can't tell which file names are free. Edit it manually in the Terraform source.",
+      });
+      expect(
+        await errorOf(
+          editOf(
+            { prompt: 'Ship it.\n' },
+            {
+              file,
+              repository: [{ path: 'teams/core/prompts', isLink: true }],
+            },
+          ),
+        ),
+      ).toMatchObject({
+        code: 'edit-failed',
+        message:
+          'The new `prompt` needs a new file in "teams/core/prompts/core/delivery", but "teams/core/prompts" is a symbolic link. Edit it manually in the Terraform source.',
+      });
+    });
+
+    it('takes no name of a file that Spotlight does not read, such as a program', async () => {
+      const edited = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { repository: [{ path: OWN_PROMPT, isLink: false }] },
+        ),
+      );
+
+      expect(edited.files.map((each) => each.path)).toContain(FRESH);
+    });
+
+    it('takes no name that differs from another only in capitals', async () => {
+      expect(
+        await promptPathBeside(
+          {
+            'teams/core/a.tf':
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n  b = "BUILD-3.md"\n  c = "prompts/core/delivery/Build-4.md"\n}\n',
+          },
+          {
+            repository: [
+              { path: 'teams/core/lines.tf', isLink: false },
+              { path: OWN_PROMPT, isLink: false },
+              { path: OWN_PROMPT.replace('build', 'BUILD-2'), isLink: false },
+            ],
+          },
+        ),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n  c = "prompts/core/delivery/BUILD-2.md"\n}\n',
+        }),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+    });
+
+    it('takes no name that another station has for its own file', async () => {
+      expect(
+        await promptPathBeside(
+          {
+            'teams/core/a.tf':
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'locals {\n  a = trimspace(file("${path.module}/prompts/core/delivery/build.md"))\n}\n',
+          },
+          {
+            file: {
+              path: 'teams/core/lines.tf',
+              content: own.replace(/"polish"/, '"build-2"'),
+            },
+          },
+        ),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+    });
+
+    it('takes no name that a file reads already, though it is not there', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = try(file("${path.module}/prompts/core/delivery/build-2.md"), file("build.md"))\n}\n',
+        }),
+      ).toBe('teams/core/prompts/core/delivery/build-3.md');
+    });
+
+    it('edits it in place beside another file of the same name, and texts that name it', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/judges/core/delivery/build.md")\n}\n',
+          'teams/core/judges/core/delivery/build.md': 'It builds.\n',
+          'teams/core/README.md': 'The prompt is in build.md.\n',
+        }),
+      ).toBe(OWN_PROMPT);
+    });
+
+    it('goes on in the new file it wrote before, and names the file it leaves behind', async () => {
+      const others = {
+        'teams/core/a.tf': `locals {\n  a = trimspace(file("\${path.module}/prompts/core/delivery/build.md"))\n}\n`,
+      };
+      const first = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          { file: { path: 'teams/core/lines.tf', content: own } },
+          { ...FILES, [OWN_PROMPT]: 'Build it.\n', ...others },
+        ),
+      );
+      const second = await editedTo(
+        editOf(
+          { prompt: 'Ship it.\n' },
+          {
+            file: {
+              path: 'teams/core/lines.tf',
+              content: own.replace('delivery/build.md', 'delivery/build-2.md'),
+            },
+          },
+          { ...FILES, [FRESH]: 'Build it.\n', ...others },
+        ),
+      );
+
+      expect(first.leftFiles).toEqual([
+        { attribute: 'prompt', path: OWN_PROMPT, instead: FRESH },
+      ]);
+      expect(second).toMatchObject({
+        files: [{ path: FRESH, content: 'Ship it.\n' }],
+        leftFiles: [],
+      });
+    });
+
+    it('says that a file outside the folder was not read', async () => {
+      expect(
+        await errorOf(
+          editOf(
+            { prompt: 'Ship it.\n' },
+            {
+              file: {
+                path: 'teams/core/lines.tf',
+                content: own.replace(
+                  /file\("[^"]*delivery\/build\.md"\)/,
+                  // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+                  'file("${path.module}/../build.md")',
+                ),
+              },
+            },
+          ),
+        ),
+      ).toMatchObject({
+        code: 'file-missing',
+        message:
+          '`prompt` reads "teams/build.md". Spotlight reads only the files in "teams/core" and its subfolders. Edit it manually in the Terraform source.',
+      });
+    });
+
+    it('says that a file is there, but cannot be read', async () => {
+      for (const [isLink, what] of [
+        [false, 'executable'],
+        [true, 'a symbolic link'],
+      ] as const)
+        expect(
+          await errorOf(
+            editOf(
+              { prompt: 'Ship it.\n' },
+              {
+                file: { path: 'teams/core/lines.tf', content: own },
+                repository: [{ path: OWN_PROMPT, isLink }],
+              },
+            ),
+          ),
+        ).toMatchObject({
+          code: 'file-missing',
+          message: `\`prompt\` reads "${OWN_PROMPT}". Spotlight can't read this file because it's ${what}. Make it a regular file, or edit it manually in the Terraform source.`,
+        });
+    });
+
+    it('edits it in place beside files that cannot read it', async () => {
+      expect(
+        await promptPathBeside({
+          'teams/core/a.tf':
+            // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+            'locals {\n  a = file("${path.module}/prompts/core/delivery/plan.md")\n}\n',
+          'README.md': 'See the prompts.\n',
+          '.terraform.lock.hcl': '# nothing\n',
+        }),
+      ).toBe(OWN_PROMPT);
+    });
+  });
+
+  it('goes on with very many comments in a list, or labels in a file beside it', async () => {
+    const comments = '#\n'.repeat(130_000);
+    const other = 'teams/core/other.tf';
+    const edited = await editedTo(
+      editOf(
+        { skills: ['oncall'] },
+        {
+          file: {
+            path: 'teams/core/lines.tf',
+            content: LINES.replace(
+              '[spotlight_skill.core_grafana.key]',
+              () =>
+                `[\n${comments}      spotlight_skill.core_grafana.key,\n    ]`,
+            ),
+          },
+          module: [other],
+        },
+        { ...FILES, [other]: `locals ${'a '.repeat(130_000)}{}\n` },
+      ),
+    );
+
+    expect(edited.files[0]?.content).toContain(
+      `${comments}      spotlight_skill.core_oncall.key,\n`,
+    );
+    expect(edited.movedComments).toHaveLength(130_000);
+  }, 30_000);
+
   it('keeps CRLF line endings in the file and in a rewritten prompt', async () => {
     const crlf = LINES.replace(/\n/g, '\r\n');
     const edited = await editedTo(
@@ -359,6 +798,25 @@ describe('editedHclBlock', () => {
     );
     expect(main.content.replace(/\r\n/g, '')).not.toContain('\n');
     expect(prompt.content).toBe('Build.\r\nThen ship.\r\n');
+  });
+
+  it('keeps the way a line of a prompt file writes its accents, and joins them in a new line', async () => {
+    const edited = await editedTo(
+      editOf(
+        {},
+        {
+          fields: fieldsOf(
+            { ...BUILD, prompt: 'Caf\u00e9.\nTea.\n' },
+            { prompt: 'Caf\u00e9.\nMate\u0301.\n' },
+          ),
+        },
+        { ...FILES, 'teams/core/prompts/shared.md': 'Cafe\u0301.\nTea.\n' },
+      ),
+    );
+
+    expect(edited.files.map((each) => each.content)).toContain(
+      'Cafe\u0301.\nMat\u00e9.\n',
+    );
   });
 
   it('replaces a heredoc prompt in place, and writes a quoted string when something follows the value on its line', async () => {
@@ -413,6 +871,184 @@ describe('editedHclBlock', () => {
       `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n\n    model = "opus"\n  }\n}\n`,
     );
     expect(fmtClean(main)).toBe(true);
+  });
+
+  it('does not touch a file that Terraform refuses', async () => {
+    for (const [content, message] of [
+      [
+        'locals {\n  a = 1\n  a = 2\n}\n',
+        'The file sets `a` more than once in the same block, near character 19.',
+      ],
+      [
+        'locals {\n  a = 1 }\n',
+        'The file does not parse as HCL, near character 17.',
+      ],
+    ]) {
+      expect(
+        await errorOf(
+          editOf({ model: 'opus' }, { file: { path: 'main.tf', content } }),
+        ),
+      ).toMatchObject({ code: 'unparsable', message });
+    }
+  });
+
+  it('names the file of a description that is gone', async () => {
+    const edited = await editedTo(
+      editOf(
+        {},
+        {
+          file: {
+            path: 'main.tf',
+            content:
+              // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+              'resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  station {\n    key = "build"\n    description = file("${path.module}/about.md")\n  }\n}\n',
+          },
+          fields: fieldsOf(
+            { description: 'It builds.\n' },
+            { description: null },
+          ),
+          blocks: [],
+        },
+        { 'about.md': 'It builds.\n' },
+      ),
+    );
+
+    expect(edited.leftFiles).toEqual([
+      { attribute: 'description', path: 'about.md', instead: null },
+    ]);
+  });
+
+  // In steps that grow with the square of the spaces this takes hours.
+  it('reads a list with very many spaces in it', async () => {
+    const spaces = ' '.repeat(1_000_000);
+
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",${spaces}# one\n${spaces}"b"${spaces}x\n]`,
+        {
+          span: { start: 0, end: 4_000_015 },
+          items: [
+            [1_000_002, 1_000_005],
+            [3_000_012, 3_000_015],
+          ].map(([start, end]) => ({
+            span: { start, end },
+            sourceText: '',
+            read: { kind: 'computed' },
+          })),
+          comments: [],
+        },
+        [],
+        '\n',
+      ),
+    ).toBeNull();
+    expect(
+      listWithComments(
+        `[\n${spaces}"a",\n]`,
+        {
+          span: { start: 0, end: 1_000_008 },
+          items: [
+            {
+              span: { start: 1_000_002, end: 1_000_005 },
+              sourceText: '"a"',
+              read: { kind: 'computed' },
+            },
+          ],
+          comments: [],
+        },
+        [
+          { text: '"a"', was: 0 },
+          { text: '"b"', was: null },
+        ],
+        '\n',
+      )?.text,
+    ).toBe(`[\n${spaces}"a",\n${spaces}"b",\n]`);
+  });
+
+  it('keeps every comment, or says why it changes nothing', async () => {
+    const withStation = (station: string) => ({
+      file: {
+        path: 'main.tf',
+        content: `resource "spotlight_line" "core_delivery" {\n  key = "delivery"\n  ${station}\n}\n`,
+      },
+      blocks: [],
+    });
+    const skills = (from: readonly string[], to: readonly string[]) => ({
+      fields: fieldsOf({ skills: from }, { skills: to }),
+    });
+
+    expect(
+      await mainOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a", # first\n      "b"  # second\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['b', 'a', 'c']),
+          },
+        ),
+      ),
+    ).toContain(
+      'skills = [\n      "b",  # second\n      "a", # first\n      "c",\n    ]',
+    );
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = ["a", /* second */ "b"]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a']),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      attribute: 'skills',
+      message:
+        '`skills` has a comment that this edit would remove. Edit it manually in the Terraform source.',
+    });
+    // The comma of the first item is on the line of the second.
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation(
+              'station {\n    key = "build"\n    skills = [\n      "a" # first\n      , "b"\n    ]\n  }',
+            ),
+            ...skills(['a', 'b'], ['a', 'b', 'c']),
+          },
+        ),
+      ),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
+
+    const inside = withStation(
+      'station {\n    key = "build"\n    skills = [\n      ("a" /* first */),\n    ]\n  }',
+    );
+
+    expect(
+      await mainOf(editOf({}, { ...inside, ...skills(['a'], ['a', 'b']) })),
+    ).toContain('      ("a" /* first */),\n      "b",\n');
+    expect(
+      await errorOf(editOf({}, { ...inside, ...skills(['a'], ['b']) })),
+    ).toMatchObject({ code: 'edit-failed', attribute: 'skills' });
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            ...withStation('station { key = "build" /* why */ }'),
+            fields: fieldsOf({ model: null }, { model: 'opus' }),
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'edit-failed',
+      message:
+        "The station block is written on one line with a comment, so Spotlight can't add to it. Edit it manually in the Terraform source.",
+    });
   });
 
   it('keeps references, refers to the team’s own skills and integrations, and writes the rest as literals', async () => {
@@ -532,7 +1168,7 @@ describe('editedHclBlock', () => {
     ).toEqual({
       code: 'computed-attribute',
       message:
-        'Terraform computes `effort` from `var.effort`. Please change it by hand.',
+        'Terraform computes `effort` from `var.effort`. Edit it manually in the Terraform source.',
       attribute: 'effort',
       expression: 'var.effort',
       wanted: 'max',
@@ -540,10 +1176,10 @@ describe('editedHclBlock', () => {
   });
 
   it('finds the line of the edit’s team when two teams share a line key', async () => {
-    const growth = LINES.replace(
+    const growth = `resource "spotlight_team" "core" {\n  key = "core"\n}\n\nresource "spotlight_team" "growth" {\n  key = "growth"\n}\n\n${LINES.replace(
       'resource "spotlight_line" "review" {',
       'resource "spotlight_line" "growth_delivery" {\n  team_id = spotlight_team.growth.id\n  key     = "delivery"\n  name    = "Delivery"\n}\n\nresource "spotlight_line" "review" {',
-    );
+    )}`;
 
     expect(
       await mainOf(
@@ -565,11 +1201,12 @@ describe('editedHclBlock', () => {
       ),
     ).toMatchObject({ code: 'block-not-found' });
 
-    const literal = `resource "spotlight_line" "a" {\n  team_id = "t1"\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
+    const lineOf = (name: string, team: string): string =>
+      `resource "spotlight_line" "${name}" {\n  team_id = ${team}\n  key = "delivery"\n  station {\n    key = "build"\n    model = "sonnet"\n  }\n}\n`;
     const only = editOf(
       {},
       {
-        file: { path: 'main.tf', content: literal },
+        file: { path: 'main.tf', content: lineOf('a', 'var.t1') },
         fields: fieldsOf({ model: 'sonnet' }, { model: 'opus' }),
         blocks: [],
       },
@@ -581,7 +1218,7 @@ describe('editedHclBlock', () => {
         ...only,
         file: {
           path: 'main.tf',
-          content: `${literal}${literal.replace('"a"', '"b"').replace('"t1"', '"t2"')}`,
+          content: `${lineOf('a', 'var.t1')}${lineOf('b', 'var.t2')}`,
         },
       }),
     ).toMatchObject({ code: 'blocks-ambiguous' });
@@ -669,7 +1306,7 @@ describe('editedHclBlock', () => {
           editOf(
             { model: 'opus' },
             {},
-            { ...FILES, 'teams/core/judges/build.md': 'Runs ship.\n' },
+            { ...FILES, 'teams/core/judges/good.md': 'Runs ship.\n' },
           ),
         )
       ).drifted,

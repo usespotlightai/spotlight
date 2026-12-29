@@ -237,6 +237,8 @@ interface State {
   readonly stage: ConfigPullRequestStage;
   readonly retries: number;
   readonly lastCommit: CommitSha | null;
+  // The files that commit adds to the repository for the station.
+  readonly madeFiles: readonly string[];
   // Fixed when it opens, for a change proposed for a canary.
   readonly canaryRoute: CanaryRoute | null;
   readonly createdAt: Date;
@@ -249,6 +251,14 @@ const slugOf = (name: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'candidate';
+
+// What waits for its pull request, in the words a person reads.
+const WAITING = {
+  search: 'the pick',
+  revert: 'the revert',
+  judge: "the judge's claims",
+  ceiling: 'the ceiling',
+} as const satisfies Record<ConfigPullRequestOrigin['kind'], string>;
 
 export class ConfigPullRequest extends EventRecorder {
   private constructor(
@@ -293,6 +303,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -332,6 +343,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -372,6 +384,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -417,6 +430,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      madeFiles: [],
       canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
@@ -655,6 +669,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.state.lastCommit;
   }
 
+  get madeFiles(): readonly string[] {
+    return this.state.madeFiles;
+  }
+
   get dueAt(): Date | null {
     const { stage } = this.state;
 
@@ -705,16 +723,68 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ stage: { ...due, dueAt: until } });
   }
 
-  commit(commit: CommitSha, at: Date): ConfigPullRequest {
+  commit(
+    commit: CommitSha,
+    madeFiles: readonly string[],
+    at: Date,
+  ): ConfigPullRequest {
     this.stageIn(['opening', 'blocked']);
 
-    return this.with({ lastCommit: commit, updatedAt: at });
+    return this.with({ lastCommit: commit, madeFiles, updatedAt: at });
+  }
+
+  // Another commit of Spotlight's than the one it kept, as another server wrote it: nobody can tell which files that one made.
+  holding(commit: CommitSha, at: Date): ConfigPullRequest {
+    return commit === this.lastCommit ? this : this.commit(commit, [], at);
+  }
+
+  // Once its pull request may hold another commit than the one that made them. The next change then makes a new file, rather than write into one that may be somebody else's.
+  withoutMadeFiles(): ConfigPullRequest {
+    return this.with({ madeFiles: [] });
+  }
+
+  // Its commit is the one thing kept since this claim; anything more means that another server took it over, or that it was deleted.
+  isStillClaimed(now: ConfigPullRequest | null): boolean {
+    return now?.version === this.version + 1;
   }
 
   open(
     opened: OpenedPullRequest,
     at: Date,
     canaryRoute: CanaryRoute | null = null,
+  ): ConfigPullRequest {
+    const { station } = this.state;
+
+    return this.knownOnHost(
+      opened,
+      at,
+      canaryRoute,
+      new ConfigPullRequestOpened(
+        this.state.id,
+        station.workspaceId,
+        station.teamId,
+        station.stationId,
+        opened.proposing,
+        opened.url,
+        at,
+      ),
+    );
+  }
+
+  // Somebody closed or merged it before Spotlight knew of it: nobody hears that it opened, and no canary of it starts.
+  openedAndSettled(
+    opened: OpenedPullRequest,
+    close: HostClose,
+    at: Date,
+  ): ConfigPullRequest {
+    return this.knownOnHost(opened, at, null, null).recordHostClose(close);
+  }
+
+  private knownOnHost(
+    opened: OpenedPullRequest,
+    at: Date,
+    canaryRoute: CanaryRoute | null,
+    news: ConfigPullRequestOpened | null,
   ): ConfigPullRequest {
     const { path, kind: was } = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions.open.from,
@@ -735,23 +805,17 @@ export class ConfigPullRequest extends EventRecorder {
       canaryRoute,
       updatedAt: at,
     });
-    const { station } = this.state;
 
-    next.record(
-      new ConfigPullRequestOpened(
-        this.state.id,
-        station.workspaceId,
-        station.teamId,
-        station.stationId,
-        opened.proposing,
-        opened.url,
-        at,
-      ),
-    );
-
+    if (news) {
+      next.record(news);
+    }
     if (was === 'blocked') {
       next.record(
-        new ConfigPullRequestUnblocked(this.state.id, station.workspaceId, at),
+        new ConfigPullRequestUnblocked(
+          this.state.id,
+          this.state.station.workspaceId,
+          at,
+        ),
       );
     }
 
@@ -1097,7 +1161,7 @@ export class ConfigPullRequest extends EventRecorder {
       return this.failed(
         ConfigPullRequestReason.of({
           code: reason.code,
-          message: `Spotlight kept the pick for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
+          message: `Spotlight kept ${WAITING[this.state.origin.kind]} for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
           attribute: reason.attribute,
           expression: reason.expression,
           wanted: reason.wanted,
@@ -1136,13 +1200,15 @@ export class ConfigPullRequest extends EventRecorder {
     return blocked;
   }
 
-  // The live config of the station is no longer the one the search tested the pick against.
+  // The live config of the station is no longer the one the search tested the pick against, or the judge's claims were written for.
   liveMovedOn(at: Date): ConfigPullRequest {
     return this.failed(
       ConfigPullRequestReason.of({
         code: 'live-changed',
         message:
-          "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
+          this.state.origin.kind === 'judge'
+            ? "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs."
+            : "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
       }),
       at,
     );

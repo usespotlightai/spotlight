@@ -12,10 +12,15 @@ type AnswerStackQuestionInput = {
   teamId: string;
   stackId: string;
   questionId: string;
+  asked: string;
   reply: string | null;
 };
 
-const LISTS = [changeStackKeys.ofRuns, changeStackKeys.ofTasks];
+const LISTS = [
+  changeStackKeys.ofRuns,
+  changeStackKeys.ofTasks,
+  changeStackKeys.ofHeld,
+];
 
 export function useAnswerStackQuestion(): UseMutationResult<
   QuestionAnswerResponseDto,
@@ -29,11 +34,12 @@ export function useAnswerStackQuestion(): UseMutationResult<
       teamId,
       stackId,
       questionId,
+      asked,
       reply,
     }: AnswerStackQuestionInput) => {
       const { data } = await answerStackQuestion({
         path: { teamId, stackId, questionId },
-        body: { reply },
+        body: { reply, asked },
         throwOnError: true,
       });
       return data;

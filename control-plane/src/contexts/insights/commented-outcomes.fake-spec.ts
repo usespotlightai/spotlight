@@ -86,6 +86,7 @@ export const commentingOn = (
       outcomes,
       requests,
       stations: {
+        isDeleted: async (stationId) => !NAMES.has(stationId.value),
         nameOf: async (stationId) => NAMES.get(stationId.value) ?? null,
       },
     },

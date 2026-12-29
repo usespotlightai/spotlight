@@ -40,6 +40,7 @@ const entry = (number: number, state: Proposal['state']): TaskProposal => ({
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
   },
 });
 
@@ -91,11 +92,12 @@ describe('deciding a task proposal', () => {
   it('dismisses the proposal by its number', async () => {
     const { client, result } = deciding(useDismissTaskProposal);
 
-    act(() => result.current.mutate(ABOUT));
+    act(() => result.current.mutate({ ...ABOUT, because: 'Not now' }));
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(called).toHaveBeenCalledWith('dismiss', {
       path: ABOUT,
+      body: { because: 'Not now' },
       throwOnError: true,
     });
     expect(statesIn(client)).toEqual(['open', 'dismissed']);

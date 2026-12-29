@@ -22,6 +22,7 @@ import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -99,6 +100,10 @@ import {
   TASK_DELETED,
   type TaskDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
+import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
 import {
   TASK_HELD,
   type TaskHeldIntegrationEvent,
@@ -240,15 +245,6 @@ export const maintenanceSubscribers = (
         notePosition: event.notePosition ?? null,
       }),
   ),
-  subscribing<TaskActedOnIntegrationEvent>(
-    'maintenance.dismiss-pattern-of-dismissed-task',
-    [TASK_ACTED_ON],
-    async (event) => {
-      if (event.action === 'dismissed') {
-        await following.taskDismissed(TaskId.of(event.taskId));
-      }
-    },
-  ),
   subscribing<RunEndedIntegrationEvent>(
     'maintenance.free-slot-of-handed-back-task',
     [RUN_ENDED],
@@ -276,6 +272,11 @@ export const maintenanceSubscribers = (
     'maintenance.follow-through-on-completed-task',
     [TASK_COMPLETED],
     (event) => following.taskCompleted(TaskId.of(event.taskId)),
+  ),
+  subscribing<TaskFinishedIntegrationEvent>(
+    'maintenance.sort-corrections-of-finished-task',
+    [TASK_FINISHED],
+    (event) => recording.finished(TaskId.of(event.taskId)),
   ),
   subscribing<TaskPassedIntegrationEvent>(
     'maintenance.record-correction-from-agent-review',
@@ -435,7 +436,7 @@ export const maintenanceSubscribers = (
   subscribing<PullRequestUpdatedIntegrationEvent>(
     'maintenance.follow-through-on-reverted-pull-request',
     [PULL_REQUEST_UPDATED],
-    async (event) => {
+    async (event, record) => {
       if (!nonEmpty(event.revertedBy)) {
         return;
       }
@@ -445,8 +446,10 @@ export const maintenanceSubscribers = (
         pullRequest: event.pullRequest,
         revertedBy: event.revertedBy,
         reason: event.revertedBecause,
+        recordedAt: record.recordedAt,
       });
     },
+    { callsOut: true },
   ),
   subscribing<PullRequestClosedIntegrationEvent>(
     'maintenance.follow-through-on-closed-pull-request',
@@ -483,7 +486,7 @@ export const maintenanceSubscribers = (
   >(
     'maintenance.ask-again-after-search-terms-changed',
     [SEARCH_SETTLED, CONFIG_PULL_REQUEST_SETTLED, SEARCH_TERMS_CHANGED],
-    (event) =>
+    (event, _record, stopping) =>
       reactions.onSearchTermsChanged(
         event.kind === SEARCH_TERMS_CHANGED && event.lineId !== null
           ? {
@@ -492,6 +495,7 @@ export const maintenanceSubscribers = (
                 event.stationId === null ? null : StationId.of(event.stationId),
             }
           : { workspaceId: WorkspaceId.of(event.workspaceId) },
+        stopping,
       ),
     { callsOut: true },
   ),
@@ -537,7 +541,7 @@ export const maintenanceSubscribers = (
   subscribing<PatternSurfaced | PatternSlotFreed>(
     'maintenance.file-waiting-patterns-into-free-slots',
     ['pattern.surfaced', 'pattern.slot-freed'],
-    (event) => reactions.onSlotsMayFill(event),
+    (event, _record, stopping) => reactions.onSlotsMayFill(event, stopping),
     { callsOut: true },
   ),
   subscribing<PatternSearchEnded>(
@@ -559,6 +563,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-reverted-pattern-fix',
     ['pattern.fix-reverted'],
     (event) => reactions.onFixReverted(event),
+  ),
+  subscribing<PatternRevertOver>(
+    'maintenance.resolve-notice-of-passed-revert',
+    ['pattern.revert-over'],
+    (event) => reactions.onRevertOver(event),
   ),
   subscribing<PatternChangeWorse>(
     'maintenance.suggest-reverting-worse-change',
@@ -608,9 +617,9 @@ export const maintenanceSubscribers = (
   subscribing<LineChangedIntegrationEvent>(
     'maintenance.fill-slots-of-changed-line',
     [LINE_CHANGED],
-    async (event) => {
+    async (event, _record, stopping) => {
       if (!event.deleted) {
-        await reactions.onLineChanged(LineId.of(event.lineId));
+        await reactions.onLineChanged(LineId.of(event.lineId), stopping);
       }
     },
     { callsOut: true },
@@ -618,10 +627,11 @@ export const maintenanceSubscribers = (
   subscribing<ReplayLetGoOfSetIntegrationEvent>(
     'maintenance.ask-again-at-released-station',
     [REPLAY_LET_GO_OF_SET],
-    (event) =>
+    (event, _record, stopping) =>
       reactions.onReplayLetGoOfSet(
         LineId.of(event.lineId),
         StationId.of(event.stationId),
+        stopping,
       ),
     { callsOut: true },
   ),

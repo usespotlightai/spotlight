@@ -20,9 +20,9 @@ describe('ApprovalIntent', () => {
   });
 
   it('never cuts a character in half', () => {
-    const intent = ApprovalIntent.from(`${'a'.repeat(198)}🚀🚀🚀`)?.value ?? '';
+    const intent = ApprovalIntent.from(`${'a'.repeat(498)}🚀🚀🚀`)?.value ?? '';
 
-    expect(Array.from(intent)).toHaveLength(200);
+    expect(Array.from(intent)).toHaveLength(500);
     expect(intent.endsWith('🚀…')).toBe(true);
     expect(() => encodeURIComponent(intent)).not.toThrow();
   });
@@ -34,9 +34,9 @@ describe('ApprovalIntent', () => {
   });
 
   it('cuts a long one short rather than rejecting the call', () => {
-    const intent = ApprovalIntent.from('post '.repeat(80));
+    const intent = ApprovalIntent.from('post '.repeat(120));
 
-    expect(intent?.value).toHaveLength(200);
+    expect(intent?.value).toHaveLength(500);
     expect(intent?.value.endsWith('…')).toBe(true);
   });
 
@@ -51,7 +51,7 @@ describe('ApprovalIntent', () => {
 
   it('refuses a stored intent that is empty or too long', () => {
     expect(() => ApprovalIntent.rehydrate('')).toThrow(InconsistentStateError);
-    expect(() => ApprovalIntent.rehydrate('x'.repeat(201))).toThrow(
+    expect(() => ApprovalIntent.rehydrate('x'.repeat(501))).toThrow(
       InconsistentStateError,
     );
   });
@@ -61,7 +61,7 @@ describe('ApprovalIntent', () => {
       cpuMsOf(() => {
         expect(
           ApprovalIntent.from(`${'.'.repeat(100_000)}a`)?.value,
-        ).toHaveLength(200);
+        ).toHaveLength(500);
       }),
     ).toBeLessThan(LINEAR_WITHIN_MS);
   });

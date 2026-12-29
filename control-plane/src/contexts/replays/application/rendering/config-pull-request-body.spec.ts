@@ -127,7 +127,7 @@ const FACTS = {
     minGain: 0.05,
   },
   found: [
-    '“Drain on restart”: the cause is the judge. Please fix the claims of the judge.',
+    '“Drain on restart”: the cause is the judge. Update the judge’s claims.',
   ],
   checks: {
     hiding: [],
@@ -320,6 +320,9 @@ describe('ConfigPullRequestBody', () => {
       expect(
         proposed({ kind: 'person', because: 'canary-off', days: null }),
       ).toContain('No canary runs: the line runs no canaries at this station');
+      expect(
+        proposed({ kind: 'person', because: 'other-commit', days: 9 }),
+      ).toContain('No canary runs: the latest commit of this pull request');
     });
   });
 
@@ -988,7 +991,7 @@ describe('ConfigPullRequestBody', () => {
       '- Noise: Success on the replay set moves by up to 6 points between repeats of the same runs. The line counts a gain of at least 5 points as real (`min_gain`).',
     );
     expect(body).toContain(
-      '## What else Spotlight found\n\n- “Drain on restart”: the cause is the judge. Please fix the claims of the judge.',
+      '## What else Spotlight found\n\n- “Drain on restart”: the cause is the judge. Update the judge’s claims.',
     );
     expect(ConfigPullRequestBody.of({ ...FACTS, found: [] })).not.toContain(
       '## What else Spotlight found',

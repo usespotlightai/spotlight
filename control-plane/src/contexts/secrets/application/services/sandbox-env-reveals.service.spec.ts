@@ -134,7 +134,7 @@ describe('SandboxEnvReveals', () => {
       },
       {
         secret: 'GONE',
-        reason: 'Secret GONE not found. Please create it first.',
+        reason: 'Secret GONE not found. Create it first.',
       },
     ]);
     expect(logger.informed).toEqual([]);

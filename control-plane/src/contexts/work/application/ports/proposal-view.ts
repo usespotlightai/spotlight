@@ -18,4 +18,5 @@ export interface ProposalView {
   readonly blockedBy: readonly number[];
   readonly blockedByTasks: readonly ProposalBlockerView[];
   readonly replacedBy: number | null;
+  readonly dismissedBecause: string | null;
 }

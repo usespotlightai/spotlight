@@ -4,7 +4,12 @@ import { ConfigurationChangedNotice } from '@/components/features/runs/Configura
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { t } from '@/lib/i18n';
-import { answerPlaceholder, followed, type InboxItem } from '@/lib/inbox';
+import {
+  answerPlaceholder,
+  asksTheTeam,
+  followed,
+  type InboxItem,
+} from '@/lib/inbox';
 import { type Progress, stoppable } from '@/lib/run';
 
 type TaskStation = ReturnType<typeof useTaskStation>;
@@ -40,6 +45,16 @@ function TaskNotices({
     </>
   );
 }
+
+const readOnlyBecause = (item: InboxItem): string => {
+  if (item.standing !== null) {
+    return t('inbox.inboxItemFooter.viewerReadOnly');
+  }
+
+  return asksTheTeam(item)
+    ? t('inbox.inboxItemFooter.teamOnly')
+    : t('inbox.inboxItemFooter.assigneeOnly');
+};
 
 type InboxItemFooterProps = {
   slug: string;
@@ -79,9 +94,7 @@ export function InboxItemFooter({
   if (!item.resolved && !item.answerable) {
     return (
       <p className="pb-5 text-center text-muted-foreground text-xs">
-        {item.standing === null
-          ? t('inbox.inboxItemFooter.assigneeOnly')
-          : t('inbox.inboxItemFooter.viewerReadOnly')}
+        {readOnlyBecause(item)}
       </p>
     );
   }

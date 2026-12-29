@@ -133,6 +133,10 @@ export class ReplayRunDecision {
     return this.state.decided === 'queued';
   }
 
+  get wasCancelled(): boolean {
+    return this.state.decided === 'cancelled';
+  }
+
   ordered(trial: DecidedTrial): ReplayRunDecision {
     if (
       !this.mayQueue ||

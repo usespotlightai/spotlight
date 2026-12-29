@@ -10,6 +10,9 @@ const inbox =
 vi.mock('@/hooks/api/useInbox', () => ({
   useInbox: () => ({ data: inbox() }),
 }));
+vi.mock('@/hooks/api/useAgents', () => ({
+  useTeamsWithAgents: (_slug: string, teams: readonly unknown[]) => teams,
+}));
 vi.mock('@/components/shell/layout/TeamNav', () => ({ TeamNav: () => null }));
 vi.mock('@/components/shell/layout/WorkspaceMenu', () => ({
   WorkspaceMenu: () => null,

@@ -106,11 +106,11 @@ const requestMessage = async (
   const options = optionsFor(owner);
 
   if (kind === 'chat-message') {
-    const { teamId, chatId, model, effort } = write;
+    const { teamId, chatId, model, effort, timeZone } = write;
     await sendChatMessage({
       ...options,
       path: { teamId, chatId },
-      body: { id, body, attachments, model, effort },
+      body: { id, body, attachments, model, effort, timeZone },
     });
     return;
   }

@@ -31,14 +31,11 @@ export function TeamSkills() {
   const listed = skills.data?.skills ?? [];
 
   return (
-    <SettingsPage
-      title={t('pages.teamSkills.title')}
-      description={t('pages.teamSkills.description')}
-    >
+    <SettingsPage title={t('pages.teamSkills.title')}>
       {loading(skills) && (
         <SettingsSection>
           <LoadingStatus label={t('pages.teamSkills.loading')}>
-            <IconRowSkeleton nameWidth="w-28" aboutWidth="w-48" />
+            <IconRowSkeleton icon={false} nameWidth="w-28" aboutWidth="w-48" />
           </LoadingStatus>
         </SettingsSection>
       )}

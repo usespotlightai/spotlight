@@ -3,6 +3,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
@@ -90,6 +91,7 @@ export interface RunFacts {
   readonly requester: RunRequesterContract;
   readonly policy: RunPolicyContract;
   readonly team: TeamId | null;
+  readonly line: LineId | null;
   readonly checkouts: readonly string[];
   readonly check: string | null;
   readonly setups: ReadonlyMap<string, string>;
@@ -112,6 +114,8 @@ export interface RunFacts {
     readonly path: string;
     readonly commit: string;
   }[];
+  /** The attempt that reported the end heads; none where nobody noted it. A later attempt that reports none keeps them. */
+  readonly endHeadsAttempt: number | null;
 }
 
 interface RunTimeSpentFact {
@@ -123,6 +127,8 @@ interface RunTimeSpentFact {
 interface RunStartedFromFact {
   readonly archiveId: string | null;
   readonly archiveRestoredFrom: WorkingCopyRequirement | null;
+  /** The attempt that reported it: a run keeps its first starting point. */
+  readonly attempt: number;
   readonly at: Date;
   readonly checkouts: readonly {
     readonly path: string;

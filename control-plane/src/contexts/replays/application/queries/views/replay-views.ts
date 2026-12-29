@@ -18,7 +18,10 @@ import type {
   RunUsageChange,
   RunUsageMeans,
 } from '@replays/domain/services/replay-results';
-import type { SetHealth } from '@replays/domain/services/set-health';
+import {
+  JUDGE_UNSTABLE_BELOW,
+  type SetHealth,
+} from '@replays/domain/services/set-health';
 import type { SetNoiseReading } from '@replays/domain/services/set-noise';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -115,6 +118,8 @@ export const healthView = (health: SetHealth): SetHealthDto => {
       pending: judge.pending,
       agreement: judge.agreement,
       unstable: judge.unstable,
+      unread: judge.unread,
+      unstableBelow: JUDGE_UNSTABLE_BELOW,
     },
     checks: checks && {
       replayId: checks.replayId.value,

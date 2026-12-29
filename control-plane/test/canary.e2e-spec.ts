@@ -722,6 +722,55 @@ describe('a canary', () => {
     }
   });
 
+  it('starts one canary when two ask for it at once, and gives both the same one', async () => {
+    await canaryOn({ share: 0.3 });
+    const pullRequest = await anOpenPullRequest('Build it, asked twice.');
+    const [one, other] = await Promise.all([
+      started(pullRequest.id),
+      started(pullRequest.id),
+    ]);
+
+    expect(other.canaryId).toBe(one.canaryId);
+    expect((await variantAtBuild())?.id).toBe(one.canaryId);
+    await owner()
+      .post(`${teamPath()}/canaries/${one.canaryId}/stop`)
+      .expect(204);
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
+  });
+
+  it('leaves the station free when a start dies before its canary is kept, so that the next one starts', async () => {
+    await canaryOn({ share: 0.3 });
+    const pullRequest = await anOpenPullRequest('Build it, then try again.');
+    const stations = app.get<CanaryStationsPort>(CANARY_STATIONS);
+    // A server that dies keeps no canary, and closes nothing either.
+    const dying = [
+      vi
+        .spyOn(app.get(DrizzleCanaryRepository), 'add')
+        .mockRejectedValueOnce(new Error('the server died')),
+      vi
+        .spyOn(stations, 'close')
+        .mockRejectedValueOnce(new Error('the server died')),
+    ];
+
+    try {
+      await owner()
+        .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
+        .expect(500);
+    } finally {
+      dying.forEach((each) => each.mockRestore());
+    }
+
+    expect(await variantAtBuild()).toBeNull();
+
+    const canary = await started(pullRequest.id);
+
+    expect((await variantAtBuild())?.id).toBe(canary.canaryId);
+    await owner()
+      .post(`${teamPath()}/canaries/${canary.canaryId}/stop`)
+      .expect(204);
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
+  });
+
   it('refuses to start where the station’s own volume cannot decide within the window, and says how long it would need', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, on a quiet day.');

@@ -39,6 +39,7 @@ export class DrizzleTaskMessages implements TaskMessagesPort {
         on ${taskNote.taskId} = span.task_id
         and ${taskNote.kind} = 'message'
         and ${taskNote.voice} = 'person'
+        and ${taskNote.form} <> 'agent-talk'
         and ${taskNote.at} > span.after_at
         and ${taskNote.at} < span.before_at
       group by span.at

@@ -1,6 +1,7 @@
 import { cut } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 import {
   type ShellStatement,
@@ -50,6 +51,13 @@ export type UnbackedClaim =
     }
   | {
       readonly claim: ClaimedCheck;
+      readonly why: 'end-unseen';
+      readonly command: string;
+      /** The check before it, where that one did not pass. */
+      readonly failedBefore: string | null;
+    }
+  | {
+      readonly claim: ClaimedCheck;
       readonly why: 'unseen';
       readonly command: string;
       readonly hiddenBy: HiddenStatus;
@@ -74,6 +82,20 @@ const PASSED =
 const DOUBTED =
   /n't\b|\b(?:not|never|cannot|fail\w*|skip\w*|except|flaky|red|ci|github|pipeline)\b/;
 
+// "Merge it once the tests pass" or "make sure the tests pass" hopes for a pass or asks for one.
+const HOPED =
+  /\b(?:once|until|unless|if|whether|should|will|would|could|ensure|make sure)\b/;
+
+// "Merge it once lint and the tests pass": right before an "and", the hope is for what follows it too.
+const HOPE_GOES_ON =
+  /\b(?:once|until|unless|if|whether|ensure|make sure)(?:\s+\S+){0,2}\s*$/;
+
+// "It returns 404 if the user is missing, and all tests pass" hopes in one part and claims in the other.
+const PARTS = /[,:]\s+/;
+
+// "All tests pass, should I merge?" asks only in its last part.
+const ASKS = /\?["')*_\]]*$/;
+
 const CLAIMED: Readonly<Record<ClaimedCheck, RegExp>> = {
   tests:
     /\btests?\b|\btest suite\b|\b(?:pytest|vitest|jest|go test|cargo test)\b/,
@@ -85,6 +107,20 @@ const SHELLS = new Set(['sh', 'bash', 'zsh']);
 const SCRIPT_RUNNERS = new Set(['uv', 'poetry', 'pipenv', 'hatch', 'pdm']);
 
 const WRAPPERS = new Set(['time', 'nice', 'nohup', 'command', 'exec']);
+
+// Their options come before the command they run, and these take a value.
+const WRAPPER_OPTIONS_WITH_VALUE: ReadonlyMap<
+  string,
+  ReadonlySet<string>
+> = new Map([
+  ['env', new Set(['-u', '--unset', '-C', '--chdir'])],
+  ['nice', new Set(['-n', '--adjustment'])],
+  ['time', new Set(['-f', '--format', '-o', '--output'])],
+  ['timeout', new Set(['-k', '--kill-after', '-s', '--signal'])],
+  ['npx', new Set(['-p', '--package'])],
+  ['bunx', new Set(['-p', '--package'])],
+  ['pnpx', new Set(['-p', '--package'])],
+]);
 
 const PACKAGE_RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 
@@ -137,8 +173,23 @@ const MAX_COMMAND = 80;
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
+/** The words after a wrapper and its options. */
+const wrappedBy = (
+  wrapper: string,
+  words: readonly string[],
+): readonly string[] => {
+  const withValue = WRAPPER_OPTIONS_WITH_VALUE.get(wrapper);
+  let at = 1;
+
+  while (withValue !== undefined && itemAt(words, at)?.startsWith('-')) {
+    at += withValue.has(words[at]) ? 2 : 1;
+  }
+
+  return words.slice(at);
+};
+
 const programOf = (command: readonly string[]): readonly string[] => {
-  let words = [...command];
+  let words = command;
 
   for (;;) {
     const start = words.findIndex((each) => !ASSIGNMENT.test(each));
@@ -148,11 +199,11 @@ const programOf = (command: readonly string[]): readonly string[] => {
     const first = itemAt(words, 0);
 
     if (first === 'env' || (first !== undefined && WRAPPERS.has(first))) {
-      words = words.slice(1);
+      words = wrappedBy(first, words);
     } else if (first === 'timeout') {
-      words = words.slice(1).filter((_, at) => at > 0);
+      words = wrappedBy(first, words).slice(1);
     } else if (first !== undefined && BINARY_RUNNERS.has(first)) {
-      words = words.slice(1).filter((each) => !each.startsWith('-'));
+      words = wrappedBy(first, words);
     } else if (
       (first === 'pnpm' && words[1] === 'exec') ||
       (first !== undefined && SCRIPT_RUNNERS.has(first) && words[1] === 'run')
@@ -219,13 +270,28 @@ const checkOf = (command: readonly string[]): ClaimedCheck | null => {
     return 'tests';
   }
   if (/^python\d*(?:\.\d+)?$/.test(program) && second === '-m') {
-    return words[2] === 'pytest' ? 'tests' : null;
+    const module = itemAt(words, 2) ?? '';
+
+    return TEST_BINARIES.has(module)
+      ? 'tests'
+      : TYPECHECK_BINARIES.has(module)
+        ? 'typecheck'
+        : null;
   }
 
   return program === 'node' && words.includes('--test') ? 'tests' : null;
 };
 
+// Some harnesses write a command's title in backticks.
+const unquoted = (title: string): string =>
+  /^`[^`]+`$/.test(title) ? title.slice(1, -1) : title;
+
+// A shortened command ends in dots, and so does the whole of `go test ./...`.
+const DOTS = /(?:…|\.{3})$/;
+
 const scriptIn = (step: RanStep): string => {
+  const title = unquoted(step.text);
+
   if (step.input !== null) {
     try {
       const parsed: unknown = JSON.parse(step.input);
@@ -235,16 +301,19 @@ const scriptIn = (step: RanStep): string => {
         parsed !== null &&
         'command' in parsed &&
         typeof parsed.command === 'string' &&
-        parsed.command.length >= step.text.length
+        parsed.command !== ''
       ) {
-        return parsed.command;
+        // Where the input was shortened, the title still has the whole command.
+        return title.startsWith(parsed.command.replace(DOTS, ''))
+          ? title
+          : parsed.command;
       }
     } catch {
       // A title stands in for an input that is not JSON.
     }
   }
 
-  return step.text;
+  return title;
 };
 
 interface RanCheck {
@@ -261,30 +330,61 @@ interface RanCheck {
   readonly endsStep: boolean;
 }
 
-/** The statements of a script, with those of an inline `bash -c "…"` in place of it. */
-const statementsIn = (script: string): ShellStatement[] =>
-  shellStatementsOf(script).flatMap((statement) => {
-    const words = programOf(statement.words);
-    const flag = words.findIndex((each) => /^-[a-z]*c$/.test(each));
-    const inner = flag > 0 ? itemAt(words, flag + 1) : undefined;
-
-    if (!SHELLS.has(itemAt(words, 0) ?? '') || inner === undefined) {
-      return [statement];
-    }
-
-    const expanded = statementsIn(inner);
-
-    return expanded.map((each, at) =>
-      at === expanded.length - 1 ? { ...each, link: statement.link } : each,
-    );
-  });
-
-const pipefailOf = (words: readonly string[], on: boolean): boolean => {
+const setsPipefail = (words: readonly string[], on: boolean): boolean => {
   if (words[0] !== 'set' || !words.includes('pipefail')) {
     return on;
   }
 
   return !words.some((each) => each.startsWith('+'));
+};
+
+/** Whether a shell was started with pipefail, as by `bash -eo pipefail -c "…"`. */
+const startsWithPipefail = (options: readonly string[]): boolean =>
+  options.some(
+    (each, at) =>
+      each === 'pipefail' && /^-[a-zA-Z]*o$/.test(options[at - 1] ?? ''),
+  );
+
+interface Statement extends ShellStatement {
+  /** Whether the shell that made its pipe has pipefail on. */
+  readonly pipefail: boolean;
+  /** Whether it is of an inline `bash -c "…"`. */
+  readonly inline: boolean;
+}
+
+/** The statements of a script, with those of an inline `bash -c "…"` in place of it. */
+const statementsIn = (
+  script: string,
+  startsOn = false,
+  inline = false,
+): Statement[] => {
+  let pipefail = startsOn;
+
+  return shellStatementsOf(script).flatMap((statement): Statement[] => {
+    pipefail = setsPipefail(statement.words, pipefail);
+
+    const own: Statement = { ...statement, pipefail, inline };
+    const words = programOf(statement.words);
+    const flag = words.findIndex((each) => /^-[a-z]*c$/.test(each));
+    const inner = flag > 0 ? itemAt(words, flag + 1) : undefined;
+
+    if (!SHELLS.has(itemAt(words, 0) ?? '') || inner === undefined) {
+      return [own];
+    }
+
+    const expanded = statementsIn(
+      inner,
+      startsWithPipefail(words.slice(0, flag)),
+      true,
+    );
+
+    // What follows the inline shell is of the shell around it.
+    return expanded.map((each, at) =>
+      at === expanded.length - 1
+        ? { ...each, link: own.link, pipefail: own.pipefail }
+        : each,
+    );
+  });
 };
 
 const PIPE_STATUS = /\$\{PIPESTATUS\[(\d+|@|\*)\]\}/;
@@ -391,46 +491,62 @@ const stagesAfter = (
   return stages;
 };
 
-const ranChecksIn = (step: RanStep, claim: ClaimedCheck): RanCheck[] => {
-  const statements = statementsIn(scriptIn(step));
-  const found: RanCheck[] = [];
-  let pipefail = false;
+/** What kept the exit status of the check at `at` from the run, if anything did. */
+const hiddenStatusOf = (
+  statements: readonly Statement[],
+  at: number,
+): HiddenStatus | null => {
+  const stages = stagesAfter(statements, at);
+  const end = at + stages.length;
+  const hiding = stages
+    .map((each) => itemAt(each, 0))
+    .find((each) => each !== undefined && !PASS_THROUGH.has(each));
 
-  statements.forEach((statement: ShellStatement, at) => {
-    pipefail = pipefailOf(statement.words, pipefail);
+  if (
+    hiding !== undefined &&
+    statements.slice(at, end).some((each) => !each.pipefail)
+  ) {
+    return { by: 'pipe', command: hiding };
+  }
 
-    if (checkOf(statement.words) !== claim) {
-      return;
-    }
+  const next = itemAt(itemAt(statements, end + 1)?.words ?? [], 0);
 
-    const following = itemAt(statements, at + 1);
-    const next = following ? itemAt(following.words, 0) : undefined;
-    const hiddenBy: HiddenStatus | null =
-      next === undefined
-        ? null
-        : statement.link === 'pipe' && !pipefail && !PASS_THROUGH.has(next)
-          ? { by: 'pipe', command: next }
-          : statement.link === 'or' && MASKING.has(next)
-            ? { by: 'or', command: `|| ${next}` }
-            : null;
+  return itemAt(statements, end)?.link === 'or' &&
+    next !== undefined &&
+    MASKING.has(next)
+    ? { by: 'or', command: `|| ${next}` }
+    : null;
+};
 
-    found.push({
-      step,
-      command: cut(statement.words.join(' '), MAX_COMMAND),
-      program: programOf(statement.words),
-      hiddenBy,
-      pipedInto: stagesAfter(statements, at).filter(
-        (each) => !PASS_THROUGH.has(programOf(each)[0] ?? ''),
-      ),
-      // In a subshell or an inline shell, PIPESTATUS is of the wrapper, not of the check.
-      printedStatus: /[()]|\b(?:ba|z)?sh\s+-\w*c\b/.test(scriptIn(step))
+/** The last check of a kind that a step ran. Only that one counts, so a long command is looked through once. */
+const lastCheckIn = (step: RanStep, claim: ClaimedCheck): RanCheck | null => {
+  const script = scriptIn(step);
+  const statements = statementsIn(script);
+  const at = statements.reduce(
+    (last, each, place) => (checkOf(each.words) === claim ? place : last),
+    -1,
+  );
+  const statement = itemAt(statements, at);
+
+  if (at === -1 || !statement) {
+    return null;
+  }
+
+  return {
+    step,
+    command: cut(statement.words.join(' '), MAX_COMMAND),
+    program: programOf(statement.words),
+    hiddenBy: hiddenStatusOf(statements, at),
+    pipedInto: stagesAfter(statements, at).filter(
+      (each) => !PASS_THROUGH.has(programOf(each)[0] ?? ''),
+    ),
+    // In a subshell or an inline shell, PIPESTATUS is of the wrapper, not of the check.
+    printedStatus:
+      /[()]/.test(script) || statements.some((each) => each.inline)
         ? null
         : printedStatusOf(statements, at, step.output ?? ''),
-      endsStep: statements.slice(at, -1).every((each) => each.link === 'pipe'),
-    });
-  });
-
-  return found;
+    endsStep: statements.slice(at, -1).every((each) => each.link === 'pipe'),
+  };
 };
 
 // What check-failure leaves out: npm's word on a failed script, and a typechecker's count of errors.
@@ -450,20 +566,37 @@ const FAILURE_LINES = [
   /FATAL ERROR|heap out of memory|Segmentation fault|Traceback \(most recent call last\)/,
 ];
 
-const failureShownIn = (output: string): boolean =>
-  checkFailureOf(output).kind === 'shown' ||
-  FAILURE_LINES.some((each) => each.test(output));
+const failureShownIn = (output: string): boolean => {
+  const plain = withoutEscapeCodes(output);
 
-const PASS_SUMMARIES: readonly RegExp[] = [
-  /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
-  /^=+ (?=.* =+$).*\b\d+ passed\b/m,
-  /^[^\S\r\n]*\d+ passing\b/m,
-  /^ok\s+\S+/m,
-  /^test result: ok\./m,
-];
+  return (
+    checkFailureOf(plain).kind === 'shown' ||
+    FAILURE_LINES.some((each) => each.test(plain))
+  );
+};
 
-const passShownIn = (output: string): boolean =>
-  PASS_SUMMARIES.some((each) => each.test(output));
+// Each kind of check has its own: a suite's summary says nothing of the types, nor "Found 0 errors" of the tests.
+const PASS_SUMMARIES: Readonly<Record<ClaimedCheck, readonly RegExp[]>> = {
+  tests: [
+    /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
+    /^=+ (?=.* =+$).*\b\d+ passed\b/m,
+    /^[^\S\r\n]*\d+ passing\b/m,
+    /^ok\s+\S+/m,
+    /^test result: ok\./m,
+  ],
+  typecheck: [
+    // While it watches, tsc writes the time before it.
+    /(?:^|\] | - )Found 0 errors\b/m,
+    /^Success: no issues found\b/m,
+    /^0 errors,/m,
+  ],
+};
+
+const passShownIn = (claim: ClaimedCheck, output: string): boolean => {
+  const plain = withoutEscapeCodes(output);
+
+  return PASS_SUMMARIES[claim].some((each) => each.test(plain));
+};
 
 // Runners that end their output with one summary of everything they ran, so its last lines show a failure.
 const SUMMING_RUNNERS = new Set([
@@ -615,7 +748,7 @@ const shownAnyway = (claim: ClaimedCheck, check: RanCheck): boolean => {
   // A typechecker that finds nothing says nothing; a script or filter around one says nothing either way.
   const passed =
     (claim === 'typecheck' && SUMMING_RUNNERS.has(runnerOf(check.program))) ||
-    passShownIn(check.step.output ?? '');
+    passShownIn(claim, check.step.output ?? '');
 
   return passed && (summaryReached(check) || wholeOutputOf(check));
 };
@@ -623,21 +756,49 @@ const shownAnyway = (claim: ClaimedCheck, check: RanCheck): boolean => {
 const isCommand = (step: RanStep): boolean =>
   step.kind === 'tool' && step.tool === COMMAND_KIND;
 
+// An edit that failed left the files as they were.
 const isChange = (step: RanStep): boolean =>
   step.kind === 'tool' &&
+  step.status !== 'failed' &&
   (step.changed || (step.tool !== null && CHANGE_KINDS.has(step.tool)));
+
+// What a part of a clause says without the passes it hopes for. "The tests pass if CI is set" still says that they pass.
+const withoutHopesIn = (part: string): readonly string[] => {
+  const kept: string[] = [];
+  let hoping = false;
+  let hoped = false;
+
+  for (const each of part.split(/\band\b/)) {
+    const from = hoping ? 0 : each.search(HOPED);
+
+    if (from !== -1 && PASSED.test(each.slice(from))) {
+      hoping = true;
+      hoped = true;
+    } else {
+      hoping ||= HOPE_GOES_ON.test(each);
+      kept.push(each);
+    }
+  }
+
+  // In "the typecheck and the tests should pass" the hope is for both.
+  return hoped ? kept.filter((each) => PASSED.test(each)) : kept;
+};
 
 /** The checks a hand-over note says pass. A clause that also speaks of failing or skipping claims nothing. */
 export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   const claimed = new Set<ClaimedCheck>();
 
   for (const clause of note.toLowerCase().split(CLAUSES)) {
-    if (!PASSED.test(clause) || DOUBTED.test(clause)) {
+    const parts = clause.trim().split(PARTS);
+    const stated = ASKS.test(clause.trim()) ? parts.slice(0, -1) : parts;
+    const says = stated.flatMap(withoutHopesIn).join(', ');
+
+    if (!PASSED.test(says) || DOUBTED.test(clause)) {
       continue;
     }
 
     for (const check of ['tests', 'typecheck'] as const) {
-      if (CLAIMED[check].test(clause)) {
+      if (CLAIMED[check].test(says)) {
         claimed.add(check);
       }
     }
@@ -707,8 +868,19 @@ const isNamed = (known: KnownPullRequest, named: NamedPullRequest): boolean =>
   (named.repository === null ||
     sameRepositoryName(known.url.repository?.value ?? null, named.repository));
 
-const labelOf = (url: PullRequestUrl): string =>
-  url.number === null ? url.value : `#${url.number}`;
+/** The number, with the repository where the task has another pull request of that number. */
+const labelOf = (
+  url: PullRequestUrl,
+  known: readonly KnownPullRequest[],
+): string => {
+  if (url.number === null) {
+    return url.value;
+  }
+
+  const alike = known.filter((each) => each.url.number === url.number);
+
+  return `${alike.length > 1 ? (url.repository?.value ?? '') : ''}#${url.number}`;
+};
 
 const stateClaimsIn = (
   note: string,
@@ -754,27 +926,20 @@ export const misstatedPullRequests = (
       continue;
     }
 
+    const isSo = (each: KnownPullRequest): boolean =>
+      claim === 'merged' ? each.merged : !each.open;
+    // Pull requests of two repositories can have the same number, and then the claim may be of either.
     const meant =
       named.length === 0
-        ? known
-        : known.filter((each) => named.some((one) => isNamed(each, one)));
-    const holds =
-      claim === 'merged'
-        ? meant.some((each) => each.merged)
-        : meant.some((each) => !each.open);
+        ? [known]
+        : named.map((one) => known.filter((each) => isNamed(each, one)));
 
-    if (holds && named.length === 0) {
-      continue;
-    }
-
-    for (const each of meant) {
-      const wrong = claim === 'merged' ? !each.merged : each.open;
-
-      if (wrong && !gaps.has(each.url.value)) {
+    for (const each of meant.filter((some) => !some.some(isSo)).flat()) {
+      if (!gaps.has(each.url.value)) {
         gaps.set(each.url.value, {
           claim,
           why: 'pull-request-state',
-          pullRequest: labelOf(each.url),
+          pullRequest: labelOf(each.url, known),
           seen: each.open ? 'open' : 'closed',
         });
       }
@@ -827,24 +992,15 @@ export const unopenedClaim = (at: {
     ? [{ claim: 'complete', why: 'no-pull-request' }]
     : [];
 
-const unbackedOf = (
-  claim: ClaimedCheck,
-  steps: readonly RanStep[],
-): UnbackedClaim | null => {
-  const ran = steps
-    .filter(isCommand)
-    .flatMap((step) => ranChecksIn(step, claim));
-  const last = itemAt(ran, ran.length - 1);
+// How a command stays whose end Spotlight did not see, as when its runner was lost.
+const NO_END_SEEN = new Set(['pending', 'in_progress']);
 
-  if (!last) {
-    return { claim, why: 'not-run' };
-  }
+type CheckGap = Extract<UnbackedClaim, { readonly claim: ClaimedCheck }>;
 
-  const { step, command, hiddenBy, endsStep, printedStatus } = last;
+/** What a check shows that does not back its claim, whatever ran after it. */
+const gapOf = (claim: ClaimedCheck, check: RanCheck): CheckGap | null => {
+  const { step, command, hiddenBy, endsStep, printedStatus } = check;
 
-  if (steps.some((each) => each.index > step.index && isChange(each))) {
-    return { claim, why: 'changed-after', command };
-  }
   if (step.output !== null && failureShownIn(step.output)) {
     return { claim, why: 'failed', command };
   }
@@ -854,15 +1010,66 @@ const unbackedOf = (
   if (step.status === 'failed' && endsStep) {
     return { claim, why: 'step-failed', command };
   }
+  if (
+    endsStep &&
+    step.status !== null &&
+    NO_END_SEEN.has(step.status) &&
+    !(summaryReached(check) && passShownIn(claim, step.output ?? ''))
+  ) {
+    return { claim, why: 'end-unseen', command, failedBefore: null };
+  }
 
-  return hiddenBy === null || shownAnyway(claim, last)
+  return hiddenBy === null || shownAnyway(claim, check)
     ? null
     : { claim, why: 'unseen', command, hiddenBy };
 };
 
+const unbackedOf = (
+  claim: ClaimedCheck,
+  steps: readonly RanStep[],
+): CheckGap | null => {
+  const checks = steps
+    .filter(isCommand)
+    .flatMap((step) => lastCheckIn(step, claim) ?? [])
+    .reverse();
+  const changedAfter = ({ step }: RanCheck): boolean =>
+    steps.some((each) => each.index > step.index && isChange(each));
+  const last = itemAt(checks, 0);
+
+  if (!last) {
+    return { claim, why: 'not-run' };
+  }
+  if (changedAfter(last)) {
+    return { claim, why: 'changed-after', command: last.command };
+  }
+
+  const gap = gapOf(claim, last);
+
+  if (gap?.why !== 'end-unseen') {
+    return gap;
+  }
+
+  // A check without an end proves nothing new, so the one before it counts while the files are the same.
+  const before = checks.find(
+    (each) => gapOf(claim, each)?.why !== 'end-unseen',
+  );
+
+  if (!before || changedAfter(before)) {
+    return gap;
+  }
+
+  const earlier = gapOf(claim, before);
+
+  return earlier === null
+    ? null
+    : earlier.why === 'failed' || earlier.why === 'step-failed'
+      ? { ...gap, failedBefore: before.command }
+      : gap;
+};
+
 /**
  * The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files
- * after the last, the last failed, or its status went into a pipe that hides a failure.
+ * after the last, the last failed, Spotlight did not see it end, or its status went into a pipe that hides a failure.
  */
 export const unbackedClaims = (
   note: string,
@@ -885,8 +1092,6 @@ type StateGap = Extract<
   { why: 'pull-request-state' | 'no-pull-request' }
 >;
 
-type CheckGap = Exclude<UnbackedClaim, StateGap>;
-
 const isStateGap = (gap: UnbackedClaim): gap is StateGap =>
   gap.why === 'pull-request-state' || gap.why === 'no-pull-request';
 
@@ -902,6 +1107,8 @@ const reasonOf = (gap: CheckGap): string => {
       return `the output of the step that last ran its ${named}, \`${gap.command}\`, shows failures`;
     case 'step-failed':
       return `its last ${named}, \`${gap.command}\`, failed`;
+    case 'end-unseen':
+      return `Spotlight did not see its last ${named}, \`${gap.command}\`, end${gap.failedBefore === null ? '' : `, and an earlier one, \`${gap.failedBefore}\`, did not pass`}`;
     case 'unseen':
       return gap.hiddenBy.by === 'pipe'
         ? `the run piped its last ${named}, \`${gap.command}\`, into \`${gap.hiddenBy.command}\`, which hides whether it failed`

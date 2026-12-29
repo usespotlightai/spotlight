@@ -17,6 +17,7 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/config"
 	"usespotlight.ai/data-plane/runner/internal/dial"
 	"usespotlight.ai/data-plane/runner/internal/keptservers"
+	"usespotlight.ai/data-plane/runner/internal/localproxy"
 )
 
 const listeningCheck = time.Second
@@ -52,8 +53,10 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	switch {
 	case err != nil:
 		return protocol.ServerStart{Error: err.Error()}
-	case !found || len(server.Command) == 0:
+	case !found:
 		return protocol.ServerStart{Error: fmt.Sprintf("this sandbox kept no server on port %d", port)}
+	case len(server.Command) == 0:
+		return protocol.ServerStart{Error: fmt.Sprintf("this sandbox has no command to start the server on port %d with, for example because the command was too long to keep", port)}
 	}
 
 	lock, err := os.OpenFile(startLockPath(port), os.O_RDWR|os.O_CREATE, 0o600)
@@ -73,7 +76,7 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	}
 
 	cmd := exec.Command("/bin/sh", append([]string{"-c", startScript, "sh", serverLog(port)}, server.Command...)...)
-	cmd.Env = account.Environment(nil, agentUser)
+	cmd.Env = account.Environment(localproxy.WithoutPassword(os.Getenv), agentUser)
 	cmd.Dir = workspace
 	if info, err := os.Stat(server.Cwd); err == nil && info.IsDir() {
 		cmd.Dir = server.Cwd

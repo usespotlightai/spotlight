@@ -17,26 +17,46 @@ interface GroupingFields {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly round: number;
+  // Whether a person or a pull request decided the task. Without that, the grouping began when the task finished, and it has one round.
+  readonly decided: boolean;
   readonly pending: boolean;
   readonly job: PendingJob;
   readonly version: number;
 }
 
+// What a session that ended cost, to settle against the month it was put aside in.
+interface SettledSession {
+  readonly session: string;
+  readonly charge: SessionCharge;
+}
+
+interface GroupedTask {
+  readonly taskId: TaskId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+}
+
 export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   private constructor(
     private readonly s: GroupingFields,
-    readonly charge: SessionCharge | null = null,
+    readonly settled: SettledSession | null = null,
   ) {}
 
-  static decided(input: {
-    taskId: TaskId;
-    workspaceId: WorkspaceId;
-    teamId: TeamId;
-    lineId: LineId;
-  }): TaskGrouping {
+  static decided(input: GroupedTask): TaskGrouping {
+    return TaskGrouping.first(input, true);
+  }
+
+  // Its task finished without a pull request, and nobody decided it.
+  static finished(input: GroupedTask): TaskGrouping {
+    return TaskGrouping.first(input, false);
+  }
+
+  private static first(input: GroupedTask, decided: boolean): TaskGrouping {
     return new TaskGrouping({
       ...input,
       round: 1,
+      decided,
       pending: true,
       job: PendingJob.fresh(),
       version: 0,
@@ -82,6 +102,10 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
     return `${this.s.taskId.value}:${this.s.round}`;
   }
 
+  get isDecided(): boolean {
+    return this.s.decided;
+  }
+
   get pending(): boolean {
     return this.s.pending;
   }
@@ -107,13 +131,16 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   }
 
   decidedAgain(): TaskGrouping {
-    return this.s.pending
-      ? this
-      : this.with({
-          round: this.s.round + 1,
-          pending: true,
-          job: PendingJob.fresh(),
-        });
+    if (this.s.pending) {
+      return this.s.decided ? this : this.with({ decided: true });
+    }
+
+    return this.with({
+      round: this.s.round + 1,
+      decided: true,
+      pending: true,
+      job: PendingJob.fresh(),
+    });
   }
 
   leaseJob(now: Date): TaskGrouping {
@@ -127,7 +154,31 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   grouped(charge: SessionCharge = ESTIMATED): TaskGrouping {
     return new TaskGrouping(
       { ...this.s, pending: false, job: PendingJob.fresh() },
-      charge,
+      { session: this.session, charge },
+    );
+  }
+
+  // Some corrections are still open, as those that came after the session was asked: they are sorted in a round of their own. Only a round that sorted something is followed by another, so that the rounds end.
+  groupedInPart(sorted: number, charge: SessionCharge): TaskGrouping {
+    if (!this.s.pending) {
+      throw new InvalidTaskGroupingError('that ended has no next round');
+    }
+
+    if (!this.s.decided) {
+      throw new InvalidTaskGroupingError(
+        'has no next round before its task is decided',
+      );
+    }
+
+    if (sorted < 1) {
+      throw new InvalidTaskGroupingError(
+        'has no next round after one that sorted nothing',
+      );
+    }
+
+    return new TaskGrouping(
+      { ...this.s, round: this.s.round + 1, job: PendingJob.fresh() },
+      { session: this.session, charge },
     );
   }
 

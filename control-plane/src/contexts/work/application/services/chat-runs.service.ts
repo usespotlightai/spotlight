@@ -30,7 +30,7 @@ export class ChatRuns implements ChatRunsPort {
 
     const chat = await this.chats.find(subject.chatId);
 
-    return chat
+    return chat?.harness
       ? {
           runId,
           workspaceId: chat.workspaceId.value,

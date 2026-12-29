@@ -10,7 +10,7 @@ import { t } from '@/lib/i18n';
 import {
   actsAsEachPerson,
   type Integration,
-  type Joined,
+  type ConnectedPerson,
   type MyConnection,
   formatConnectionProblem,
   formatTeamNewHosts,
@@ -26,7 +26,7 @@ type IntegrationDetailsProps = {
   teamId: string;
   admin: boolean;
   mine: MyConnection | null;
-  joined: Joined | null;
+  people: readonly ConnectedPerson[] | null;
 };
 
 export function IntegrationDetails({
@@ -34,7 +34,7 @@ export function IntegrationDetails({
   teamId,
   admin,
   mine,
-  joined,
+  people,
 }: IntegrationDetailsProps) {
   const { spec } = integration;
   const problem = spec ? formatReadProblem(spec) : null;
@@ -62,6 +62,17 @@ export function IntegrationDetails({
                 )
               }
             />
+          </dd>
+        </FactRow>
+      )}
+
+      {!usesTeamAccount(integration) && !actsAsEachPerson(integration) && (
+        <FactRow>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.account')}
+          </dt>
+          <dd className={FACT_VALUE}>
+            {t('integrations.integrationDetails.accountNotNeeded')}
           </dd>
         </FactRow>
       )}
@@ -104,13 +115,13 @@ export function IntegrationDetails({
         </FactRow>
       )}
 
-      {joined && (
+      {people && (
         <FactRow>
           <dt className={FACT_LABEL}>
             {t('integrations.integrationDetails.people')}
           </dt>
           <dd className={FACT_VALUE}>
-            <IntegrationPeople joined={joined} />
+            <IntegrationPeople people={people} />
           </dd>
         </FactRow>
       )}

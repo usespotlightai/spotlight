@@ -1,9 +1,6 @@
 import { InsightsSection } from '@/components/features/insights/InsightsSection';
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
-import {
-  OVERVIEW_LAYOUT,
-  TILE_ROW,
-} from '@/components/features/insights/overview-layout';
+import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { t } from '@/lib/i18n';
@@ -21,6 +18,7 @@ const LOAD: readonly TileBones[] = [
     delta: true,
     detail: true,
   },
+  { label: t('insights.peopleSkeleton.handledByAgents'), detail: true },
   {
     label: t('insights.peopleSkeleton.sentBackRate'),
     delta: true,
@@ -39,7 +37,6 @@ export function PeopleSkeleton() {
         <InsightsTilesSkeleton
           label={t('insights.peopleSkeleton.humanLoad')}
           tiles={LOAD}
-          className={TILE_ROW}
         />
       </InsightsSection>
 

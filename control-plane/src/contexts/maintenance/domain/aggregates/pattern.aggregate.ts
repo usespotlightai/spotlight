@@ -4,6 +4,7 @@ import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import {
   PatternSearchedAgain,
@@ -46,10 +47,18 @@ import {
 } from '@maintenance/domain/services/usage-pattern-type';
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  revertedAfter,
+  type TimedRevert,
+} from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
 import {
   allEnded,
   type FixPullRequest,
+  type FixTask,
+  landedAgainAt,
+  madeNoEarlierThan,
+  mergedSince,
   lastMergedAt,
 } from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -131,6 +140,8 @@ export interface PatternMember {
   readonly at: Date;
   // Who made the correction: a person, or an agent such as the line's own review station.
   readonly by: CorrectionMaker;
+  // Whether it says that a pull request of its task was reverted.
+  readonly revert: boolean;
 }
 
 export interface PatternDismissal {
@@ -214,8 +225,10 @@ type UnappliedConfigFix = {
 export type PatternConfigFix = CheckedConfigFix | UnappliedConfigFix;
 
 // A person reverted the merged fix of the task the pattern was filed to, or of the config change its search proposed: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. By is null when an apply brought back the station config from before the fix, which is then known. Kept while the pattern waits for the team.
+// madeAt: when it was reverted, or null when that is not known. at: the same, or when the pattern went back to the team when it is not known; its notice goes by it.
 export interface PatternFixRevert {
   readonly at: Date;
+  readonly madeAt: Date | null;
   readonly by: PullRequestUrl | null;
   readonly reason: string | null;
   readonly fix: PullRequestUrl | null;
@@ -305,6 +318,16 @@ export interface PatternHistory {
 
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 
+// With its last filing counted as closed: its fix was reverted, whether or not it counted as merged by then.
+const undoneOf = (
+  history: PatternHistory,
+  countedAsMerged: boolean,
+): PatternHistory => ({
+  ...history,
+  merged: countedAsMerged ? Math.max(0, history.merged - 1) : history.merged,
+  closed: history.closed + 1,
+});
+
 const NO_HISTORY: PatternHistory = {
   filed: 0,
   merged: 0,
@@ -357,6 +380,8 @@ interface WaitingForTheTeam {
   readonly configFix: UnappliedConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
   readonly handBack: PatternHandBack | null;
+  // The task whose fix it came back after, so that a revert of that fix heard only later is still its own.
+  readonly cameBackAfter: TaskId | null;
 }
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
@@ -415,6 +440,12 @@ const routeIn = (stage: PatternStage): PatternRoute | null =>
     ? stage.route
     : null;
 
+const revertReasonOf = (reason: string | null): string | null => {
+  const told = reason?.trim();
+
+  return nonEmpty(told) ? told : null;
+};
+
 const WAITING_AFRESH: WaitingForTheTeam = {
   searchClaimedAt: null,
   searchEnd: null,
@@ -423,6 +454,7 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   configFix: null,
   fixRevert: null,
   handBack: null,
+  cameBackAfter: null,
 };
 
 // What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or the canary ended before the pattern clearly went down.
@@ -1297,8 +1329,17 @@ export class Pattern extends EventRecorder {
     return this.awaitsConfigChange || this.filingBlock(now) === 'search-asked';
   }
 
+  // Its last ask for a search was cut off, by a stop or a crash: the claim lapsed, and an ask that ends any other way clears it.
+  searchAskCutOff(now: Date): boolean {
+    return this.searchClaimedAt !== null && !this.waitsForSearch(now);
+  }
+
   get handBack(): PatternHandBack | null {
     return this.waitingForTheTeam?.handBack ?? null;
+  }
+
+  get cameBackAfter(): TaskId | null {
+    return this.waitingForTheTeam?.cameBackAfter ?? null;
   }
 
   get searchRefusal(): PatternSearchRefusal | null {
@@ -1585,7 +1626,9 @@ export class Pattern extends EventRecorder {
       case 'resolved':
         return this.reopensOn(member) ? joined.reopened(member.at) : joined;
       case 'dismissed':
-        return joined.comebackWhenDue(member.at, surfaces);
+        return this.isRevertOfItsFix(member)
+          ? joined
+          : joined.comebackWhenDue(member.at, surfaces);
     }
   }
 
@@ -1650,7 +1693,9 @@ export class Pattern extends EventRecorder {
           ? joined.reopened(now)
           : joined;
       case 'dismissed':
-        return joined.comebackWhenDue(now, surfaces);
+        return added.every((each) => this.isRevertOfItsFix(each))
+          ? joined
+          : joined.comebackWhenDue(now, surfaces);
     }
   }
 
@@ -1693,7 +1738,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.closedTaskLeft().foundAgain(finding).surfaced('comeBack', now)
+          ? this.keptTaskLeft().foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }
@@ -2802,18 +2847,23 @@ export class Pattern extends EventRecorder {
   }
 
   // A person reverted the merged fix of the task the pattern was filed to, or the merged config change of its search, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged. One the team has back already, to apply the change, waits because of the revert now.
+  // One Spotlight dismissed because every pull request of its task had closed goes back too: a revert heard before the late merge it undoes says that the fix merged and failed.
+  // revert.madeAt: when it was reverted; left out when that is not known.
   fixReverted(
     revert: {
       by: PullRequestUrl | null;
       reason: string | null;
       fix?: PullRequestUrl | null;
+      madeAt?: Date | null;
     },
     now: Date,
   ): Pattern {
     const { history, searchFix, stage } = this.s;
     const { state, route } = this;
+    const ofClosedTask = this.closedTask !== null;
     const ofTask =
-      route?.kind === 'task' && PATTERN_LIFECYCLE.can('revert', state);
+      (route?.kind === 'task' || ofClosedTask) &&
+      PATTERN_LIFECYCLE.can('revert', state);
     const ofSearch =
       route?.kind === 'search' &&
       searchFix !== null &&
@@ -2822,8 +2872,7 @@ export class Pattern extends EventRecorder {
       stage.kind === 'surfaced' && this.leftWithItsChange ? stage : null;
 
     if (leftOf === null && !ofTask && !ofSearch) {
-      // A revert heard before the late merge it undoes: that merge no longer counts as a fix.
-      return this.closedTaskLeft();
+      return this;
     }
 
     const fix =
@@ -2835,38 +2884,304 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const told = revert.reason?.trim();
-    const reason = nonEmpty(told) ? told : null;
-    const counted =
-      state === 'filed' || history.merged === 0
-        ? { ...history, closed: history.closed + 1 }
-        : {
-            ...history,
-            merged: history.merged - 1,
-            closed: history.closed + 1,
-          };
-    const undone = this.with({ history: counted, searchFix: null });
-    const fixRevert = { at: now, by: revert.by, reason, fix };
+    // Counted as closed already when Spotlight dismissed it.
+    const undone = this.with({
+      history: ofClosedTask ? history : undoneOf(history, state !== 'filed'),
+      searchFix: null,
+    });
+    const fixRevert = {
+      at: revert.madeAt ?? now,
+      madeAt: revert.madeAt ?? null,
+      by: revert.by,
+      reason: revertReasonOf(revert.reason),
+      fix,
+    };
     const waiting =
       leftOf === null
         ? undone.surfaced('revert', now, { fixRevert })
         : undone.with({ stage: { ...leftOf, searchEnd: null, fixRevert } });
-    waiting.record(
+    waiting.recordReverted(fixRevert);
+    return waiting;
+  }
+
+  private recordReverted(revert: PatternFixRevert): void {
+    this.record(
       new PatternFixReverted(
         this.s.id,
         this.s.workspaceId,
         this.s.teamId,
         revert.by,
-        reason,
-        now,
+        revert.reason,
+        revert.at,
       ),
     );
-    return waiting;
   }
 
+  // A person reverted a merged pull request of its task, heard at any time. The task may have landed a fix again since: then that fix counts from its merge, as if both had been heard in time, and the pattern never goes back to the team.
+  // An older revert than the one it waits because of says nothing new, and one older than its fix only that the config of the fix is not in the files of the pull request it undid. A revert in the same moment as the fix merged, or at no known time, counts as after it, as landedAgainAt says.
+  taskFixReverted(
+    revert: TimedRevert,
+    task: FixTask,
+    now: Date,
+    configFiles: readonly string[] | null = null,
+  ): Pattern {
+    const { stage } = this.s;
+
+    if (
+      stage.kind === 'surfaced' &&
+      stage.cameBackAfter?.equals(task.id) === true
+    ) {
+      return this.leavesRevert(task, revert, now)
+        ? this
+        : this.revertedAfterComeback(stage, revert).landedAgain(
+            task,
+            now,
+            configFiles,
+          );
+    }
+
+    if (!this.waitsOnFixOf(task) && !this.goesWith(task)) {
+      return this;
+    }
+
+    if (this.fixedAfter(revert)) {
+      return configFiles === null || landedAgainAt(task, revert) === null
+        ? this
+        : this.configFixIn(configFiles);
+    }
+
+    if (stage.kind === 'surfaced') {
+      return stage.fixRevert === null ||
+        stage.fixRevert.by?.equals(revert.by) === true ||
+        !revertedAfter(revert, stage.fixRevert)
+        ? this
+        : this.revertedAgain(stage, stage.fixRevert, revert, now).landedAgain(
+            task,
+            now,
+            configFiles,
+          );
+    }
+
+    const landedAt = landedAgainAt(task, revert);
+
+    if (landedAt === null) {
+      return this.fixReverted(revert, now);
+    }
+
+    return stage.kind === 'fixing' || stage.kind === 'resolved'
+      ? this.fixedAgain(task.id, landedAt, configFiles)
+      : this.merged(landedAt, configFiles ?? []);
+  }
+
+  // The files its merged fix changed, once those of a pull request that was reverted before are left out: the runs never take these.
+  private configFixIn(files: readonly string[]): Pattern {
+    const { stage } = this.s;
+
+    if (
+      stage.kind !== 'fixing' ||
+      !stage.configFix?.files ||
+      (stage.configFix.files.length === files.length &&
+        stage.configFix.files.every((each) => files.includes(each)))
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        ...stage,
+        configFix: files.length === 0 ? null : { ...stage.configFix, files },
+      },
+    });
+  }
+
+  // Whether its fix merged after a revert, which then undid an earlier one.
+  fixedAfter(revert: TimedRevert): boolean {
+    return (
+      this.fixingSince !== null &&
+      revert.madeAt !== null &&
+      this.fixingSince.getTime() > revert.madeAt.getTime()
+    );
+  }
+
+  // Whether a revert that Spotlight only finds recorded says nothing of its fix: the task may have merged that fix after the revert, and nothing says so any more. One that is still checked since the very merge that was reverted, or an earlier one, is sure to be undone. An event says a revert that was just made, so there a time that is not known leaves the pattern with the team.
+  leavesRecordedRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
+    if (mergedSince(task, revert).kind === 'not-known') {
+      const earliest = madeNoEarlierThan(revert, task.pullRequests);
+
+      return (
+        this.state !== 'fixing' ||
+        this.fixingSince === null ||
+        earliest === null ||
+        this.fixingSince.getTime() > earliest.getTime()
+      );
+    }
+
+    return this.cameBackAfter !== null && this.leavesRevert(task, revert, now);
+  }
+
+  // Whether a revert heard after it came back changes nothing: the task had merged another fix between the revert and the comeback, whatever it has open or merged since, a search is being asked for it, or its fixes go elsewhere by now.
+  private leavesRevert(task: FixTask, revert: TimedRevert, now: Date): boolean {
+    const since = mergedSince(task, revert);
+    const { surfacedAt } = this;
+
+    return (
+      this.waitingBlock(now) === 'search-asked' ||
+      (this.filesTo !== 'task' && this.filesTo !== 'search') ||
+      (since.kind === 'merged' &&
+        surfacedAt !== null &&
+        since.first.getTime() < surfacedAt.getTime())
+    );
+  }
+
+  // It had come back after the fix already, as when a person says what broke and then reverts it: it still waits for the team since then, but because of the revert. What Spotlight tried by itself since then is over, as it tries no more.
+  private revertedAfterComeback(
+    stage: SurfacedStage,
+    revert: TimedRevert,
+  ): Pattern {
+    const fixRevert = {
+      at: revert.madeAt ?? stage.surfacedAt,
+      madeAt: revert.madeAt,
+      by: revert.by,
+      reason: revertReasonOf(revert.reason),
+      fix: revert.fix,
+    };
+    const reverted = this.with({
+      history: undoneOf(this.s.history, true),
+      stage: {
+        kind: stage.kind,
+        surfacedAt: stage.surfacedAt,
+        ...WAITING_AFRESH,
+        fixRevert,
+      },
+    });
+    reverted.recordReverted(fixRevert);
+    return reverted;
+  }
+
+  // The fix the task landed again was reverted too, before Spotlight heard that it merged.
+  private revertedAgain(
+    stage: SurfacedStage,
+    before: PatternFixRevert,
+    revert: TimedRevert,
+    now: Date,
+  ): Pattern {
+    const fixRevert = {
+      at: revert.madeAt ?? stage.surfacedAt,
+      madeAt: revert.madeAt,
+      by: revert.by,
+      reason: revertReasonOf(revert.reason),
+      fix: revert.fix,
+    };
+    const again = this.with({ stage: { ...stage, fixRevert } });
+    again.record(
+      new PatternRevertOver(this.s.id, this.s.teamId, before.at, now),
+    );
+    again.recordReverted(fixRevert);
+    return again;
+  }
+
+  // It waits for the team because a fix of this task was reverted, and the task landed a fix again with another pull request since: that fix counts as merged and is checked as any other. Whatever a person decided about it meanwhile, as to dismiss it or to file it to another task, ended the wait, so nothing moves.
+  // revertMadeAt: when the revert was made, for a pattern that went back to the team before Spotlight knew it.
+  landedAgain(
+    task: FixTask,
+    now: Date,
+    configFiles: readonly string[] | null = null,
+    revertMadeAt: Date | null = null,
+  ): Pattern {
+    const revert = this.fixRevert;
+    const landedAt =
+      revert !== null && this.waitsOnFixOf(task)
+        ? landedAgainAt(task, {
+            fix: revert.fix,
+            madeAt: revert.madeAt ?? revertMadeAt,
+          })
+        : null;
+
+    if (revert === null || landedAt === null) {
+      return this;
+    }
+
+    // Recorded before a correction made since opens it again.
+    const back = this.with({});
+    back.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
+    back.record(
+      new PatternRevertOver(this.s.id, this.s.teamId, revert.at, now),
+    );
+    return back.fixedAgain(task.id, landedAt, configFiles);
+  }
+
+  // Whether the revert its notice of that time tells of is no longer why it waits: its task fixed it since, or it waits for another reason, such as a later revert.
+  isPastRevertAt(at: Date): boolean {
+    switch (this.state) {
+      case 'fixing':
+      case 'resolved':
+        return true;
+      case 'surfaced':
+        return (
+          this.fixRevert === null || this.fixRevert.at.getTime() > at.getTime()
+        );
+      case 'watching':
+      case 'filed':
+      case 'dismissed':
+        return false;
+    }
+  }
+
+  // It waits for the team because of the revert of a fix of this task.
+  private waitsOnFixOf(task: FixTask): boolean {
+    const fix = this.fixRevert?.fix ?? null;
+
+    return (
+      fix !== null &&
+      this.filesTo === 'task' &&
+      task.pullRequests.some((each) => each.url.equals(fix))
+    );
+  }
+
+  private goesWith(task: FixTask): boolean {
+    return (this.fixedIn ?? this.closedTask)?.equals(task.id) === true;
+  }
+
+  // Counted once, by how its last fix ended. What the runs showed of the fix before does not count for this one.
+  private fixedAgain(
+    taskId: TaskId,
+    landedAt: Date,
+    configFiles: readonly string[] | null,
+  ): Pattern {
+    const { evidence, history, stage } = this.s;
+    const { surfacedAt } = this;
+
+    if (surfacedAt === null) {
+      throw inconsistent('was fixed without surfacing');
+    }
+
+    const unsettled =
+      evidence.source === 'usage'
+        ? this.with({ evidence: { ...evidence, settling: null } })
+        : this;
+
+    return unsettled.fixedByMerge(
+      {
+        kind: PATTERN_LIFECYCLE.next('landAgain', stage.kind),
+        surfacedAt,
+        route: { kind: 'task', taskId },
+        fixProofs: this.fixProofs,
+      },
+      stage.kind === 'surfaced'
+        ? { ...history, closed: Math.max(0, history.closed - 1) }
+        : { ...history, merged: Math.max(0, history.merged - 1) },
+      landedAt,
+      // Those it already checks may be of the reverted fix, but to check none would pass over a config that never changed.
+      configFiles ??
+        (stage.kind === 'fixing' ? stage.configFix?.files : null) ??
+        [],
+    );
+  }
+
+  // Its task is deleted, so no fix is on its way.
   abandoned(now: Date): Pattern {
     if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
-      return this.closedTaskLeft();
+      return this.keptTaskLeft();
     }
 
     return this.dismissedAt('abandon', null, now);
@@ -2903,9 +3218,13 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  // The task whose pull requests closed is dismissed or deleted, or the fix that merged there was reverted: no merge of it fixes the pattern any more.
-  closedTaskLeft(): Pattern {
+  // The task whose pull requests closed, or whose fix it came back after, is deleted: no merge or revert of it changes the pattern any more.
+  keptTaskLeft(): Pattern {
     const { stage } = this.s;
+
+    if (stage.kind === 'surfaced' && stage.cameBackAfter !== null) {
+      return this.with({ stage: { ...stage, cameBackAfter: null } });
+    }
 
     return stage.kind === 'dismissed' && stage.closedTask !== null
       ? this.with({ stage: { ...stage, closedTask: null } })
@@ -3392,7 +3711,19 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    return !this.awaitsConfigChange && this.isAfterFix(member.at);
+    return (
+      !this.awaitsConfigChange &&
+      !this.isRevertOfItsFix(member) &&
+      this.isAfterFix(member.at)
+    );
+  }
+
+  // The correction that a revert of its own fix left says nothing that the revert does not: taskFixReverted sends it back to the team with the reason. If the correction did so first, the pattern would seem to have come back after a fix that held, and the revert would no longer find it.
+  private isRevertOfItsFix(member: PatternMember): boolean {
+    return (
+      member.revert &&
+      (this.fixedIn ?? this.closedTask)?.equals(member.taskId) === true
+    );
   }
 
   private dismissedAt(
@@ -3447,7 +3778,9 @@ export class Pattern extends EventRecorder {
   }
 
   private reopened(now: Date, byVerdict = false): Pattern {
-    const reopened = this.surfaced('reopen', now);
+    const reopened = this.surfaced('reopen', now, {
+      cameBackAfter: this.fixedIn,
+    });
     reopened.record(
       new PatternReopened(
         this.s.id,

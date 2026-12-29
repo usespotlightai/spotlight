@@ -26,7 +26,7 @@ import {
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const UNCLEAR =
-  'Sorry, the body must give after as the next cursor of the call before and limit as a whole number above 0, if it gives them.';
+  'For pagination, set after to the previous response’s next cursor and limit to a positive integer. Both fields are optional.';
 
 const rebuildOf = (raw: unknown): RebuildRunDigestsCommand => {
   const body: object = typeof raw === 'object' && raw !== null ? raw : {};

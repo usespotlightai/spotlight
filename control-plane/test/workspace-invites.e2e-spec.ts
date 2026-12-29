@@ -172,7 +172,9 @@ describe('inviting people to a workspace (e2e)', () => {
       .post(invites, { emails: [emailOf(mallory)], role: 'owner', teamIds: [] })
       .expect(403);
 
-    expect(JSON.stringify(answer.body)).toMatch(/invited as an owner/);
+    expect(JSON.stringify(answer.body)).toMatch(
+      /Invite this person as an admin first/,
+    );
   });
 
   it('rejects a team from elsewhere', async () => {
@@ -185,13 +187,14 @@ describe('inviting people to a workspace (e2e)', () => {
       .expect(422);
   });
 
-  it('shows anybody with the link the preview of the invitation', async () => {
+  it('shows anybody with the link the preview, but not the invited address', async () => {
     const preview = await http()
       .get(`/api/invites/${tokenFor(emailOf(ada))}`)
       .expect(200);
 
+    expect(preview.headers['cache-control']).toBe('private, no-store');
     expect(preview.body).toEqual({
-      email: emailOf(ada),
+      viewerIsInvitee: null,
       workspaceName: workspaceId,
       invitedBy: 'Ada',
       role: 'admin',
@@ -200,12 +203,31 @@ describe('inviting people to a workspace (e2e)', () => {
     });
   });
 
-  it('denies somebody signed in as anybody else, naming who to sign in as', async () => {
+  it('says whether the invitation is for whoever is signed in', async () => {
+    const seenBy = async (person: typeof ada) => {
+      const answer = await as(person)
+        .get(`/api/invites/${tokenFor(emailOf(ada))}`)
+        .expect(200);
+
+      expect(JSON.stringify(answer.body)).not.toContain(emailOf(ada));
+
+      return bodyOf<{ viewerIsInvitee: boolean | null }>(answer)
+        .viewerIsInvitee;
+    };
+
+    expect(await seenBy(ada)).toBe(true);
+    expect(await seenBy(mallory)).toBe(false);
+  });
+
+  it('denies somebody signed in as anybody else, without naming who it is for', async () => {
     const answer = await as(mallory)
       .post(`/api/invites/${tokenFor(emailOf(ada))}/accept`)
       .expect(403);
 
-    expect(JSON.stringify(answer.body)).toContain(`sign in as ${emailOf(ada)}`);
+    expect(JSON.stringify(answer.body)).toContain(
+      'Sign in with the invited address',
+    );
+    expect(JSON.stringify(answer.body)).not.toContain(emailOf(ada));
   });
 
   it('lands whoever accepts in the workspace as an admin, on both teams', async () => {

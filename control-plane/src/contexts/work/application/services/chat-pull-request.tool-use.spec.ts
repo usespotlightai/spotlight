@@ -128,12 +128,14 @@ const using = (
     (held ?? []).map((each) => [each.id.value, each]),
   );
   const open = vi.fn(async () => opened(URL));
-  const changedOn = vi.fn(async (): Promise<readonly string[]> => [
-    'web/src/icons.ts',
-  ]);
+  const changedOn = vi.fn(async () => ({
+    paths: ['web/src/icons.ts'],
+    complete: true,
+  }));
   const defaultBranchNameOf = vi.fn(async () => 'main');
-  const allows = vi.fn(async () => {});
-  const allowsNew = vi.fn(async () => {});
+  const over = vi.fn(async () => {});
+  const allows = vi.fn(async () => over);
+  const allowsNew = vi.fn(async () => over);
   const tool = new ChatPullRequestToolUse(
     partial<ChatRepository>({
       find: async () => chat,
@@ -187,6 +189,7 @@ const using = (
     chatId: chat.id,
     teamId: TeamId.of('team_1'),
     requester: null,
+    approver: null,
   };
 
   return {
@@ -196,6 +199,7 @@ const using = (
     changedOn,
     allows,
     allowsNew,
+    over,
     created,
     stored: (id: string) => tasks.get(id),
     put: (task: Task) => {
@@ -248,13 +252,19 @@ describe('ChatPullRequestToolUse', () => {
   });
 
   it('asks the pull-request.opening hook about the new task before it opens the pull request', async () => {
-    const { tool, context, allowsNew, open, created } = using();
+    const { tool, context, allowsNew, over, open, created } = using();
     allowsNew.mockImplementationOnce(async () => {
       expect(open).not.toHaveBeenCalled();
       expect(created).toEqual([]);
+      return over;
+    });
+    over.mockImplementationOnce(async () => {
+      expect(created).toHaveLength(1);
     });
 
     await tool.call(context, INPUTS);
+
+    expect(over).toHaveBeenCalledTimes(1);
 
     expect(allowsNew).toHaveBeenCalledWith({
       task: expect.objectContaining({
@@ -262,7 +272,6 @@ describe('ChatPullRequestToolUse', () => {
       }) as unknown,
       repository: expect.objectContaining({ value: 'acme/web' }) as unknown,
       title: 'Show video icons',
-      changed: ['web/src/icons.ts'],
     });
   });
 
@@ -280,6 +289,16 @@ describe('ChatPullRequestToolUse', () => {
     expect(current().pullRequests).toEqual([]);
   });
 
+  it('ends the hold on pushes when GitHub does not open the pull request', async () => {
+    const { tool, context, over, open } = using();
+    open.mockRejectedValueOnce(new Error('GitHub gave no answer'));
+
+    await expect(tool.call(context, INPUTS)).rejects.toThrow(
+      'GitHub gave no answer',
+    );
+    expect(over).toHaveBeenCalledTimes(1);
+  });
+
   it('asks the hook about the task it already has when it opens a pull request in another repository', async () => {
     const both = lineMapOf({
       ...DELIVERY_INPUT,
@@ -288,7 +307,7 @@ describe('ChatPullRequestToolUse', () => {
         repositoryOf(Repository.of('acme/api')),
       ],
     });
-    const { tool, context, allows, allowsNew, open, created } = using(
+    const { tool, context, allows, allowsNew, over, open, created } = using(
       [Repository.of('acme/web'), Repository.of('acme/api')],
       [both],
     );
@@ -305,6 +324,8 @@ describe('ChatPullRequestToolUse', () => {
       ToolInputs.of({ ...INPUT_VALUES, repository: 'acme/api' }),
     );
 
+    // The hold on pushes ends after each of the two.
+    expect(over).toHaveBeenCalledTimes(2);
     expect(allowsNew).toHaveBeenCalledTimes(1);
     expect(allows).toHaveBeenCalledWith({
       task: created[0],
@@ -316,11 +337,24 @@ describe('ChatPullRequestToolUse', () => {
 
   it('creates no task from a branch with no changes', async () => {
     const { tool, context, changedOn, open, created } = using();
-    changedOn.mockResolvedValueOnce([]);
+    changedOn.mockResolvedValueOnce({ paths: [], complete: true });
 
     await expect(
       tool.call(context, ToolInputs.of({ branch: 'fix/empty', title: 'Fix' })),
     ).rejects.toThrow(/has no changes from the default branch of acme\/web/);
+    expect(created).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('does not say that a branch has no changes when GitHub did not name its files', async () => {
+    const { tool, context, changedOn, open, created } = using();
+    changedOn.mockResolvedValueOnce({ paths: [], complete: false });
+
+    await expect(
+      tool.call(context, ToolInputs.of({ branch: 'fix/some', title: 'Fix' })),
+    ).rejects.toThrow(
+      /GitHub didn’t list the files that branch fix\/some of acme\/web changes/,
+    );
     expect(created).toEqual([]);
     expect(open).not.toHaveBeenCalled();
   });

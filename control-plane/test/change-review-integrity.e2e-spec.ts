@@ -39,11 +39,19 @@ import { DrizzleReviewDeliveries } from '@change-review/infrastructure/persisten
 import { DrizzleReviewRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/review.repository';
 import { DrizzleRunChangeChecksReader } from '@change-review/infrastructure/persistence/drizzle/repositories/run-change-checks.reader';
 import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/stack-check.repository';
+import {
+  draftedStack,
+  heldStack,
+} from '@change-review/testing/held-stacks.fake-spec';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import {
+  JOB_LEASE_MS,
+  MAX_WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -70,6 +78,8 @@ const EVENTS = partial<DomainEventDispatcher>({
 });
 
 const CLOCK = { now: () => LATER, sleep: async () => {} };
+
+const READY = draftedStack(heldStack('line_ready'));
 
 let database: TestDatabase;
 let stacks: DrizzleChangeStackRepository;
@@ -201,6 +211,46 @@ afterAll(async () => {
   await database.close();
 });
 
+describe('where the change stacks of a task stand on their way to a session', () => {
+  const NOON = new Date('2026-12-03T12:00:00.000Z');
+  const failed = heldStack('line_failed')
+    .want()
+    .leaseJob(NOON)
+    .scheduleRetry(NOON);
+  const waits = heldStack('line_waits').want().leaseJob(NOON).waitJob(NOON);
+  const held = heldStack('line_held', { repository: 'api', after: [READY] });
+  const trial = heldStack('line_trial', { trial: true });
+
+  beforeAll(async () => {
+    for (const each of [failed, waits, held, READY, trial]) {
+      await stacks.add(each);
+    }
+  });
+
+  it('is what the stacks themselves say, read without their changes and once for all that are shown', async () => {
+    const read = async (...ids: ChangeStack[]) =>
+      [...(await stacks.inLineWith(ids.map((each) => each.id)))].sort((a, b) =>
+        a.id.value.localeCompare(b.id.value),
+      );
+    const task = [failed, held, READY, waits].map((each) => each.inLine);
+
+    expect(await read(failed)).toEqual(task);
+    expect(await read(failed, waits, trial)).toEqual(
+      [failed, held, READY, trial, waits].map((each) => each.inLine),
+    );
+    expect(await read(trial)).toEqual([trial.inLine]);
+    expect(await read()).toEqual([]);
+  });
+
+  it('reads the changes of those that are compared, and of no other', async () => {
+    const read = await stacks.ofIds([failed.id, waits.id]);
+    const own = present(read.find((each) => each.id.equals(failed.id)));
+
+    expect(read).toHaveLength(2);
+    expect(read.some((each) => own.sameChangeAs(each))).toBe(true);
+  });
+});
+
 describe('reading a trial’s change that was checked again', () => {
   const RUN = RunId.of('replay_1');
 
@@ -300,6 +350,41 @@ describe('holding a task’s change stack until someone looks', () => {
     );
     expect((await stacks.nextDueJob(LATER))?.id.value).toBe('held_stack');
   });
+
+  it('keeps which session a stack works on for the server that takes over, and drops it at a retry', async () => {
+    const id = ChangeStackId.of('held_stack');
+    const found = async () => present(await stacks.find(id));
+    const over = new Date(LATER.getTime() + JOB_LEASE_MS);
+
+    await stacks.save((await found()).leaseJob(LATER));
+    expect((await found()).session).toBe(1);
+
+    await stacks.save((await found()).leaseJob(over));
+    expect((await found()).job.attempts).toBe(2);
+    expect((await found()).session).toBe(1);
+
+    await stacks.save((await found()).waitJob(over));
+    const [shown] = await reader.ofRun(RunId.of('held_run'), ADA, over);
+    expect(shown.awaitingDraftSince).toBe(over.toISOString());
+
+    await stacks.save((await found()).scheduleRetry(over));
+    expect((await found()).session).toBeNull();
+  });
+
+  it('keeps that a stack was given up because no draft came in time', async () => {
+    const id = ChangeStackId.of('held_stack');
+    const found = async () => present(await stacks.find(id));
+    const asked = new Date(LATER.getTime() + 2 * JOB_LEASE_MS);
+
+    await stacks.save((await found()).leaseJob(asked));
+    await stacks.save((await found()).waitJob(asked));
+    await stacks.save(
+      (await found()).leaseJob(new Date(asked.getTime() + MAX_WAIT_MS)),
+    );
+    await stacks.save((await found()).deadLetter(asked));
+
+    expect((await found()).failure).toBe('no-draft-in-time');
+  });
 });
 
 describe('deleting the change review of a task', () => {
@@ -344,6 +429,7 @@ describe('deleting the change review of a task', () => {
       author,
       verdict: 'comment',
       body: '',
+      reviewedCommit: null,
       drafts: [draft],
       now: NOW,
     });

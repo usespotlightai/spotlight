@@ -292,7 +292,7 @@ export class IntegrationDefinition extends EventRecorder {
 
   delete(enabled: ToolUses, by: ChangeActor): IntegrationDefinition {
     this.guardLive();
-    this.refuseSeenToolUses(enabled, this.tools);
+    this.refuseSeenToolUses(enabled, [...this.tools, this.integration]);
 
     const deleted = this.with({ deleted: true });
 
@@ -388,7 +388,7 @@ export class IntegrationDefinition extends EventRecorder {
 
   private refuseSeenToolUses(
     enabled: ToolUses,
-    removed: readonly ToolName[],
+    removed: readonly (ToolName | IntegrationKey)[],
   ): void {
     const orphaned = enabled.ofAny(removed);
 

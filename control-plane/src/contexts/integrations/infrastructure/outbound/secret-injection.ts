@@ -1,33 +1,14 @@
 import type { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
+import {
+  type Redact,
+  redactedIn,
+  redacting,
+} from '@shared-kernel/domain/secrets-in-text';
 
 export interface InjectionRequest {
   readonly url: URL;
   readonly headers: Record<string, string>;
 }
-
-const REDACTED = '[secret]';
-
-const lowerHex = (text: string): string =>
-  text.replace(/%[0-9A-F]{2}/g, (escaped) => escaped.toLowerCase());
-
-const inJson = (value: string): string => JSON.stringify(value).slice(1, -1);
-
-const spellingsOf = (value: string): readonly string[] => {
-  const escaped = [
-    encodeURIComponent(value),
-    new URLSearchParams({ v: value }).toString().slice(2),
-  ];
-
-  return [
-    ...new Set([
-      value,
-      inJson(value),
-      inJson(value).replaceAll('/', '\\/'),
-      ...escaped,
-      ...escaped.map(lowerHex),
-    ]),
-  ].filter((each) => each !== '');
-};
 
 const nameOf = (segment: string): string => {
   const [name = ''] = segment.split('=', 1);
@@ -75,45 +56,21 @@ export const applyInjected = (
   }
 };
 
+const redactingInjected = (injected: InjectedSecrets): Redact =>
+  redacting(
+    injected.injected.flatMap((each) => [
+      each.value.revealed(),
+      each.bare.revealed(),
+    ]),
+  );
+
 export const redactInjected = (
   injected: InjectedSecrets,
   text: string,
-): string =>
-  injected.injected
-    .flatMap((each) => [
-      ...spellingsOf(each.value.revealed()),
-      ...spellingsOf(each.bare.revealed()),
-    ])
-    .sort((one, other) => other.length - one.length)
-    .reduce(
-      (redacted, spelling) => redacted.split(spelling).join(REDACTED),
-      text,
-    );
+): string => redactingInjected(injected)(text);
 
 export const redactInjectedIn = (
   injected: InjectedSecrets,
   value: unknown,
-): unknown => {
-  if (injected.isEmpty) {
-    return value;
-  }
-
-  if (typeof value === 'string') {
-    return redactInjected(injected, value);
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((each) => redactInjectedIn(injected, each));
-  }
-
-  if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, each]) => [
-        redactInjected(injected, key),
-        redactInjectedIn(injected, each),
-      ]),
-    );
-  }
-
-  return value;
-};
+): unknown =>
+  injected.isEmpty ? value : redactedIn(redactingInjected(injected), value);

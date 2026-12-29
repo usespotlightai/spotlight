@@ -5,7 +5,7 @@ export class ConfigPullRequestVersionConflictError extends DomainError {
 
   constructor(pullRequestId: string) {
     super(
-      `Config pull request ${pullRequestId} changed since you loaded it. Please reload and try again.`,
+      `Config pull request ${pullRequestId} has changed. Reload and try again.`,
     );
     this.name = 'ConfigPullRequestVersionConflictError';
   }

@@ -103,7 +103,7 @@ export class RunnerPool extends EventRecorder {
     if (input.key.equals(PoolKey.platform())) {
       throw new InvalidRunnerPoolError(
         'key',
-        `is ${input.key.value}, the key of the platform pool that Spotlight adds to each workspace. Please give the pool another key`,
+        `is ${input.key.value}, the key of the platform pool that Spotlight adds to each workspace. Give the pool another key`,
       );
     }
 

@@ -1,5 +1,6 @@
 import type { KeptServerDto } from '@runners/application/dto/kept-server.dto';
 import type { AttachedSandboxesPort } from '@runners/application/ports/attached-sandboxes.port';
+import type { ContentHashPort } from '@runners/application/ports/content-hash.port';
 import type {
   SandboxServersPort,
   SandboxServerView,
@@ -50,7 +51,7 @@ const viewOf = (
   port: port.port,
   address: port.address,
   process: port.process,
-  command: port.command,
+  command: port.command.args,
   cwd: port.cwd,
   title: port.title,
   label,
@@ -86,7 +87,10 @@ export class SandboxServers implements SandboxServersPort {
     private readonly tunnels: SandboxTunnelsPort,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
+    private readonly hash: ContentHashPort,
   ) {}
+
+  private readonly sha256 = (text: string): string => this.hash.sha256(text);
 
   async report(
     sandboxId: string,
@@ -99,7 +103,9 @@ export class SandboxServers implements SandboxServersPort {
       return false;
     }
 
-    const ports = reported.map((each) => ListeningPort.of(each));
+    const ports = reported.map((each) =>
+      ListeningPort.reported(each, this.sha256),
+    );
 
     if (!sandbox.open) {
       return true;
@@ -153,7 +159,7 @@ export class SandboxServers implements SandboxServersPort {
     }
 
     const servers = reported.map((each) =>
-      KeptServer.of({ ...each, sandboxId: sandbox.id }),
+      KeptServer.reported({ ...each, sandboxId: sandbox.id }, this.sha256),
     );
 
     if (!nonEmpty(sandbox.key)) {
@@ -206,7 +212,7 @@ export class SandboxServers implements SandboxServersPort {
       port: each.server.port,
       address: each.server.address,
       process: each.server.process,
-      command: each.server.command,
+      command: each.server.command.args,
       cwd: each.server.cwd,
       title: each.server.title,
       label: each.label,

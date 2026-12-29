@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
+import { type KeptTexts, KeptTextsContext } from '@/lib/kept-texts';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   type CodeReview,
@@ -13,6 +14,7 @@ type ReviewProviderProps = {
   teamId: string;
   taskId: string | null | undefined;
   repository: string | null;
+  changeStack: string | null;
   alone: boolean;
   review: CodeReview | undefined;
   children: ReactNode;
@@ -29,10 +31,12 @@ export function ReviewProvider({
   teamId,
   taskId,
   repository,
+  changeStack,
   alone,
   review: ofRun,
   children,
 }: ReviewProviderProps) {
+  const [kept] = useState<KeptTexts>(() => new Map());
   const [composer, setComposer] = useState<Composer>(CLOSED);
   const review = useMemo(
     () => reviewOfStack(ofRun, repository, alone),
@@ -53,6 +57,7 @@ export function ReviewProvider({
             teamId,
             taskId,
             repository,
+            changeStack,
             review,
             threads,
             composing: composer.spot,
@@ -60,12 +65,23 @@ export function ReviewProvider({
             compose,
           }
         : null,
-    [teamId, taskId, repository, review, threads, composer, compose],
+    [
+      teamId,
+      taskId,
+      repository,
+      changeStack,
+      review,
+      threads,
+      composer,
+      compose,
+    ],
   );
 
   return (
     <StackTeamContext value={teamId}>
-      <ReviewContext value={reviewing}>{children}</ReviewContext>
+      <ReviewContext value={reviewing}>
+        <KeptTextsContext value={kept}>{children}</KeptTextsContext>
+      </ReviewContext>
     </StackTeamContext>
   );
 }

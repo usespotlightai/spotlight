@@ -126,6 +126,36 @@ describe('WorkspaceAccess.teamAccessIn', () => {
   });
 });
 
+describe('WorkspaceAccess.teamAccessOfMember', () => {
+  it.each(['owner_1', 'admin_1', 'member_1'])(
+    'gives %s the same team access as their own inbox',
+    async (person) => {
+      const { access } = accessIn(acme);
+      const own = await access.teamAccessIn('acme', UserId.of(person));
+
+      expect(own).not.toBeNull();
+      expect(
+        await access.teamAccessOfMember(acme.id, UserId.of(person)),
+      ).toEqual(own);
+    },
+  );
+
+  it('finds nothing for one who is no member, nor without a workspace', async () => {
+    expect(
+      await accessIn(acme).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('stranger_1'),
+      ),
+    ).toBeNull();
+    expect(
+      await accessIn(null).access.teamAccessOfMember(
+        acme.id,
+        UserId.of('owner_1'),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('WorkspaceAccess.teamAccessOfMembers', () => {
   it('finds no one in a workspace that does not exist', async () => {
     expect(
@@ -173,28 +203,28 @@ describe('WorkspaceAccess.accessOnTeam', () => {
     );
 
   it('says a member acts on their own team and joined it', async () => {
-    expect(await on(platform.id, 'member_1')).toEqual({
+    expect(await on(platform.id, 'member_1')).toMatchObject({
       actsOn: true,
       joined: true,
     });
   });
 
   it('says an admin acts on a team they did not join', async () => {
-    expect(await on(platform.id, 'admin_1')).toEqual({
+    expect(await on(platform.id, 'admin_1')).toMatchObject({
       actsOn: true,
       joined: false,
     });
   });
 
   it('says a member neither acts on nor joined a team of someone else', async () => {
-    expect(await on(billing.id, 'member_1')).toEqual({
+    expect(await on(billing.id, 'member_1')).toMatchObject({
       actsOn: false,
       joined: false,
     });
   });
 
   it('says a person outside the workspace neither acts on nor joined its team', async () => {
-    expect(await on(platform.id, 'stranger_1')).toEqual({
+    expect(await on(platform.id, 'stranger_1')).toMatchObject({
       actsOn: false,
       joined: false,
     });
@@ -211,13 +241,93 @@ describe('WorkspaceAccess.accessOnTeam', () => {
       }),
     );
 
-    expect(access).toEqual({ actsOn: true, joined: false });
+    expect(access).toMatchObject({ actsOn: true, joined: false });
   });
 
   it('says nobody acts on a team that does not exist', async () => {
-    expect(await on(TeamId.of('team_gone'), 'owner_1')).toEqual({
+    expect(await on(TeamId.of('team_gone'), 'owner_1')).toMatchObject({
       actsOn: false,
       joined: false,
     });
+  });
+
+  const among = (teamId: TeamId, person: string) =>
+    accessIn(acme).access.accessAmongActors(
+      teamId,
+      PersonPrincipal.of(UserId.of(person)),
+    );
+
+  it('names everybody who acts on the team: its members and the admins of the workspace', async () => {
+    const { actors } = await among(platform.id, 'stranger_1');
+
+    expect(actors.map((each) => each.value).sort()).toEqual([
+      'admin_1',
+      'member_1',
+      'owner_1',
+    ]);
+    expect((await among(TeamId.of('team_gone'), 'owner_1')).actors).toEqual([]);
+  });
+
+  it('names nobody who is suspended, though they stay on the team', async () => {
+    const suspended = Workspace.rehydrate({
+      id: acme.id,
+      name: acme.name,
+      slug: acme.slug,
+      members: acme.members.map((each) =>
+        each.userId.equals(UserId.of('member_1'))
+          ? { ...each, suspendedAt: new Date('2026-12-28T10:00:00Z') }
+          : each,
+      ),
+      version: 0,
+    });
+    const { actors } = await accessIn(suspended).access.accessAmongActors(
+      platform.id,
+      PersonPrincipal.of(UserId.of('admin_1')),
+    );
+
+    expect(actors.map((each) => each.value).sort()).toEqual([
+      'admin_1',
+      'owner_1',
+    ]);
+  });
+});
+
+describe('who may act on a team, for its money and its patterns', () => {
+  const actor = (person: string, teamId = platform.id) =>
+    accessIn(acme).access.actorOnTeam(
+      teamId,
+      PersonPrincipal.of(UserId.of(person)),
+    );
+
+  it.each(['member_1', 'admin_1', 'owner_1'])(
+    'is %s: on the team, or an admin or owner of its workspace',
+    async (person) => {
+      expect(await actor(person)).toEqual({
+        workspaceId: acme.id,
+        mayPlan: true,
+      });
+    },
+  );
+
+  it('is neither a member of another team nor a stranger', async () => {
+    expect(await actor('member_1', billing.id)).toBeNull();
+    expect(await actor('stranger_1')).toBeNull();
+  });
+
+  it.each([
+    [['read'], false],
+    [['read', 'plan'], true],
+  ] as const)('is a token with the scopes %j: %s', async (scopes, mayPlan) => {
+    expect(
+      await accessIn(acme).access.actorOnTeam(
+        platform.id,
+        IssuedTokenGrant.principal({
+          tokenId: WorkspaceTokenId.of('token_1'),
+          workspaceId: acme.id,
+          scopes: TokenScopes.named(scopes),
+          issuedBy: UserId.of('member_1'),
+        }),
+      ),
+    ).toEqual({ workspaceId: acme.id, mayPlan });
   });
 });

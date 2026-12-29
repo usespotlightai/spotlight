@@ -559,6 +559,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     if (
       !search ||
       !proposal ||
+      !search.stillPicks(proposal.candidateId) ||
       (await this.pullRequests.forCandidate(search.id, proposal.candidateId))
     ) {
       return;
@@ -587,7 +588,10 @@ export class PickSearchCandidates implements PendingJobsPort {
     await this.transaction.inTransaction(async () => {
       const locked = await this.searches.locked(search.id);
 
-      if (locked?.pick?.outcome === 'picked') {
+      if (
+        locked?.stillPicks(proposal.candidateId) &&
+        !(await this.pullRequests.forCandidate(search.id, proposal.candidateId))
+      ) {
         await this.searches.save(
           locked.pickWithdrawn('pull-request-open', this.clock.now()),
         );
@@ -609,6 +613,19 @@ export class PickSearchCandidates implements PendingJobsPort {
 
     try {
       await this.transaction.inTransaction(async () => {
+        const locked = await this.searches.locked(search.id);
+
+        // Taken back since, or opened by another server that heard the same news.
+        if (
+          !locked?.stillPicks(proposal.candidateId) ||
+          (await this.pullRequests.forCandidate(
+            search.id,
+            proposal.candidateId,
+          ))
+        ) {
+          return;
+        }
+
         await this.pullRequests.add(
           ConfigPullRequest.pick({
             id: ConfigPullRequestId.of(this.ids.generate()),
@@ -625,12 +642,10 @@ export class PickSearchCandidates implements PendingJobsPort {
         );
 
         // A pick made again has its config pull request now: it is no result to come any more (R11-P1-105).
-        if (search.pick?.outcome === 'picked' && search.pick.repicked) {
-          const locked = await this.searches.locked(search.id);
+        const opened = locked.pickOpened();
 
-          if (locked) {
-            await this.searches.save(locked.pickOpened());
-          }
+        if (opened !== locked) {
+          await this.searches.save(opened);
         }
       });
 

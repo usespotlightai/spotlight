@@ -41,6 +41,14 @@ const storedAs = (
     version,
   });
 
+// As the table tells a connection from one that was removed and made again.
+const isAsRead = (
+  stored: IntegrationConnection | undefined,
+  connection: IntegrationConnection,
+): boolean =>
+  stored?.version === connection.version &&
+  stored.connectedAt.getTime() === connection.connectedAtAsRead.getTime();
+
 export class InMemoryIntegrationConnections implements IntegrationConnectionRepository {
   readonly #stored = new Map<string, IntegrationConnection>();
   readonly saved: IntegrationConnection[] = [];
@@ -106,9 +114,7 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
     }
 
     if (
-      connection.isNew
-        ? stored !== undefined
-        : stored?.version !== connection.version
+      connection.isNew ? stored !== undefined : !isAsRead(stored, connection)
     ) {
       throw new IntegrationConnectionVersionConflictError(
         connection.integration.value,
@@ -127,7 +133,7 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
       connection.owner,
     );
 
-    if (this.#stored.get(key)?.version !== connection.version) {
+    if (!isAsRead(this.#stored.get(key), connection)) {
       throw new IntegrationConnectionVersionConflictError(
         connection.integration.value,
       );

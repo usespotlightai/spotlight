@@ -1,4 +1,8 @@
-import type { AssistSessionsPort } from '@assist/application/ports/assist-sessions.port';
+import type {
+  AssistSessionsPort,
+  AssistWithdrawalsPort,
+  Withdrawal,
+} from '@assist/application/ports/assist-sessions.port';
 import { JsonSchema } from '@platform/json/json-schema';
 import type {
   SessionFailed,
@@ -7,6 +11,7 @@ import type {
   SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type {
+  AskedComparison,
   SideBySideJudgeAnswer,
   SideBySideJudgeRequest,
   SideBySideJudgeSessionsPort,
@@ -18,7 +23,10 @@ import {
   referenceQuestionOf,
 } from '@replays/domain/services/judge-evidence';
 import type { PairedRun } from '@replays/domain/services/pair-evidence';
-import { PAIR_LABELS } from '@replays/domain/value-objects/pair-order';
+import {
+  PAIR_LABELS,
+  PAIR_ORDERS,
+} from '@replays/domain/value-objects/pair-order';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
 import {
   evidenceFile,
@@ -173,7 +181,9 @@ const evidenceOf = (request: SideBySideJudgeRequest): unknown => ({
 });
 
 export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
-  constructor(private readonly sessions: AssistSessionsPort) {}
+  constructor(
+    private readonly sessions: AssistSessionsPort & AssistWithdrawalsPort,
+  ) {}
 
   async judgePair(
     request: SideBySideJudgeRequest,
@@ -208,6 +218,33 @@ export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
       },
       model: answer.model,
     };
+  }
+
+  async withdraw(asked: AskedComparison): Promise<boolean> {
+    const withdrawals: Withdrawal[] = [];
+
+    for (const pass of PAIR_ORDERS) {
+      const { purpose, key } = pairSessionOf(
+        asked.round,
+        pass,
+        asked.judge,
+        asked.judgeProfile,
+      );
+
+      withdrawals.push(
+        await this.sessions.withdraw({
+          workspaceId: asked.workspaceId,
+          purpose,
+          key,
+        }),
+      );
+    }
+
+    // A verdict takes both. One still to be queued would start for nobody if it were not looked at again.
+    return (
+      withdrawals.includes('withdrawn') &&
+      !withdrawals.includes('not-queued-yet')
+    );
   }
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null {

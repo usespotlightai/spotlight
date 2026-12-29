@@ -59,6 +59,10 @@ export class SecretBindings {
     return this.all.find((each) => each.matches(url)) ?? null;
   }
 
+  missedByPort(url: URL): SecretBinding | null {
+    return this.all.find((each) => each.host.isMissedByPort(url)) ?? null;
+  }
+
   on(host: BoundHost): SecretBinding | null {
     return this.all.find((each) => each.host.equals(host)) ?? null;
   }

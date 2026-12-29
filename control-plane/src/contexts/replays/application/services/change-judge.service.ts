@@ -1,4 +1,7 @@
-import type { ChangeJudgeSessionsPort } from '@replays/application/ports/change-judge-sessions.port';
+import type {
+  AskedRound,
+  ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
 import type {
   ChangeJudgeOrder,
   ChangeJudgePort,
@@ -175,6 +178,10 @@ export class ChangeJudge implements ChangeJudgePort {
       model: answer.model,
       question: referenceQuestionOf(accepted),
     };
+  }
+
+  withdraw(asked: AskedRound): Promise<boolean> {
+    return this.sessions.withdraw(asked);
   }
 
   roundOf(session: SettledSession): ChangeJudgingRound | null {

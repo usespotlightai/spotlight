@@ -220,6 +220,7 @@ const walked = async (
     partial<TaskGroupingRepository>({
       nextDue: async (now) => (grouping?.isDue(now) ? grouping : null),
       ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (saved) => {
         grouping = saved;
       },
@@ -237,6 +238,7 @@ const walked = async (
     partial<PatternRepository>({
       ofLine: async () => [...patterns.values()],
       ofLineLocked: async () => [...patterns.values()],
+      lockLines: async () => {},
       withKey: async (_line, _source, key) =>
         [...patterns.values()].find((each) => each.key === key) ?? null,
       add: keep,

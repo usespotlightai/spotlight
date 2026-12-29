@@ -20,6 +20,7 @@ const POLICY: SearchPolicy = {
   catastropheMargin: 0.25,
   gateTasks: 6,
   gateWaitDays: 21,
+  keep: [],
   agent: null,
   iterations: null,
   repeats: null,
@@ -69,6 +70,12 @@ describe('searchPolicyNote', () => {
     ).toContainEqual(['Line ceiling', 'Sized from the line’s live spend']);
   });
 
+  it('names the fields a search keeps, and says nothing when it keeps none', () => {
+    expect(
+      searchPolicyNote({ ...POLICY, keep: ['harness', 'model'] }).rows,
+    ).toContainEqual(['Keeps unchanged', 'harness, model']);
+  });
+
   it('leaves the title to its card', () => {
     expect(searchPolicyNote(POLICY).title).toBeUndefined();
   });
@@ -85,12 +92,12 @@ describe('searchPolicyNote', () => {
       }).rows,
     ).toEqual([
       ['Line ceiling', '$50 a month'],
-      ['After an alert', "Doesn't start a search"],
+      ['After an alert', 'Doesn’t start a search'],
       ['Cooldown', '3 days'],
       ['Agent', 'claude-code, high'],
       ['Iterations', '4'],
       ['Repeats', '2'],
-      ['Objective', 'The same success for less'],
+      ['Objective', 'Same success rate at lower cost'],
     ]);
   });
 });

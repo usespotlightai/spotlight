@@ -36,6 +36,7 @@ export type LineDefinitionStationSearch = {
   readonly repeats?: number;
   readonly objective?: 'success' | 'cost';
   readonly requestsPerDay?: number;
+  readonly keep?: readonly string[];
 };
 
 export const LINE_DEFINITION_STATION_DEFAULTS = {
@@ -138,9 +139,10 @@ export type LineDefinitionSearch = {
   readonly catastropheMargin?: number;
   readonly gateTasks?: number;
   readonly gateWaitDays?: number;
+  readonly keep?: readonly string[];
 };
 
-type LineDefinitionCanary = {
+export type LineDefinitionCanary = {
   readonly enabled?: boolean;
   readonly share?: number;
   readonly window?: string;

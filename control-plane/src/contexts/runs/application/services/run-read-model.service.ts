@@ -1,6 +1,6 @@
 import { githubUnansweredFetch } from '@runs/application/contracts/github-unanswered-fetch.contract';
 import type {
-  HarnessHoldContract,
+  HarnessHoldFact,
   HeldHarnessesPort,
 } from '@runs/application/ports/held-harnesses.port';
 import type {
@@ -81,6 +81,7 @@ const factsOf = (
     requester: run.requester.parts,
     policy: run.policy.parts,
     team: run.team,
+    line: run.line,
     checkouts: run.spec.checkoutFolders,
     check: run.spec.check,
     setups: run.spec.checkoutSetups,
@@ -106,10 +107,12 @@ const factsOf = (
       archiveRestoredFrom: startedFrom.archive
         ? restoredFrom(startedFrom.archive)
         : null,
+      attempt: startedFrom.attempt,
       at: startedFrom.at,
       checkouts: startedFrom.checkouts.map((each) => each.parts),
     },
     endHeads: run.endHeads.map((each) => each.parts),
+    endHeadsAttempt: run.endHeadsAttempt,
   };
 };
 
@@ -243,7 +246,7 @@ export class RunReadModel
 
   async heldFor(
     runIds: readonly RunId[],
-  ): Promise<ReadonlyMap<string, HarnessHoldContract>> {
+  ): Promise<ReadonlyMap<string, HarnessHoldFact>> {
     const found = await this.found(runIds);
     const holding = await this.holdingFor(found);
 
@@ -251,7 +254,14 @@ export class RunReadModel
       found.flatMap((run) => {
         const hold = holding(run);
 
-        return hold ? [[run.id.value, hold.cause] as const] : [];
+        return hold
+          ? [
+              [
+                run.id.value,
+                { cause: hold.cause, until: hold.opensAt },
+              ] as const,
+            ]
+          : [];
       }),
     );
   }

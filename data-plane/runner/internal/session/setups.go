@@ -231,8 +231,8 @@ func forgetSetups(space *workspace.Workspace, log *slog.Logger) {
 }
 
 // digestOf takes the digest of what the setup depends on now.
-func digestOf(ctx context.Context, tree string, s setup, secrets string) (setupDigest, error) {
-	inputs, err := prepare.SetupInputs(ctx, tree, s.command)
+func digestOf(ctx context.Context, as account.Owner, tree string, s setup, secrets string) (setupDigest, error) {
+	inputs, err := prepare.SetupInputs(ctx, as, tree, s.command)
 	if err != nil {
 		return "", err
 	}
@@ -242,7 +242,7 @@ func digestOf(ctx context.Context, tree string, s setup, secrets string) (setupD
 
 // toolchainOf takes the identity of the toolchain that setups in dir find, or an empty one where it cannot be told.
 func toolchainOf(ctx context.Context, dir string, as *account.User, env map[string]string, log *slog.Logger) toolchainID {
-	toolchain, err := prepare.Toolchain(ctx, dir, as, env)
+	toolchain, err := prepare.Toolchain(ctx, dir, account.OwnerOf(as), env)
 	if err != nil {
 		log.Warn("could not tell the setups' toolchain; their records hold in this sandbox only", "error", err)
 		return ""
@@ -276,7 +276,7 @@ func (o Options) pythonTravels(dir string, s setup, log *slog.Logger) bool {
 // leaveOut is what the archive leaves out. keep is what a restore in the same sandbox keeps of its own: the same,
 // less the record when some checkout's ignored files could not be listed, as part of what its setup built is then
 // lost.
-func setupOutputs(ctx context.Context, space *workspace.Workspace, checkouts []protocol.Checkout) (leaveOut, keep []string, err error) {
+func setupOutputs(ctx context.Context, as account.Owner, space *workspace.Workspace, checkouts []protocol.Checkout) (leaveOut, keep []string, err error) {
 	var named []string
 	for _, checkout := range checkouts {
 		if checkout.Setup != "" {
@@ -287,7 +287,7 @@ func setupOutputs(ctx context.Context, space *workspace.Workspace, checkouts []p
 		return nil, nil, nil
 	}
 
-	ignored, err := space.Ignored(ctx, named)
+	ignored, err := space.Ignored(ctx, as, named)
 	leaveOut = append(slices.Clone(ignored), setupRecordPath)
 	if err != nil {
 		return leaveOut, ignored, err

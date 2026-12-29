@@ -47,7 +47,7 @@ export class CatchUpRunDigests implements PendingJobsPort {
     this.#startedAt = clock.now();
   }
 
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const state = this.#state ?? {
       kind: 'reading',
       until: this.#startedAt,
@@ -56,22 +56,29 @@ export class CatchUpRunDigests implements PendingJobsPort {
     this.#state = state;
 
     if (state.kind === 'reading') {
-      await this.readPage(state);
+      await this.readPage(state, stopping);
     }
 
-    await this.tryFailedAgain();
+    await this.tryFailedAgain(stopping);
   }
 
-  private async readPage({
-    until,
-    after,
-  }: Extract<CatchUp, { kind: 'reading' }>): Promise<void> {
+  private async readPage(
+    { until, after }: Extract<CatchUp, { kind: 'reading' }>,
+    stopping?: AbortSignal,
+  ): Promise<void> {
     const page = await this.digesting.page({
       after,
       limit: PAGE,
       until,
       except: this.#failed.map((each) => each.attempt),
+      stopping,
     });
+
+    // Cut short: the next start reads again from the beginning, and passes over what has its digest.
+    if (stopping?.aborted) {
+      return;
+    }
+
     this.#counts = {
       digested: this.#counts.digested + page.digested,
       unreadable: this.#counts.unreadable + page.unreadable,
@@ -98,13 +105,17 @@ export class CatchUpRunDigests implements PendingJobsPort {
     }
   }
 
-  private async tryFailedAgain(): Promise<void> {
+  private async tryFailedAgain(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now().getTime();
     const due = this.#failed
       .filter((each) => each.dueAt.getTime() <= now)
       .slice(0, PAGE);
 
     for (const each of due) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       const kept = await this.digesting
         .triedAgain(each.attempt)
         .catch((error: unknown) => {

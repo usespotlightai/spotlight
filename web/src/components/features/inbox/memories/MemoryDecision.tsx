@@ -2,6 +2,7 @@ import { ProposedMemoryCard } from '@/components/features/inbox/memories/Propose
 import { useAcceptMemory } from '@/hooks/api/useAcceptMemory';
 import { useRejectMemory } from '@/hooks/api/useRejectMemory';
 import {
+  decisionBlockOf,
   draftFailureOf,
   type MemoryDraftFailure,
   type ProposedMemory,
@@ -16,6 +17,7 @@ type MemoryDecisionProps = {
   runTitle: string;
   memory: ProposedMemory;
   failures: readonly MemoryDraftFailure[];
+  mayDecide: boolean | undefined;
   position: number;
 };
 
@@ -27,6 +29,7 @@ export function MemoryDecision({
   runTitle,
   memory,
   failures,
+  mayDecide,
   position,
 }: MemoryDecisionProps) {
   const accept = useAcceptMemory();
@@ -39,6 +42,7 @@ export function MemoryDecision({
       position={position}
       run={{ path: runPath(slug, teamId, runId), title: runTitle }}
       pending={accept.isPending || reject.isPending}
+      blocked={decisionBlockOf(mayDecide)}
       onAccept={() =>
         accept.mutate({ slug, teamId, taskId, runId, memoryId: memory.id })
       }

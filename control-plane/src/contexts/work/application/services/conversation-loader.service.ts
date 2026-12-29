@@ -4,12 +4,14 @@ import type { WorkAccess } from '@work/application/services/work-access.service'
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
-import type {
-  ConversationStanding,
-  ConversationViewer,
+import {
+  ConversationAudience,
+  type ConversationStanding,
+  type ConversationViewer,
 } from '@work/domain/services/conversation-audience';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 export interface Conversing {
@@ -53,7 +55,16 @@ export class ConversationLoader {
     const { item, task, viewer } = await this.found(itemId, them);
     const conversant = task?.conversantOf(viewer);
 
-    if (!task || !conversant || (!conversant.standing && !conversant.drives)) {
+    if (
+      !task ||
+      !conversant ||
+      (!conversant.standing &&
+        !conversant.drives &&
+        !ConversationAudience.keepsLink(task.assignee, {
+          ...viewer,
+          wroteIn: task.wroteIn(viewer.person),
+        }))
+    ) {
       throw new UnknownTaskError(item.taskId.value);
     }
 
@@ -65,10 +76,14 @@ export class ConversationLoader {
     const person = UserId.of(them);
     const task = await this.tasks.find(item.taskId);
     const line = task ? await this.lines.findByStation(task.stationId) : null;
-    const team = line
-      ? await this.access.standingOn(line.teamId, person)
-      : TeamStanding.outside();
+    const viewer = line
+      ? await this.access.viewerOn(line.teamId, person)
+      : {
+          person,
+          team: TeamStanding.outside(),
+          actors: TeamActors.nobody(),
+        };
 
-    return { item, task, line, viewer: { person, team } };
+    return { item, task, line, viewer };
   }
 }

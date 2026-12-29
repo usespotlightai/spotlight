@@ -65,6 +65,7 @@ import { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-drain-
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxLease } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
+import { ServerCommand } from '@runners/domain/value-objects/server-command.vo';
 import { TokenHolder } from '@runners/domain/value-objects/token-holder.vo';
 import { TokenUsage } from '@runners/domain/value-objects/token-usage.vo';
 import { TrustKey } from '@runners/domain/value-objects/trust-key.vo';
@@ -114,6 +115,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   SandboxReport,
   LeaseHolder,
   ListeningPort,
+  ServerCommand,
   TokenHolder,
   TokenUsage,
   TrustKey,

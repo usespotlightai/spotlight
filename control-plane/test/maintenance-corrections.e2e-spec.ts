@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomInt, randomUUID } from 'node:crypto';
 
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
@@ -48,6 +49,7 @@ import {
   nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -56,6 +58,10 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  TASK_GROUPINGS,
+  type TaskGroupingRepository,
+} from '@maintenance/domain/repositories/task-grouping.repository';
 import type {
   MergedPullRequest,
   MergedTask,
@@ -74,7 +80,12 @@ import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import {
   MAX_JOB_ATTEMPTS,
@@ -90,7 +101,7 @@ import {
   type NoticeRepository,
 } from '@work/domain/repositories/notice.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -320,7 +331,13 @@ class FakeLines implements LinesPort {
 
 const ordered = new Set<string>();
 
+// What each session was asked first: asking it again only reads its answer, as an assist session does.
+const askedFirst = new Map<string, GroupingRequest>();
+
 let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
+
+// While set, a session answers only after it.
+let sessionAnswered: Promise<void> | null = null;
 
 let classifiedAs = 'missing-null-check';
 
@@ -375,8 +392,12 @@ const routes: RoutesPort = {
 
 const grouper: CorrectionGrouperPort = {
   group: async (request) => {
-    ordered.add(`${request.taskId.value}:${request.round}`);
+    const session = `${request.taskId.value}:${request.round}`;
+    const first = askedFirst.get(session) ?? request;
+    askedFirst.set(session, first);
+    ordered.add(session);
     seenRequests.push(request);
+    await sessionAnswered;
     if (behaviour === 'throws') {
       throw new Error('the assist session could not be read');
     }
@@ -387,7 +408,7 @@ const grouper: CorrectionGrouperPort = {
         charge: reported({ amount: 0.02, currency: 'USD' }),
       };
     }
-    return behaviour === 'waits' ? { status: 'waiting' } : answered(request);
+    return behaviour === 'waits' ? { status: 'waiting' } : answered(first);
   },
   roundOf: () => null,
 };
@@ -433,6 +454,24 @@ let grouping: GroupCorrections;
 let corrections: CorrectionRepository;
 let lineId: string;
 
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((done) => {
+    open = done;
+  });
+
+  return { open: () => open(), opened };
+};
+
+const aLockIsAwaitedIn = (part: string) =>
+  eventually(async () => {
+    const { rows } = await db.execute(
+      sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and query like ${`%${part}%`}`,
+    );
+
+    return rows.length > 0;
+  });
+
 const correctedTask = (): TaskId => {
   const id = TaskId.of(randomUUID());
   work.tasks.set(id.value, {
@@ -441,6 +480,7 @@ const correctedTask = (): TaskId => {
     teamId: team.teamId,
     lineId: work.lineId,
     title: 'Read the timeout from settings',
+    finishedAt: null,
     pullRequests: [],
   });
   return id;
@@ -548,6 +588,55 @@ const linePatterns = async (): Promise<LineBody> =>
       .set(TEST_USER_HEADER, team.owner.value)
       .expect(200),
   );
+
+// A run of the station that ended before then, with the config it used.
+const ranBefore = async (at: Date): Promise<void> => {
+  const endedAt = new Date(at.getTime() - 60_000);
+  const beganAt = new Date(endedAt.getTime() - 60_000);
+
+  await db.insert(schema.runFact).values({
+    runId: `run_${randomUUID()}`,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId,
+    stationId: work.stationId.value,
+    taskId: `task_${randomUUID()}`,
+    harness: 'claude-code',
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    repositories: ['acme/api'],
+    skills: [],
+    fingerprint: 'a'.repeat(64),
+    agentFingerprint: 'a'.repeat(64),
+    startedAt: beganAt,
+    endedAt,
+    beganAt,
+    queuedMs: 0,
+    runningMs: 60_000,
+    endedAs: 'completed',
+    ending: 'completed',
+    resolution: 'other',
+    ran: true,
+    ranAConfig: false,
+    runNumber: 1,
+    asked: false,
+    usageRecorded: true,
+    steps: 10,
+    errors: 0,
+    changedLines: 0,
+    tools: { servers: [], skillsRead: [] },
+    dismissals: [],
+    memories: {
+      briefed: [],
+      cut: [],
+      read: [],
+      recalled: [],
+      delivered: [],
+      cutThenRead: [],
+      used: false,
+    },
+  });
+};
 
 beforeAll(async () => {
   work = new FakeWork();
@@ -839,6 +928,7 @@ describe('maintenance from corrections', () => {
       teamId: team.teamId,
       lineId: work.lineId,
       title: 'Stop a repeated correction',
+      finishedAt: null,
       pullRequests: [
         { url: PULL_REQUEST, merged: false, closed: false },
         { url: OTHER_PULL_REQUEST, merged: false, closed: false },
@@ -923,6 +1013,8 @@ describe('maintenance from corrections', () => {
       expect((await linePatterns()).open).toBe(open + 1);
 
       const appliedAt = new Date(Date.now() - 30_000);
+      // The sweep may read the config of the fix at any moment. With no run from before the fix to compare with, it stops checking and lets go of when the fix was applied.
+      await ranBefore(appliedAt);
       await db.insert(schema.appliedCommit).values({
         lineId,
         lineVersion: 2,
@@ -1127,6 +1219,400 @@ describe('maintenance from corrections', () => {
         .from(schema.pattern)
         .where(inArray(schema.pattern.id, onlyPattern)),
     ).toEqual([]);
+  });
+
+  it('sorts a correction that came while the session about the others ran, in a session of its own', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    await said(taskId, 2, team.owner.value, 'Null check the port too');
+    behaviour = 'groups';
+    const before = await spendOfTeam();
+
+    await dueAgain(taskId);
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+      const found = await corrections.ofTask(taskId);
+
+      return found.every((each) => each.classified);
+    });
+
+    const found = await corrections.ofTask(taskId);
+    expect(found.map((each) => each.classification?.verdict)).toEqual([
+      'pattern',
+      'pattern',
+    ]);
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.reserved).toHaveLength(before.reserved.length - 1);
+    expect(after.sessions).toBe(before.sessions + 2);
+  });
+
+  it('pays once for a task that finished without a pull request, though two servers hear it and it finishes again', async () => {
+    const taskId = correctedTask();
+    const task = work.tasks.get(taskId.value);
+
+    if (!task) {
+      throw new Error('the task is gone');
+    }
+
+    await said(taskId, 1, team.owner.value, 'Null check the user');
+    work.tasks.set(taskId.value, {
+      ...task,
+      finishedAt: new Date(AT.getTime() + 60_000),
+    });
+
+    // The first server is done only once the second one waits for it.
+    let heard = false;
+    const isSecondWaiting = gate();
+    const first = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await recording.finished(taskId);
+        heard = true;
+        await isSecondWaiting.opened;
+      });
+    await eventually(async () => heard);
+    const second = recording.finished(taskId);
+
+    try {
+      await aLockIsAwaitedIn('pg_advisory_xact_lock');
+    } finally {
+      isSecondWaiting.open();
+      await Promise.all([first, second]);
+    }
+
+    const groupingOfTask = async () =>
+      firstOf(
+        await db
+          .select()
+          .from(schema.taskGrouping)
+          .where(eq(schema.taskGrouping.taskId, taskId.value)),
+      );
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+
+      return (await groupingOfTask())?.pending === false;
+    });
+    await said(taskId, 2, team.owner.value, 'Null check the port too');
+    await recording.finished(taskId);
+    await grouping.processDue();
+    await grouping.idle();
+
+    expect(await groupingOfTask()).toMatchObject({
+      round: 1,
+      decided: false,
+      pending: false,
+    });
+    expect(
+      seenRequests.filter((each) => each.taskId.equals(taskId)),
+    ).toHaveLength(1);
+    expect(
+      (await corrections.ofTask(taskId)).map((each) => each.classified),
+    ).toEqual([true, false]);
+
+    // As a server from before this rule would, which does not know the column.
+    await expect(
+      db
+        .update(schema.taskGrouping)
+        .set({ round: 2, pending: true })
+        .where(eq(schema.taskGrouping.taskId, taskId.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'task_grouping_one_round_until_decided' },
+    });
+  });
+
+  // The transaction of the one is held open on its connection while that of the other runs on a second.
+  describe.each(['is recorded', 'ends the round'] as const)(
+    'when a correction comes while the round ends, and what is done first %s',
+    (first) => {
+      it('is not lost', async () => {
+        const taskId = correctedTask();
+        const answers = gate();
+        const commits = gate();
+        const groupings = app.get<TaskGroupingRepository>(TASK_GROUPINGS);
+        const save = groupings.save.bind(groupings);
+        let isEnding = false;
+        const saving = vi
+          .spyOn(groupings, 'save')
+          .mockImplementation(async (each) => {
+            if (
+              first === 'ends the round' &&
+              each.taskId.equals(taskId) &&
+              !each.pending
+            ) {
+              isEnding = true;
+              await commits.opened;
+            }
+            await save(each);
+          });
+        const records = () =>
+          said(taskId, 2, team.owner.value, 'Null check the port too');
+
+        try {
+          await said(taskId, 1, team.owner.value, 'Null check the user');
+          sessionAnswered = answers.opened;
+          await recording.decided(taskId);
+          await eventually(async () => {
+            await grouping.processDue();
+
+            return askedFirst.has(sessionOf(taskId));
+          });
+
+          if (first === 'is recorded') {
+            let isRecorded = false;
+            const recorded = app
+              .get<TransactionPort>(TRANSACTION)
+              .inTransaction(async () => {
+                await records();
+                isRecorded = true;
+                await commits.opened;
+              });
+            await eventually(async () => isRecorded);
+            answers.open();
+            const ended = grouping.idle();
+            await Promise.race([ended, aLockIsAwaitedIn('task_grouping')]);
+            commits.open();
+            await Promise.all([recorded, ended]);
+          } else {
+            answers.open();
+            await eventually(async () => isEnding);
+            const recorded = records();
+            await Promise.race([recorded, aLockIsAwaitedIn('task_grouping')]);
+            commits.open();
+            await Promise.all([recorded, grouping.idle()]);
+          }
+        } finally {
+          sessionAnswered = null;
+          answers.open();
+          commits.open();
+          saving.mockRestore();
+        }
+
+        await eventually(async () => {
+          await grouping.processDue();
+          await grouping.idle();
+
+          return (await corrections.ofTask(taskId)).every(
+            (each) => each.classified,
+          );
+        });
+
+        expect(
+          (await corrections.ofTask(taskId)).map(
+            (each) => each.classification?.verdict,
+          ),
+        ).toEqual(['pattern', 'pattern']);
+      });
+    },
+  );
+
+  it('makes whoever locks a line wait for the pattern that another adds, also when a third adds one meanwhile', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const transaction = app.get<TransactionPort>(TRANSACTION);
+    const line = LineId.of(randomUUID());
+    const patternOf = (key: string) =>
+      Pattern.ofCorrection({
+        id: PatternId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: line,
+        key,
+        summary: 'Null checks are missing',
+        type: 'codebase',
+        member: {
+          correctionId: CorrectionId.of(randomUUID()),
+          taskId: TaskId.of(randomUUID()),
+          stationId: StationId.of(randomUUID()),
+          at: new Date(),
+          by: 'person',
+          revert: false,
+        },
+        surfaces: true,
+      });
+    const commits = gate();
+    let isAdded = false;
+    const first = transaction.inTransaction(async () => {
+      expect(await patterns.ofLineLocked(line)).toEqual([]);
+      await patterns.add(patternOf('null-checks'));
+      isAdded = true;
+      await commits.opened;
+    });
+
+    try {
+      await Promise.race([first, eventually(async () => isAdded)]);
+      // As the usage detectors do, without the lock.
+      await patterns.add(patternOf('found-meanwhile'));
+      const second = transaction.inTransaction(() =>
+        patterns.ofLineLocked(line),
+      );
+      await Promise.race([second, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+      commits.open();
+
+      expect((await second).map((each) => each.key).sort()).toEqual([
+        'found-meanwhile',
+        'null-checks',
+      ]);
+    } finally {
+      commits.open();
+      await first;
+      await app.get(EraseMaintenance).lineDeleted(line);
+    }
+  });
+
+  it('does not lose a correction recorded while its task is decided for the first time', async () => {
+    const taskId = correctedTask();
+    const commits = gate();
+    let isRecorded = false;
+    const recorded = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await said(taskId, 1, team.owner.value, 'Null check the user');
+        isRecorded = true;
+        await commits.opened;
+      });
+
+    try {
+      await eventually(async () => isRecorded);
+      const decided = groupedAll(taskId);
+      await Promise.race([decided, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+      commits.open();
+      await Promise.all([recorded, decided]);
+    } finally {
+      commits.open();
+    }
+
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+
+      return (await corrections.ofTask(taskId)).every(
+        (each) => each.classified,
+      );
+    });
+    expect(
+      (await corrections.ofTask(taskId)).map(
+        (each) => each.classification?.verdict,
+      ),
+    ).toEqual(['pattern']);
+  });
+
+  it('erases a task while the patterns it is in are being changed, in whatever order it reads them', async () => {
+    const taskId = correctedTask();
+    await said(taskId, 1, team.owner.value, 'Close the queue');
+    alsoClassifiedAs = ['unclosed-queue'];
+    await groupedAll(taskId);
+    alsoClassifiedAs = [];
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const found = await patterns.withTask(taskId);
+    const [low, high] = found
+      .map((each) => each.id)
+      .sort((a, b) => (a.value < b.value ? -1 : 1));
+
+    expect(found).toHaveLength(2);
+
+    const withTask = patterns.withTask.bind(patterns);
+    const reading = vi
+      .spyOn(patterns, 'withTask')
+      .mockImplementation(async (id) =>
+        (await withTask(id)).sort((a, b) => (a.id.value < b.id.value ? 1 : -1)),
+      );
+    const waits = gate();
+    let isLocked = false;
+    // As a sorting does, which locks the patterns of the line by their ids.
+    const sorting = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await patterns.lock([low]);
+        isLocked = true;
+        await waits.opened;
+        await patterns.lock([high]);
+      });
+
+    try {
+      await eventually(async () => isLocked);
+      const erased = app.get(EraseMaintenance).taskDeleted(taskId);
+      await Promise.race([erased, aLockIsAwaitedIn('"pattern"')]);
+      waits.open();
+      await Promise.all([sorting, erased]);
+    } finally {
+      waits.open();
+      reading.mockRestore();
+    }
+
+    expect(await patterns.withTask(taskId)).toEqual([]);
+  });
+
+  it('follows the fix of two patterns filed together while both are being changed, in whatever order it reads them', async () => {
+    const first = correctedTask();
+    const second = correctedTask();
+    alsoClassifiedAs = ['unclosed-queue'];
+    await said(first, 1, team.owner.value, 'Close the queue');
+    await said(first, 2, team.owner.value, 'Close the other queue');
+    await said(second, 1, team.owner.value, 'This queue stays open');
+    await groupedAll(first, second);
+    alsoClassifiedAs = [];
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const fixTask = correctedTask();
+
+    for (const each of await patterns.withTask(first)) {
+      await patterns.save(
+        each.filed({ kind: 'task', taskId: fixTask }, new Date()),
+      );
+    }
+    const [low, high] = (await patterns.allFixedIn(fixTask))
+      .map((each) => each.id)
+      .sort((a, b) => (a.value < b.value ? -1 : 1));
+    const allFixedIn = patterns.allFixedIn.bind(patterns);
+    const reading = vi
+      .spyOn(patterns, 'allFixedIn')
+      .mockImplementation(async (id) =>
+        (await allFixedIn(id)).sort((a, b) =>
+          a.id.value < b.id.value ? 1 : -1,
+        ),
+      );
+    const added = CorrectionId.of(randomUUID());
+    const waits = gate();
+    let isLocked = false;
+    // As a sorting does, which locks the patterns of the line by their ids.
+    const sorting = app
+      .get<TransactionPort>(TRANSACTION)
+      .inTransaction(async () => {
+        await patterns.lock([low]);
+        isLocked = true;
+        await waits.opened;
+        await patterns.lock([high]);
+        const sorted = present(await patterns.find(low));
+        await patterns.save(
+          sorted.joined(
+            {
+              ...present(sorted.members[0]),
+              correctionId: added,
+              at: new Date(),
+            },
+            true,
+          ),
+        );
+      });
+
+    try {
+      await eventually(async () => isLocked);
+      const followed = app
+        .get(FollowThrough)
+        .handedBack({ taskId: fixTask, suggest: 'done', note: null });
+      await Promise.race([followed, aLockIsAwaitedIn('"pattern"')]);
+      waits.open();
+      await Promise.all([sorting, followed]);
+    } finally {
+      waits.open();
+      reading.mockRestore();
+    }
+
+    expect(
+      (await patterns.allFixedIn(fixTask)).map((each) => each.state),
+    ).toEqual(['fixing', 'fixing']);
+    expect((await patterns.find(low))?.has(added)).toBe(true);
   });
 
   it('settles a failed session at the cost it reported', async () => {
@@ -1867,6 +2353,69 @@ describe('maintenance from corrections', () => {
       ).toEqual(['endpoint-without-tests']);
     });
 
+    it('sorts a correction again whose cause a second reading finds already known', async () => {
+      const taskId = withPullRequest();
+      pushes = [{ head: 'abc1234', baseMoved: false }];
+      await reviewOf(taskId);
+      const [recorded] = await corrections.ofTask(taskId);
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value });
+      pushes = [{ head: 'abc1234', baseMoved: true }];
+      const reads = gate();
+      const commits = gate();
+      let isReading = false;
+      let isReadyToCommit = false;
+      const find = corrections.find.bind(corrections);
+      const isSecond = new AsyncLocalStorage<boolean>();
+      const finding = vi
+        .spyOn(corrections, 'find')
+        .mockImplementation(async (ids) => {
+          if (isSecond.getStore() === true) {
+            isReading = true;
+            await reads.opened;
+          }
+
+          return find(ids);
+        });
+      const transaction = app.get<TransactionPort>(TRANSACTION);
+      // The second reading, as that of the background worker, on a connection of its own.
+      const second = isSecond.run(true, () =>
+        transaction.inTransaction(async () => {
+          await app.get(ReadOutsideCauses).processDue();
+          isReadyToCommit = true;
+          await commits.opened;
+        }),
+      );
+
+      try {
+        await eventually(async () => isReading);
+        await app.get(ReadOutsideCauses).processDue();
+        await recording.decided(taskId);
+        reads.open();
+        await eventually(async () => isReadyToCommit);
+
+        // The sorting begins at once, and may only wait for the lock on the line.
+        await grouping.processDue();
+        const sorted = grouping.idle();
+        await Promise.race([sorted, aLockIsAwaitedIn('pg_advisory_xact_lock')]);
+        commits.open();
+        await sorted;
+
+        const [kept] = await corrections.ofTask(taskId);
+        expect(kept).toMatchObject({
+          outside: 'base-moved',
+          classification: { verdict: 'none' },
+        });
+      } finally {
+        pushes = [];
+        reads.open();
+        commits.open();
+        finding.mockRestore();
+        await second;
+      }
+    });
+
     it('takes a conflict recorded before commit order was read out of its pattern once the base is found to have moved (R11-P3-13)', async () => {
       const taskId = withPullRequest();
       // As read then: nothing on the base after the commit the head was built on.
@@ -2008,8 +2557,8 @@ describe('maintenance from corrections', () => {
 
       // A retraction meanwhile is kept for the reader, not marked unknown.
       await corrections.causeKnown(recorded.id, 'retracted');
-      await corrections.causeUnknown(recorded.id, new Date());
-      await corrections.causeUnknownUntil(recorded.id, new Date());
+      await corrections.causeUnknown(recorded.id, 0, new Date());
+      await corrections.causeUnknownUntil(recorded.id, 0, new Date());
       const [retracted] = await db
         .select()
         .from(schema.causeUnreadCorrection)
@@ -2020,6 +2569,44 @@ describe('maintenance from corrections', () => {
         found: 'retracted',
         dueAt: null,
         unknownReads: 0,
+        unknownSince: null,
+      });
+    });
+
+    it('counts a day GitHub could not say once when two servers asked at the same time', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      const later = new Date(Date.now() + 1e9);
+      const seen = { unknownReads: 3, dueAt: later, found: null };
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value, ...seen })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: seen,
+        });
+      const stored = async () => {
+        const [row] = await db
+          .select()
+          .from(schema.causeUnreadCorrection)
+          .where(
+            eq(schema.causeUnreadCorrection.correctionId, recorded.id.value),
+          );
+        return row;
+      };
+
+      await Promise.all([
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+        corrections.causeUnknownUntil(recorded.id, 3, later),
+      ]);
+      expect(await stored()).toMatchObject({ unknownReads: 4 });
+
+      await corrections.causeUnknown(recorded.id, 3, new Date());
+      expect(await stored()).toMatchObject({
+        unknownReads: 4,
         unknownSince: null,
       });
     });

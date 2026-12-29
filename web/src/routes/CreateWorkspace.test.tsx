@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,21 @@ vi.mock('@/hooks/api/useCreateWorkspace', async (importOriginal) => ({
   useCreateWorkspace: () => createState,
 }));
 
+const addAgent =
+  vi.fn<
+    (
+      input: unknown,
+      options: { onSuccess: () => void; onError: () => void },
+    ) => void
+  >();
+const addState = {
+  mutate: addAgent,
+  reset: vi.fn(),
+  isPending: false,
+  error: null as Error | null,
+};
+vi.mock('@/hooks/api/useAddAgent', () => ({ useAddAgent: () => addState }));
+
 const navigate = vi.fn();
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
@@ -53,11 +68,24 @@ const renderPage = () =>
 
 type User = ReturnType<typeof userEvent.setup>;
 
+const nameAgent = async (user: User) => {
+  await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Juno');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+};
+
+const CREATED = {
+  id: 'ws_1',
+  name: 'Acme Inc.',
+  slug: 'acme-inc',
+  teams: [{ id: 'team_1', name: 'Platform' }],
+};
+
 const reachSurvey = async (user: User, teamName = 'Platform') => {
   await user.type(screen.getByLabelText('Workspace name'), 'Acme Inc.');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(screen.getByLabelText('Team name'), teamName);
   await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await nameAgent(user);
 };
 
 const chooseRole = async (user: User, role: string) => {
@@ -67,6 +95,9 @@ const chooseRole = async (user: User, role: string) => {
 
 beforeEach(() => {
   createWorkspace.mockReset();
+  addAgent.mockReset();
+  navigate.mockReset();
+  addState.error = null;
   createState.isPending = false;
 });
 
@@ -81,7 +112,7 @@ describe('CreateWorkspace', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Log out' }));
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(signOut).toHaveBeenCalled();
   });
@@ -156,7 +187,7 @@ describe('CreateWorkspace', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
   });
 
-  it('asks for the role and the referral source after the team', async () => {
+  it('asks for the role and the referral source after the agent', async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -186,11 +217,15 @@ describe('CreateWorkspace', () => {
     ).toBeEnabled();
   });
 
-  it('keeps the team name when stepped back from the survey', async () => {
+  it('keeps the agent and the team when stepped back from the survey', async () => {
     const user = userEvent.setup();
     renderPage();
 
     await reachSurvey(user);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Juno');
+
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(screen.getByLabelText('Team name')).toHaveValue('Platform');
@@ -216,6 +251,7 @@ describe('CreateWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.type(screen.getByLabelText('Team name'), '  Platform  ');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await nameAgent(user);
     await chooseRole(user, 'Engineering');
     await user.type(
       screen.getByLabelText(/Where did you hear about us\?/),
@@ -263,7 +299,7 @@ describe('CreateWorkspace', () => {
     ).toBeDisabled();
   });
 
-  it('lands in the inbox', async () => {
+  it('creates the agent on the new team, then lands in the inbox', async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -272,16 +308,46 @@ describe('CreateWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Create workspace' }));
 
     const [, callbacks] = createWorkspace.mock.calls[0];
-    callbacks.onSuccess({
-      id: 'ws_1',
-      name: 'Acme Inc.',
-      slug: 'acme-inc',
-      teams: [{ id: 'team_1', name: 'Platform' }],
-    });
+    act(() => callbacks.onSuccess(CREATED));
+
+    expect(addAgent).toHaveBeenCalledWith(
+      {
+        teamId: 'team_1',
+        draft: expect.objectContaining({ name: 'Juno' }) as unknown,
+      },
+      expect.anything(),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+
+    addAgent.mock.calls[0][1].onSuccess();
 
     expect(navigate).toHaveBeenCalledWith('/w/acme-inc/inbox', {
       replace: true,
     });
     expect(wasCreatedHere('acme-inc')).toBe(true);
+  });
+
+  it('tries only the agent again when that is what failed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await reachSurvey(user);
+    await chooseRole(user, 'Founder');
+    await user.click(screen.getByRole('button', { name: 'Create workspace' }));
+    act(() => createWorkspace.mock.calls[0][1].onSuccess(CREATED));
+    addState.error = new Error('The agent couldn’t be created.');
+    act(() => addAgent.mock.calls[0][1].onError());
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The agent couldn’t be created.',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Back' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Create agent' }));
+
+    expect(createWorkspace).toHaveBeenCalledTimes(1);
+    expect(addAgent).toHaveBeenCalledTimes(2);
   });
 });
