@@ -44,7 +44,7 @@ const listed =
   vi.fn<() => { id: string; [key: string]: unknown }[] | undefined>();
 const failing = vi.fn<() => boolean>();
 const refetch = vi.fn();
-const LEON = { id: 'user_1', name: 'Leon', image: null };
+const LEON = { id: 'user_1', name: 'Leon', image: null, suspendedAt: null };
 const members = vi.fn((): unknown[] => [LEON]);
 const stacked = vi.fn((): unknown => ({ latest: null }));
 
@@ -965,6 +965,39 @@ describe('Task', () => {
       expect(
         await screen.findByRole('menuitem', { name: /No assignee/ }),
       ).toBeInTheDocument();
+    });
+
+    it('offers no one who is suspended as assignee, but still shows who has the task', async () => {
+      const person = (
+        id: string,
+        name: string,
+        suspendedAt: string | null,
+      ) => ({
+        id,
+        name,
+        image: null,
+        suspendedAt,
+      });
+      const since = '2026-08-04T09:15:00.000Z';
+      members.mockReturnValue([
+        person('user_1', 'Leon', null),
+        person('user_2', 'Maya Chen', since),
+        person('user_3', 'Priya Nair', since),
+      ]);
+      listed.mockReturnValue([
+        { ...task, assignee: { id: 'user_2', name: 'Maya Chen', image: null } },
+      ]);
+      renderWithKeys();
+
+      press('a');
+
+      expect(
+        await screen.findByRole('menuitem', { name: /Leon/ }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('menuitem', { name: /Maya Chen/ }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: /Priya Nair/ })).toBeNull();
     });
 
     it('asks before it deletes the task with Command Backspace', async () => {

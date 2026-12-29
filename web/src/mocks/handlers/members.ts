@@ -134,6 +134,17 @@ const mayBeSuspended = (person: WorkspacePerson): boolean =>
 const mayBeUnsuspended = (person: WorkspacePerson): boolean =>
   person.suspendedAt !== null && suspensionDenial(person) === null;
 
+// Every team lists its members with it too.
+const suspendedFrom = (person: WorkspacePerson, at: string | null) => {
+  person.suspendedAt = at;
+
+  for (const each of Object.values(world().members).flat()) {
+    if (each.id === person.id) {
+      each.suspendedAt = at;
+    }
+  }
+};
+
 const mayLeave = (person: WorkspacePerson): boolean =>
   person.id === SIGNED_IN.id && !lastOwner(person);
 
@@ -398,7 +409,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt ??= daysAgo(0);
+    suspendedFrom(person, person.suspendedAt ?? daysAgo(0));
     return noContent();
   }),
 
@@ -417,7 +428,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt = null;
+    suspendedFrom(person, null);
     return noContent();
   }),
 
@@ -431,7 +442,7 @@ const memberHandlers = [
       return problem(409, LAST_OWNER);
     }
 
-    me.suspendedAt = daysAgo(0);
+    suspendedFrom(me, daysAgo(0));
     return noContent();
   }),
 
@@ -469,6 +480,7 @@ const memberHandlers = [
         assignableRoles: assignableRolesOf(person).filter(
           (each) => each !== person.role,
         ),
+        suspendedAt: person.suspendedAt,
       });
       return noContent();
     },

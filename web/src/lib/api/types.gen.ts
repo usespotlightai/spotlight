@@ -895,6 +895,10 @@ export type WorkspaceMemberResponseDto = {
    * The roles that the caller can assign to this member. The list is empty when the caller cannot change the role of this member. The workspace uses the same rule when it changes a role.
    */
   assignableRoles: Array<'owner' | 'admin' | 'member'>;
+  /**
+   * When they were suspended or left. It is null for a member with access.
+   */
+  suspendedAt: string | null;
   email: string;
   /**
    * The teams of this workspace they are on.
@@ -904,10 +908,6 @@ export type WorkspaceMemberResponseDto = {
    * When they joined the workspace.
    */
   joinedAt: string;
-  /**
-   * When they were suspended or left. It is null for a member with access.
-   */
-  suspendedAt: string | null;
   /**
    * Whether the caller may suspend this member.
    */
@@ -1032,6 +1032,10 @@ export type MemberResponseDto = {
    * The roles that the caller can assign to this member. The list is empty when the caller cannot change the role of this member. The workspace uses the same rule when it changes a role.
    */
   assignableRoles: Array<'owner' | 'admin' | 'member'>;
+  /**
+   * When they were suspended or left. It is null for a member with access.
+   */
+  suspendedAt: string | null;
 };
 
 export type AddTeamMemberRequestDto = {
@@ -23248,6 +23252,10 @@ export type AssignTaskErrors = {
    * The task has another assignee than the expected one
    */
   409: unknown;
+  /**
+   * The assignee is not on the team, or no longer has access to the workspace
+   */
+  422: unknown;
 };
 
 export type AssignTaskResponses = {

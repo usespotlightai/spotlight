@@ -66,6 +66,7 @@ import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
+import { AssigneeWithoutAccessError } from '@work/domain/exceptions/assignee-without-access.error';
 import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { HeldForAgentChatError } from '@work/domain/exceptions/held-for-agent-chat.error';
@@ -1309,6 +1310,17 @@ export class Task extends EventRecorder {
 
   assignedIfMember(userId: UserId, members: TeamMembers): Task {
     return members.includes(userId) ? this.assign(userId, members) : this;
+  }
+
+  // Somebody gives the task to a person on the team. Who has it already keeps it, also while they are suspended.
+  giveTo(userId: UserId, members: TeamMembers, actors: TeamActors): Task {
+    const given = this.assign(userId, members);
+
+    if (given !== this && !actors.includes(userId)) {
+      throw new AssigneeWithoutAccessError();
+    }
+
+    return given;
   }
 
   assign(userId: UserId, members: TeamMembers): Task {

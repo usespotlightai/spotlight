@@ -507,6 +507,17 @@ export const workHandlers: RequestHandler[] = [
         return notFound();
       }
 
+      if (
+        member &&
+        member.suspendedAt !== null &&
+        task.assignee?.id !== member.id
+      ) {
+        return problem(
+          422,
+          'This person no longer has access to the workspace. Choose another team member.',
+        );
+      }
+
       const assigned: TaskResponseDto = {
         ...task,
         assignee: member
