@@ -126,7 +126,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
               value={chosen}
               placeholder={t('agents.newAgentDialog.team')}
               clearable={false}
-              onChange={setChosen}
+              onChange={(team) => !submitted && setChosen(team)}
               className="w-40"
             />
           </div>

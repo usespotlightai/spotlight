@@ -65,19 +65,26 @@ describe('NewAgentDialog', () => {
   });
 
   it('checks the name again after a failed creation', async () => {
-    Object.assign(adding, { isPending: true, isSuccess: false });
+    Object.assign(adding, { isPending: false, isSuccess: false });
 
     const { rerender } = render(dialog([]));
-    const taken = screen.getByRole<HTMLInputElement>('textbox', {
-      name: 'Name',
-    }).value;
+    const name = screen.getByRole('textbox', { name: 'Name' });
 
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Pip');
+    Object.assign(adding, { isPending: true });
+    rerender(dialog(['Pip']));
     Object.assign(adding, { isPending: false, error: new Error('Try again.') });
-    rerender(dialog([taken]));
+    rerender(dialog(['Pip']));
 
     expect(screen.getByText('Try again.')).toBeInTheDocument();
     expect(screen.getByText(/already exists/)).toBeInTheDocument();
-    Object.assign(adding, { error: null });
+    expect(screen.getByRole('button', { name: /Creat/ })).toBeDisabled();
+
+    await userEvent.type(name, 'pa');
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Creat/ })).toBeEnabled();
   });
 
   it('says that a name is taken', async () => {
