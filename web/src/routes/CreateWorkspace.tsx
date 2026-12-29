@@ -148,8 +148,11 @@ export function CreateWorkspace() {
           problem={addAgent.error?.message}
           pending={addAgent.isPending}
           onChange={(next) => {
-            addAgent.reset();
-            setAgent(next);
+            // What was sent stays as it is. A reset would also lose the answer.
+            if (!addAgent.isPending) {
+              addAgent.reset();
+              setAgent(next);
+            }
           }}
           onBack={created ? undefined : () => setStep(PREVIOUS.agent)}
           onContinue={() => (created ? createAgent(created) : setStep('about'))}

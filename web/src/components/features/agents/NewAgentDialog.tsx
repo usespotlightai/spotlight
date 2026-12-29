@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAddAgent } from '@/hooks/api/useAddAgent';
 import {
+  type AgentDraft,
   LONGEST_AGENT_ROLE,
   MOST_AGENTS,
   nameReserved,
@@ -42,24 +43,35 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
   const id = useId();
   const add = useAddAgent();
   const agents = teams.flatMap((team) => team.agents ?? []);
-  const takenNames = agents.map((agent) => agent.name);
+  // The agents can already include the one that this form creates.
+  const submitted = add.isPending || add.isSuccess;
+  const takenNames = submitted ? [] : agents.map((agent) => agent.name);
   const [draft, setDraft] = useState(() =>
     newAgentDraft(agents.map((agent) => agent.look)),
   );
   const [chosen, setChosen] = useState(() => teamId ?? teams.at(0)?.id ?? null);
   const full =
+    !submitted &&
     (teams.find((team) => team.id === chosen)?.agents ?? []).length >=
-    MOST_AGENTS;
+      MOST_AGENTS;
   const ready =
     draft.name !== '' &&
     chosen !== null &&
     !full &&
-    !add.isPending &&
+    !submitted &&
     !nameReserved(draft.name) &&
     !nameTaken(draft.name, takenNames);
   const problem = full
     ? t('agents.newAgentDialog.full', { most: MOST_AGENTS })
     : add.error?.message;
+
+  // What was sent stays as it is. A reset would also lose the answer.
+  const change = (next: AgentDraft) => {
+    if (!submitted) {
+      add.reset();
+      setDraft(next);
+    }
+  };
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -75,10 +87,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
         <AgentDraftFields
           draft={draft}
           takenNames={takenNames}
-          onChange={(next) => {
-            add.reset();
-            setDraft(next);
-          }}
+          onChange={change}
         />
 
         <div className="flex flex-col gap-1.5">
@@ -99,9 +108,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
             maxLength={LONGEST_AGENT_ROLE}
             placeholder={t('agents.newAgentDialog.rolePlaceholder')}
             value={draft.role}
-            onChange={(event) =>
-              setDraft({ ...draft, role: event.target.value })
-            }
+            onChange={(event) => change({ ...draft, role: event.target.value })}
           />
         </div>
 
@@ -119,7 +126,7 @@ function NewAgentForm({ teams, teamId, onCreated }: NewAgentFormProps) {
               value={chosen}
               placeholder={t('agents.newAgentDialog.team')}
               clearable={false}
-              onChange={setChosen}
+              onChange={(team) => !submitted && setChosen(team)}
               className="w-40"
             />
           </div>
