@@ -11,6 +11,7 @@ import { RunCharges } from '@agents/application/services/run-charges.service';
 import type { Charge } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
@@ -189,9 +190,10 @@ const lostARace = (error: unknown): boolean =>
   error instanceof WakeUpVersionConflictError ||
   error instanceof AgentSpendVersionConflictError;
 
-// The outbox delivers again what failed.
+// The outbox delivers again what failed. Lost: hears of each race over a wake-up that it lost.
 const untilDone = async <Result,>(
   work: () => Promise<Result>,
+  lost: () => void = () => {},
 ): Promise<Result> => {
   for (let left = 20; ; left -= 1) {
     try {
@@ -199,6 +201,10 @@ const untilDone = async <Result,>(
     } catch (error) {
       if (!lostARace(error) || left === 0) {
         throw error;
+      }
+
+      if (error instanceof WakeUpVersionConflictError) {
+        lost();
       }
     }
   }
@@ -210,6 +216,8 @@ interface Outcome {
   readonly charges: readonly Charge[];
   readonly answers: ReadonlyMap<string, readonly string[]>;
   readonly told: readonly DomainEvent[];
+  /** How often a server asked for a wake-up, or let one go, and another one had changed it meanwhile. */
+  readonly conflicts: number;
   readonly runs: { readonly summaries: readonly string[] };
 }
 
@@ -228,25 +236,31 @@ const raced = async (history: History): Promise<Outcome> => {
   const [one] = servers;
   const summaries = SUMMARIES.map((_, at) => `run_${tag}_${at}`);
   const answers = new Map<string, string[]>();
+  let conflicts = 0;
+  const lost = (): void => {
+    conflicts += 1;
+  };
 
   const wakes = async (
     server: Server,
     { key, place, person }: (typeof OCCURRENCES)[number] | typeof FIRST,
   ): Promise<void> => {
-    const answer = await untilDone(() =>
-      server.port.request({
-        agentId,
-        place:
-          place === 'main'
-            ? { kind: 'main' }
-            : { kind: 'private', chatId: `chat_${tag}`, personId: 'user_1' },
-        cause: {
-          kind: person ? 'task-tagged' : 'task-ended',
-          key,
-          subject: key,
-          instruction: null,
-        },
-      }),
+    const answer = await untilDone(
+      () =>
+        server.port.request({
+          agentId,
+          place:
+            place === 'main'
+              ? { kind: 'main' }
+              : { kind: 'private', chatId: `chat_${tag}`, personId: 'user_1' },
+          cause: {
+            kind: person ? 'task-tagged' : 'task-ended',
+            key,
+            subject: key,
+            instruction: null,
+          },
+        }),
+      lost,
     );
 
     answers.set(key, [...(answers.get(key) ?? []), answer]);
@@ -263,12 +277,14 @@ const raced = async (history: History): Promise<Outcome> => {
             subscribers
               .filter((each) => each.kinds.includes(event.kind))
               .map((each) =>
-                untilDone(() =>
-                  each.callsOut
-                    ? each.handle(event, partial<OutboxRecord>({}))
-                    : context.inTransaction(() =>
-                        each.handle(event, partial<OutboxRecord>({})),
-                      ),
+                untilDone(
+                  () =>
+                    each.callsOut
+                      ? each.handle(event, partial<OutboxRecord>({}))
+                      : context.inTransaction(() =>
+                          each.handle(event, partial<OutboxRecord>({})),
+                        ),
+                  lost,
                 ),
               ),
           ),
@@ -338,7 +354,11 @@ const raced = async (history: History): Promise<Outcome> => {
   }
 
   await Promise.all(
-    history.race.map((each, at) => performed(servers[at % 2], each)),
+    history.race.map(async (each, at) => {
+      await performed(servers[at % 2], each);
+      // What follows from it races with what the others still do.
+      await comesToRest();
+    }),
   );
   await comesToRest();
 
@@ -348,6 +368,7 @@ const raced = async (history: History): Promise<Outcome> => {
     charges: (await one.spends.allOf(agentId)).flatMap((each) => each.charges),
     answers,
     told,
+    conflicts,
     runs: { summaries },
   };
 };
@@ -363,6 +384,31 @@ const holding = (outcome: Outcome, key: string): readonly WakeUp[] =>
   outcome.wakeUps.filter((each) =>
     each.causes.some((cause) => cause.key === key),
   );
+
+const ENDS = [
+  'wake-up.ended',
+  'wake-up.lapsed',
+  'wake-up.refused',
+  'wake-up.cancelled',
+];
+
+// What was told of this one, of these kinds.
+const toldOf = (
+  { told }: Outcome,
+  wakeUp: WakeUp,
+  kinds: readonly string[],
+): readonly WakeUpAdmitted[] =>
+  told
+    .filter((each) => kinds.includes(each.kind))
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    .map((each) => each as WakeUpAdmitted)
+    .filter((each) => each.wakeUpId.equals(wakeUp.id));
+
+const keysOf = ({ causes }: Pick<WakeUp, 'causes'>): string =>
+  causes
+    .map((each) => each.key)
+    .sort()
+    .join();
 
 const settledSummaries = ({ history }: Outcome): ReadonlySet<number> =>
   new Set(
@@ -401,6 +447,37 @@ const ALL_SETTLE = {
   },
 } as const;
 
+const FULL = {
+  name: 'one waits for the prices of open runs, and they leave no room',
+  history: {
+    works: false,
+    race: [
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'settle', summary: 3 },
+      { kind: 'settle', summary: 2 },
+    ],
+  },
+} as const;
+
+const JOINED_AS_IT_GOES = {
+  name: 'a person and two tasks wake it at once, in one place',
+  history: {
+    works: false,
+    race: [3, 0, 1].map((occurrence) => ({
+      kind: 'wake' as const,
+      occurrence,
+    })),
+  },
+} as const;
+
+const TWO_END = {
+  name: 'two servers hear at once that its run ended',
+  history: {
+    works: true,
+    race: [{ kind: 'end' }, { kind: 'end' }, { kind: 'end' }, { kind: 'end' }],
+  },
+} as const;
+
 const PREMISES = racedPremises<Outcome>({
   'two servers wake it at once': ({ history }) =>
     history.race.filter((each) => each.kind === 'wake').length > 1,
@@ -419,11 +496,11 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one and settle prices at the same moment, and deliver each event twice, one wake-up at most is in flight. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, and the team hears once that the ceiling is reached.',
+      'While two servers wake an agent, let its wake-ups go, end one and settle prices at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, and the team hears once that the ceiling is reached.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
     limits:
-      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it.',
+      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',
@@ -436,7 +513,7 @@ oracleProperty({
     arbitrary: histories,
     runs: 80,
     fixedSeeds: [],
-    fixed: [TWO_WAKE, ALL_SETTLE],
+    fixed: [TWO_WAKE, ALL_SETTLE, FULL, JOINED_AS_IT_GOES, TWO_END],
   },
   timeout: 180_000,
   ...judgedBy<History, Outcome>(PREMISES.counted(raced), [
@@ -465,6 +542,36 @@ oracleProperty({
       broken: {
         history: { fixed: TWO_WAKE.name },
         shows: (outcome) => ({ ...outcome, wakeUps: [] }),
+      },
+    },
+    {
+      law: 'each goes once at most, with all that it was woken for, and its end is told once',
+      holds: (outcome) =>
+        outcome.wakeUps.every((each) => {
+          const went = toldOf(outcome, each, ['wake-up.admitted']);
+          const ends = toldOf(outcome, each, ENDS);
+          const isWaiting = each.state === 'waiting';
+
+          return (
+            went.length === (isWaiting || each.state === 'refused' ? 0 : 1) &&
+            ends.length === (each.isClosed ? 1 : 0) &&
+            [...went, ...ends].every((told) => keysOf(told) === keysOf(each))
+          );
+        }),
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({
+          ...outcome,
+          told: [...outcome.told, ...outcome.told],
+        }),
+      },
+    },
+    {
+      law: 'nobody changes a wake-up while another server asks for one or lets one go',
+      holds: ({ conflicts }) => conflicts === 0,
+      broken: {
+        history: { fixed: TWO_WAKE.name },
+        shows: (outcome) => ({ ...outcome, conflicts: 1 }),
       },
     },
     {

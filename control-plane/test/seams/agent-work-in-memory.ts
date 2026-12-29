@@ -644,6 +644,17 @@ export class AgentWork {
 
     const others = spends.filter((each) => each !== before);
 
+    // As the primary key does, over all months.
+    if (
+      others.some(
+        (each) =>
+          each.agentId.equals(saved.agentId) &&
+          saved.charges.some(({ key }) => each.holds(key)),
+      )
+    ) {
+      throw new Error('The primary key of agent charges is violated.');
+    }
+
     this.stored = {
       ...this.stored,
       spends: saved.isDeleted

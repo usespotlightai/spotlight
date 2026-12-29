@@ -3,6 +3,7 @@
 //   task 1 ends, and before it goes a person tags Juno in a private chat    // → the person first, then task 1
 //   task 1 ends, and before it goes somebody pauses Juno    // → it goes, or it is refused: it is never forgotten
 //   its run ends, and meanwhile task 2 ends    // → task 2 goes
+//   task 2 ends, and meanwhile the run in progress ends    // → task 2 goes
 //   paused, with task 2 behind its run: that run ends, and meanwhile a person tags Juno    // → goes for the person
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -16,11 +17,6 @@ import {
   type TurnStep,
 } from './agent-wake-up-turns';
 import { noting, saying, seen, sequences } from './histories';
-
-// An end needs a run that was there, so it only comes first.
-const MEANWHILE = TURN_STEPS.filter(
-  (each) => isOccurrence(each) || each.startsWith('somebody'),
-);
 
 interface History {
   readonly before: readonly TurnStep[];
@@ -39,7 +35,7 @@ const BEFORE: readonly (readonly TurnStep[])[] = [
 
 const HISTORIES: readonly History[] = BEFORE.flatMap((before) =>
   TURN_STEPS.flatMap((first) =>
-    MEANWHILE.flatMap((meanwhile) =>
+    TURN_STEPS.flatMap((meanwhile) =>
       [false, true].map((follows) => ({ before, first, meanwhile, follows })),
     ),
   ),
