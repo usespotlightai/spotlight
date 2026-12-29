@@ -165,13 +165,21 @@ export class EventDelivery {
   ) {}
 
   // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle, except that after a day it counts attempts for a type it does not know. Until then such a delivery waits a little and counts no attempt. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
+  // Once stopping aborts, it ends after the delivery it is at. It claims no other, so the rest stay due for the next start or another instance.
   async processDue(
     lane: DeliveryLane,
-    limit = DELIVERY_BATCH,
+    {
+      limit = DELIVERY_BATCH,
+      stopping,
+    }: { readonly limit?: number; readonly stopping?: AbortSignal } = {},
   ): Promise<number> {
     let worked = 0;
 
-    while (worked < limit && (await this.deliverOne(lane))) {
+    while (
+      worked < limit &&
+      !stopping?.aborted &&
+      (await this.deliverOne(lane))
+    ) {
       worked += 1;
     }
 

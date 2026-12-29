@@ -9,7 +9,7 @@ import {
   type TaskPullRequests,
 } from '@change-review/domain/services/pull-request-routing';
 import {
-  latestShownPerRepository,
+  latestFollowedPerRepository,
   newestFirst,
   shownStackOf,
 } from '@change-review/domain/services/shown-stacks';
@@ -29,7 +29,7 @@ export const latestStackOf = (
 ): ChangeStack | null =>
   latestPerPullRequest(
     task,
-    latestShownPerRepository(stacks, shownStackOf),
+    latestFollowedPerRepository(stacks, shownStackOf),
     (stack) => stack.repository,
   ).find((share) => share.pullRequest.equals(pullRequest))?.items[0] ?? null;
 

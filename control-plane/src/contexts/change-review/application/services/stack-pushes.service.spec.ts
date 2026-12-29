@@ -106,6 +106,7 @@ const TASK_WITH_PULL: ReviewedTask = {
   reviewedPullRequest: null,
   reviewing: false,
   currentRunId: null,
+  working: false,
 };
 
 const runOf = (

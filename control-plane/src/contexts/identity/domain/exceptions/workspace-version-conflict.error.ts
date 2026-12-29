@@ -4,9 +4,7 @@ export class WorkspaceVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(slug: string) {
-    super(
-      `Workspace ${slug} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Workspace ${slug} has changed. Reload and try again.`);
     this.name = 'WorkspaceVersionConflictError';
   }
 }

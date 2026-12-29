@@ -442,7 +442,9 @@ const calling = async (
       workspaceId: STATION.workspaceId.value,
       chatId: `chat_of_${person}`,
       teamId: STATION.teamId.value,
-      startedBy: person,
+      requester: person,
+      agentId: null,
+      runId: null,
       target: {
         teamId: STATION.teamId.value,
         lineId: STATION.lineId.value,

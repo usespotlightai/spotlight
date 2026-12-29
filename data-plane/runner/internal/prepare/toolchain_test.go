@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -27,7 +28,7 @@ func sandboxPath(t *testing.T, programs map[string]string) map[string]string {
 }
 
 func TestSetupSaysWhichToolTheImageLacks(t *testing.T) {
-	_, err := prepare.Setup(context.Background(), t.TempDir(), "uv sync --frozen", nil, time.Minute, sandboxPath(t, nil))
+	_, err := prepare.Setup(context.Background(), t.TempDir(), "uv sync --frozen", account.OwnerOf(nil), time.Minute, sandboxPath(t, nil))
 
 	var missing *prepare.MissingToolError
 	if !errors.As(err, &missing) {
@@ -63,7 +64,7 @@ func TestSetupFindsAMissingToolWhereverTheSetupNeedsIt(t *testing.T) {
 			}
 		}
 
-		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, sandboxPath(t, nil))
+		_, err := prepare.Setup(context.Background(), tree, command, account.OwnerOf(nil), time.Minute, sandboxPath(t, nil))
 
 		var missing *prepare.MissingToolError
 		if !errors.As(err, &missing) || missing.Tool != "`go`" {
@@ -78,7 +79,7 @@ func TestSetupSaysWhenPythonCannotMakeAVirtualEnvironment(t *testing.T) {
 	})
 
 	_, err := prepare.Setup(context.Background(), t.TempDir(),
-		"python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", nil, time.Minute, noEnsurepip)
+		"python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", account.OwnerOf(nil), time.Minute, noEnsurepip)
 
 	var missing *prepare.MissingToolError
 	if !errors.As(err, &missing) {
@@ -99,7 +100,7 @@ func TestSetupSaysWhenPythonCannotMakeAVirtualEnvironment(t *testing.T) {
 func TestSetupRunsWhenTheImageHasTheTool(t *testing.T) {
 	withVenv := sandboxPath(t, map[string]string{"python3": "exit 0", "echo": `printf '%s\n' "$*"`})
 
-	output, err := prepare.Setup(context.Background(), t.TempDir(), "python3 -m venv .venv && echo made", nil, time.Minute, withVenv)
+	output, err := prepare.Setup(context.Background(), t.TempDir(), "python3 -m venv .venv && echo made", account.OwnerOf(nil), time.Minute, withVenv)
 
 	if err != nil || output != "made" {
 		t.Fatalf("output %q, err %v", output, err)
@@ -117,7 +118,7 @@ func TestSetupNamesNoMissingToolForOtherFailures(t *testing.T) {
 	} {
 		sandbox := sandboxPath(t, map[string]string{"npm": `echo "npm: left-pad: not found" >&2; exit 1`})
 
-		_, err := prepare.Setup(context.Background(), t.TempDir(), command, nil, time.Minute, sandbox)
+		_, err := prepare.Setup(context.Background(), t.TempDir(), command, account.OwnerOf(nil), time.Minute, sandbox)
 
 		var missing *prepare.MissingToolError
 		if err == nil || errors.As(err, &missing) {
@@ -132,7 +133,7 @@ func TestSetupAllShowsTheMissingToolInTheStepsOutput(t *testing.T) {
 
 	output, failures := prepare.SetupAll(context.Background(), tree, []prepare.SetupStep{
 		{Dir: "api", Command: "go mod download"},
-	}, nil, time.Minute, sandboxPath(t, nil))
+	}, account.OwnerOf(nil), time.Minute, sandboxPath(t, nil))
 
 	var missing *prepare.MissingToolError
 	if len(failures) != 1 || !errors.As(failures[0], &missing) {

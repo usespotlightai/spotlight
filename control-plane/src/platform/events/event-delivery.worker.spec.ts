@@ -82,4 +82,45 @@ describe('EventDeliveryWorker', () => {
 
     expect(seen).toEqual([false, false]);
   });
+
+  it('tells the running pass of each lane to stop, waits for it, and starts no other', async () => {
+    const passes: DeliveryLane[] = [];
+    const told: DeliveryLane[] = [];
+    const seen: string[] = [];
+    let release = () => undefined as void;
+    const holding = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const worker = new EventDeliveryWorker(
+      partial<EventDelivery>({
+        processDue: vi.fn<EventDelivery['processDue']>(
+          async (lane, { stopping } = {}) => {
+            passes.push(lane);
+            stopping?.addEventListener('abort', () => told.push(lane));
+            await holding;
+            seen.push(`${lane} ended`);
+
+            return 1;
+          },
+        ),
+      }),
+      partial<EventOutbox>({}),
+      logger,
+    );
+
+    const ticking = worker.tick();
+    await worker.tick();
+    const stopped = worker.onModuleDestroy().then(() => seen.push('stopped'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(told).toEqual(['contexts', 'sinks']);
+    expect(seen).toEqual([]);
+
+    release();
+    await Promise.all([stopped, ticking]);
+    await worker.tick();
+
+    expect(seen).toEqual(['contexts ended', 'sinks ended', 'stopped']);
+    expect(passes).toEqual(['contexts', 'sinks']);
+  });
 });

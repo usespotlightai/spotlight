@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/shell"
 )
 
-func (w *Workspace) Ignored(ctx context.Context, checkouts []string) ([]string, error) {
+func (w *Workspace) Ignored(ctx context.Context, as account.Owner, checkouts []string) ([]string, error) {
 	var ignored []string
 	var problems []error
 
@@ -21,7 +22,7 @@ func (w *Workspace) Ignored(ctx context.Context, checkouts []string) ([]string, 
 			continue
 		}
 
-		listed, err := shell.Git(ctx, tree, nil,
+		listed, err := shell.Git(ctx, tree, as,
 			"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 		if err != nil {
 			problems = append(problems, fmt.Errorf("list what %s ignores: %w: %s", checkout, err, shell.Tail(listed)))

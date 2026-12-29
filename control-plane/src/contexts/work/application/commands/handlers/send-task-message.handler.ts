@@ -58,6 +58,7 @@ export class SendTaskMessageHandler implements CommandHandlerPort<
             messageId: command.messageId,
             after: command.after,
             attachments,
+            corrects: command.corrects,
           },
           {
             taskId: task.id,

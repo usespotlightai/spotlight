@@ -15,6 +15,7 @@ const work = () => ({
     created.push(notice);
   },
   resolve: async () => {},
+  resolveEach: async () => {},
   allowsExternalLink: (url: string) => url.startsWith('https://github.com/'),
 });
 

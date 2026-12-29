@@ -20,7 +20,7 @@ type Process struct {
 	Args       []string
 	Env        map[string]string
 	Root       string
-	RunAs      *account.User
+	As         account.Owner
 }
 
 type Handler struct {
@@ -64,10 +64,14 @@ type Conn struct {
 }
 
 func Dial(ctx context.Context, process Process, handler Handler) (*Conn, error) {
+	as, err := process.As.User()
+	if err != nil {
+		return nil, err
+	}
 	command := exec.CommandContext(ctx, process.Executable, process.Args...)
 	command.Dir = process.Root
-	command.Env = account.Environment(process.Env, process.RunAs)
-	command.SysProcAttr = process.RunAs.SysProcAttr()
+	command.Env = account.Environment(process.Env, as)
+	command.SysProcAttr = as.SysProcAttr()
 
 	stdin, err := command.StdinPipe()
 	if err != nil {

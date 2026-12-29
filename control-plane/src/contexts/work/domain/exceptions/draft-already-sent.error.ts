@@ -5,7 +5,7 @@ export class DraftAlreadySentError extends DomainError {
 
   constructor(taskId: string) {
     super(
-      `Someone sent the shared draft of task ${taskId} already. The text you see was not sent.`,
+      `Someone already sent the shared draft for task ${taskId}. Your version wasn’t sent.`,
     );
     this.name = 'DraftAlreadySentError';
   }

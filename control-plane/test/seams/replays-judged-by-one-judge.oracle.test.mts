@@ -237,6 +237,7 @@ const sideBySide = async (
   const work = new WorkSideBySideJudgings(
     judgings,
     judge,
+    { comparisonNeeded: async () => true },
     judgesReading(reading),
     new InMemoryJudgeRefusals(),
     clock,
@@ -297,6 +298,7 @@ const ofOneRun = async (
     judgings,
     judge,
     { judgingAtCeiling: async () => 'judges' },
+    { needed: async () => true },
     judgesReading(reading),
     new InMemoryJudgeRefusals(),
     clock,
@@ -345,7 +347,7 @@ const ofOneRun = async (
     case 'a run its ceiling stopped, once its replay resumes':
       await requests.request({ ...ASKED, run: RUN, reference: REFERENCE });
       for (const each of judgings.stored.values()) {
-        await judgings.save(each.stoppedAtCeiling(clock.now()));
+        await judgings.save(each.stoppedBeforeJudging(clock.now()));
       }
       wasStored();
       await requests.request({ ...ASKED, run: RUN, reference: REFERENCE });

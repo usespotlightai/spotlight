@@ -38,6 +38,7 @@ func TestAnswersOneSSHConnectionOnStdinAndStdout(t *testing.T) {
 		"SPOTLIGHT_AGENT_USER=",
 		"SPOTLIGHT_WORKSPACE="+workspace,
 		"SPOTLIGHT_RUN_TOKEN=secret",
+		"HTTPS_PROXY="+madeUpProxy, "http_proxy="+madeUpProxy, "OF_THE_IMAGE=kept",
 		"HOME="+t.TempDir(),
 	)
 	in, err := cmd.StdinPipe()
@@ -73,13 +74,14 @@ func TestAnswersOneSSHConnectionOnStdinAndStdout(t *testing.T) {
 	}
 	var output bytes.Buffer
 	session.Stdout = &output
-	if err := session.Run(`pwd; echo "token=$SPOTLIGHT_RUN_TOKEN editor=$SPOTLIGHT_EDITOR_SESSION"`); err != nil {
+	if err := session.Run(`pwd; echo "token=$SPOTLIGHT_RUN_TOKEN editor=$SPOTLIGHT_EDITOR_SESSION"; env`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolved, _ := filepath.EvalSymlinks(workspace)
 	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
-	if len(lines) != 2 || (lines[0] != workspace && lines[0] != resolved) || lines[1] != "token= editor=1" {
+	if len(lines) < 2 || (lines[0] != workspace && lines[0] != resolved) || lines[1] != "token= editor=1" {
 		t.Errorf("output: %q", output.String())
 	}
+	hidesThePassword(t, output.String())
 }

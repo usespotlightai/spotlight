@@ -159,6 +159,18 @@ func TestPerformReplacesAnIgnoredFileThatAnEarlierCheckMade(t *testing.T) {
 	}
 }
 
+func TestPerformStartsAStepAfterOneThatLeftAFolderNobodyMayWriteTo(t *testing.T) {
+	r := setUp(t)
+	check := r.check(whole(r.whole), layer{ID: "c1.l1", Patch: r.whole})
+	check.Command = "test ! -e cache && mkdir cache && echo module > cache/module && chmod 555 cache"
+	options := r.options()
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(options.Dir, "widgets", "cache"), 0o755) })
+
+	reported := &reporter{}
+	stackcheck.Perform(context.Background(), reported, check, options)
+	allPassed(t, reported.only(), 2)
+}
+
 func TestPerformStopsWhatACheckLeavesRunning(t *testing.T) {
 	for name, background := range map[string]string{
 		"holding the output":     "sleep 60 &",

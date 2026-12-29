@@ -4,6 +4,7 @@ import type {
   DiffHunkResponseDto,
   StackLayerResponseDto,
 } from '@/lib/api';
+import type { StackWait } from '@/lib/stack-wait';
 import { INVITATIONS } from '@/test/fixtures/change-stack';
 
 const hunk = (
@@ -180,15 +181,59 @@ const undrafted = (
   ...more,
 });
 
+const laterToday = (): string => {
+  const at = new Date();
+  at.setHours(23, 30, 0, 0);
+  return at.toISOString();
+};
+
+export const stackWait = (
+  reason: StackWait['reason'],
+  over: Partial<StackWait> = {},
+): StackWait => ({
+  reason,
+  until: null,
+  stopsAt: null,
+  quiet: null,
+  image: null,
+  harness: null,
+  ...over,
+});
+
+export const CHECKOUT_FOR_A_POOL = undrafted('stack_checkout_newer', {
+  waitsFor: stackWait('no-pool-has-room'),
+});
+
+export const CHECKOUT_FOR_ANOTHER_DRAFT = undrafted('stack_checkout_newer', {
+  waitsFor: stackWait('shared-draft'),
+});
+
+export const CHECKOUT_FOR_ITS_NEXT_TRY = undrafted('stack_checkout_newer', {
+  waitsFor: stackWait('next-try', { until: laterToday() }),
+});
+
 export const CHECKOUT_GENERATING = undrafted('stack_checkout_newer', {});
 
 export const CHECKOUT_WAITING = undrafted('stack_checkout_newer', {
-  waiting: 'Claude Code reached its usage limit. It continues at 14:00.',
+  waiting: 'Waiting for the usage limit to reset.',
+  waitsFor: stackWait('usage-limit', { until: laterToday() }),
+});
+
+// The limit resets after Spotlight gives the stack up.
+export const CHECKOUT_WAITING_IN_VAIN = undrafted('stack_checkout_newer', {
+  waiting: 'Waiting for the usage limit to reset.',
+  waitsFor: stackWait('usage-limit', { stopsAt: laterToday() }),
 });
 
 export const CHECKOUT_FAILED = undrafted('stack_checkout_newer', {
   state: 'failed',
   failure: 'The change is too large for one change stack.',
+});
+
+export const CHECKOUT_NOT_GENERATED = undrafted('stack_checkout_newer', {
+  state: 'failed',
+  failure: 'Spotlight didn’t get a usable draft.',
+  canGenerateAgain: true,
 });
 
 export const CHECKOUT_REDRAFTING: ChangeStackResponseDto = {

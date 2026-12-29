@@ -28,6 +28,7 @@ export class ChannelNotices implements ChannelNoticesPort {
         })),
         chatId: notice.chatId,
         taskId: notice.taskId === null ? null : TaskId.of(notice.taskId),
+        agent: notice.agent,
       },
       event,
     );

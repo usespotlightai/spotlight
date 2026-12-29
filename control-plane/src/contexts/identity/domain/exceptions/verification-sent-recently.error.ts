@@ -5,7 +5,7 @@ export class VerificationSentRecentlyError extends DomainError {
 
   constructor(email: string) {
     super(
-      `A verification link was sent to ${email} less than a minute ago. Please wait, then try again.`,
+      `Spotlight sent a verification link to ${email} less than a minute ago. Wait a minute before requesting another.`,
     );
     this.name = 'VerificationSentRecentlyError';
   }

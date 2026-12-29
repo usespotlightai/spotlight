@@ -85,6 +85,7 @@ const judging = async (
           ? verdict
           : { status: 'judged', model: 'some/model', verdict };
       },
+      withdraw: async () => true,
       roundOf: () => ROUND,
     },
   );

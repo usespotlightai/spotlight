@@ -51,4 +51,7 @@ export interface RunsPort {
   waitsOf(runs: readonly RunId[]): Promise<readonly QueuedWaitFact[]>;
 
   cancel(run: RunId, reason: string): Promise<void>;
+
+  /** Cancels the run while no runner ever took it; one that lost its runner and is queued again goes on. Answers whether it will never start. */
+  cancelUnstarted(run: RunId, reason: string): Promise<boolean>;
 }

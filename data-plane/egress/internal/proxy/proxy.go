@@ -80,7 +80,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.IsAbs():
 		p.forward(w, r)
 	default:
-		http.Error(w, "Egress is a proxy. Please send it an absolute URL, or CONNECT to a host.", http.StatusBadRequest)
+		http.Error(w, "Provide an absolute URL or use CONNECT with a hostname.", http.StatusBadRequest)
 	}
 }
 

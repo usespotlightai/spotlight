@@ -2,6 +2,9 @@ import type {
   AssistOrder,
   AssistSessionsPort,
   AssistState,
+  AssistWithdrawalsPort,
+  OrderedSession,
+  Withdrawal,
 } from '@assist/application/ports/assist-sessions.port';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 
@@ -14,7 +17,9 @@ const sessionOf = (order: Pick<AssistOrder, 'purpose' | 'key'>): string =>
  * Orders a session the first time a (purpose, key) is seen and reports each session's own state afterwards, the way
  * the assist context does. A session nobody settled reports the fallback state.
  */
-export class FakeAssistSessions implements AssistSessionsPort {
+export class FakeAssistSessions
+  implements AssistSessionsPort, AssistWithdrawalsPort
+{
   /** The first order of each session, in the order they came. */
   readonly orders: AssistOrder[] = [];
 
@@ -38,6 +43,16 @@ export class FakeAssistSessions implements AssistSessionsPort {
     }
 
     return this.#states.get(session) ?? this.fallback;
+  }
+
+  readonly withdrawn: OrderedSession[] = [];
+
+  /** What becomes of the sessions of these keys; any other is taken back. */
+  readonly withdrawals = new Map<string, Withdrawal>();
+
+  async withdraw(ordered: OrderedSession): Promise<Withdrawal> {
+    this.withdrawn.push(ordered);
+    return this.withdrawals.get(ordered.key) ?? 'withdrawn';
   }
 }
 

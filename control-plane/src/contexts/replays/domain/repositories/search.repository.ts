@@ -58,7 +58,7 @@ export interface SearchRepository {
 
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 
-  // Also those that ended after that moment while their agent run still goes on.
+  // Also those that ended after that moment while their agent run or a run of their replays still goes on; for the latter, the end of a reopened gate counts too.
   advancing(endedAfter: Date): Promise<readonly Search[]>;
 
   add(search: Search): Promise<void>;

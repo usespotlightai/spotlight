@@ -20,7 +20,6 @@ import {
   shownAnswerFor,
 } from '@change-review/domain/services/shown-answer';
 import {
-  latestShownPerRepository,
   newestFirst,
   newestPerRepository,
   type ShownStack,
@@ -39,7 +38,7 @@ import { RepositoryName } from '@change-review/domain/value-objects/repository-n
 import type { CheckedStep } from '@change-review/domain/value-objects/stack-check.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
 import {
-  isShownForTask,
+  canBeGeneratedAgain,
   type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import {
@@ -121,6 +120,7 @@ const checkOf = (
 
 const SHOWN = {
   id: changeStack.id,
+  trial: changeStack.trial,
   taskId: changeStack.taskId,
   runId: changeStack.runId,
   pushedHead: changeStack.pushedHead,
@@ -348,7 +348,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
   ): Promise<ChangeStackSummary | null> {
     const latest = firstOf(
       await this.summariesOf(
-        (await this.shownStacksOf(taskId)).filter(isShownForTask).slice(0, 1),
+        (await this.shownStacksOf(taskId)).slice(0, 1),
         now,
       ),
     );
@@ -380,7 +380,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
   }
 
   private async latestStacksOf(taskId: TaskId): Promise<ShownStack[]> {
-    return latestShownPerRepository(
+    return newestPerRepository(
       await this.shownStacksOf(taskId),
       (each) => each,
     );
@@ -415,6 +415,7 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
           id: row.id,
           repository: row.repository,
           state: row.state,
+          failure: row.failure,
           cohorts: row.cohorts.map((cohort) =>
             outlinedCohortOf(cohort, outlinedLayerOf),
           ),
@@ -526,11 +527,12 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
       push: nonEmpty(row.pushedHead)
         ? { head: row.pushedHead, pushedBy: row.pushedBy }
         : null,
-      waiting: null,
+      waitsFor: null,
       awaitingDraftSince:
         row.state === 'generating'
           ? (row.waitingSince?.toISOString() ?? null)
           : null,
+      canGenerateAgain: canBeGeneratedAgain(row),
     }));
   }
 

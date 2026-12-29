@@ -553,6 +553,11 @@ describe('a proven pick that finds another config pull request open at its stati
 
     memory.events.splice(0);
     await otherMerged();
+    // The old news once more, now that the station is free: the pick was taken back.
+    await picking().candidatePicked(picked);
+
+    expect(await pullRequests.forCandidate(search.id, FIX)).toBeNull();
+
     await heard();
 
     expect(pickOf(search)).toMatchObject({

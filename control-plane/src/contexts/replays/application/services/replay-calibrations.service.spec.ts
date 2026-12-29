@@ -989,6 +989,16 @@ describe('ReplayCalibrations', () => {
 
       expect(await calibrations.grow(SET)).toBeNull();
       expect(memory.replays.size).toBe(2);
+      expect(await calibrations.pauseOf(SET)).toMatchObject({
+        replayId: paused.id,
+        pause: { kind: 'ceiling' },
+        holdsSearches: true,
+      });
+      // The tasks it was to read left the set, so searches go on with the reading there is.
+      expect(await calibrations.pauseOf(aSet(10))).toMatchObject({
+        replayId: paused.id,
+        holdsSearches: false,
+      });
     });
 
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
@@ -2296,7 +2306,10 @@ describe('a calibration paused at its ceiling', () => {
       pause: { kind: 'ceiling', ceiling: Money.ceiling(5, 'USD') },
     });
     expect(memory.replays.size).toBe(1);
-    expect((await calibrations.pauseOf(SET))?.replayId).toEqual(paused.id);
+    expect(await calibrations.pauseOf(SET)).toMatchObject({
+      replayId: paused.id,
+      holdsSearches: false,
+    });
     expect((await calibrations.planOf(SET))?.resumes).toMatchObject({
       replayId: paused.id,
       runs: 14,

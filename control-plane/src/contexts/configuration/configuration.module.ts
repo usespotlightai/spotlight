@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { STATION_SOURCE_EDITS } from '@configuration/application/ports/station-source-edits.port';
 import { TEAM_CONFIGURATION } from '@configuration/application/ports/team-configuration.port';
 import { TEAM_JUDGE_READINGS } from '@configuration/application/ports/team-judge-readings.port';
@@ -28,6 +29,7 @@ const BINDINGS = contextBindings([
 
 @Module({
   imports: [
+    AgentsModule,
     IdentityModule,
     SecretsModule,
     RunnersModule,

@@ -4,9 +4,7 @@ export class PatternVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'The pattern changed since you loaded it. Please reload and try again.',
-    );
+    super('The pattern has changed. Reload and try again.');
     this.name = 'PatternVersionConflictError';
   }
 }

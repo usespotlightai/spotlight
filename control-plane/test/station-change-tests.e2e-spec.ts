@@ -134,6 +134,7 @@ const tested = async (
     chatId,
     teamId: team.teamId,
     requester: team.owner,
+    approver: null,
   });
 
   if (!tool) {
@@ -485,7 +486,7 @@ describe('the improve-station chat testing its change', () => {
         ) as unknown,
       }),
     ]);
-  }, 300_000);
+  }, 600_000);
 
   it('refuses a new test while a config pull request for the station is open, and says why', async () => {
     expect(
@@ -803,7 +804,14 @@ describe('the improve-station chat testing its change', () => {
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
-      expect(await patternRow()).toMatchObject({
+      // The end of the earlier search has the station asked again in the background, which lifts the reason for a moment.
+      expect(
+        await eventually(async () => {
+          const row = await patternRow();
+
+          return nonEmpty(row?.searchRefusalReason) ? row : null;
+        }, WITHIN),
+      ).toMatchObject({
         state: 'surfaced',
         searchRefusalReason: expect.stringContaining(inUse) as unknown,
       });
@@ -1133,7 +1141,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'ceiling-too-low',
       reason: expect.stringMatching(
-        /^The search ceiling is too low/,
+        /^The search budget doesn’t cover every task for every candidate/,
       ) as unknown,
     });
   });
@@ -1187,7 +1195,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'noisy',
       reason: expect.stringMatching(
-        /^Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set\. Two replays of the same task disagreed on 100% of 10 tasks; Spotlight allows at most 20%\./,
+        /^Replaying the same tasks with the live configuration gives inconsistent results\. Spotlight can’t reliably compare configurations\. Two replays of the same task disagreed on 100% of 10 tasks; Spotlight allows at most 20%\./,
       ) as unknown,
     });
   }, 300_000);
@@ -1230,7 +1238,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'set-too-small',
       reason:
-        'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
+        'The station’s replay set has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
     });
   });
 

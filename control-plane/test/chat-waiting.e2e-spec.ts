@@ -34,7 +34,7 @@ beforeAll(async () => {
   chats = new DrizzleChatRepository(context, { dispatch: async () => {} });
   reader = new DrizzleChatReader(
     database.db,
-    partial<PersonReaderPort>({ find: async () => null }),
+    partial<PersonReaderPort>({ findMany: async () => new Map() }),
     { progressOf: async () => [] },
   );
 }, 60_000);
@@ -146,7 +146,9 @@ describe('agent chat summaries tell whether the chat waits for the person (e2e)'
     const chat = repliedTo(startedBy(viewer));
     await chats.add(chat);
 
-    expect((await reader.read(TEAM, chat.id))?.waitingForYou).toBe(true);
+    expect(
+      (await reader.read(TEAM, chat.id, UserId.of(viewer)))?.waitingForYou,
+    ).toBe(true);
   });
 });
 

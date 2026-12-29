@@ -1,5 +1,8 @@
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
-import type { OwnOAuth2Client } from '@integrations/application/ports/oauth2-clients.port';
+import type {
+  OAuth2ClientSource,
+  OwnOAuth2Client,
+} from '@integrations/application/ports/oauth2-clients.port';
 import { AuthorizationServer } from '@integrations/domain/value-objects/authorization-server.vo';
 import type {
   OAuth2Endpoints,
@@ -54,7 +57,7 @@ const OAUTH_DISCOVERY_REQUEST = JSON.stringify({
 
 const withoutTrailingSlash = (url: string): string => url.replace(/\/$/, '');
 
-export const authorizationServerOf = (
+const authorizationServerOf = (
   endpoints: OAuth2Endpoints,
 ): AuthorizationServer | null =>
   endpoints.issuer === null
@@ -65,9 +68,7 @@ export const authorizationServerOf = (
         token: endpoints.token,
       });
 
-export const ownClientOf = (
-  endpoints: OAuth2Endpoints,
-): OwnOAuth2Client | null =>
+const ownClientOf = (endpoints: OAuth2Endpoints): OwnOAuth2Client | null =>
   endpoints.client
     ? {
         id: endpoints.client.id,
@@ -77,6 +78,15 @@ export const ownClientOf = (
         token: endpoints.token,
       }
     : null;
+
+export const clientSourceOf = (
+  endpoints: OAuth2Endpoints,
+): OAuth2ClientSource => ({
+  own: ownClientOf(endpoints),
+  server: authorizationServerOf(endpoints),
+  authorize: endpoints.authorize,
+  token: endpoints.token,
+});
 
 const hostOf = (url: string): string | undefined => {
   try {

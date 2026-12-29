@@ -730,6 +730,9 @@ describe('the turn a run hands over, raced by people (R3, R4, R5)', () => {
   const taskNotes = async (taskId: string) =>
     db.select().from(schema.taskNote).where(eq(schema.taskNote.taskId, taskId));
 
+  const stoppedAfterIn = async (taskId: string) =>
+    (await taskNotes(taskId)).map((note) => note.stoppedAfter);
+
   it('ends the run, whichever comes first, when a person moves the task while its turn is decided (R3)', async () => {
     const { taskId, runId } = await aTaskWithLeasedRun();
     const token = await claimed(runId);
@@ -778,6 +781,79 @@ describe('the turn a run hands over, raced by people (R3, R4, R5)', () => {
         (note) => note.body === 'Which queue should I drain?',
       ),
     ).toBe(true);
+  });
+
+  it('keeps the task where it is when a person stops the run before the task moved on', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await http()
+      .post(`/api/teams/${team.teamId.value}/runs/${runId}/stop`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'ship', note: 'Built.' },
+      })
+      .expect(204);
+    await runIn(runId, 'completed');
+
+    expect(await taskRow(taskId)).toMatchObject({
+      stationId: BUILD,
+      currentRunId: null,
+    });
+    expect((await taskNotes(taskId)).map((note) => note.body)).toEqual([
+      expect.stringContaining('A person stopped the run'),
+    ]);
+    expect(await stoppedAfterIn(taskId)).toEqual([0]);
+  });
+
+  it('leaves the question of a waiting run to people once a person stops the run', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, askingForReview)
+      .expect(204);
+    await runIn(runId, 'suspended');
+    await inboxItemOf(taskId);
+
+    expect(await stoppedAfterIn(taskId)).toEqual([null]);
+
+    await http()
+      .post(`/api/teams/${team.teamId.value}/runs/${runId}/stop`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+    await runIn(runId, 'completed');
+    await eventually(
+      async () => (await taskRow(taskId))?.currentRunId === null,
+    );
+
+    expect(await stoppedAfterIn(taskId)).toEqual([0]);
+  });
+
+  it('leaves a run that fails after a person stopped it to people', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await http()
+      .post(`/api/teams/${team.teamId.value}/runs/${runId}/stop`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 1,
+        outcome: 'failed',
+        message: 'The disk is full.',
+      })
+      .expect(204);
+    await eventually(
+      async () => (await taskRow(taskId))?.currentRunId === null,
+    );
+
+    expect(await stoppedAfterIn(taskId)).toEqual([0]);
   });
 
   it('asks the person once however often the turn is decided again (R5)', async () => {

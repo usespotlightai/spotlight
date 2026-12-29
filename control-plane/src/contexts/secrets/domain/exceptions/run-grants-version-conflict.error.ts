@@ -5,7 +5,7 @@ export class RunGrantsVersionConflictError extends DomainError {
 
   constructor(runId: string) {
     super(
-      `Secret grants for run ${runId} changed since they were loaded. Please try again.`,
+      `Secret grants for run ${runId} changed since they were loaded. Try again.`,
     );
     this.name = 'RunGrantsVersionConflictError';
   }

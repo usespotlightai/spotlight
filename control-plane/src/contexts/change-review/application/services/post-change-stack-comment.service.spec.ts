@@ -5,11 +5,9 @@ import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
+import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import { MarkdownCommentBodies } from '@change-review/infrastructure/rendering/markdown-comment-bodies';
-import type {
-  StickyComment,
-  StickyCommentPlace,
-} from '@github/application/ports/pull-request-comments.port';
+import type { StickyComment } from '@github/application/ports/pull-request-comments.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -86,7 +84,8 @@ const posting = (
     stacks?: readonly {
       repository: string | null;
       run: string;
-      tooLarge?: boolean;
+      failure?: StackFailure;
+      generating?: boolean;
     }[];
     /** Runs while the comment is being written. */
     writing?: () => void;
@@ -95,7 +94,6 @@ const posting = (
   } = {},
 ) => {
   const upserted: StickyComment[] = [];
-  const deleted: StickyCommentPlace[] = [];
   const pullRequest =
     over.pullRequest === undefined
       ? 'https://github.com/acme/widgets/pull/66'
@@ -114,8 +112,15 @@ const posting = (
 
           return {
             id: stack.id.value,
+            runId: each.run,
             repository: stack.repository?.value ?? null,
-            state: each.tooLarge === true ? 'failed' : stack.state,
+            state:
+              each.generating === true
+                ? 'generating'
+                : each.failure
+                  ? 'failed'
+                  : stack.state,
+            failure: each.failure ?? null,
             cohorts: stack.cohorts,
             check: null,
             added: 0,
@@ -172,6 +177,7 @@ const posting = (
           reviewedPullRequest: null,
           reviewing: false,
           currentRunId: null,
+          working: false,
         };
       },
       taskWithPullRequest: async () => null,
@@ -188,7 +194,7 @@ const posting = (
         over.writing?.();
         upserted.push(comment);
       },
-      delete: async (place) => void deleted.push(place),
+      delete: unreachable,
     },
     { now: () => NOW, sleep: async () => {} },
     {
@@ -200,7 +206,7 @@ const posting = (
     new MarkdownCommentBodies(),
   );
 
-  return { poster, upserted, deleted };
+  return { poster, upserted };
 };
 
 describe('PostChangeStackComment', () => {
@@ -270,17 +276,41 @@ describe('PostChangeStackComment', () => {
     );
   });
 
-  it('takes its comment away once the newest change is too large, so it never shows an older one', async () => {
-    const { poster, upserted, deleted } = posting({
-      stacks: [{ repository: 'widgets', run: 'run-2', tooLarge: true }],
+  it.each(['not-generated', 'broke-rules', 'insufficient-credits'] as const)(
+    'says that the newest stack failed, and not that it was %s',
+    async (failure) => {
+      const { poster, upserted } = posting({
+        stacks: [{ repository: 'widgets', run: 'run-2', failure }],
+      });
+
+      await poster.ofTask(TaskId.of('task-1'));
+
+      expect(upserted.map((each) => each.body)).toEqual([
+        '### Change stack\n\nSpotlight couldn’t generate the change stack for this pull request. Team members can try again: **[open the change stack in Spotlight](https://app.example/tasks/task-1/changes?repository=widgets)**',
+      ]);
+    },
+  );
+
+  it('says that the newest change is too large, and offers no other try', async () => {
+    const { poster, upserted } = posting({
+      stacks: [{ repository: 'widgets', run: 'run-2', failure: 'too-large' }],
+    });
+
+    await poster.ofTask(TaskId.of('task-1'));
+
+    expect(upserted).toHaveLength(1);
+    expect(upserted[0]?.body).toContain('too large');
+    expect(upserted[0]?.body).not.toContain('again');
+  });
+
+  it('keeps what is there while the newest stack generates', async () => {
+    const { poster, upserted } = posting({
+      stacks: [{ repository: 'widgets', run: 'run-2', generating: true }],
     });
 
     await poster.ofTask(TaskId.of('task-1'));
 
     expect(upserted).toEqual([]);
-    expect(deleted.map((each) => each.pullRequest.value)).toEqual([
-      'https://github.com/acme/widgets/pull/66',
-    ]);
   });
 
   it('never comments for a trial, whatever its run says of a task', async () => {

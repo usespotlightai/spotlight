@@ -126,7 +126,7 @@ describe('AddHost', () => {
     renderPage();
 
     expect(screen.getByLabelText('Pool name')).toHaveAccessibleDescription(
-      'Leave it empty to use self-hosted.',
+      'Leave blank to use self-hosted.',
     );
   });
 
@@ -191,7 +191,7 @@ describe('AddHost', () => {
     const name = screen.getByLabelText('Pool name');
     expect(name).toHaveAttribute('aria-invalid', 'true');
     expect(name).toHaveAccessibleDescription(
-      `${advice} Leave it empty to use self-hosted.`,
+      `${advice} Leave blank to use self-hosted.`,
     );
   });
 
@@ -218,16 +218,16 @@ describe('AddHost', () => {
     renderPage();
 
     expect(
-      screen.getByText(/Pool: hosts that share one token/),
+      screen.getByText(/Hosts in a pool share a token/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /paste the token\. The token stays out of your shell history\./,
+        /Paste it when prompted to keep it out of your shell history\./,
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The agent image download takes a few minutes\. The host appears here when it connects/,
+        /Downloading the agent image takes a few minutes\. The host appears here once connected/,
       ),
     ).toBeInTheDocument();
   });

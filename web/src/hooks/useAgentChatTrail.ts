@@ -18,7 +18,7 @@ export function useAgentChatTrail(
     ...(nonEmpty(slug) && nonEmpty(teamId)
       ? [
           {
-            label: t('common.useAgentChatTrail.agent'),
+            label: t('common.useAgentChatTrail.chats'),
             to: teamSectionPath(slug, teamId, 'agent'),
           },
         ]

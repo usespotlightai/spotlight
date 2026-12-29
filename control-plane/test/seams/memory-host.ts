@@ -130,11 +130,16 @@ export const memoryHost = (
 
       return { commit: newestOn('main'), defaultBranch: 'main' };
     },
-    headCarries: async (workspace, repository, branch, mark) => {
+    headOfBranch: async (workspace, repository, branch, mark) => {
       here(workspace, repository);
 
       return branches.has(branch)
-        ? commitAt(newestOn(branch)).message.endsWith(`\n${mark}`)
+        ? {
+            commit: newestOn(branch),
+            isMarked: commitAt(newestOn(branch)).message.endsWith(
+              `\n${mark.line}`,
+            ),
+          }
         : null;
     },
     fileAt: async (workspace, repository, path, ref) => {
@@ -157,7 +162,9 @@ export const memoryHost = (
       here(workspace, repository);
       await reached('commit');
 
-      if (!nonEmpty(commit.mark)) {
+      const { mark } = commit;
+
+      if (mark === null || !nonEmpty(mark.line)) {
         throw new Error('a commit nobody could tell from that of a person');
       }
 
@@ -169,13 +176,13 @@ export const memoryHost = (
       }
       if (
         branches.has(commit.branch) &&
-        !commitAt(newestOn(commit.branch)).message.endsWith(`\n${commit.mark}`)
+        !commitAt(newestOn(commit.branch)).message.endsWith(`\n${mark.line}`)
       ) {
         throw new BranchTakenError(commit.branch);
       }
 
       return put(commit.branch, {
-        message: `${commit.message}\n\n${commit.mark}`,
+        message: `${commit.message}\n\n${mark.line}`,
         on,
         files: commit.deleting.reduce(without, {
           ...on,

@@ -49,7 +49,7 @@ type Options struct {
 	Dir     string
 	Remote  string
 	Mirrors string
-	RunAs   *account.User
+	As      account.Owner
 	Env     map[string]string
 	Log     *slog.Logger
 	// HoldsSecret says whether text has a secret value in it. Nil where the work has no secrets.
@@ -155,11 +155,9 @@ func (o Options) perform(ctx context.Context, check protocol.StackCheck) protoco
 	if missing := o.fetch(ctx, tree, check); missing != "" {
 		return skipped(protocol.SkipCheckoutFailed, missing)
 	}
-	if o.RunAs != nil {
-		if err := space.ChownAll(o.RunAs.UID, o.RunAs.GID); err != nil {
-			o.Log.Warn("could not hand over the copy a check runs in", "error", err)
-			return skipped(protocol.SkipWorkingCopyFailed, err.Error())
-		}
+	if err := o.handOver(space); err != nil {
+		o.Log.Warn("could not hand over the copy a check runs in", "error", err)
+		return skipped(protocol.SkipWorkingCopyFailed, err.Error())
 	}
 
 	var steps []protocol.CheckStepResult
@@ -226,7 +224,7 @@ func (o Options) fetchCommits(ctx context.Context, tree, repository string, comm
 		return fmt.Sprintf("git init: %s", shell.Tail(output))
 	}
 
-	o.useMirrorAlternates(tree, repository)
+	o.useMirrorAlternates(ctx, tree, repository)
 
 	if _, err := o.git(ctx, tree, "", "remote", "set-url", "origin", remote); err != nil {
 		if output, err := o.git(ctx, tree, "", "remote", "add", "origin", remote); err != nil {
@@ -244,7 +242,7 @@ func (o Options) fetchCommits(ctx context.Context, tree, repository string, comm
 	return ""
 }
 
-func (o Options) useMirrorAlternates(tree, repository string) {
+func (o Options) useMirrorAlternates(ctx context.Context, tree, repository string) {
 	if o.Mirrors == "" {
 		return
 	}
@@ -255,10 +253,7 @@ func (o Options) useMirrorAlternates(tree, repository string) {
 	}
 
 	alternates := filepath.Join(tree, ".git", "objects", "info", "alternates")
-	if err := os.MkdirAll(filepath.Dir(alternates), 0o755); err != nil {
-		return
-	}
-	if err := os.WriteFile(alternates, []byte(objects+"\n"), 0o644); err != nil {
+	if err := shell.WriteFile(ctx, alternates, objects+"\n", o.As); err != nil {
 		o.Log.Warn("could not use the host's mirror as git alternates", "repository", repository, "error", err)
 	}
 }
@@ -277,12 +272,12 @@ func (o Options) step(
 		}
 	}
 
-	o.unlock(tree)
-	if output, err := o.git(ctx, tree, "", "reset", "--hard", "--quiet", BaseRef); err != nil {
-		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
-	}
-	if output, err := o.git(ctx, tree, "", "clean", "-fdq"); err != nil {
-		return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
+	o.unlock(ctx, tree)
+	for _, args := range [][]string{{"reset", "--hard", "--quiet", BaseRef}, {"clean", "-fdq"}} {
+		output, err := shell.OpeningFolders(ctx, tree, o.As, func() (string, error) { return o.git(ctx, tree, "", args...) })
+		if err != nil {
+			return failed("Git couldn't reset the copy to where the run began.\n\n" + output), true
+		}
 	}
 
 	if patch != "" {
@@ -336,7 +331,7 @@ func (o Options) apply(ctx context.Context, tree, patch string) (output string, 
 		return err.Error(), err
 	}
 	index := filepath.Join(gitDir, "spotlight-check-index")
-	defer func() { _ = os.Remove(index) }()
+	defer o.drop(ctx, index)
 	own := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}
 
 	if output, err := o.gitWith(ctx, tree, own, "read-tree", BaseRef); err != nil {
@@ -368,7 +363,7 @@ func (o Options) apply(ctx context.Context, tree, patch string) (output string, 
 // leaveStep names the files of the last step in the index, so the next checkout or reset removes those it added. Clean
 // keeps the ones the repository ignores, which a run can still commit.
 func (o Options) leaveStep(ctx context.Context, tree string) {
-	o.unlock(tree)
+	o.unlock(ctx, tree)
 	if _, err := o.answer(ctx, tree, "", nil, "rev-parse", "--verify", "--quiet", stepRef); err != nil {
 		return
 	}
@@ -382,15 +377,16 @@ func (o Options) leaveStep(ctx context.Context, tree string) {
 
 // unlock removes the locks of git commands that were stopped halfway, in a check that took too long or a runner that
 // died. Nothing else uses this copy while it is checked.
-func (o Options) unlock(tree string) {
-	for _, dir := range []string{".git", filepath.Join(".git", "refs", "spotlight")} {
-		locks, _ := filepath.Glob(filepath.Join(tree, dir, "*.lock"))
-		for _, lock := range locks {
-			if err := os.Remove(lock); err != nil {
-				o.Log.Warn("could not remove the lock of a stopped git command", "lock", lock, "error", err)
-			}
-		}
+func (o Options) unlock(ctx context.Context, tree string) {
+	err := shell.RemoveFiles(ctx, tree, o.As, ".git/*.lock", ".git/refs/spotlight/*.lock")
+	if err != nil {
+		o.Log.Warn("could not remove the locks of stopped git commands", "error", err)
 	}
+}
+
+// drop removes an index of Spotlight's own, also when the work it was for was stopped.
+func (o Options) drop(ctx context.Context, index string) {
+	_ = shell.RemoveFiles(context.WithoutCancel(ctx), filepath.Dir(index), o.As, filepath.Base(index))
 }
 
 func (o Options) git(ctx context.Context, dir, stdin string, args ...string) (string, error) {
@@ -423,43 +419,33 @@ func (o Options) command(dir, stdin string, extra map[string]string, name string
 	}
 	maps.Copy(env, extra)
 
-	return shell.Command{Dir: dir, Stdin: stdin, Env: env, RunAs: o.RunAs, Name: name, Args: args}
+	return shell.Command{Dir: dir, Stdin: stdin, Env: env, As: o.As, Name: name, Args: args}
+}
+
+func (o Options) handOver(space *workspace.Workspace) error {
+	as, err := o.As.User()
+	if err != nil || as == nil {
+		return err
+	}
+	return space.ChownAll(as.UID, as.GID)
 }
 
 // makeRoom creates tree and hands it, with every directory it had to create on the way, to the user git runs as.
 // Git can't run in a directory its user can't enter.
 func (o Options) makeRoom(tree string) error {
-	var created []string
-	for dir := filepath.Clean(tree); ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(dir); err == nil {
-			break
-		}
-		created = append(created, dir)
-		if parent := filepath.Dir(dir); parent == dir {
-			break
-		}
-	}
-
-	if err := os.MkdirAll(tree, 0o700); err != nil {
+	space, err := workspace.Open(o.Dir)
+	if err != nil {
 		return err
 	}
-	if err := o.own(tree); err != nil {
+	within, err := filepath.Rel(space.Dir, tree)
+	if err != nil {
 		return err
 	}
-	for _, dir := range created {
-		if err := o.own(dir); err != nil {
-			return err
-		}
+	as, err := o.As.User()
+	if err != nil {
+		return err
 	}
-
-	return nil
-}
-
-func (o Options) own(path string) error {
-	if o.RunAs == nil {
-		return nil
-	}
-	return os.Lchown(path, int(o.RunAs.UID), int(o.RunAs.GID))
+	return space.MakeRoom(within, as)
 }
 
 // installedKey tells apart two steps in one directory, such as npm and uv at the root.
@@ -478,11 +464,11 @@ func (o Options) setUp(
 	ctx context.Context, tree string, check protocol.StackCheck, installed map[string]string,
 ) (output string, warning, err error) {
 	if check.Setup != "" {
-		output, err := prepare.Setup(ctx, tree, check.Setup, o.RunAs, o.Setup, o.Env)
+		output, err := prepare.Setup(ctx, tree, check.Setup, o.As, o.Setup, o.Env)
 		return output, nil, err
 	}
 
-	steps, err := prepare.DetectSetup(ctx, tree)
+	steps, err := prepare.DetectSetup(ctx, o.As, tree)
 	if err != nil {
 		o.Log.Warn("could not look for a setup in the checkout", "error", err)
 		return "", nil, nil
@@ -491,7 +477,7 @@ func (o Options) setUp(
 	inputs := make([]string, len(steps))
 	var due []prepare.SetupStep
 	for i, step := range steps {
-		inputs[i], _ = prepare.SetupInputs(ctx, filepath.Join(tree, filepath.FromSlash(step.Dir)), step.Command)
+		inputs[i], _ = prepare.SetupInputs(ctx, o.As, filepath.Join(tree, filepath.FromSlash(step.Dir)), step.Command)
 		if inputs[i] == "" || installed[installedKey(step)] != inputs[i] {
 			due = append(due, step)
 		}
@@ -503,7 +489,7 @@ func (o Options) setUp(
 		return "", nil, nil
 	}
 
-	output, failures := prepare.SetupAll(ctx, tree, due, o.RunAs, o.Setup, o.Env)
+	output, failures := prepare.SetupAll(ctx, tree, due, o.As, o.Setup, o.Env)
 	for i, step := range due {
 		at := slices.IndexFunc(steps, func(each prepare.SetupStep) bool { return installedKey(each) == installedKey(step) })
 		if failures[i] == nil && inputs[at] != "" {

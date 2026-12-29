@@ -12,9 +12,9 @@ type choice struct {
 
 func choices() []choice {
 	return []choice{
-		{title: "Open tasks in VS Code or Cursor", detail: "Log in, then set up ssh.", key: "e"},
+		{title: "Open tasks in VS Code or Cursor", detail: "Sign in, then configure SSH.", key: "e"},
 		{title: "Run agents on this computer", detail: "Connect it to Spotlight as a host.", key: "i"},
-		{title: "Manage Spotlight with Terraform or replays", detail: "Log in, so Terraform and replays act as you.", key: "a"},
+		{title: "Manage Spotlight with Terraform or replays", detail: "Sign in to use your account for Terraform and replays.", key: "a"},
 	}
 }
 

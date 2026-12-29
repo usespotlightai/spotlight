@@ -123,6 +123,7 @@ const raiseAt = (prefix: string, scope: Scope) => {
         'opens.description',
         'opens.assignBy.email',
         'opens.chat.by.email',
+        'opens.chat.surroundings',
         'branch',
         `marks.${ANY_SEGMENT}.value`,
       ],

@@ -5,7 +5,10 @@ import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { attachmentClaim } from '@work/infrastructure/persistence/drizzle/schemas/attachment.schema';
 import { sql } from 'drizzle-orm';
 
-type Holder = { readonly taskId: string } | { readonly chatId: string };
+type Holder =
+  | { readonly taskId: string }
+  | { readonly chatId: string }
+  | { readonly artifactId: string };
 
 export const claimAttachments = async (
   db: DrizzleDatabase,
@@ -22,6 +25,8 @@ export const claimAttachments = async (
   const taskId = 'taskId' in holder ? holder.taskId : null;
   const chatId = 'chatId' in holder ? holder.chatId : null;
 
+  const artifactId = 'artifactId' in holder ? holder.artifactId : null;
+
   const claimed = await db
     .insert(attachmentClaim)
     .values(
@@ -30,12 +35,13 @@ export const claimAttachments = async (
         workspaceId: workspaceId.value,
         taskId,
         chatId,
+        artifactId,
       })),
     )
     .onConflictDoUpdate({
       target: attachmentClaim.id,
       set: { id: sql`excluded.id` },
-      setWhere: sql`${attachmentClaim.taskId} is not distinct from excluded.task_id and ${attachmentClaim.chatId} is not distinct from excluded.chat_id`,
+      setWhere: sql`${attachmentClaim.taskId} is not distinct from excluded.task_id and ${attachmentClaim.chatId} is not distinct from excluded.chat_id and ${attachmentClaim.artifactId} is not distinct from excluded.artifact_id`,
     })
     .returning({ id: attachmentClaim.id });
 

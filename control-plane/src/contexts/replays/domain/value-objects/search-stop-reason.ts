@@ -45,6 +45,16 @@ const WITHOUT_A_VERDICT = [
 export const isWithoutAVerdict = (reason: SearchStopReason): boolean =>
   (WITHOUT_A_VERDICT as readonly SearchStopReason[]).includes(reason);
 
+// Nobody waits for its result any more: a person stopped it, or Spotlight withdrew it as no pattern waits for it (both are kept as requested), its searches were turned off, or the search of a pattern took its place.
+const WANTED_NO_MORE = [
+  'requested',
+  'turned-off',
+  'superseded',
+] as const satisfies readonly SearchCutShort[];
+
+export const isWantedNoMore = (reason: SearchStopReason): boolean =>
+  (WANTED_NO_MORE as readonly SearchStopReason[]).includes(reason);
+
 const READ_OFF_THE_SEED = [
   'not-replay-provable',
   'pattern-unmeasured',

@@ -16,6 +16,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { AssigneeWithoutAccessError } from '@work/domain/exceptions/assignee-without-access.error';
 import { TeamMembershipRequiredError } from '@work/domain/exceptions/team-membership-required.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
@@ -24,6 +25,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +36,7 @@ const MEMBERS = [UserId.of('user_1'), UserId.of('user_2')];
 const seeing = (
   viewers: readonly string[] = ['user_1', 'user_2'],
   outsideTheTeam: readonly string[] = [],
+  actors = TeamActors.of(MEMBERS),
 ) =>
   workAccessSeeing(
     (teamId, viewer) =>
@@ -41,6 +44,7 @@ const seeing = (
     {
       members: MEMBERS,
       onTeam: (_, viewer) => !outsideTheTeam.includes(viewer.value),
+      actors,
     },
   );
 
@@ -106,6 +110,7 @@ const tasks = (found: Task | null = task()) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -153,6 +158,26 @@ describe('AssignTaskHandler', () => {
 
   it('does not give work to someone not on the team', async () => {
     await expect(assign('user_stranger')).rejects.toThrow(ApplicationError);
+  });
+
+  it('does not give work to a team member who is suspended, and says why', async () => {
+    const handler = new AssignTaskHandler(
+      tasks(),
+      seeing(undefined, [], TeamActors.of([UserId.of('user_1')])),
+      transaction,
+      lines(),
+    );
+
+    await expect(
+      handler.execute(
+        new AssignTaskCommand('team_1', 'task_1', 'user_2', 'user_1'),
+      ),
+    ).rejects.toMatchObject({
+      message:
+        'This person no longer has access to the workspace. Choose another team member.',
+      refusal: expect.any(AssigneeWithoutAccessError) as unknown,
+    });
+    expect(saved).toBeUndefined();
   });
 
   it('turns away a viewer who does not see the team', async () => {

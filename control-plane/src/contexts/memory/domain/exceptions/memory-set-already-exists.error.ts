@@ -5,7 +5,7 @@ export class MemorySetAlreadyExistsError extends DomainError {
 
   constructor(readonly scope: string) {
     super(
-      `The team already has a memory set for ${scope}. Please import it instead.`,
+      `This team already has a memory set for ${scope}. Import the existing set.`,
     );
     this.name = 'MemorySetAlreadyExistsError';
   }

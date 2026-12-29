@@ -63,7 +63,10 @@ interface Shape {
   readonly stopReason?: SearchStopReason | null;
   readonly asked?: readonly string[];
   readonly dropped?: boolean;
-  readonly asking?: { readonly briefed: boolean };
+  readonly asking?: {
+    readonly briefed: boolean;
+    readonly unwritable?: string;
+  };
   readonly aim?: PatternAim | null;
   readonly proposals?: readonly SearchProposal[];
 }
@@ -101,6 +104,7 @@ const aSearch = (shape: Shape): Search => {
     proposals: shape.proposals ?? [],
     briefed: () => shape.asking?.briefed ?? false,
     agentProposedFor: () => false,
+    unwritableFor: () => shape.asking?.unwritable ?? null,
   });
 };
 
@@ -676,6 +680,25 @@ describe('where a station search request is', () => {
       comparedOn: null,
       reason:
         'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
+      waitsFor: 'team',
+      handOver: null,
+    });
+    expect(
+      await progressOf([
+        aSearch({
+          ...declined,
+          asking: {
+            briefed: true,
+            unwritable:
+              '`prompt` has a comment that this edit would remove. Edit it manually in the Terraform source.',
+          },
+        }),
+      ]),
+    ).toEqual({
+      state: 'ended',
+      comparedOn: null,
+      reason:
+        "Spotlight can't write what the search agent proposed into the station's file, so it replayed nothing for it. `prompt` has a comment that this edit would remove. Edit it manually in the Terraform source.",
       waitsFor: 'team',
       handOver: null,
     });

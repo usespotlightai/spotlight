@@ -450,14 +450,21 @@ body.resizing {
 }
 
 @utility step-shine {
+  /* Faint enough that people notice the band that passes. */
+  --step-rest: color-mix(
+    in oklab,
+    var(--color-muted-foreground) 65%,
+    transparent
+  );
   color: transparent;
   background-image: linear-gradient(
     90deg,
-    var(--color-muted-foreground) 0%,
-    var(--color-muted-foreground) 35%,
-    var(--color-foreground) 50%,
-    var(--color-muted-foreground) 65%,
-    var(--color-muted-foreground) 100%
+    var(--step-rest) 0%,
+    var(--step-rest) 25%,
+    var(--color-foreground) 45%,
+    var(--color-foreground) 55%,
+    var(--step-rest) 75%,
+    var(--step-rest) 100%
   );
   background-size: 200% 100%;
   background-position: 200% 0;

@@ -135,14 +135,14 @@ func (h homeReport) print(out io.Writer) {
 	fmt.Fprintln(out, console.Paint(out, console.Bold, "This computer"))
 	if h.Editors != nil {
 		if len(h.Logins) == 0 {
-			line("", "Not logged in.", "spotlight login")
+			line("", "Not signed in.", "spotlight login")
 		}
 		for _, each := range h.Logins {
 			who := ""
 			if each.User != "" {
 				who = " as " + each.User
 			}
-			line(console.Passed, "Logged in to "+each.Address+who+".", "")
+			line(console.Passed, "Signed in to "+each.Address+who+".", "")
 		}
 
 		if !h.Editors.Configured {

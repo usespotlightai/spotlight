@@ -16,7 +16,7 @@ export type LineResumedIntegrationEvent = {
   readonly teamId: string;
   readonly holdId: string;
   readonly stationId: string;
-  readonly by: string;
+  readonly by: string | null;
   readonly fromRunId: string | null;
   readonly verdict: HoldVerdictPublished;
   readonly end: HoldEndPublished;

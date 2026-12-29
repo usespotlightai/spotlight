@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -97,6 +98,7 @@ import { ReadTaskTraceQuery } from '@work/application/queries/read-task-trace.qu
 import { AddTaskRequestDto } from '@work/presentation/http/dto/add-task.request.dto';
 import { AssignTaskRequestDto } from '@work/presentation/http/dto/assign-task.request.dto';
 import { BlockTaskRequestDto } from '@work/presentation/http/dto/block-task.request.dto';
+import { DismissProposalRequestDto } from '@work/presentation/http/dto/dismiss-proposal.request.dto';
 import { NoteResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
 import { MoveTaskRequestDto } from '@work/presentation/http/dto/move-task.request.dto';
 import { ResumeLineRequestDto } from '@work/presentation/http/dto/resume-line.request.dto';
@@ -135,6 +137,7 @@ import {
 } from '@work/presentation/http/list-changes';
 import { afterInput } from '@work/presentation/http/mappers/after-input';
 import { AttachmentHttpMapper } from '@work/presentation/http/mappers/attachment.http.mapper';
+import { choiceInput } from '@work/presentation/http/mappers/choice-input';
 import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 import { draftGenerationInput } from '@work/presentation/http/mappers/draft-generation-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
@@ -733,6 +736,7 @@ export class TaskController {
     );
   }
 
+  @ApiBody({ type: DismissProposalRequestDto, required: false })
   @Post('tasks/:taskId/proposals/:number/dismissal')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -753,9 +757,16 @@ export class TaskController {
     @Param('taskId') taskId: string,
     @Param('number', ParseIntPipe) number: number,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() body?: DismissProposalRequestDto,
   ): Promise<void> {
     await this.commandBus.execute(
-      new DismissTaskProposalCommand(teamId, taskId, number, user.id),
+      new DismissTaskProposalCommand(
+        teamId,
+        taskId,
+        number,
+        user.id,
+        choiceInput(body?.because, 'because') ?? null,
+      ),
     );
   }
 
@@ -957,6 +968,10 @@ export class TaskController {
     name: 'taskId',
     example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
   })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The assignee is not on the team, or no longer has access to the workspace',
+  })
   @ApiOkResponse({ type: TaskResponseDto })
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
   @HttpCode(HttpStatus.OK)
@@ -1119,6 +1134,7 @@ export class TaskController {
         clientIdInput(body.id),
         afterInput(body.after),
         body.stationId ?? null,
+        body.corrects ?? false,
       ),
     );
 

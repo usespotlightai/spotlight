@@ -312,7 +312,7 @@ describe('Inbox', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Inbox');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('status', { name: 'Loading the inbox' }),
+      screen.queryByRole('status', { name: 'Loading inbox' }),
     ).not.toBeInTheDocument();
   });
 
@@ -329,7 +329,7 @@ describe('Inbox', () => {
       '0',
     );
     expect(
-      screen.queryByRole('status', { name: 'Loading the inbox' }),
+      screen.queryByRole('status', { name: 'Loading inbox' }),
     ).not.toBeInTheDocument();
   });
 
@@ -350,7 +350,7 @@ describe('Inbox', () => {
     renderAt('/w/acme/inbox/task_1%3A0');
 
     expect(
-      screen.getByRole('status', { name: 'Loading the inbox' }),
+      screen.getByRole('status', { name: 'Loading inbox' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Inbox list' }),

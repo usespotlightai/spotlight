@@ -3,10 +3,12 @@ import type {
   HookResourceDto,
   HookStepView,
 } from '@integrations/application/dto/hook-resource.dto';
+import type { HookCompilerPort } from '@integrations/application/ports/hook-compiler.port';
 import type {
   HookRecord,
   WrittenHookStep,
 } from '@integrations/application/ports/hook-resources.port';
+import { HookProblems } from '@integrations/application/rendering/hook-problems';
 import { HookAddress } from '@integrations/domain/value-objects/hook-address.vo';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { Hook } from '@integrations/domain/value-objects/hook.vo';
@@ -23,7 +25,10 @@ const stepView = (step: WrittenHookStep): HookStepView =>
       };
 
 export class HookViews {
-  constructor(private readonly teams: TeamDirectoryPort) {}
+  constructor(
+    private readonly teams: TeamDirectoryPort,
+    private readonly compiler: HookCompilerPort,
+  ) {}
 
   async of(record: HookRecord): Promise<HookResourceDto | null> {
     const team = await this.teams.find(record.teamId);
@@ -33,6 +38,7 @@ export class HookViews {
 
   onTeam(record: HookRecord, teamKey: string): HookResourceDto {
     const { written } = record;
+    const compiled = this.compiler.compile(record.definition);
 
     return {
       id: record.id,
@@ -49,7 +55,11 @@ export class HookViews {
       signing: written.signing,
       failure: written.failure ?? Hook.DEFAULTS.failure,
       timeoutSeconds: written.timeoutSeconds ?? Hook.DEFAULTS.timeoutSeconds,
-      warnings: [],
+      warnings: compiled.ok
+        ? compiled.refusedOnSaving.map((each) =>
+            HookProblems.storedOnly(record.key, each),
+          )
+        : compiled.problems,
     };
   }
 }

@@ -131,6 +131,42 @@ describe('InboxItemFooter', () => {
     expect(stop).toHaveBeenCalledWith({ teamId: 'team_1', runId: 'run_1' });
   });
 
+  it.each([
+    ['a proposal', 'memories'],
+    ['a question that was theirs', null],
+  ] as const)(
+    'tells a person whom %s does not ask that it is for the team, while the task has no assignee who can act',
+    (_what, form) => {
+      showing({
+        ...ITEM,
+        kind: 'task',
+        standing: null,
+        answerable: false,
+        parts: [partial<InboxItem['parts'][number]>({ form, open: true })],
+      });
+
+      expect(
+        screen.getByText('Only team members can reply here.'),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('tells a person who sees the alert of a colleague that it is for the assignee', () => {
+    showing({
+      ...ITEM,
+      kind: 'task',
+      standing: null,
+      answerable: false,
+      parts: [
+        partial<InboxItem['parts'][number]>({ form: 'alert', open: true }),
+      ],
+    });
+
+    expect(
+      screen.getByText('Only the assignee can reply here.'),
+    ).toBeInTheDocument();
+  });
+
   it('offers a follower no Stop where the server does not let them stop the run', () => {
     showing(
       {
@@ -158,7 +194,7 @@ describe('InboxItemFooter', () => {
 
     expect(screen.getByRole('textbox')).toHaveAttribute(
       'aria-placeholder',
-      'Backlog has no agent to read your answer. To continue, move the task to a station with an agent…',
+      'Backlog has no agent to process your reply. Move the task to a station with an agent to continue.',
     );
   });
 
@@ -172,7 +208,7 @@ describe('InboxItemFooter', () => {
 
     expect(screen.getByRole('textbox')).toHaveAttribute(
       'aria-placeholder',
-      'Build reads your answer and decides the next step…',
+      'Build is reviewing your reply…',
     );
   });
 
@@ -195,7 +231,7 @@ describe('InboxItemFooter', () => {
     expect(
       screen.getByRole('status', { name: 'The run did not start' }),
     ).toHaveTextContent(
-      'Spotlight cannot start Codex at Build. Change the station’s agent, then try again.',
+      'Couldn’t start Codex at Build. Change the station’s agent and try again.',
     );
     expect(screen.getByText('Answer Build')).toBeInTheDocument();
 
@@ -221,7 +257,7 @@ describe('InboxItemFooter', () => {
         name: 'The line’s configuration changed',
       }),
     ).toHaveTextContent(
-      'The runner image and a repository’s setup changed after this run started. Answering keeps the old run.',
+      'The runner image and a repository’s setup changed after this run started. Replying continues the original run.',
     );
     expect(screen.getByText('Answer Build')).toBeInTheDocument();
 
@@ -232,7 +268,7 @@ describe('InboxItemFooter', () => {
         name: 'Start over at Build?',
       }),
     ).toHaveTextContent(
-      'not the conversation, installed tools or running processes',
+      'The conversation, installed tools and running processes don’t',
     );
     expect(startOver).not.toHaveBeenCalled();
 

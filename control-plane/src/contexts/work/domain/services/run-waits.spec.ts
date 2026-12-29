@@ -1,6 +1,7 @@
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { RunWaits, runWaitsOnAPerson } from '@work/domain/services/run-waits';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -92,13 +93,21 @@ describe('RunWaits', () => {
 
   it('waits for the assignee, who answers with a message', () => {
     expect(
-      RunWaits.forViewer(awaitingAlice, { person: ALICE, team: member }),
+      RunWaits.forViewer(awaitingAlice, {
+        person: ALICE,
+        team: member,
+        actors: everybodyActs,
+      }),
     ).toEqual({ waitingForYou: true, yourMessage: 'answer' });
   });
 
   it('refuses a message from Bob while it waits for Alice', () => {
     expect(
-      RunWaits.forViewer(awaitingAlice, { person: BOB, team: member }),
+      RunWaits.forViewer(awaitingAlice, {
+        person: BOB,
+        team: member,
+        actors: everybodyActs,
+      }),
     ).toEqual({ waitingForYou: false, yourMessage: 'awaits-another' });
   });
 
@@ -109,7 +118,7 @@ describe('RunWaits', () => {
           ...awaitingAlice,
           task: { ...awaitingAlice.task, hold: { chat: null } },
         },
-        { person: BOB, team: member },
+        { person: BOB, team: member, actors: everybodyActs },
       ),
     ).toEqual({ waitingForYou: false, yourMessage: 'answer' });
   });
@@ -121,7 +130,7 @@ describe('RunWaits', () => {
           ...awaitingAlice,
           task: { ...awaitingAlice.task, hold: { chat: ChatId.of('chat_1') } },
         },
-        { person: ALICE, team: member },
+        { person: ALICE, team: member, actors: everybodyActs },
       ),
     ).toEqual({ waitingForYou: true, yourMessage: 'waits-for-chat' });
   });
@@ -135,7 +144,7 @@ describe('RunWaits', () => {
           task: { ...awaitingAlice.task, running: false },
           to: { toRun: true, currentRun: false, atTaskStation: true },
         },
-        { person: ALICE, team: member },
+        { person: ALICE, team: member, actors: everybodyActs },
       ),
     ).toEqual({ waitingForYou: false, yourMessage: 'answer' });
   });

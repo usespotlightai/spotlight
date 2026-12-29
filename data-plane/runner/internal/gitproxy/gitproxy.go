@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"usespotlight.ai/data-plane/runner/internal/account"
 )
 
 type Serving struct {
@@ -21,12 +23,23 @@ type Serving struct {
 	server   *http.Server
 	frozen   *atomic.Bool
 	local    *localRepositories
+	checking oneAtATime
 }
 
-func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, transport http.RoundTripper) (*Serving, error) {
+// Serve passes on what git asks of the named repositories, and nothing else, with the token of the runner. It checks
+// pushes in the checkouts of the workspace, which belong to an owner.
+func Serve(
+	controlPlane, token, subject, workspace string, repositories []string, as account.Owner, fetchOnly bool,
+	transport http.RoundTripper,
+) (*Serving, error) {
 	base, err := url.Parse(controlPlane)
 	if err != nil || !base.IsAbs() {
 		return nil, fmt.Errorf("control plane url %q is not absolute", controlPlane)
+	}
+	for _, name := range append([]string{subject}, repositories...) {
+		if !isPlain(name) {
+			return nil, fmt.Errorf("%q cannot be part of an address", name)
+		}
 	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -37,16 +50,18 @@ func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, trans
 	prefix := "/" + subject + "/"
 	frozen := &atomic.Bool{}
 	local := &localRepositories{}
+	checking := newOneAtATime()
 
 	served := &Serving{
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, fetchOnly, frozen, local, transport),
+			Handler:           forwarding(base, token, prefix, workspace, repositories, as, fetchOnly, frozen, local, checking, newOneAtATime(), transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
-		frozen: frozen,
-		local:  local,
+		frozen:   frozen,
+		local:    local,
+		checking: checking,
 	}
 
 	go func() {
@@ -80,28 +95,31 @@ func (s *Serving) Close() error {
 
 const receivePack = "git-receive-pack"
 
-func pushes(r *http.Request) bool {
-	return strings.HasSuffix(r.URL.Path, "/"+receivePack) || r.URL.Query().Get("service") == receivePack
-}
-
 func forwarding(
-	base *url.URL, token, prefix, workspace string, fetchOnly bool, frozen *atomic.Bool, local *localRepositories,
+	base *url.URL, token, prefix, workspace string, repositories []string, as account.Owner, fetchOnly bool,
+	frozen *atomic.Bool, local *localRepositories, checking, telling oneAtATime,
 	transport http.RoundTripper,
 ) http.Handler {
-	client := &http.Client{Transport: transport}
+	client := &http.Client{
+		Transport: transport,
+		// A redirect would lead elsewhere than to git.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, prefix) {
-			http.NotFound(w, r)
-			return
-		}
-
 		if bare, service, advertises, ok := localRequest(local, r, prefix); ok {
 			serveLocally(w, r, bare, service, advertises)
 			return
 		}
 
-		if fetchOnly && pushes(r) {
+		asked, ok := gitRequestOf(r, prefix, repositories)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		pushes := asked.service == receivePack
+
+		if fetchOnly && pushes {
 			http.Error(w, "this run may only fetch", http.StatusForbidden)
 			return
 		}
@@ -113,19 +131,35 @@ func forwarding(
 
 		body := io.Reader(r.Body)
 		var verified []string
-		if pushes(r) && r.Method == http.MethodPost && r.Header.Get("Content-Encoding") == "" {
-			if repository, ok := checkoutOf(workspace, r.URL.Path, prefix); ok {
-				updates, read, err := readCommands(r.Body)
+		if pushes && !asked.advertises && r.Header.Get("Content-Encoding") == "" {
+			if dir, ok := checkoutOf(workspace, asked.repository); ok {
+				push, read, err := readCommands(r.Body)
 				body = io.MultiReader(bytes.NewReader(read), r.Body)
 				if err == nil {
-					verified = fastForwards(r.Context(), repository, updates)
+					verified, err = checking.fastForwards(r.Context(), pushLimits, checkout{dir: dir, as: as}, push.updates)
+					if wrong := (*falseObjectError)(nil); errors.As(err, &wrong) {
+						refusePush(w, r.Body, push, fmt.Sprintf(
+							"Nothing was pushed. Commit %.12s in the checkout is damaged: its content does not match its ID. Move the checkout aside, clone the repository again in its place, and commit your changes there.",
+							wrong.id,
+						))
+						return
+					}
+					if errors.Is(err, errBusy) {
+						refusePush(w, r.Body, push, "Nothing was pushed. Spotlight was still checking another push. Push again in a minute.")
+						return
+					}
+					pushTeller{
+						client: client, token: token, limits: changeLimits, checking: checking, telling: telling,
+						at:     onward(base, prefix+asked.repository).String(),
+						remote: "http://" + r.Context().Value(http.LocalAddrContextKey).(net.Addr).String() + prefix + asked.repository,
+					}.told(r.Context(), checkout{dir: dir, as: as}, push.updates, verified)
 				}
 			}
 		}
 
-		upstream := *base
-		upstream.Path = strings.TrimSuffix(base.Path, "/") + "/api/git" + r.URL.Path
-		upstream.RawQuery = r.URL.RawQuery
+		path, query := asked.address()
+		upstream := onward(base, prefix+path)
+		upstream.RawQuery = query
 
 		forwarded, err := http.NewRequestWithContext(
 			r.Context(), r.Method, upstream.String(), body,
@@ -143,6 +177,9 @@ func forwarding(
 		forwarded.Header.Del(FastForwardsHeader)
 		if len(verified) > 0 {
 			forwarded.Header.Set(FastForwardsHeader, strings.Join(verified, ","))
+		}
+		if pushes {
+			forwarded.Header.Set(ListsFilesHeader, "1")
 		}
 		forwarded.Header.Set("Authorization", "Bearer "+token)
 
@@ -162,6 +199,15 @@ func forwarding(
 
 		_, _ = io.Copy(flushing{w}, answered.Body)
 	})
+}
+
+// onward is where the control plane takes what git asks at a path.
+func onward(base *url.URL, path string) *url.URL {
+	at := *base
+	at.Path = strings.TrimRight(base.Path, "/") + "/api/git" + path
+	at.RawPath = ""
+	at.RawQuery = ""
+	return &at
 }
 
 var carried = []string{

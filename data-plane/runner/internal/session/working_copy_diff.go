@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -17,7 +18,7 @@ const maxJournalledDiff = 1_000_000
 func (o Options) journalDiff(
 	ctx context.Context, run protocol.Run, dir string, journal *journalWriter, log *slog.Logger,
 ) {
-	checking := stackcheck.Options{Dir: dir, RunAs: o.AgentUser, Log: log, Env: o.ProxyEnv}
+	checking := stackcheck.Options{Dir: dir, As: account.OwnerOf(o.AgentUser), Log: log, Env: o.ProxyEnv}
 	diffed := protocol.WorkingCopyDiff{Checkouts: make([]protocol.CheckoutDiff, 0, len(run.Spec.Checkouts))}
 	left := maxJournalledDiff
 

@@ -75,6 +75,9 @@ export interface RunnersPort {
 
   reports(source: CredentialSourceRef, host: string): Promise<boolean>;
 
+  // Whether the host is another pool's or trust's. A host that was deleted is nobody's.
+  isAnothersHost(source: CredentialSourceRef, host: string): Promise<boolean>;
+
   provision(request: ProvisionRequest, at: Date): Promise<ProvisionedRunner>;
 
   claim(runnerId: RunnerId, work: LeasedWork, at: Date): Promise<void>;

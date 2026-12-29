@@ -426,6 +426,19 @@ export class NoteMoveResponseDto {
   }
 }
 
+export class NoteAgentResponseDto {
+  @ApiProperty({ example: 'agent_4f1c' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Juno' })
+  readonly name: string;
+
+  constructor(id: string, name: string) {
+    this.id = id;
+    this.name = name;
+  }
+}
+
 export class NoteResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -446,7 +459,8 @@ export class NoteResponseDto {
   @ApiProperty({
     example: 'station',
     enum: [...NOTE_VOICES],
-    description: 'Who wrote it: the station, a person, or the world outside it',
+    description:
+      'Who wrote it: the station, a person, a named agent, or the world outside it',
   })
   readonly voice: string;
 
@@ -557,6 +571,21 @@ export class NoteResponseDto {
   })
   readonly suggestsClosing: boolean;
 
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    nullable: true,
+    description: 'The named agent that wrote it, when an agent did',
+  })
+  readonly agent: NoteAgentResponseDto | null;
+
+  @ApiProperty({
+    type: NoteAgentResponseDto,
+    isArray: true,
+    description:
+      'The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer',
+  })
+  readonly tagged: readonly NoteAgentResponseDto[];
+
   constructor(
     position: number,
     kind: string,
@@ -571,6 +600,8 @@ export class NoteResponseDto {
     at: string,
     author: InboxAuthorResponseDto | null,
     coAuthors: readonly InboxAuthorResponseDto[],
+    agent: NoteAgentResponseDto | null,
+    tagged: readonly NoteAgentResponseDto[],
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -593,6 +624,8 @@ export class NoteResponseDto {
     this.at = at;
     this.author = author;
     this.coAuthors = coAuthors;
+    this.agent = agent;
+    this.tagged = tagged;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;
@@ -784,7 +817,7 @@ export class InboxItemResponseDto {
     type: String,
     example: 'assignee',
     description:
-      'How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. Null for an inbox request that another person is the assignee of, or one with no assignee in a team whose tasks the person does not act on',
+      'How it reaches the person: assignee when they are its assignee, asked when its open conversation waits on them to approve or connect and they are neither its assignee nor, while it has no assignee, a member of its team, team when it has no assignee and they are a member of its team (for an inbox request: when they act on the tasks of its team), following when they wrote in its task and someone else is the assignee. An assignee who cannot act on the team of the task counts as no assignee. Null for an inbox request that another person is the assignee of, for one with no assignee in a team whose tasks the person does not act on, and for a task that its assignee, or somebody who wrote in it, opens by a link while the assignee cannot act on its team',
   })
   readonly standing: InboxStanding | null;
 

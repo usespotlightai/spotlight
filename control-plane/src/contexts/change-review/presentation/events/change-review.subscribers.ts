@@ -13,6 +13,7 @@ import type { SignalReviewing } from '@change-review/application/services/signal
 import type { StackPushes } from '@change-review/application/services/stack-pushes.service';
 import type { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
 import type { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import type { ChangeStackFailed } from '@change-review/domain/events/change-stack-failed.event';
 import type { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import type { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import type { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
@@ -68,13 +69,29 @@ import {
   type RunResumedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-resumed.integration-event';
 import {
+  TASK_ASKED,
+  type TaskAskedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-asked.integration-event';
+import {
   TASK_DELETED,
   type TaskDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
 import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
+import {
+  TASK_MOVED,
+  type TaskMovedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-moved.integration-event';
+import {
   TASK_RUN_ASSIGNED,
   type TaskRunAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-run-assigned.integration-event';
+import {
+  TASK_RUN_RELEASED,
+  type TaskRunReleasedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-run-released.integration-event';
 import {
   TASK_TURN_AWAITED,
   type TaskTurnAwaitedIntegrationEvent,
@@ -264,6 +281,12 @@ export const changeReviewSubscribers = (
     (event) => reactions.onTooLarge(event),
     { callsOut: true },
   ),
+  subscribing<ChangeStackFailed>(
+    'change-review.post-stack-comment-on-failed',
+    ['change-stack.failed'],
+    (event) => reactions.onFailed(event),
+    { callsOut: true },
+  ),
   subscribing<StackChecked>(
     'change-review.post-stack-comment-on-checked',
     ['stack-check.checked'],
@@ -446,6 +469,17 @@ export const changeReviewSubscribers = (
       nonEmpty(event.taskId)
         ? held.settled(TaskId.of(event.taskId))
         : Promise.resolve(),
+    { callsOut: true },
+  ),
+  subscribing<
+    | TaskAskedIntegrationEvent
+    | TaskFinishedIntegrationEvent
+    | TaskMovedIntegrationEvent
+    | TaskRunReleasedIntegrationEvent
+  >(
+    'change-review.draft-settled-stacks-on-task-stopped',
+    [TASK_ASKED, TASK_FINISHED, TASK_MOVED, TASK_RUN_RELEASED],
+    (event) => held.settled(TaskId.of(event.taskId)),
     { callsOut: true },
   ),
   subscribing<TaskTurnAwaitedIntegrationEvent>(

@@ -7,10 +7,31 @@ import {
   HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
-import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
+import {
+  listWithComments,
+  type MovedComment,
+} from '@platform/hcl/hcl-comments';
+import {
+  isOverride,
+  overriding,
+  severalInstances,
+  type TerraformSource,
+} from '@platform/hcl/hcl-instances';
+import {
+  hasUnreadTerraform,
+  isTerraform,
+  mayBeReadElsewhere,
+  type RepositoryPath,
+} from '@platform/hcl/hcl-readers';
+import {
+  formatHclAttributes,
+  formatHclValue,
+  isList,
+} from '@platform/hcl/hcl.format';
 import {
   type HclLiteral,
   type HclReference,
+  type HclSpan,
   HclSyntaxError,
   type ParsedAttribute,
   type ParsedBlock,
@@ -19,6 +40,7 @@ import {
   parsedHcl,
 } from '@platform/hcl/hcl.parse';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { joinedAccents } from '@shared-kernel/domain/joined-accents';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface HclFile {
@@ -56,8 +78,7 @@ export interface HclBlockEdit {
     readonly attribute: string;
     readonly type: string;
     readonly key: string;
-    readonly label: string;
-    readonly labelOf: (key: string) => string;
+    readonly id: string;
   };
   readonly resource: { readonly type: string; readonly key: string };
   // Null edits the resource's own attributes and blocks.
@@ -65,6 +86,12 @@ export interface HclBlockEdit {
   readonly fields: readonly HclField[];
   readonly blocks: readonly HclGuardedBlock[];
   readonly module: readonly string[];
+  // The files under the folder of the edited one, at any depth.
+  readonly files: readonly HclFile[];
+  // Every path of the repository, or null when nobody can say.
+  readonly repository: readonly RepositoryPath[] | null;
+  // The files that earlier edits made for this block.
+  readonly made: readonly string[];
   readonly read: (path: string) => Promise<string | null>;
 }
 
@@ -94,12 +121,35 @@ interface HclDrift {
   } | null;
 }
 
+/**
+ * What Spotlight could not tell from the files: whose the resource is, as Terraform works its owner out, which blocks a
+ * dynamic block beside the edited one adds, or whether Terraform outside the folder reads a file that an earlier edit
+ * made and this one changes.
+ */
+type HclCaution = 'owner-unknown' | 'dynamic-blocks' | 'made-file-shared';
+
+// A file an attribute read until now, which the edit left as it is, and the new one it reads instead.
+interface HclLeftFile {
+  readonly attribute: string;
+  readonly path: string;
+  // Null when it reads none.
+  readonly instead: string | null;
+}
+
+// A comment in a list that stood at one item and now stands at another.
+interface HclMovedComment extends MovedComment {
+  readonly attribute: string;
+}
+
 export type HclBlockEdited =
   | {
       readonly ok: true;
       readonly files: readonly HclFile[];
       readonly unchecked: readonly string[];
       readonly drifted: readonly HclDrift[];
+      readonly cautions: readonly HclCaution[];
+      readonly leftFiles: readonly HclLeftFile[];
+      readonly movedComments: readonly HclMovedComment[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -125,6 +175,8 @@ interface GuardedChange {
   readonly type: string;
   readonly name: string;
   readonly desired: HclLiteral;
+  // What it is without the attribute.
+  readonly unset?: HclLiteral;
 }
 
 const fail = (
@@ -143,13 +195,31 @@ const fail = (
 
 const normalised = (value: HclLiteral): HclLiteral =>
   typeof value === 'string'
-    ? value.replace(/\r\n/g, '\n')
+    ? joinedAccents(value).replace(/\r\n/g, '\n')
     : Array.isArray(value)
       ? value.map(normalised)
       : value;
 
+// Terraform takes both ways to write an accent for the same, so a line that stays keeps the one it has.
+const withAccentsOf = (before: string, after: string): string => {
+  const lines = new Map(
+    before.split('\n').map((each) => [joinedAccents(each), each]),
+  );
+
+  return joinedAccents(after)
+    .split('\n')
+    .map((each) => lines.get(each) ?? each)
+    .join('\n');
+};
+
 const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
+
+const labelKey = (names: readonly (string | null)[]): string =>
+  JSON.stringify(names);
+
+const isLiteralList = (value: HclLiteral): value is readonly HclLiteral[] =>
+  Array.isArray(value);
 
 const quotedKey = (key: string): string => JSON.stringify(key);
 
@@ -233,6 +303,10 @@ const inRepository = (from: string, path: string): string => {
     : joined;
 };
 
+// Under the block's own name, also with the number that a new file got as the name was taken.
+const isOwnFile = (path: string, own: string): boolean =>
+  path === own || path.replace(/-\d+(\.[^./]*)?$/, '$1') === own;
+
 const withSuffix = (path: string, suffix: number): string => {
   const dot = path.lastIndexOf('.');
 
@@ -241,22 +315,64 @@ const withSuffix = (path: string, suffix: number): string => {
     : `${path}-${suffix}`;
 };
 
-const everyAttribute = (body: ParsedBody): ParsedAttribute[] => [
-  ...body.attributes,
-  ...body.blocks.flatMap((each) => everyAttribute(each.body)),
-];
+const literally = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The names that a new file could get, as far as a text has them, in lower case.
+const namesIn = (text: string, fresh: string): readonly string[] => {
+  const name = fresh.toLowerCase();
+  const dot = name.lastIndexOf('.');
+  const at = dot > name.lastIndexOf('/') ? dot : name.length;
+
+  return (
+    text
+      .toLowerCase()
+      .match(
+        new RegExp(
+          `${literally(name.slice(0, at))}(?:-\\d+)?${literally(name.slice(at))}`,
+          'g',
+        ),
+      ) ?? []
+  );
+};
+
+// The resource may be in another workspace then.
+const hasOwnProvider = (block: ParsedBlock): boolean =>
+  block.body.attributes.some(
+    (each) => each.name === 'provider' && each.sourceText.includes('.'),
+  );
+
+const nameOf = (each: HclField | HclGuardedBlock): string =>
+  'name' in each ? each.name : each.type;
 
 class Editing {
   private readonly eol: string;
   private readonly reads = new Map<string, Promise<string | null>>();
   private readonly pendingFiles = new Map<string, string>();
+  private readonly movedComments: HclMovedComment[] = [];
+  private changesSharedFile = false;
+  private readonly sources: readonly TerraformSource[];
+  private readonly resources: readonly ParsedBlock[];
+  // The first block of each type with each pair of labels.
+  private readonly labelled = new Map<string, ParsedBlock>();
 
   constructor(
     private readonly edit: HclBlockEdit,
     private readonly parsed: ParsedBody,
-    private readonly module: readonly ParsedBlock[],
+    private readonly module: readonly TerraformSource[],
+    private readonly inside: readonly TerraformSource[],
   ) {
     this.eol = edit.file.content.includes('\r\n') ? '\r\n' : '\n';
+    this.sources = [{ path: edit.file.path, body: parsed }, ...module];
+    this.resources = this.sources.flatMap(({ body }) => resourcesIn(body));
+
+    for (const block of this.sources.flatMap(({ body }) => body.blocks)) {
+      const key = labelKey([block.type, ...block.labels]);
+
+      if (!this.labelled.has(key)) {
+        this.labelled.set(key, block);
+      }
+    }
   }
 
   private get text(): string {
@@ -277,37 +393,64 @@ class Editing {
     return content;
   }
 
-  private get resources(): readonly ParsedBlock[] {
-    return [...resourcesIn(this.parsed), ...this.module];
+  // With the edited file as it is now.
+  private get files(): readonly HclFile[] {
+    const { file, files } = this.edit;
+
+    return [file, ...files.filter((each) => each.path !== file.path)];
   }
 
-  private ownedBy(block: ParsedBlock, key: string): boolean | null {
+  private declared(
+    type: 'resource' | 'data',
+    kind: string,
+    name: string,
+  ): ParsedBlock | undefined {
+    return this.labelled.get(labelKey([type, kind, name]));
+  }
+
+  // Null when only Terraform can tell. The name of a resource says nothing.
+  private ownedBy(block: ParsedBlock): boolean | null {
     const { owner } = this.edit;
-    const existing = block.body.attributes.find(
+    const named = block.body.attributes.find(
       (each) => each.name === owner.attribute,
     );
 
-    if (
-      existing?.read.kind === 'reference' &&
-      existing.read.type === owner.type &&
-      existing.read.suffix === null
-    ) {
-      return existing.read.name === owner.label;
+    if (!named || hasOwnProvider(block)) {
+      return null;
     }
 
-    return block.labels[1] === owner.labelOf(key) ? true : null;
+    const { read, sourceText } = named;
+
+    if (read.kind === 'literal') {
+      return read.value === owner.id;
+    }
+
+    const data = new RegExp(`^data\\.${owner.type}\\.([\\w-]+)\\.id$`).exec(
+      sourceText,
+    )?.[1];
+    const declared =
+      read.kind === 'reference' &&
+      read.type === owner.type &&
+      read.attribute === 'id' &&
+      read.suffix === null
+        ? this.declared('resource', owner.type, read.name)
+        : nonEmpty(data)
+          ? this.declared('data', owner.type, data)
+          : undefined;
+    const key =
+      declared && !hasOwnProvider(declared)
+        ? literalAt(declared.body, 'key')
+        : null;
+
+    return key === null ? null : key === owner.key;
   }
 
-  private ours(
-    candidates: readonly ParsedBlock[],
-    keyOf: (block: ParsedBlock) => string | null,
-  ): { readonly found: ParsedBlock | null; readonly unknown: number } {
-    const mine = candidates.filter(
-      (each) => this.ownedBy(each, keyOf(each) ?? '') === true,
-    );
-    const unknown = candidates.filter(
-      (each) => this.ownedBy(each, keyOf(each) ?? '') === null,
-    );
+  private ours(candidates: readonly ParsedBlock[]): {
+    readonly found: ParsedBlock | null;
+    readonly unknown: number;
+  } {
+    const mine = candidates.filter((each) => this.ownedBy(each) === true);
+    const unknown = candidates.filter((each) => this.ownedBy(each) === null);
 
     if (mine.length === 1) {
       return { found: mine[0], unknown: unknown.length };
@@ -323,34 +466,95 @@ class Editing {
     return this.edit.block?.type ?? this.edit.resource.type;
   }
 
-  located(parsed = this.parsed): ParsedBlock {
-    const { resource, block, owner } = this.edit;
-    const typed = parsed.blocks.filter(
-      (each) => each.type === 'resource' && each.labels[0] === resource.type,
-    );
+  // The resource that is edited, or that holds the edited block. Another file of the module may hold it as well.
+  private holder(): ParsedBlock {
+    const { resource, owner } = this.edit;
+    const typed = this.sources
+      .filter(({ path }) => path === this.edit.file.path || !isOverride(path))
+      .flatMap(({ body }) => resourcesIn(body))
+      .filter((each) => each.labels[0] === resource.type);
     const keyed = typed.filter(
       (each) => literalAt(each.body, 'key') === resource.key,
     );
-    const { found, unknown } = this.ours(keyed, () => resource.key);
+    const { found, unknown } = this.ours(keyed);
 
-    if (!found) {
-      const counted = `${countOf(typed.length, `resource "${resource.type}"`, `resources "${resource.type}"`)} in the file, ${keyed.length} with key ${quotedKey(resource.key)}`;
-
-      return keyed.length === 0
-        ? fail(
-            'block-not-found',
-            `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)}. Found: ${counted}`,
-          )
-        : unknown > 0
-          ? fail(
-              'blocks-ambiguous',
-              `More than one resource "${resource.type}" with key ${quotedKey(resource.key)} can belong to ${owner.noun} ${owner.key}. Found: ${counted}`,
-            )
-          : fail(
-              'block-not-found',
-              `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)} for ${owner.noun} ${owner.key}. Found: ${counted}`,
-            );
+    if (found && this.parsed.blocks.includes(found)) {
+      return found;
     }
+
+    const place = this.module.length > 0 ? 'folder' : 'file';
+    const counted = `${countOf(typed.length, `resource "${resource.type}"`, `resources "${resource.type}"`)} in the ${place}, ${keyed.length} with key ${quotedKey(resource.key)}`;
+
+    return found || keyed.length === 0
+      ? fail(
+          'block-not-found',
+          `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)}. Found: ${counted}`,
+        )
+      : unknown > 0
+        ? fail(
+            'blocks-ambiguous',
+            `More than one resource "${resource.type}" with key ${quotedKey(resource.key)} can belong to ${owner.noun} ${owner.key}. Found: ${counted}`,
+          )
+        : fail(
+            'block-not-found',
+            `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)} for ${owner.noun} ${owner.key}. Found: ${counted}`,
+          );
+  }
+
+  // An edit has to reach one resource, and that one.
+  private reached(holder: ParsedBlock): void {
+    const { file, resource, block, owner, fields, blocks } = this.edit;
+    const named = `The resource "${resource.type}" with key ${quotedKey(resource.key)}`;
+    const several = severalInstances({ path: file.path, block: holder }, [
+      ...this.sources,
+      ...this.inside,
+    ]);
+
+    if (several !== null) {
+      fail(
+        'blocks-ambiguous',
+        `${named} ${several}. One block can then create several of them, and an edit would change them all. Edit it manually in the Terraform source.`,
+      );
+    }
+
+    const over = overriding(
+      holder,
+      [
+        'key',
+        owner.attribute,
+        'provider',
+        'for_each',
+        'count',
+        ...(block ? [block.type] : [...fields, ...blocks].map(nameOf)),
+      ],
+      this.module,
+    );
+
+    if (over) {
+      fail(
+        'edit-failed',
+        `${quotedKey(over.path)} overrides \`${over.name}\` of the resource "${resource.type}" with key ${quotedKey(resource.key)}, so an edit of this file may have no effect. Edit it manually in the Terraform source.`,
+      );
+    }
+  }
+
+  private cautions(holder: ParsedBlock): readonly HclCaution[] {
+    const { block } = this.edit;
+
+    return [
+      ...(this.ownedBy(holder) === null ? (['owner-unknown'] as const) : []),
+      ...(block &&
+      holder.body.blocks.some(
+        (each) => each.type === 'dynamic' && each.labels[0] === block.type,
+      )
+        ? (['dynamic-blocks'] as const)
+        : []),
+    ];
+  }
+
+  private located(): ParsedBlock {
+    const { resource, block } = this.edit;
+    const found = this.holder();
 
     if (block === null) {
       return found;
@@ -385,10 +589,7 @@ class Editing {
   }
 
   private referenced(reference: HclReference): HclLiteral | undefined {
-    const target = this.resources.find(
-      (each) =>
-        each.labels[0] === reference.type && each.labels[1] === reference.name,
-    );
+    const target = this.declared('resource', reference.type, reference.name);
     const storedAt =
       this.edit.fields.find(
         (each) =>
@@ -411,7 +612,7 @@ class Editing {
 
     const computed = {
       ok: false as const,
-      why: `Terraform computes \`${name}\` from \`${existing.sourceText}\`. Please change it by hand.`,
+      why: `Terraform computes \`${name}\` from \`${existing.sourceText}\`. Edit it manually in the Terraform source.`,
     };
     const literalOf = (read: ParsedValue): HclLiteral | undefined =>
       read.kind === 'literal'
@@ -440,7 +641,7 @@ class Editing {
         if (!read.fromModule) {
           return {
             ok: false,
-            why: `\`${name}\` reads \`${existing.sourceText}\`. Terraform resolves this path from its working directory. Please write it as file("\${path.module}/${read.path}") or change it by hand.`,
+            why: `\`${name}\` reads \`${existing.sourceText}\`. Terraform resolves this path from its working directory. Use file("\${path.module}/${read.path}") or edit the file manually.`,
           };
         }
 
@@ -448,16 +649,30 @@ class Editing {
         const content = await this.read(path);
 
         return content === null
-          ? fail(
-              'file-missing',
-              `\`${name}\` reads ${quotedKey(path)}. The repository doesn't have this file.`,
-              { attribute: name, expression: existing.sourceText },
-            )
+          ? fail('file-missing', this.whyMissing(name, path), {
+              attribute: name,
+              expression: existing.sourceText,
+            })
           : { ok: true, value: content, path };
       }
       case 'computed':
         return computed;
     }
+  }
+
+  private whyMissing(name: string, path: string): string {
+    const folder = posix.dirname(this.edit.file.path);
+    const reads = `\`${name}\` reads ${quotedKey(path)}.`;
+
+    if (folder !== '.' && !path.startsWith(`${folder}/`)) {
+      return `${reads} Spotlight reads only the files in ${quotedKey(folder)} and its subfolders. Edit it manually in the Terraform source.`;
+    }
+
+    const listed = this.edit.repository?.find((each) => each.path === path);
+
+    return listed
+      ? `${reads} Spotlight can't read this file because it's ${listed.isLink ? 'a symbolic link' : 'executable'}. Make it a regular file, or edit it manually in the Terraform source.`
+      : `${reads} The repository doesn't have this file.`;
   }
 
   private referenceFor(
@@ -481,7 +696,6 @@ class Editing {
           each.labels[0] === rule.type &&
           literalAt(each.body, rule.storedAt) === key,
       ),
-      (each) => literalAt(each.body, rule.storedAt),
     );
 
     const name = found?.labels[1];
@@ -535,45 +749,277 @@ class Editing {
         : element(field.desired);
   }
 
+  // The value alone where a comment stands around it.
+  private placeOf(existing: ParsedAttribute): {
+    readonly span: HclSpan;
+    readonly comments: readonly HclSpan[];
+  } {
+    const { core, value, comments } = existing;
+
+    return comments.length === 0
+      ? { span: value, comments }
+      : {
+          span: core,
+          comments: comments.filter(
+            (each) => each.start >= core.start && each.end <= core.end,
+          ),
+        };
+  }
+
+  // The new value in the place of the old one, with every comment that is there.
+  private replacing(
+    existing: ParsedAttribute,
+    name: string,
+    desired: HclLiteral,
+    formatted: (isOneLine: boolean) => HclValue,
+    level: number,
+  ): TextEdit {
+    const { span, comments } = this.placeOf(existing);
+    const isOneLine = restOfLine(this.text, span.end).trim().length > 0;
+    const value = formatted(isOneLine);
+
+    if (comments.length === 0) {
+      return {
+        ...span,
+        text: this.lined(formatHclValue(value, level, !isOneLine)),
+      };
+    }
+
+    const items = existing.items ?? [];
+    const values = isLiteralList(desired) ? desired : null;
+    const texts = isList(value)
+      ? value.map((each) => formatHclValue(each, level + 1, false))
+      : [];
+    const used = new Set<number>();
+    const kept = texts.map((text, at) => {
+      const was = items.findIndex(
+        (each, place) =>
+          !used.has(place) &&
+          (each.sourceText === text ||
+            (each.read.kind === 'literal' &&
+              same(each.read.value, values?.[at] ?? null))),
+      );
+
+      if (was >= 0) {
+        used.add(was);
+      }
+
+      return was;
+    });
+    const list =
+      values &&
+      listWithComments(
+        this.text,
+        { span, items, comments },
+        texts.map((text, at) => {
+          const was = kept[at];
+
+          // One item instead of another, at the same place.
+          return was >= 0
+            ? { text: items[was].sourceText, was }
+            : {
+                text,
+                was: texts.length === items.length && !used.has(at) ? at : null,
+              };
+        }),
+        this.eol,
+      );
+
+    if (!list) {
+      return this.commentLost(existing, name, desired);
+    }
+
+    for (const each of list.moved) {
+      this.movedComments.push({ ...each, attribute: name });
+    }
+
+    return { ...span, text: list.text };
+  }
+
+  private commentLost(
+    existing: ParsedAttribute,
+    name: string,
+    wanted: HclLiteral,
+  ): never {
+    return fail(
+      'edit-failed',
+      `\`${name}\` has a comment that this edit would remove. Edit it manually in the Terraform source.`,
+      { attribute: name, expression: existing.sourceText, wanted },
+    );
+  }
+
   private lined(text: string): string {
     return this.eol === '\n' ? text : text.replace(/\r?\n/g, this.eol);
   }
 
+  // Where the other blocks of the resource have their files, in lower case: the name begins with the key of the block.
+  private freshFilesBeside(fresh: string): readonly string[] {
+    const { block } = this.edit;
+    const name = posix.basename(fresh);
+
+    return block === null || !name.startsWith(block.key)
+      ? []
+      : this.holder().body.blocks.flatMap((each) => {
+          const key =
+            each.type === block.type ? literalAt(each.body, 'key') : null;
+
+          return key === null || key === block.key
+            ? []
+            : [
+                `${posix.dirname(fresh)}/${key}${name.slice(block.key.length)}`.toLowerCase(),
+              ];
+        });
+  }
+
+  private withShared(cautions: readonly HclCaution[]): readonly HclCaution[] {
+    return this.changesSharedFile
+      ? [...cautions, 'made-file-shared']
+      : cautions;
+  }
+
+  // Null to write into the file it reads now.
   private async freshPath(
     fresh: string,
     current: string,
     attribute: ParsedAttribute,
-  ): Promise<string> {
-    const referenced = (path: string) =>
-      everyAttribute(this.parsed).filter(
-        (each) =>
-          each !== attribute &&
-          each.read.kind === 'file' &&
-          each.read.fromModule &&
-          inRepository(this.edit.file.path, each.read.path) === path,
-      ).length > 0;
-
+  ): Promise<string | null> {
     if (
-      inRepository(this.edit.file.path, fresh) === current &&
-      !referenced(current) &&
-      !this.pendingFiles.has(current)
+      isOwnFile(current, inRepository(this.edit.file.path, fresh)) &&
+      !(await mayBeReadElsewhere({
+        target: current,
+        isMade: this.edit.made.includes(current),
+        own: { path: this.edit.file.path, ...attribute.value },
+        files: this.files,
+        repository: this.edit.repository,
+      }))
     ) {
-      return fresh;
+      this.changesSharedFile ||= hasUnreadTerraform(
+        this.edit.repository,
+        this.files,
+      );
+
+      return null;
     }
+
+    const paths = this.edit.repository;
+
+    if (paths === null) {
+      return fail(
+        'edit-failed',
+        `The new \`${attribute.name}\` needs a new file. The repository has too many files to list, so Spotlight can't tell which file names are free. Edit it manually in the Terraform source.`,
+        { attribute: attribute.name, expression: attribute.sourceText },
+      );
+    }
+
+    // Two names that differ only in capitals are one file on many computers.
+    const taken = new Set(
+      [
+        ...paths.map((each) => each.path),
+        ...this.pendingFiles.keys(),
+        current,
+      ].map((each) => each.toLowerCase()),
+    );
+    const folder = posix.dirname(inRepository(this.edit.file.path, fresh));
+    const link = paths.find(
+      (each) =>
+        each.isLink &&
+        (folder === each.path || folder.startsWith(`${each.path}/`)),
+    );
+
+    if (link) {
+      return fail(
+        'edit-failed',
+        `The new \`${attribute.name}\` needs a new file in ${quotedKey(folder)}, but ${quotedKey(link.path)} is a symbolic link. Edit it manually in the Terraform source.`,
+        { attribute: attribute.name, expression: attribute.sourceText },
+      );
+    }
+
+    // Something may read it already, though it is not there, or another block may have its own file there.
+    const named = new Set([
+      ...this.files.flatMap((each) => namesIn(each.content, fresh)),
+      ...this.freshFilesBeside(fresh),
+    ]);
 
     for (let suffix = 1; ; suffix += 1) {
       const chosen = suffix === 1 ? fresh : withSuffix(fresh, suffix);
       const path = inRepository(this.edit.file.path, chosen);
 
       if (
-        path !== current &&
-        !referenced(path) &&
-        !this.pendingFiles.has(path) &&
+        !taken.has(path.toLowerCase()) &&
+        !named.has(chosen.toLowerCase()) &&
         (await this.edit.read(path)) === null
       ) {
         return chosen;
       }
     }
+  }
+
+  // The attributes that stand as an edit adds them: behind all others and a blank line, without a comment.
+  private addedIn(body: ParsedBody): {
+    readonly behind: ParsedAttribute;
+    readonly added: readonly ParsedAttribute[];
+  } | null {
+    const added: ParsedAttribute[] = [];
+
+    for (const each of [...body.attributes].reverse()) {
+      const next = itemAt(added, 0);
+      const between = this.text.slice(
+        each.span.end,
+        next?.span.start ?? body.closesAt,
+      );
+
+      if (next && /^[^\n]*\n[ \t]*\r?\n[ \t]*$/.test(between)) {
+        return { behind: each, added };
+      }
+      if (
+        each.comments.length > 0 ||
+        !(next ? /^[ \t]*\r?\n[ \t]*$/ : /^[ \t]*\r?\n/).test(between)
+      ) {
+        return null;
+      }
+      added.unshift(each);
+    }
+
+    return null;
+  }
+
+  private addedNames(body: ParsedBody): ReadonlySet<string> {
+    return new Set(this.addedIn(body)?.added.map((each) => each.name));
+  }
+
+  // Undone, what an edit added is gone. Anything else that is unset stays where it is, as null.
+  private removals(
+    body: ParsedBody,
+    gone: ReadonlySet<string>,
+  ): readonly TextEdit[] {
+    const group = this.addedIn(body);
+
+    if (!group || gone.size === 0) {
+      return [];
+    }
+
+    const { behind, added } = group;
+    const lineEnd = ({ span }: ParsedAttribute): number => {
+      const newline = this.text.indexOf('\n', span.end);
+
+      return this.text[newline - 1] === '\r' ? newline - 1 : newline;
+    };
+
+    return added.every((each) => gone.has(each.name))
+      ? [
+          {
+            start: lineEnd(behind),
+            end: lineEnd(added[added.length - 1]),
+            text: '',
+          },
+        ]
+      : added
+          .filter((each) => gone.has(each.name))
+          .map((each) => ({
+            start: lineStart(this.text, each.span.start),
+            end: this.text.indexOf('\n', each.span.end) + 1,
+            text: '',
+          }));
   }
 
   private insertion(
@@ -597,7 +1043,9 @@ class Editing {
     return {
       start: at,
       end: at,
-      text: `${this.eol}${this.eol}${lines.map((each) => `${indent}${each}`).join(this.eol)}`,
+      text: this.lined(
+        `\n\n${lines.map((each) => `${indent}${each}`).join('\n')}`,
+      ),
     };
   }
 
@@ -605,7 +1053,15 @@ class Editing {
     readonly files: readonly HclFile[];
     readonly unchecked: readonly string[];
     readonly drifted: readonly HclDrift[];
+    readonly cautions: readonly HclCaution[];
+    readonly leftFiles: readonly HclLeftFile[];
+    readonly movedComments: readonly HclMovedComment[];
   }> {
+    const holder = this.holder();
+
+    this.reached(holder);
+
+    const cautions = this.cautions(holder);
     const block = this.located();
     const keyLine = block.body.attributes.find((each) => each.name === 'key');
     const indent = keyLine ? indentAt(this.text, keyLine.span.start) : '';
@@ -613,23 +1069,16 @@ class Editing {
     const inserted: HclAttribute[] = [];
     const unchecked: string[] = [];
     const drifted: HclDrift[] = [];
+    const leftFiles: HclLeftFile[] = [];
     const changed: HclField[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(block.body);
     const writes: (() => Promise<void>)[] = [];
 
     for (const field of this.edit.fields) {
-      const found = block.body.attributes.filter(
+      const existing = block.body.attributes.find(
         (each) => each.name === field.name,
       );
-
-      if (found.length > 1) {
-        fail(
-          'unparsable',
-          `The ${this.blockType} block sets \`${field.name}\` more than once.`,
-          { attribute: field.name },
-        );
-      }
-
-      const existing = firstOf(found);
       const current = await this.resolved(existing, field.unset, field.name);
       const changes = !same(field.expected, field.desired);
 
@@ -660,6 +1109,18 @@ class Editing {
 
       changed.push(field);
 
+      if (nonEmpty(current.path) && field.desired === null) {
+        leftFiles.push({
+          attribute: field.name,
+          path: current.path,
+          instead: null,
+        });
+      }
+
+      if (added.has(field.name) && same(field.desired, field.unset)) {
+        gone.add(field.name);
+        continue;
+      }
       if (!existing) {
         inserted.push(attribute(field.name, this.valueFor(field, existing)));
         continue;
@@ -676,22 +1137,31 @@ class Editing {
         const fresh = field.freshFile;
         const path = current.path;
         const desired = field.desired;
+        const place = this.placeOf(existing);
 
         writes.push(async () => {
           const chosen = await this.freshPath(fresh, path, existing);
-          const target = inRepository(this.edit.file.path, chosen);
+          const target =
+            chosen === null ? path : inRepository(this.edit.file.path, chosen);
 
           this.pendingFiles.set(
             target,
-            expected.includes('\r\n')
-              ? desired.replace(/\r?\n/g, '\r\n')
-              : desired,
+            withAccentsOf(
+              expected,
+              expected.includes('\r\n')
+                ? desired.replace(/\r?\n/g, '\r\n')
+                : desired,
+            ),
           );
 
-          if (target !== path) {
+          if (chosen !== null) {
+            leftFiles.push({ attribute: field.name, path, instead: target });
+            if (place.comments.length > 0) {
+              this.commentLost(existing, field.name, desired);
+            }
+
             edits.push({
-              start: existing.value.start,
-              end: existing.value.end,
+              ...place.span,
               text: HclExpression.moduleFile(chosen).sourceText,
             });
           }
@@ -702,7 +1172,7 @@ class Editing {
       if (existing.read.kind === 'file' && typeof field.desired === 'string') {
         fail(
           'edit-failed',
-          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.blockType} block's own files. Please change it by hand.`,
+          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.blockType} block's own files. Edit it manually in the Terraform source.`,
           {
             attribute: field.name,
             expression: existing.sourceText,
@@ -711,20 +1181,19 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
-
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            this.valueFor(field, existing),
-            levelOf(indent),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          field.name,
+          field.desired,
+          () => this.valueFor(field, existing),
+          levelOf(indent),
         ),
-      });
+      );
+    }
+
+    for (const each of this.removals(block.body, gone)) {
+      edits.push(each);
     }
 
     const rewritten: GuardedChange[] = [];
@@ -751,7 +1220,14 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked, drifted };
+      return {
+        files,
+        unchecked,
+        drifted,
+        cautions: this.withShared(cautions),
+        leftFiles,
+        movedComments: [],
+      };
     }
 
     const content = [...edits]
@@ -768,6 +1244,9 @@ class Editing {
       files: [{ path: this.edit.file.path, content }, ...files],
       unchecked,
       drifted,
+      cautions: this.withShared(cautions),
+      leftFiles,
+      movedComments: this.movedComments,
     };
   }
 
@@ -830,6 +1309,8 @@ class Editing {
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
     const inserted: HclAttribute[] = [];
+    const gone = new Set<string>();
+    const added = this.addedNames(nested.body);
 
     for (const name of changingIn(guarded)) {
       const desired = guarded.desired?.[name] ?? null;
@@ -845,10 +1326,26 @@ class Editing {
         continue;
       }
 
+      if (
+        added.has(name) &&
+        guarded.unset &&
+        name in guarded.unset &&
+        same(desired, guarded.unset[name])
+      ) {
+        gone.add(name);
+        changes.push({
+          type: guarded.type,
+          name,
+          desired,
+          unset: guarded.unset[name],
+        });
+        continue;
+      }
+
       if (!existing || existing.read.kind !== 'literal') {
         return fail(
           'edit-failed',
-          `\`${path}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
+          `\`${path}\` is an expression. Spotlight can only update literal values. Edit it manually in the Terraform source.`,
           {
             attribute: path,
             expression: existing?.sourceText ?? null,
@@ -857,21 +1354,25 @@ class Editing {
         );
       }
 
-      const oneLine =
-        restOfLine(this.text, existing.value.end).trim().length > 0;
+      const hasComments = this.placeOf(existing).comments.length > 0;
 
-      edits.push({
-        start: existing.value.start,
-        end: existing.value.end,
-        text: this.lined(
-          formatHclValue(
-            oneLine ? desired : laidOut(desired, existing.sourceText),
-            levelOf(indentAt(this.text, existing.span.start)),
-            !oneLine,
-          ),
+      edits.push(
+        this.replacing(
+          existing,
+          path,
+          desired,
+          (isOneLine) =>
+            isOneLine || hasComments
+              ? desired
+              : laidOut(desired, existing.sourceText),
+          levelOf(indentAt(this.text, existing.span.start)),
         ),
-      });
+      );
       changes.push({ type: guarded.type, name, desired });
+    }
+
+    for (const each of this.removals(nested.body, gone)) {
+      edits.push(each);
     }
 
     const { attributes } = nested.body;
@@ -900,7 +1401,7 @@ class Editing {
 
       return fail(
         'edit-failed',
-        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Please change it by hand.`,
+        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Edit it manually in the Terraform source.`,
         { attribute: `${guarded.type}.${firstOf(inserted)?.name ?? ''}` },
       );
     }
@@ -921,7 +1422,7 @@ class Editing {
       if (error instanceof HclSyntaxError) {
         fail(
           'edit-failed',
-          `Spotlight's edit of the file ${error.message}. Please change the file by hand.`,
+          `Spotlight's edit of the file ${error.message}. Edit the Terraform file manually.`,
         );
       }
       throw error;
@@ -931,6 +1432,7 @@ class Editing {
       { ...this.edit, file: { ...this.edit.file, content } },
       parsed,
       this.module,
+      this.inside,
     );
 
     for (const [path, text] of this.pendingFiles) {
@@ -949,7 +1451,7 @@ class Editing {
       if (!read.ok || !same(read.value, field.desired)) {
         fail(
           'edit-failed',
-          `Spotlight's edit of \`${field.name}\` reads back with a different value. Please change it by hand.`,
+          `Spotlight's edit of \`${field.name}\` reads back with a different value. Edit it manually in the Terraform source.`,
           { attribute: field.name, wanted: field.desired },
         );
       }
@@ -963,7 +1465,7 @@ class Editing {
       const read = nested
         ? await again.resolved(
             nested.body.attributes.find((each) => each.name === change.name),
-            null,
+            change.unset ?? null,
             attribute,
           )
         : null;
@@ -971,7 +1473,7 @@ class Editing {
       if (!read?.ok || !same(read.value, change.desired)) {
         fail(
           'edit-failed',
-          `Spotlight's edit of \`${attribute}\` reads back with a different value. Please change it by hand.`,
+          `Spotlight's edit of \`${attribute}\` reads back with a different value. Edit it manually in the Terraform source.`,
           { attribute, wanted: change.desired },
         );
       }
@@ -985,7 +1487,7 @@ class Editing {
     if (body.commented || body.blocks.length > 0) {
       return fail(
         'edit-failed',
-        `The ${this.blockType} block is written on one line. Spotlight can add to a block only if it spans several lines.`,
+        `The ${this.blockType} block is written on one line${body.commented ? ' with a comment' : ''}, so Spotlight can't add to it. Edit it manually in the Terraform source.`,
       );
     }
 
@@ -1026,26 +1528,69 @@ const resourcesIn = (parsed: ParsedBody): readonly ParsedBlock[] =>
       each.labels.every((label) => label !== null),
   );
 
-const moduleOf = async (edit: HclBlockEdit): Promise<ParsedBlock[]> => {
-  const resources: ParsedBlock[] = [];
+// The time to read a file grows with its size, and files that people write have a few kilobytes.
+const LARGEST_FILE_BYTES = 1_000_000;
+
+const checkSize = ({ path, content }: HclFile): void => {
+  if (Buffer.byteLength(content) > LARGEST_FILE_BYTES) {
+    fail(
+      'unparsable',
+      `The file ${quotedKey(path)} is larger than 1 MB, and Spotlight doesn't read Terraform files above that size. Split it into smaller files, or make the change manually in the Terraform source.`,
+    );
+  }
+};
+
+const moduleOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
+  const sources: TerraformSource[] = [];
 
   for (const path of edit.module) {
-    const content = await edit.read(path);
+    const content = path === edit.file.path ? null : await edit.read(path);
 
     if (content !== null) {
-      resources.push(...resourcesIn(await parsedOrFailed(content, path)));
+      checkSize({ path, content });
+      sources.push({ path, body: await parsedOrFailed(content, path) });
     }
   }
 
-  return resources;
+  return sources;
+};
+
+// The files of the folders in the module, except those that Terraform could not read either.
+const insideOf = async (edit: HclBlockEdit): Promise<TerraformSource[]> => {
+  const sources: TerraformSource[] = [];
+
+  for (const { path, content } of edit.files) {
+    if (
+      path !== edit.file.path &&
+      !edit.module.includes(path) &&
+      isTerraform(path) &&
+      !path.endsWith('.json')
+    ) {
+      checkSize({ path, content });
+
+      try {
+        sources.push({ path, body: await parsedHcl(content) });
+      } catch (error) {
+        if (!(error instanceof HclSyntaxError)) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  return sources;
 };
 
 const edited = async (edit: HclBlockEdit) => {
+  checkSize(edit.file);
+
   const module = await moduleOf(edit);
+  const inside = await insideOf(edit);
   const editing = new Editing(
     edit,
     await parsedOrFailed(edit.file.content),
     module,
+    inside,
   );
 
   try {
@@ -1061,6 +1606,7 @@ const edited = async (edit: HclBlockEdit) => {
       { ...edit, file: { ...edit.file, content } },
       await parsedOrFailed(content),
       module,
+      inside,
     ).edited();
   }
 };

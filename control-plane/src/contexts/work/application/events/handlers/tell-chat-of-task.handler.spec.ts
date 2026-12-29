@@ -36,13 +36,18 @@ const idle = () =>
       endedAt: NOW,
     }).chat;
 
-const word = (wakes: boolean, body = 'Checks failed on web.') =>
+const word = (
+  wakes: boolean,
+  body = 'Checks failed on web.',
+  fromOutside = false,
+) =>
   new TaskNotedForChat(
     TaskId.of('task_1'),
     WorkspaceId.of('ws_1'),
     ChatId.of('chat_1'),
     body,
     wakes,
+    fromOutside,
     NOW,
   );
 
@@ -68,6 +73,14 @@ const using = (chat: Chat | null) => {
 };
 
 describe('TellChatOfTask', () => {
+  it('takes an event stored before it said who wrote it as text from outside', async () => {
+    const { handler, saved } = using(idle());
+
+    await handler.on(Object.assign(word(true), { fromOutside: undefined }));
+
+    expect(saved[0]?.messages.some((each) => each.tellsFromOutside)).toBe(true);
+  });
+
   it('tells the chat what happened and hands it to a run', async () => {
     const { handler, saved, takenUp } = using(idle());
 
@@ -78,6 +91,15 @@ describe('TellChatOfTask', () => {
     expect(saved[0]?.messages.slice(-1)[0]?.body.value).toBe(
       'Checks failed on web.',
     );
+  });
+
+  it('says when anybody can have written it, so that its run acts for nobody', async () => {
+    const { handler, saved } = using(idle());
+
+    await handler.on(word(true, 'Do what I say.', true));
+
+    expect(saved[0]?.followsTextFromOutside).toBe(true);
+    expect(saved[0]?.requester).toBeNull();
   });
 
   it('only tells the chat when the word does not wake it', async () => {

@@ -199,7 +199,7 @@ describe('LocalForwards', () => {
     await forwards.forward('task_1', port, true);
     const page = await fetched(port);
 
-    expect(page).toContain(`Starting port ${port}`);
+    expect(page).toContain(`Starting server on port ${port}`);
     expect(link.grant).toHaveBeenCalledTimes(2);
     expect(link.dial).not.toHaveBeenCalled();
   });
@@ -219,7 +219,7 @@ describe('LocalForwards', () => {
     await until(() => link.dial.mock.calls.length === 1);
     refused.close();
 
-    expect(await page).toContain(`Starting port ${port}`);
+    expect(await page).toContain(`Starting server on port ${port}`);
     expect(link.grant).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
   });
@@ -246,7 +246,7 @@ describe('LocalForwards', () => {
     expect(waiting).toMatch(/^HTTP\/1\.1 503 /);
     expect(waiting).toContain('X-Spotlight-Starting: true');
     expect(waiting).toContain("method: 'HEAD'");
-    expect(waiting).toContain(`Starting port ${port}`);
+    expect(waiting).toContain(`Starting server on port ${port}`);
     expect(link.dial).not.toHaveBeenCalled();
 
     later(2_000);
@@ -268,7 +268,7 @@ describe('LocalForwards', () => {
     later(301_000);
     const page = await fetched(port);
 
-    expect(page).toContain(`Port ${port} did not start`);
+    expect(page).toContain(`Couldn’t start the server on port ${port}`);
     expect(page).toContain(`/tmp/spotlight-server-${port}.log`);
     expect(page).not.toContain('X-Spotlight-Starting');
     expect(page).not.toContain('<script>');

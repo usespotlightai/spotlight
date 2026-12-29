@@ -53,6 +53,32 @@ const deliveredAgain = async (taskId: string): Promise<void> => {
   await flow.delivered();
 };
 
+/** Runs `work` while each event reaches `subscriber` three seconds late. */
+const withLate = async (
+  subscriber: string,
+  work: () => Promise<void>,
+): Promise<void> => {
+  await flow.db.execute(sql`
+    create or replace function late_event() returns trigger language plpgsql as $$
+    begin
+      if new.subscriber = tg_argv[0] then
+        new.due_at := now() + interval '3 seconds';
+      end if;
+      return new;
+    end $$`);
+  await flow.db.execute(
+    sql.raw(
+      `create trigger late_event before insert on event_delivery for each row execute function late_event('${subscriber}')`,
+    ),
+  );
+
+  try {
+    await work();
+  } finally {
+    await flow.db.execute(sql`drop trigger late_event on event_delivery`);
+  }
+};
+
 beforeAll(async () => {
   flow = new StackFlow(`owner-${randomUUID().slice(0, 8)}`, {
     api: await gitRepository(API),
@@ -198,6 +224,104 @@ describe('a change stack held while its task works', () => {
     ).toEqual(stacks.map((each) => each.id).sort());
   }, 60_000);
 
+  describe('and shares its change with one that a session drafts', () => {
+    const isDue = async (taskId: string): Promise<void> => {
+      for (let each = 0; each < 3; each += 1) {
+        await flow.waitedOut(taskId);
+        await flow.workedOnce();
+      }
+    };
+    const statesWanted = async (taskId: string): Promise<boolean> =>
+      (await flow.stored(taskId)).filter((each) => !each.held).length === 2;
+    const allReady = async (taskId: string): Promise<void> => {
+      await flow.until(async () => {
+        await flow.waitedOut(taskId);
+        return (await statesOf(taskId)).every((each) => each.state === 'ready');
+      });
+    };
+    const draftsOf = async (taskId: string): Promise<string[][]> =>
+      Promise.all(
+        (await flow.stored(taskId)).map((each) => draftKeysOf(each.id)),
+      );
+
+    /** A person opens the first stack while the agent works, and a second one of the same change follows. */
+    const openedWhileWorking = async (pace: number): Promise<string> => {
+      const change = await changed(pace);
+      let runs = 0;
+      flow.does({
+        changes: async () => {
+          runs += 1;
+          return { api: change };
+        },
+        handedOver: async () => {
+          if (runs === 1) {
+            await flow.page(taskId);
+            await flow.told(taskId, 'Go on.');
+          }
+        },
+        keeps: () => true,
+      });
+      const before = flow.kept.length;
+      const taskId = await flow.startedTask();
+
+      await flow.until(
+        async () =>
+          (await statesWanted(taskId)) && flow.kept.length === before + 1,
+      );
+      await isDue(taskId);
+
+      return taskId;
+    };
+
+    it('takes the layers of that one, and orders no session', async () => {
+      const taskId = await openedWhileWorking(14);
+      expect(await draftsOf(taskId)).toEqual([['draft:1'], []]);
+
+      await present(itemAt(flow.kept, flow.kept.length - 1)).finish();
+      await allReady(taskId);
+
+      expect(await draftsOf(taskId)).toEqual([['draft:1'], []]);
+    }, 60_000);
+
+    it('is drafted itself when that session gives nothing', async () => {
+      const taskId = await openedWhileWorking(15);
+      flow.does({ submissions: () => [] });
+      await present(itemAt(flow.kept, flow.kept.length - 1)).finish();
+      flow.does({});
+      await allReady(taskId);
+
+      const [, second] = await draftsOf(taskId);
+      expect(second).toEqual(['draft:1']);
+    }, 60_000);
+
+    it('takes the layers of the newest one when a person opens it, and leaves that one at work', async () => {
+      const change = await changed(16);
+      let runs = 0;
+      flow.does({
+        changes: async () => {
+          runs += 1;
+          return { api: change };
+        },
+        next: () => (runs === 1 ? 'polish' : 'review'),
+        keeps: () => true,
+      });
+      const before = flow.kept.length;
+      const taskId = await flow.startedTask();
+      await flow.until(async () => flow.kept.length === before + 1);
+      const [old] = await flow.stored(taskId);
+      expect(old).toMatchObject({ state: 'generating', held: true });
+
+      await flow.runPage(present(present(old).runId));
+      expect(await statesWanted(taskId)).toBe(true);
+      await isDue(taskId);
+      expect(await draftsOf(taskId)).toEqual([[], ['draft:1']]);
+
+      await present(itemAt(flow.kept, flow.kept.length - 1)).finish();
+      await allReady(taskId);
+      expect(await draftsOf(taskId)).toEqual([[], ['draft:1']]);
+    }, 60_000);
+  });
+
   it('is not drafted, checked or redrafted again when every event of its task arrives a second time', async () => {
     const change = await changed(9);
     flow.does({ changes: async () => ({ api: change }) });
@@ -219,33 +343,44 @@ describe('a change stack held while its task works', () => {
     expect(flow.commentsOn(url)).toHaveLength(1);
   }, 60_000);
 
-  it.each(['on-held', 'on-turn-awaited'])(
-    'is drafted when the event it hears of %s arrives late, after the others',
-    async (late) => {
-      const change = await changed(late === 'on-held' ? 10 : 11);
-      await flow.db.execute(sql`
-        create or replace function late_event() returns trigger language plpgsql as $$
-        begin
-          if new.subscriber = 'change-review.draft-settled-stacks-' || tg_argv[0] then
-            new.due_at := now() + interval '3 seconds';
-          end if;
-          return new;
-        end $$`);
-      await flow.db.execute(
-        sql.raw(
-          `create trigger late_event before insert on event_delivery for each row execute function late_event('${late}')`,
-        ),
-      );
+  it('waits for the newest change while the run of the next station is not ordered yet', async () => {
+    const changes = [await changed(12), await changed(13)];
 
-      try {
+    await withLate('work.order-task-run', async () => {
+      flow.does({
+        changes: async () => ({ api: present(changes.shift()) }),
+        next: () => (changes.length > 0 ? 'polish' : 'review'),
+      });
+      const taskId = await flow.startedTask();
+
+      await flow.until(async () => {
+        const states = await statesOf(taskId);
+        return states.length === 2 && states[1]?.state === 'ready';
+      });
+      await flow.delivered();
+
+      const [old, newest] = await flow.stored(taskId);
+      expect(old).toMatchObject({ state: 'generating', held: true });
+      expect(await draftKeysOf(present(old).id)).toEqual([]);
+      expect(await draftKeysOf(present(newest).id)).toEqual(['draft:1']);
+    });
+  }, 60_000);
+
+  it.each([
+    ['change-review.draft-settled-stacks-on-held', 10],
+    ['change-review.draft-settled-stacks-on-turn-awaited', 11],
+  ])(
+    'is drafted when the event that %s hears of arrives late, after the others',
+    async (subscriber, pace) => {
+      const change = await changed(pace);
+
+      await withLate(subscriber, async () => {
         flow.does({ changes: async () => ({ api: change }) });
         const taskId = await flow.startedTask();
         const [stack] = await flow.checkedStacks(taskId, 1);
 
         expect(await draftKeysOf(present(stack).id)).toEqual(['draft:1']);
-      } finally {
-        await flow.db.execute(sql`drop trigger late_event on event_delivery`);
-      }
+      });
     },
     60_000,
   );

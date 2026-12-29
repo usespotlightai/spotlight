@@ -73,7 +73,7 @@ export class OutsideChanges implements PendingJobsPort {
   ) {}
 
   // A change Spotlight did not hear as it happened, and the end of a wait, are caught at the next sweep.
-  async processDue(): Promise<void> {
+  async processDue(stopping?: AbortSignal): Promise<void> {
     const now = this.clock.now();
 
     if (
@@ -86,6 +86,10 @@ export class OutsideChanges implements PendingJobsPort {
     this.#sweptAt = now;
 
     for (const line of await this.lines.all()) {
+      if (stopping?.aborted) {
+        return;
+      }
+
       try {
         await this.lineChanged(line.id);
       } catch (error) {

@@ -16,6 +16,7 @@ import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form'
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -428,18 +429,33 @@ describe('InboxRequest', () => {
     const attending = (
       change: Partial<Omit<InboxRequestVisibility, 'team'>>,
       team: TeamStanding = MEMBER,
+      actors: TeamActors = TeamActors.of([ADA, BEA]),
     ) =>
       InboxRequest.visibleTo({
         form: 'memories',
         viewer: BEA,
         assignee: null,
         team,
+        actors,
         ...change,
       });
 
     it('is the task’s assignee, and nobody else, while the task has one', () => {
-      expect(attending({ viewer: ADA, assignee: ADA }, OUTSIDE)).toBe(true);
+      expect(attending({ viewer: ADA, assignee: ADA })).toBe(true);
       expect(attending({ viewer: BEA, assignee: ADA })).toBe(false);
+    });
+
+    it('is anyone who sees the task’s team while its assignee cannot act on the team', () => {
+      const without = TeamActors.of([BEA]);
+
+      expect(attending({ assignee: ADA }, MEMBER, without)).toBe(true);
+      expect(attending({ assignee: ADA }, SEES, without)).toBe(true);
+      expect(attending({ viewer: ADA, assignee: ADA }, SEES, without)).toBe(
+        true,
+      );
+      expect(attending({ viewer: ADA, assignee: ADA }, OUTSIDE, without)).toBe(
+        false,
+      );
     });
 
     it('is anyone who sees the task’s team while nobody is assigned, whether or not they read the team’s insights', () => {
@@ -465,16 +481,31 @@ describe('InboxRequest', () => {
   });
 
   describe('how it reaches a person', () => {
-    const seen = (assignee: UserId | null, team: TeamStanding) =>
+    const seen = (
+      assignee: UserId | null,
+      team: TeamStanding,
+      actors: TeamActors = TeamActors.of([ADA, BEA]),
+    ) =>
       InboxRequest.standingOf({
         form: 'memories',
         viewer: ADA,
         assignee,
         team,
+        actors,
       });
 
     it('reaches its assignee as the assignee', () => {
-      expect(seen(ADA, SEES)).toBe('assignee');
+      expect(seen(ADA, MEMBER)).toBe('assignee');
+      expect(seen(ADA, ADMIN)).toBe('assignee');
+    });
+
+    it('reaches a member of the team while its assignee cannot act on the team', () => {
+      expect(seen(BEA, MEMBER, TeamActors.of([ADA]))).toBe('team');
+      expect(seen(BEA, ADMIN, TeamActors.of([ADA]))).toBeNull();
+    });
+
+    it('does not reach an assignee who can no longer act on the team', () => {
+      expect(seen(ADA, SEES, TeamActors.of([BEA]))).toBeNull();
     });
 
     it('reaches a member of the team while nobody is the assignee', () => {
@@ -496,6 +527,7 @@ describe('InboxRequest', () => {
           viewer: ADA,
           assignee: null,
           team,
+          actors: TeamActors.of([ADA]),
         });
 
       expect(alerted(MEMBER)).toBe('team');

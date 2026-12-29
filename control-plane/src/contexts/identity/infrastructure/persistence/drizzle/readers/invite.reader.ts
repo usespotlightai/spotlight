@@ -5,20 +5,14 @@ import type {
 } from '@identity/application/ports/invite-reader.port';
 import type { TeamRef } from '@identity/application/read-models/team-ref';
 import { WorkspaceInvite } from '@identity/domain/aggregates/workspace-invite.aggregate';
-import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
-import {
-  type InviteStatus,
-  isWaiting,
-} from '@identity/domain/lifecycles/workspace-invite.lifecycle';
+import { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import { invitable } from '@identity/domain/value-objects/invite-spec.vo';
-import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
 import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
 import {
   team,
   workspace,
   workspaceInvite,
   workspaceInviteTeam,
-  workspaceMember,
 } from '@identity/infrastructure/persistence/drizzle/schemas/workspace.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -27,50 +21,13 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-
-const sender = {
-  senderRole: workspaceMember.role,
-  senderSuspendedAt: workspaceMember.suspendedAt,
-};
-
-const isSender = and(
-  eq(workspaceMember.workspaceId, workspaceInvite.workspaceId),
-  eq(workspaceMember.userId, workspaceInvite.invitedById),
-);
-
-const statusOf = (
-  row: {
-    readonly acceptedAt: Date | null;
-    readonly revokedAt: Date | null;
-    readonly expiresAt: Date;
-    readonly senderRole: string | null;
-    readonly senderSuspendedAt: Date | null;
-  },
-  now: Date,
-): InviteStatus =>
-  WorkspaceInvite.statusOf(
-    {
-      acceptedAt: row.acceptedAt,
-      revokedAt: row.revokedAt,
-      expiresAt: row.expiresAt,
-      senderIsAdmin: Workspace.isAdministrator(
-        nonEmpty(row.senderRole)
-          ? {
-              role: WorkspaceRole.of(row.senderRole),
-              suspendedAt: row.senderSuspendedAt,
-            }
-          : null,
-      ),
-    },
-    now,
-  );
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleInviteReader implements InviteReaderPort {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
 
-  async waitingInWorkspace(
+  async pendingInWorkspace(
     workspaceId: WorkspaceId,
     now: Date,
   ): Promise<readonly InviteSummary[]> {
@@ -86,22 +43,18 @@ export class DrizzleInviteReader implements InviteReaderPort {
         acceptedAt: workspaceInvite.acceptedAt,
         revokedAt: workspaceInvite.revokedAt,
         expiresAt: workspaceInvite.expiresAt,
-        ...sender,
       })
       .from(workspaceInvite)
       .leftJoin(user, eq(user.id, workspaceInvite.invitedById))
-      .leftJoin(workspaceMember, isSender)
       .where(eq(workspaceInvite.workspaceId, workspaceId.value))
       .orderBy(desc(workspaceInvite.invitedAt));
-    const waiting = rows.flatMap((row) => {
-      const status = statusOf(row, now);
+    const pending = rows.filter(
+      (row) => WorkspaceInvite.statusOf(row, now) === 'pending',
+    );
 
-      return isWaiting(status) ? [{ ...row, status }] : [];
-    });
+    const teams = await this.teamsOf(pending.map((row) => row.id));
 
-    const teams = await this.teamsOf(waiting.map((row) => row.id));
-
-    return waiting.map((row) => ({
+    return pending.map((row) => ({
       id: row.id,
       email: row.email,
       role: invitable(row.role),
@@ -116,7 +69,6 @@ export class DrizzleInviteReader implements InviteReaderPort {
           : null,
       invitedAt: row.invitedAt,
       expiresAt: row.expiresAt,
-      status: row.status,
     }));
   }
 
@@ -132,12 +84,10 @@ export class DrizzleInviteReader implements InviteReaderPort {
           acceptedAt: workspaceInvite.acceptedAt,
           revokedAt: workspaceInvite.revokedAt,
           expiresAt: workspaceInvite.expiresAt,
-          ...sender,
         })
         .from(workspaceInvite)
         .innerJoin(workspace, eq(workspace.id, workspaceInvite.workspaceId))
         .leftJoin(user, eq(user.id, workspaceInvite.invitedById))
-        .leftJoin(workspaceMember, isSender)
         .where(eq(workspaceInvite.tokenHash, hash.value))
         .limit(1),
     );
@@ -149,12 +99,12 @@ export class DrizzleInviteReader implements InviteReaderPort {
     const teams = await this.teamsOf([found.id]);
 
     return {
-      email: found.email,
+      email: EmailAddress.of(found.email),
       workspaceName: found.workspaceName,
       invitedBy: found.invitedBy,
       role: invitable(found.role),
       teamNames: (teams.get(found.id) ?? []).map((each) => each.name),
-      status: statusOf(found, now),
+      status: WorkspaceInvite.statusOf(found, now),
     };
   }
 

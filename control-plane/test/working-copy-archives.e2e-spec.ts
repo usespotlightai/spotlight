@@ -27,7 +27,9 @@ import { DrizzleGoneArchiveHolders } from '@runs/infrastructure/persistence/driz
 import { DrizzleSnapshotRemovals } from '@runs/infrastructure/persistence/drizzle/ledgers/snapshot-removals.ledger';
 import { DrizzleArchiveReferences } from '@runs/infrastructure/persistence/drizzle/readers/archive-references.reader';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import {
@@ -37,6 +39,8 @@ import {
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -75,7 +79,7 @@ beforeAll(async () => {
   });
   references = new DrizzleArchiveReferences(new DrizzleContext(db));
   holders = new ArchiveHolders();
-  holders.register(new DrizzleWorkArchiveHolders(db));
+  holders.register(new DrizzleWorkArchiveHolders(new DrizzleContext(db)));
   goneHolders = new DrizzleGoneArchiveHolders(new DrizzleContext(db));
 
   const lineId = randomUUID();
@@ -181,11 +185,12 @@ const deletedHolder = async (
 const archived = async (
   key: WorkingCopyKey,
   times: { grantedAt: Date; completedAt?: Date; store?: string },
+  workspaceId = 'ws_1',
 ): Promise<WorkingCopyArchive> => {
-  const grantee = await aRunOf(db, { id: randomUUID(), workspaceId: 'ws_1' });
+  const grantee = await aRunOf(db, { id: randomUUID(), workspaceId });
   const granted = WorkingCopyArchive.grant({
     id: WorkingCopyArchiveId.of(randomUUID()),
-    workspaceId: WorkspaceId.of('ws_1'),
+    workspaceId: WorkspaceId.of(workspaceId),
     workingCopyKey: key,
     held: true,
     grantee: ArchiveGrantee.run(RunId.of(grantee)),
@@ -225,6 +230,7 @@ const factsNow = async () => {
       {
         holder: held.get(each.workingCopyKey.value) ?? null,
         supersededAt: each.supersededAt,
+        olderStored: each.olderStored,
         lastStartedFromAt: each.lastStartedFromAt,
         pinned: each.pinned,
       },
@@ -285,6 +291,7 @@ describe('storing working copy archives', () => {
       completed.remove(NOW, {
         holder: null,
         supersededAt: null,
+        olderStored: false,
         lastStartedFromAt: null,
         pinned: false,
       }),
@@ -446,6 +453,7 @@ describe('storing working copy archives', () => {
     expect(due.get(ofADeletedTask.id.value)).toEqual({
       holder: null,
       supersededAt: null,
+      olderStored: false,
       lastStartedFromAt: ago(DAY),
       pinned: false,
     });
@@ -533,6 +541,124 @@ describe('storing working copy archives', () => {
     expect(removedFromStore).toContain(finished.id.value);
     expect(await archives.find(reopened.id)).not.toBeNull();
     expect(removedFromStore).not.toContain(reopened.id.value);
+  });
+
+  it('keeps the archive of a task opened again while the removal waits for the lock', async () => {
+    const context = new DrizzleContext(db);
+    const locks = new DrizzleArchiveReferenceLocks(context);
+    const taskId = await aTask({
+      finishedAt: ago(9 * DAY),
+      updatedAt: ago(9 * DAY),
+    });
+    const archive = await archived(forTask(taskId), {
+      grantedAt: ago(10 * DAY),
+      completedAt: ago(10 * DAY),
+    });
+    let startsWaiting = (): void => {};
+    const waits = new Promise<void>((resolve) => {
+      startsWaiting = resolve;
+    });
+    const failures: unknown[] = [];
+    const inTheTransaction: boolean[] = [];
+    const ownHolders = new ArchiveHolders();
+    const work = new DrizzleWorkArchiveHolders(context);
+    ownHolders.register({
+      owner: work.owner,
+      heldOf: async (names) => {
+        inTheTransaction.push(context.transacting);
+
+        return work.heldOf(names);
+      },
+    });
+    const removal = new RemoveReleasedArchives(
+      {
+        due: async () => ({
+          due: [present(await references.of(archive.id))],
+          next: null,
+        }),
+        of: (id) => references.of(id),
+      },
+      {
+        referencing: (workspace, each) => locks.referencing(workspace, each),
+        removing: (workspace, each) => {
+          startsWaiting();
+
+          return locks.removing(workspace, each);
+        },
+      },
+      ownHolders,
+      archives,
+      partial<WorkingCopyArchiveStorePort>({}),
+      partial<SnapshotRemovalsPort>({}),
+      { now: () => NOW, sleep: async () => {} },
+      partial<LoggerPort>({
+        error: (fields) => failures.push(fields),
+      }),
+    );
+
+    const { pass } = await new DrizzleArchiveReferenceLocks(
+      new DrizzleContext(db),
+    ).referencing(archive.workspaceId, async () => {
+      const removing = removal.processDue();
+      await waits;
+      await db
+        .update(schema.task)
+        .set({ finishedAt: null, workingCopyReleasedAt: null })
+        .where(eq(schema.task.id, taskId));
+
+      return { pass: removing };
+    });
+    await pass;
+
+    expect(await archives.find(archive.id)).not.toBeNull();
+    expect(inTheTransaction).toEqual([true]);
+    expect(failures).toEqual([]);
+  });
+
+  it('reads the task on the connection of the removal, so that it needs no second one', async () => {
+    const archive = await archived(
+      forTask(
+        await aTask({ finishedAt: ago(9 * DAY), updatedAt: ago(9 * DAY) }),
+      ),
+      { grantedAt: ago(10 * DAY), completedAt: ago(10 * DAY) },
+    );
+    const only = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+
+    try {
+      const context = new DrizzleContext(drizzle({ client: only }));
+      const ownReferences = new DrizzleArchiveReferences(context);
+      const ownHolders = new ArchiveHolders();
+      ownHolders.register(new DrizzleWorkArchiveHolders(context));
+      const failures: unknown[] = [];
+
+      await new RemoveReleasedArchives(
+        {
+          due: async () => ({
+            due: [present(await ownReferences.of(archive.id))],
+            next: null,
+          }),
+          of: (id) => ownReferences.of(id),
+        },
+        new DrizzleArchiveReferenceLocks(context),
+        ownHolders,
+        new DrizzleWorkingCopyArchiveRepository(context, {
+          dispatch: async () => {},
+        }),
+        partial<WorkingCopyArchiveStorePort>({ remove: async () => {} }),
+        new DrizzleSnapshotRemovals(context),
+        { now: () => NOW, sleep: async () => {} },
+        partial<LoggerPort>({ error: (fields) => failures.push(fields) }),
+      ).processDue();
+
+      expect(failures).toEqual([]);
+    } finally {
+      await only.end();
+    }
+    expect(await archives.find(archive.id)).toBeNull();
   });
 
   describe('removing the snapshot of an archive kept in a store of the hosts', () => {
@@ -689,6 +815,12 @@ describe('finding the archives due for removal', () => {
   const COMPLETED = [ago(2 * HOUR), ago(7 * DAY), ago(40 * DAY)];
   const SUPERSEDED = [null, ago(HOUR), ago(10 * MINUTE)];
   const STARTED_FROM = [null, ago(5 * DAY), ago(30 * DAY)];
+  // Another archive of the same work, older than each of COMPLETED.
+  const OLDER = [
+    null,
+    { grantedAt: ago(50 * DAY), completedAt: ago(50 * DAY) },
+    { grantedAt: ago(50 * DAY) },
+  ];
   const GRANTED_INCOMPLETE = [ago(DAY), ago(DAY - MINUTE), ago(HOUR)];
 
   // Every archive in the table, with the facts of each read apart from the query under test.
@@ -706,6 +838,7 @@ describe('finding the archives due for removal', () => {
       const facts: ArchiveFacts = {
         holder: held.get(reference.workingCopyKey.value) ?? null,
         supersededAt: reference.supersededAt,
+        olderStored: reference.olderStored,
         lastStartedFromAt: reference.lastStartedFromAt,
         pinned: reference.pinned,
       };
@@ -751,31 +884,42 @@ describe('finding the archives due for removal', () => {
         for (const supersededAt of SUPERSEDED) {
           for (const startedFrom of STARTED_FROM) {
             for (const pinned of [false, true]) {
-              const key = await holder();
-              const archive = await archived(key, {
-                grantedAt: completedAt,
-                completedAt,
-              });
+              for (const older of OLDER) {
+                // What a run started from or a set pins stays for that alone; the older one matters only without them.
+                if (older && (pinned || startedFrom === STARTED_FROM[1])) {
+                  continue;
+                }
 
-              if (supersededAt) {
-                await archived(key, {
+                const key = await holder();
+                const archive = await archived(key, {
                   grantedAt: completedAt,
-                  completedAt: supersededAt,
+                  completedAt,
                 });
-              }
 
-              if (startedFrom) {
-                await startedFromAt(archive, startedFrom);
-              }
+                if (older) {
+                  await archived(key, older);
+                }
 
-              if (pinned) {
-                await pin(archive);
-              }
+                if (supersededAt) {
+                  await archived(key, {
+                    grantedAt: completedAt,
+                    completedAt: supersededAt,
+                  });
+                }
 
-              classes.set(
-                `${holderName}, completed ${completedAt.toISOString()}, superseded ${supersededAt?.toISOString()}, started from ${startedFrom?.toISOString()}, pinned ${pinned}`,
-                archive,
-              );
+                if (startedFrom) {
+                  await startedFromAt(archive, startedFrom);
+                }
+
+                if (pinned) {
+                  await pin(archive);
+                }
+
+                classes.set(
+                  `${holderName}, completed ${completedAt.toISOString()}, superseded ${supersededAt?.toISOString()}, started from ${startedFrom?.toISOString()}, pinned ${pinned}, older ${older ? (older.completedAt?.toISOString() ?? 'incomplete') : 'none'}`,
+                  archive,
+                );
+              }
             }
           }
         }
@@ -800,20 +944,77 @@ describe('finding the archives due for removal', () => {
     const at = (ms: number | null) =>
       ms === null ? undefined : ago(ms).toISOString();
     for (const name of [
-      `a deleted task, completed ${at(2 * HOUR)}, superseded undefined, started from ${at(5 * DAY)}, pinned true`,
-      `an open chat, completed ${at(2 * HOUR)}, superseded ${at(HOUR)}, started from undefined, pinned false`,
-      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from ${at(30 * DAY)}, pinned false`,
+      `a deleted task, completed ${at(2 * HOUR)}, superseded undefined, started from ${at(5 * DAY)}, pinned true, older none`,
+      `an open chat, completed ${at(2 * HOUR)}, superseded ${at(HOUR)}, started from undefined, pinned false, older none`,
+      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from ${at(30 * DAY)}, pinned false, older none`,
+      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from undefined, pinned false, older incomplete`,
       `an open task, granted ${at(DAY)}, incomplete`,
     ]) {
       expect(removable.has(present(classes.get(name)).id.value), name).toBe(
         true,
       );
     }
+    expect(
+      removable.has(
+        present(
+          classes.get(
+            `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from undefined, pinned false, older ${at(50 * DAY)}`,
+          ),
+        ).id.value,
+      ),
+    ).toBe(false);
     expect(missed).toEqual([]);
     expect([...removable].filter((id) => !due.includes(id))).toEqual([]);
     expect(new Set(due).size).toBe(due.length);
     expect(due.length).toBeLessThan(total * 0.75);
   }, 300_000);
+
+  it.each([
+    ['in Spotlight’s storage', undefined],
+    ['in a store of the hosts', 's3://team-a'],
+  ])(
+    'keeps the newest archive %s of a finished task while an older one of its own workspace is stored',
+    async (_place, store) => {
+      const key = forTask(
+        await aTask({ finishedAt: ago(40 * DAY), updatedAt: ago(40 * DAY) }),
+      );
+      const at = (completedAt: Date) => ({
+        grantedAt: completedAt,
+        completedAt,
+        ...(nonEmpty(store) ? { store } : {}),
+      });
+      const older = await archived(key, at(ago(42 * DAY)));
+      const newest = await archived(key, at(ago(41 * DAY)));
+      const elsewhere = await archived(key, at(ago(41.5 * DAY)), 'ws_2');
+      await archived(key, { grantedAt: ago(43 * DAY) });
+      await startedFromAt(older, ago(5 * DAY));
+
+      expect((await references.of(newest.id))?.olderStored).toBe(true);
+      expect((await references.of(older.id))?.olderStored).toBe(false);
+      // Neither the archives of another workspace nor an upload that never finished count.
+      expect((await references.of(elsewhere.id))?.olderStored).toBe(false);
+      expect((await references.of(elsewhere.id))?.supersededAt).toBeNull();
+
+      const whileOlder = await everyDue(500);
+
+      expect(whileOlder).not.toContain(newest.id.value);
+      expect(whileOlder).not.toContain(older.id.value);
+      expect(whileOlder).toContain(elsewhere.id.value);
+
+      await archives.save(
+        present(await archives.find(older.id)).remove(NOW, {
+          holder: null,
+          supersededAt: null,
+          olderStored: false,
+          lastStartedFromAt: null,
+          pinned: false,
+        }),
+      );
+
+      expect((await references.of(newest.id))?.olderStored).toBe(false);
+      expect(await everyDue(500)).toContain(newest.id.value);
+    },
+  );
 
   it('leaves out an archive no rule lets go of yet', async () => {
     const carryingOn = await archived(forTask(await aTask()), {

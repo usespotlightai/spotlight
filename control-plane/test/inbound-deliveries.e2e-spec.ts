@@ -11,6 +11,7 @@ import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-fai
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { DeliveryWorker } from '@integrations/presentation/workers/delivery-worker';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -92,9 +93,11 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
   };
 
   beforeAll(async () => {
-    app = await openApp(undefined, {
-      env: { GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET },
-    });
+    // The app's own worker would read a delivery before the test has made it one that cannot be read.
+    app = await openApp(
+      (module) => module.overrideProvider(DeliveryWorker).useValue({}),
+      { env: { GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET } },
+    );
     deliveries = app.get<InboundDeliveryRepository>(INBOUND_DELIVERIES);
     db = app.get<DrizzleDatabase>(DRIZZLE);
   });

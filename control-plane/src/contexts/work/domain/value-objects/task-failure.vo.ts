@@ -14,12 +14,24 @@ const UNFINISHED: readonly string[] = [
   'timed-out',
 ] satisfies readonly RunFailureCode[];
 
-const kindOf = (source: TaskFailureSource, code: string): string =>
+const kindOf = (source: string, code: string): string =>
   source === RUN && UNFINISHED.includes(code) ? 'unfinished' : code;
 
 const isSource = (source: string): source is TaskFailureSource =>
   source === RUN ||
   (source.startsWith(HOOK) && !blank(source.slice(HOOK.length)));
+
+interface Raised {
+  readonly source: string;
+  readonly code: string;
+}
+
+export const isSameFailure = (one: Raised, other: Raised): boolean =>
+  one.source === other.source &&
+  kindOf(one.source, one.code) === kindOf(other.source, other.code);
+
+export const isOfAHook = ({ source }: Raised): boolean =>
+  source.startsWith(HOOK);
 
 export class TaskFailure {
   private constructor(
@@ -48,6 +60,11 @@ export class TaskFailure {
     return new TaskFailure(source, code, 1);
   }
 
+  /** The hook that reported it. Null where a run failed. */
+  get hook(): string | null {
+    return isOfAHook(this) ? this.source.slice(HOOK.length) : null;
+  }
+
   static rehydrate(input: {
     source: string;
     code: string;
@@ -71,10 +88,7 @@ export class TaskFailure {
   }
 
   sameAs(other: TaskFailure): boolean {
-    return (
-      this.source === other.source &&
-      kindOf(this.source, this.code) === kindOf(other.source, other.code)
-    );
+    return isSameFailure(this, other);
   }
 
   again(): TaskFailure {

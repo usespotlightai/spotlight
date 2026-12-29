@@ -566,6 +566,7 @@ describe('a line, created through the resource API (e2e)', () => {
         currency: 'eur',
         period: '36h',
         cooldown: '1d',
+        keep: ['model'],
       },
       stations: DELIVERY.stations.map((each, place) =>
         place === 1
@@ -608,6 +609,7 @@ describe('a line, created through the resource API (e2e)', () => {
       catastropheMargin: 0.25,
       gateTasks: 6,
       gateWaitDays: 21,
+      keep: ['model'],
     });
     expect(made.body.definition.stations[1].search).toEqual({
       enabled: false,
@@ -630,6 +632,7 @@ describe('a line, created through the resource API (e2e)', () => {
       catastropheMargin: 0.25,
       gateTasks: 6,
       gateWaitDays: 21,
+      keep: ['model'],
     });
     expect(line?.stations[0]?.search).toBeNull();
     expect(line?.stations[1]?.search).toEqual({
@@ -645,6 +648,7 @@ describe('a line, created through the resource API (e2e)', () => {
       catastropheMargin: 0.25,
       gateTasks: 6,
       gateWaitDays: 21,
+      keep: ['model'],
       agent: { harness: 'claude-code', model: null, effort: 'high' },
       iterations: 4,
       repeats: null,

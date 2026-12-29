@@ -134,6 +134,8 @@ export interface TaskPayload {
     readonly station: string;
     readonly attachments: readonly NoticeFileView[];
   };
+  // What a named agent said. Empty for every other event.
+  readonly said: { readonly agent: string; readonly body: string };
 }
 
 interface ProposalView {
@@ -145,7 +147,11 @@ interface ProposalView {
 
 export interface ChatPayload {
   readonly kind: 'chat';
-  readonly chat: { readonly marks: Readonly<Record<string, string>> };
+  readonly chat: {
+    readonly marks: Readonly<Record<string, string>>;
+    // The named agent that speaks.
+    readonly agent: { readonly id: string; readonly name: string } | null;
+  };
   readonly reply: {
     readonly body: string;
     readonly link: string | null;
@@ -198,6 +204,8 @@ export type RefreshResult =
       readonly tokenUrl: string;
     }
   | { readonly kind: 'failed' }
+  // There is none that may be used at the addresses of the integration now.
+  | { readonly kind: 'no-client' }
   | { readonly kind: 'other-client' }
   | { readonly kind: 'other-token-url' }
   // The server that the owner agreed to names another token address now, and the agreed one did not refresh the token. The answer can be wrong, so the owner is asked only once the token is over.
@@ -271,6 +279,13 @@ export interface IntegrationRuntimePort {
     definitions: readonly DefinedIntegration[],
     tool: ToolName,
     task: TaskView,
+  ): Promise<ResolvedTool | null>;
+
+  // For an agent that works on no task. A default that a tool takes from its task is left out.
+  toolWithoutTask(
+    definitions: readonly DefinedIntegration[],
+    tool: ToolName,
+    teamId: TeamId,
   ): Promise<ResolvedTool | null>;
 
   lookupTool(

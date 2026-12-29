@@ -5,14 +5,14 @@
   "addHostSteps": {
     "machineTitleForPool": "Add the machine to the {{key}} pool",
     "poolTitle": "Create a pool",
-    "poolDescription": "Pool: hosts that share one token. The name is permanent.",
-    "poolsLoading": "Loading the pools",
+    "poolDescription": "Hosts in a pool share a token. You can’t rename the pool later.",
+    "poolsLoading": "Loading pools",
     "machineTitle": "Add the machine to the pool",
-    "machineDescription": "Run this command on the machine while Docker or another container runtime is running. When it asks for the pool token, paste the token. The token stays out of your shell history. The command then asks how many sandboxes run at once and which runner image to use. Spotlight shows the pool token only once.",
+    "machineDescription": "Start Docker or another container runtime on the host, then run this command. Copy the pool token now. Spotlight only shows it once. Paste it when prompted to keep it out of your shell history. Then choose the maximum number of concurrent sandboxes and the runner image.",
     "copyCommand": "Copy command",
     "copyPoolToken": "Copy pool token",
     "connectTitle": "Wait for the host to connect",
-    "connectDescription": "The agent image download takes a few minutes. The host appears here when it connects."
+    "connectDescription": "Downloading the agent image takes a few minutes. The host appears here once connected."
   },
   "columns": {
     "name": "Name",
@@ -27,7 +27,7 @@
   "createPoolForm": {
     "nameLabel": "Pool name",
     "create": "Create pool",
-    "nameHint": "Leave it empty to use {{suggestedName}}."
+    "nameHint": "Leave blank to use {{suggestedName}}."
   },
   "hiddenRunTitle": {
     "sampleTitle": "Tidy the retry handling"
@@ -50,11 +50,11 @@
   "noHostsYet": {
     "title": "No hosts yet",
     "addFirstHost": "Add the first host",
-    "descriptionForAdmin": "Add a host to start runs. The host starts a fresh runner for each run.",
+    "descriptionForAdmin": "Add a host to start processing runs. Each run gets a fresh runner.",
     "descriptionForMember": "Only workspace owners and admins can add hosts."
   },
   "poolEgress": {
-    "teamEgressTooltip": "The runs of this pool go out through an egress that your team operates. Runs whose secrets egress injects can run here.",
+    "teamEgressTooltip": "This pool routes traffic through your team’s egress and supports runs that need secret injection.",
     "pushPoolWithEgress": "Push pool with egress"
   },
   "queuedForOfflineHosts": {
@@ -71,14 +71,14 @@
     "onlineSince": "Online since {{onlineSince}}",
     "lastHeartbeat": "Last heartbeat {{lastHeartbeatAt}}",
     "poolRunningCount": "Running {{running}}",
-    "buildsBaseOfLine": "Builds {{baseName}} of {{lineName}}",
+    "buildsBaseOfLine": "Builds {{baseName}} for {{lineName}}",
     "buildsBase": "Builds {{baseName}}",
     "sandboxHint": {
-      "building": "Sandbox builds base {{baseName}}. It takes no runs and stops when the base is made.",
-      "stopping": "Spotlight stops this sandbox. Its slot is free when it stops.",
-      "task": "Sandbox holds this task’s workspace for its next run.",
-      "warmForLine": "Sandbox has {{lineName}}’s repositories set up. It takes the first run of a task on this line.",
-      "warm": "Sandbox has this line’s repositories set up. It takes the first run of a task on this line."
+      "building": "Building base {{baseName}}. This sandbox can’t accept runs and will stop when the build finishes.",
+      "stopping": "Stopping this sandbox frees up its slot once it shuts down.",
+      "task": "This sandbox keeps the task’s workspace ready for the next run.",
+      "warmForLine": "This sandbox has {{lineName}}’s repositories ready for a task’s first run.",
+      "warm": "This sandbox has the line’s repositories ready for a task’s first run."
     },
     "startedAt": "Started {{startedAt}}",
     "idleSince": "Idle since {{idleSince}}",
@@ -98,8 +98,8 @@
     "deleted": "Deleted",
     "pushPool": "Push pool",
     "platformPool": "Spotlight pool",
-    "platformPoolTooltip": "Spotlight adds this pool to each workspace. Spotlight sends work to this pool only when no other pool or host of this workspace fits the work.",
-    "platformEgressTooltip": "The runs of this pool go out through the Spotlight egress. Runs whose secrets egress injects can run here.",
+    "platformPoolTooltip": "Every workspace includes this pool. Spotlight uses it only when no other pool or host in the workspace meets the job requirements.",
+    "platformEgressTooltip": "This pool routes traffic through Spotlight’s egress and supports runs that need secret injection.",
     "starting": "Starting",
     "noRunYet": "No run yet",
     "idleSandbox": "Idle sandbox",
@@ -121,9 +121,9 @@
     "warmSandboxCount_other": "{{count}} warm sandboxes",
     "warmSandboxesForLine_one": "Warm sandbox for {{lineName}}",
     "warmSandboxesForLine_other": "{{count}} warm sandboxes for {{lineName}}",
-    "throughPlatformEgress": "The runs of this pool go out through the Spotlight egress.",
-    "takesNoSecrets": "It takes no runs that use secrets. The operator of this deployment can allow them.",
-    "noPlatformProvisioner": "This deployment has no platform provisioner now, so this pool takes no new work."
+    "throughPlatformEgress": "This pool routes traffic through Spotlight’s egress.",
+    "takesNoSecrets": "Runs that use secrets are disabled for this pool. The deployment operator can enable them.",
+    "noPlatformProvisioner": "This pool can’t accept new work because the deployment has no platform provisioner."
   },
   "runnerChildren": {
     "label": "Runners on {{place}}"
@@ -132,7 +132,7 @@
     "label": "Hosts and push pools"
   },
   "runnerListSkeleton": {
-    "loading": "Loading the hosts"
+    "loading": "Loading hosts"
   },
   "runnerRow": {
     "startedAt": "Started {{startedAt}}"

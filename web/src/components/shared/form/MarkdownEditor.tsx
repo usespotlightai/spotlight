@@ -121,7 +121,7 @@ const SM: EditorThemeClasses = {
   quote: 'my-2 border-border border-l-2 pl-3 text-muted-foreground text-sm',
   table: 'border-collapse text-sm',
   tableCell:
-    'border-[0.5px] border-border px-2 py-1 text-left align-top font-normal',
+    'border-[0.5px] border-border px-2 py-1 text-left align-top font-normal wrap-break-word [word-break:normal]',
   tableCellHeader: 'bg-muted font-medium',
   tableScrollableWrapper: 'my-2 overflow-x-auto',
   text: TEXT,

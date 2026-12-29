@@ -34,7 +34,7 @@ describe('LineRepositories', () => {
 
     it('rejects where several are worked and none is named', () => {
       expect(() => of('acme/api', 'acme/web').opening(null)).toThrow(
-        /Please name one/,
+        /Choose one/,
       );
     });
 
@@ -59,7 +59,7 @@ describe('LineRepositories', () => {
       }
 
       expect(message).not.toContain('--repository');
-      expect(message).toMatch(/Please name one/);
+      expect(message).toMatch(/Choose one/);
     });
   });
 });

@@ -345,7 +345,7 @@ describe('WorkspaceInviting', () => {
 
     await asked(batch, invite(['ada@example.com']));
 
-    expect(save.mock.calls[0]?.[0].statusAt(NOW, workspace())).toBe('pending');
+    expect(save.mock.calls[0]?.[0].statusAt(NOW)).toBe('pending');
   });
 
   it('resends the invite that another first send just created, where that send wrote first, and carries on', async () => {
@@ -433,7 +433,7 @@ describe('WorkspaceInviting', () => {
 
     await expect(
       asked(batch, invite(['ada@example.com', 'grace'])),
-    ).rejects.toThrow(/Email address is not valid/);
+    ).rejects.toThrow(/Invalid email address/);
     expect(send).not.toHaveBeenCalled();
   });
 

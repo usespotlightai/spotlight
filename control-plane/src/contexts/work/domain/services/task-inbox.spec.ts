@@ -262,20 +262,57 @@ describe('TaskInbox kinds', () => {
 
   it('holds an open conversation while the task is on the line, and a closed one for its assignee', () => {
     expect(
-      TaskInbox.holdsConversation({ open: true }, { finished: false }, 'team'),
+      TaskInbox.holdsConversation(
+        { open: true, withAgent: false },
+        { finished: false },
+        'team',
+      ),
     ).toBe(true);
     expect(
-      TaskInbox.holdsConversation({ open: true }, { finished: true }, 'team'),
+      TaskInbox.holdsConversation(
+        { open: true, withAgent: false },
+        { finished: true },
+        'team',
+      ),
     ).toBe(false);
     expect(
       TaskInbox.holdsConversation(
-        { open: false },
+        { open: false, withAgent: false },
         { finished: true },
         'assignee',
       ),
     ).toBe(true);
     expect(
-      TaskInbox.holdsConversation({ open: false }, { finished: false }, 'team'),
+      TaskInbox.holdsConversation(
+        { open: false, withAgent: false },
+        { finished: false },
+        'team',
+      ),
+    ).toBe(false);
+  });
+
+  it('leaves a question with the agent that follows the task, also after its answer', () => {
+    const answered = { kind: 'answered', agent: 'agent_juno' } as const;
+
+    expect(TaskInbox.isWithAgent('agent_juno', true, null)).toBe(true);
+    expect(TaskInbox.isWithAgent('agent_juno', false, answered)).toBe(true);
+    expect(TaskInbox.isWithAgent('agent_milo', false, answered)).toBe(false);
+    expect(TaskInbox.isWithAgent(null, false, answered)).toBe(false);
+    expect(
+      TaskInbox.isWithAgent('agent_juno', false, {
+        kind: 'asked',
+        agent: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('does not ask people yet while an agent can still answer', () => {
+    expect(
+      TaskInbox.holdsConversation(
+        { open: true, withAgent: true },
+        { finished: false },
+        'assignee',
+      ),
     ).toBe(false);
   });
 });
