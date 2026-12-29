@@ -176,7 +176,8 @@ export class CalibrationPausedResponseDto {
   readonly note: string;
 
   @ApiProperty({
-    description: 'When it resumes, as one sentence',
+    description:
+      'When it resumes, after a sentence on the searches that wait for it, if any do',
     example: 'It resumes once the line’s search month has room.',
   })
   readonly todo: string;

@@ -12880,7 +12880,7 @@ export type CalibrationPausedResponseDto = {
    */
   note: string;
   /**
-   * When it resumes, as one sentence
+   * When it resumes, after a sentence on the searches that wait for it, if any do
    */
   todo: string;
   /**

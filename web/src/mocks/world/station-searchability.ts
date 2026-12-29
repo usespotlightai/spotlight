@@ -88,6 +88,29 @@ const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
   station_review: [NO_JUDGE],
 });
 
+type Paused = NonNullable<StationSearchabilityResponseDto['paused']>;
+
+// A calibration that reads more tasks for the station's searches, paused at its ceiling.
+const PAUSED_FOR_SEARCHES: Paused = {
+  replayId: 'replay_calibration_paused',
+  kind: 'ceiling',
+  needed: { amount: 19, currency: 'USD' },
+  note: 'Paused: raise its ceiling to $19.00.',
+  todo: 'Searches at this station wait until this calibration finishes or someone stops it. It resumes once the replay_check ceiling is raised.',
+  raise: {
+    ceiling: 'replay_check',
+    to: { amount: 19, currency: 'USD' },
+    proposed: null,
+    failed: null,
+  },
+};
+
+const paused = perWorld((): Record<string, Paused> => ({}));
+
+export const pauseCalibrationAt = (stationId: string): void => {
+  paused()[stationId] = PAUSED_FOR_SEARCHES;
+};
+
 const reasons = perWorld((kind) => (kind === 'empty' ? {} : seed()));
 
 export const stationSearchabilityOf = (
@@ -108,7 +131,7 @@ export const stationSearchabilityOf = (
     sentBackLack: null,
     raise: null,
     judgeWait: null,
-    paused: null,
+    paused: paused()[stationId] ?? null,
     judge: {
       judgedBy: 'claude-opus-5-5 (high) on profile careful',
       heldBecause: null,
