@@ -127,6 +127,28 @@ describe('RunCharges', () => {
     expect(spends.charges).toEqual([['wake_1', 'reserved', 0.5]]);
   });
 
+  it('charges a run that began before a person overtook it, and the one after it', async () => {
+    const { charges, spends, wakeUps, woken } = begun();
+    const next = RunId.of('run_2');
+
+    await woken();
+
+    const wakeUp = firstOf(wakeUps.stored);
+
+    if (wakeUp) {
+      await charges.overtake(wakeUp.id, RUN, next);
+      await wakeUps.port.save(wakeUp.start(next, NOON));
+    }
+
+    await charges.settle(next, PRICE);
+    await charges.settle(RUN, PRICE);
+
+    expect(spends.charges).toEqual([
+      ['wake_1', 'settled', 0.2],
+      ['run_1', 'settled', 0.2],
+    ]);
+  });
+
   it('waits three hours after the end of the run, and takes a price that comes later still', async () => {
     const endedAt = minutesAfter(240);
     const ended = [runFact(RUN, { started: true, ended: true, endedAt })];

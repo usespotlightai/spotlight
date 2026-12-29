@@ -117,8 +117,10 @@ export class AgentWakeUps {
     return (await this.chats.find(chatId))?.wakeUpOf(runId)?.causes ?? [];
   }
 
-  // A person does not wait behind a run that nobody asked for. One that has begun takes the message instead. The chat
-  // hears of the cancelled run like of any other that ended, and turns to the person then.
+  // A person does not wait behind a run that nobody asked for. One that a runner works on takes the message instead. One
+  // that waits in the queue is cancelled, also when it had begun before, as after a runner that was lost: its wake-up gets
+  // another run after the person's, and the agent is charged for both. The chat hears of the cancelled run like of any
+  // other that ended, and turns to the person then.
   async letPersonGoFirst(chatId: ChatId): Promise<void> {
     const chat = await this.chats.find(chatId);
 

@@ -30,6 +30,8 @@ const under = (dollars: number) => ({
   monthlyCeiling: MonthlyCeiling.of(dollars),
 });
 
+const keys = (spend: AgentSpend) => spend.charges.map((each) => each.key);
+
 const kinds = (spend: AgentSpend) => spend.pullEvents().map((e) => e.kind);
 
 describe('AgentSpend', () => {
@@ -99,6 +101,35 @@ describe('AgentSpend', () => {
     expect(paid.settle('w', priced(20), NOON)).toBe(paid);
     expect(estimate.settle('w', priced(0.2), NOON)).toBe(estimate);
     expect(estimate.settle('w', RunPrice.unknown, NOON)).toBe(estimate);
+  });
+
+  it('charges a run that began and the one that takes its place, and shares the reservation otherwise', () => {
+    const reserved = fresh().reserve('wake', NOON);
+    const first = { wakeUp: 'wake', run: 'run_1', by: 'run_2' };
+    const second = { wakeUp: 'wake', run: 'run_2', by: 'run_3' };
+
+    expect(reserved.overtake(first, false)).toBe(reserved);
+    expect(fresh().overtake(first, true).charges).toEqual([]);
+
+    const both = reserved.overtake(first, true);
+
+    expect(
+      both
+        .settle(both.chargeOf('wake', 'run_2'), priced(4), NOON)
+        .settle('run_1', priced(3), NOON).spent,
+    ).toBe(7);
+
+    const paid = reserved.settle('wake', priced(3), NOON).overtake(first, true);
+    const third = paid.overtake(second, false);
+
+    expect(keys(paid)).toEqual(['wake', 'run_2']);
+    expect(keys(third)).toEqual(['wake', 'run_3']);
+    expect(keys(paid.overtake(second, true))).toEqual([
+      'wake',
+      'run_2',
+      'run_3',
+    ]);
+    expect(kinds(third)).toEqual(['agent-spend.charge-settled']);
   });
 
   it('gives a reservation back when no run began', () => {

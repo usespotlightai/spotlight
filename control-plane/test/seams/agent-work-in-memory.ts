@@ -318,6 +318,8 @@ export class AgentWork {
       this.clock,
     ),
     this.wakeUpStore,
+    this.charges,
+    this.transaction,
     this.clock,
   );
 

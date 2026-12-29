@@ -66,16 +66,35 @@ export class RunCharges implements AgentSpendingPort {
     }
   }
 
+  /** Before another run of the wake-up starts, in the same transaction. */
+  async overtake(wakeUp: WakeUpId, overtaken: RunId, by: RunId): Promise<void> {
+    const run = firstOf(await this.runs.of([overtaken]));
+
+    await this.change(wakeUp.value, (spend) =>
+      spend.overtake(
+        { wakeUp: wakeUp.value, run: overtaken.value, by: by.value },
+        // One that Runs does not know was never enqueued.
+        run?.started ?? false,
+      ),
+    );
+  }
+
   /** The price of a run is known, or known to be unknown. */
   async settle(runId: RunId, price: RunPrice): Promise<void> {
     const wakeUp = await this.wakeUps.ofRun(runId);
     const { began } = await this.lifeOf(runId);
 
     if (began) {
-      await this.price(wakeUp?.id.value ?? runId.value, price);
+      await this.change(wakeUp?.id.value ?? runId.value, (spend, at) =>
+        spend.settle(
+          spend.chargeOf(wakeUp?.id.value ?? runId.value, runId.value),
+          price,
+          at,
+        ),
+      );
     } else if (!wakeUp || wakeUp.isClosed) {
       // Work may still start the wake-up again with another run while it is open.
-      await this.release(wakeUp?.id.value ?? runId.value);
+      await this.release(wakeUp?.id.value ?? runId.value, runId);
     }
   }
 
@@ -84,7 +103,7 @@ export class RunCharges implements AgentSpendingPort {
     const wakeUp = await this.wakeUps.withId(id);
 
     if (wakeUp?.isClosed && (await this.neverBegan(wakeUp.runId))) {
-      await this.release(id.value);
+      await this.release(id.value, wakeUp.runId);
     }
   }
 
@@ -99,7 +118,7 @@ export class RunCharges implements AgentSpendingPort {
     const runId = wakeUp ? wakeUp.runId : RunId.of(key);
 
     if (await this.neverBegan(runId)) {
-      await this.release(key);
+      await this.release(key, runId);
       return;
     }
 
@@ -140,12 +159,10 @@ export class RunCharges implements AgentSpendingPort {
     };
   }
 
-  private price(key: string, price: RunPrice): Promise<void> {
-    return this.change(key, (spend, at) => spend.settle(key, price, at));
-  }
-
-  private release(key: string): Promise<void> {
-    return this.change(key, (spend, at) => spend.release(key, at));
+  private release(key: string, runId: RunId | null): Promise<void> {
+    return this.change(key, (spend, at) =>
+      spend.release(runId ? spend.chargeOf(key, runId.value) : key, at),
+    );
   }
 
   private change(

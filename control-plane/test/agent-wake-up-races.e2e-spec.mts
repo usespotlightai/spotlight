@@ -72,11 +72,18 @@ const SUMMARIES = [20, 40, 60, 140] as const;
 
 const CEILING = 2;
 
+/** What the first run of the wake-up in flight costs, and the one that takes its place, in cents. */
+const FIRST_COSTS = 90;
+
+const SECOND_COSTS = 70;
+
 type Action =
   | { readonly kind: 'wake'; readonly occurrence: number }
   | { readonly kind: 'settle'; readonly summary: number }
   | { readonly kind: 'summarize'; readonly summary: number }
   | { readonly kind: 'give up'; readonly summary: number }
+  | { readonly kind: 'overtake' }
+  | { readonly kind: 'settle first' }
   | { readonly kind: 'end' };
 
 const action: fc.Arbitrary<Action> = fc.oneof(
@@ -108,7 +115,16 @@ const action: fc.Arbitrary<Action> = fc.oneof(
       summary: fc.integer({ min: 0, max: SUMMARIES.length - 1 }),
     }),
   },
-  { weight: 2, arbitrary: fc.record({ kind: fc.constant('end' as const) }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      kind: fc.constantFrom(
+        'overtake' as const,
+        'settle first' as const,
+        'end' as const,
+      ),
+    }),
+  },
 );
 
 interface History {
@@ -187,6 +203,8 @@ const serverOf = (tell: (events: readonly DomainEvent[]) => void): Server => {
         clock,
       ),
       wakeUps,
+      charges,
+      context,
       clock,
     ),
     subscribers: agentsWorkSubscribers(
@@ -237,6 +255,7 @@ interface Outcome {
   readonly told: readonly DomainEvent[];
   /** How often a server asked for a wake-up, or let one go, and another one had changed it meanwhile. */
   readonly conflicts: number;
+  readonly isOvertaken: boolean;
   readonly runs: { readonly summaries: readonly string[] };
 }
 
@@ -315,20 +334,39 @@ const raced = async (history: History): Promise<Outcome> => {
   const givesUp = (server: Server, key: string): Promise<void> =>
     untilDone(() => server.charges.settleForgotten({ key, at: NOW }));
 
+  const pays = (server: Server, runId: string, cents: number): Promise<void> =>
+    untilDone(() =>
+      server.charges.settle(
+        RunId.of(runId),
+        RunPrice.of(
+          { amount: cents / 100, currency: 'USD' },
+          { calls: 0, cost: null },
+        ),
+      ),
+    );
+
+  let firstId = '';
+  const overtakers = new Set<string>();
+
+  // As after a run that lost its runner and was cancelled in the queue for a person.
+  const overtakes = async (server: Server): Promise<void> => {
+    if (history.works) {
+      const answer = await untilDone(() =>
+        server.port.start(firstId, RunId.of(`run_${tag}_second`)),
+      );
+
+      if (answer === 'started') {
+        overtakers.add(`run_${tag}_second`);
+      }
+    }
+  };
+
   const performed = async (server: Server, each: Action): Promise<void> => {
     switch (each.kind) {
       case 'wake':
         return wakes(server, OCCURRENCES[each.occurrence]);
       case 'settle':
-        return untilDone(() =>
-          server.charges.settle(
-            RunId.of(summaries[each.summary]),
-            RunPrice.of(
-              { amount: SUMMARIES[each.summary] / 100, currency: 'USD' },
-              { calls: 0, cost: null },
-            ),
-          ),
-        );
+        return pays(server, summaries[each.summary], SUMMARIES[each.summary]);
       case 'summarize':
         return untilDone(() =>
           server.charges.charge({
@@ -338,6 +376,12 @@ const raced = async (history: History): Promise<Outcome> => {
         );
       case 'give up':
         return givesUp(server, summaries[each.summary]);
+      case 'overtake':
+        return overtakes(server);
+      case 'settle first':
+        return history.works
+          ? pays(server, `run_${tag}_first`, FIRST_COSTS)
+          : undefined;
       case 'end':
         return untilDone(() =>
           server.port.ended(RunId.of(`run_${tag}_first`), 'spoke'),
@@ -370,7 +414,8 @@ const raced = async (history: History): Promise<Outcome> => {
       throw new Error('The first wake-up did not go.');
     }
 
-    await one.port.start(first.id.value, RunId.of(`run_${tag}_first`));
+    firstId = first.id.value;
+    await one.port.start(firstId, RunId.of(`run_${tag}_first`));
   }
 
   for (const runId of summaries) {
@@ -390,6 +435,11 @@ const raced = async (history: History): Promise<Outcome> => {
   );
   await comesToRest();
 
+  for (const runId of overtakers) {
+    await pays(one, runId, SECOND_COSTS);
+    await comesToRest();
+  }
+
   return {
     history,
     wakeUps: await one.wakeUps.someOf(agentId, 100),
@@ -397,6 +447,7 @@ const raced = async (history: History): Promise<Outcome> => {
     answers,
     told,
     conflicts,
+    isOvertaken: overtakers.size > 0,
     runs: { summaries },
   };
 };
@@ -542,11 +593,21 @@ const TWO_END = {
   },
 } as const;
 
+const OVERTAKEN_AS_PAID = {
+  name: 'the price of a run comes while another takes its place',
+  history: {
+    works: true,
+    givenUp: false,
+    race: [{ kind: 'overtake' }, { kind: 'settle first' }],
+  },
+} as const;
+
 const PREMISES = racedPremises<Outcome>({
   'two servers wake it at once': ({ history }) =>
     history.race.filter((each) => each.kind === 'wake').length > 1,
   'causes join': ({ wakeUps }) =>
     wakeUps.some((each) => each.causes.length > 1),
+  'another run takes the place of the first': ({ isOvertaken }) => isOvertaken,
   'one is refused': ({ wakeUps }) =>
     wakeUps.some((each) => each.state === 'refused'),
   'one waits behind another': (outcome) =>
@@ -562,7 +623,7 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
+      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
     limits:
@@ -572,6 +633,9 @@ oracleProperty({
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',
     'src/contexts/agents/application/services/request-wake-ups.service.ts#RequestWakeUps.request',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settle',
+    'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.overtake',
+    'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settleForgotten',
+    'src/contexts/agents/application/services/agent-wake-ups.service.ts#AgentWakeUps.start',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/wake-up.repository.ts#DrizzleWakeUps.save',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository.ts#DrizzleAgentSpends.save',
   ],
@@ -587,6 +651,7 @@ oracleProperty({
       TWO_END,
       ALL_LATE,
       FULL_MEANWHILE,
+      OVERTAKEN_AS_PAID,
     ],
   },
   timeout: 180_000,
@@ -714,6 +779,42 @@ oracleProperty({
           ...outcome,
           charges: outcome.charges.slice(1),
         }),
+      },
+    },
+    {
+      law: 'the first run and the one that took its place are both charged, each at its price',
+      holds: (outcome) => {
+        const { history, isOvertaken, runs, wakeUps } = outcome;
+        const others = new Set([
+          ...runs.summaries,
+          ...wakeUps
+            .filter((each) => !holding(outcome, 'first').includes(each))
+            .map((each) => each.id.value),
+        ]);
+        const its = outcome.charges
+          .filter((each) => !others.has(each.key))
+          .map(({ state, dollars }) =>
+            state === 'reserved' ? state : String(Math.round(dollars * 100)),
+          );
+        const isPaid = history.race.some(
+          (each) => each.kind === 'settle first',
+        );
+
+        return (
+          its.sort().join() ===
+          (history.works
+            ? [
+                isPaid ? String(FIRST_COSTS) : 'reserved',
+                ...(isOvertaken ? [String(SECOND_COSTS)] : []),
+              ]
+                .sort()
+                .join()
+            : '')
+        );
+      },
+      broken: {
+        history: { fixed: OVERTAKEN_AS_PAID.name },
+        shows: (outcome) => ({ ...outcome, charges: [] }),
       },
     },
     {

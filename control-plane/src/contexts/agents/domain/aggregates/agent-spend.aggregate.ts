@@ -131,6 +131,41 @@ export class AgentSpend extends EventRecorder {
     return this.settledAs(settled, at);
   }
 
+  /** The charge of a run of this wake-up: its own, when it shares the wake-up with another run, or that of the wake-up. */
+  chargeOf(wakeUp: string, run: string): string {
+    return this.holds(run) ? run : wakeUp;
+  }
+
+  /**
+   * Another run of a wake-up takes the place of one that a person overtook. One that began costs what it did, so both are
+   * charged, in the month in which the wake-up was let go.
+   */
+  overtake(
+    { wakeUp, run, by }: { wakeUp: string; run: string; by: string },
+    began: boolean,
+  ): AgentSpend {
+    const charge = this.props.charges.find((each) => each.key === wakeUp);
+
+    if (!charge) {
+      return this;
+    }
+
+    if (charge.state === 'reserved') {
+      return began ? this.reserve(run, charge.at) : this;
+    }
+
+    // An earlier run keeps the charge of the wake-up, so the next one gets its own. What never began leaves it its own.
+    const left = began
+      ? this
+      : this.with({
+          charges: this.replacing(run, (each) =>
+            each.state === 'reserved' ? [] : [each],
+          ),
+        });
+
+    return left.reserve(by, charge.at);
+  }
+
   /** Charges the reservation once the price of a run that ended is long overdue. */
   giveUpOnPrice(key: string, endedAt: Date, at: Date): AgentSpend {
     return this.isReserved(key) &&

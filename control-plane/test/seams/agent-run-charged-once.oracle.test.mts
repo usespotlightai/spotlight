@@ -8,7 +8,8 @@
 //   it ends, three hours pass, its price comes    // → $3 after all. A price of $0.20 leaves it at $0.50
 //   its chat is gone, three hours pass    // → $0.50 stay reserved, as it still works
 //   it never began: its price comes, it ends    // → nothing
-//   it took the place of a run that a person overtook: that one’s price comes, its price comes    // → its own price
+//   it took the place of a run of $1 that had begun and that a person overtook: its price comes, that one’s price comes
+//     // → $3 and $1, in January
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
 import type { WakeUpLapsed } from '@agents/domain/events/wake-up-lapsed.event';
 import { lastOf } from '@shared-kernel/domain/item-at';
@@ -62,15 +63,23 @@ const NEWS_OF = {
 
 type News =
   | (typeof NEWS_OF)['a wake-up'][number]
-  | 'the overtaken run’s price comes';
+  | 'the prices of overtaken runs come';
+
+// A run that a person overtook in the queue, before the wake-up got the next one. One that lost its runner had begun.
+const OVERTAKEN = [
+  'never began',
+  'began',
+  'began, and was paid at once',
+  'began, and was paid as the next one started',
+] as const;
+
+type Overtaken = (typeof OVERTAKEN)[number];
 
 interface History {
   readonly of: 'a wake-up' | 'a chat';
-  readonly life:
-    | 'began'
-    | 'never began'
-    | 'began after an overtaken one'
-    | 'was never started';
+  /** The runs that it replaced, in order. The first cost $1, the second $2. */
+  readonly after: readonly Overtaken[];
+  readonly life: 'began' | 'never began' | 'was never started';
   readonly price: Price;
   readonly news: readonly News[];
 }
@@ -95,28 +104,51 @@ const TIMES = [
 const isOver = (each: News): boolean =>
   each === 'it ends' || each === 'its price comes';
 
+const AFTER_ONE = OVERTAKEN.map((each) => [each]);
+
+const AFTER_TWO = OVERTAKEN.flatMap((one) =>
+  OVERTAKEN.map((another) => [one, another]),
+);
+
 const HISTORIES: readonly History[] = [
   ...(['a wake-up', 'a chat'] as const).flatMap((of) =>
     sequences<News>(NEWS_OF[of], 4).flatMap((news) => [
       ...PRICE_NAMES.map((price) => ({
         of,
+        after: [],
         life: 'began' as const,
         price,
         news,
       })),
-      { of, life: 'never began' as const, price: '$3' as const, news },
+      {
+        of,
+        after: [],
+        life: 'never began' as const,
+        price: '$3' as const,
+        news,
+      },
     ]),
   ),
-  ...sequences<News>([...NEWS, 'the overtaken run’s price comes'], 4).map(
-    (news) => ({
+  ...sequences<News>(
+    [...NEWS_OF['a wake-up'], 'the prices of overtaken runs come'],
+    3,
+  ).flatMap((news) =>
+    [
+      ...[...AFTER_ONE, ...AFTER_TWO].map((after) => ({
+        after,
+        life: 'began' as const,
+      })),
+      ...AFTER_ONE.map((after) => ({ after, life: 'never began' as const })),
+    ].map((each) => ({
+      ...each,
       of: 'a wake-up' as const,
-      life: 'began after an overtaken one' as const,
       price: '$3' as const,
       news,
-    }),
+    })),
   ),
   ...sequences(TIMES, 4).map((news) => ({
     of: 'a wake-up' as const,
+    after: [],
     life: 'was never started' as const,
     price: '$3' as const,
     news,
@@ -124,7 +156,11 @@ const HISTORIES: readonly History[] = [
 ];
 
 // Whatever came before, each run ends and its usage is recorded.
-const AT_LAST: readonly News[] = ['it ends', 'its price comes'];
+const AT_LAST: readonly News[] = [
+  'it ends',
+  'its price comes',
+  'the prices of overtaken runs come',
+];
 
 // ---- What it must cost ----
 
@@ -132,6 +168,9 @@ type Charge =
   | 'reserved'
   | 'none'
   | { readonly cents: number; readonly estimated: boolean };
+
+/** The charges after each step, in any order, but none that is 'none'. */
+type Charges = readonly (readonly Charge[])[];
 
 const COSTS: Readonly<Record<Price, Charge>> = {
   $3: { cents: 300, estimated: false },
@@ -145,14 +184,22 @@ const COSTS: Readonly<Record<Price, Charge>> = {
 const ESTIMATE: Charge = { cents: 50, estimated: true };
 
 interface Owed {
-  readonly charges: readonly Charge[];
+  readonly charges: Charges;
   /** How often there may be room again, or less of it than before. */
   readonly told: number;
   /** Whether a run had begun, as the wake-up says that lapses. Null: it does not lapse. */
   readonly lapsed: boolean | null;
 }
 
-const mustCost = ({ of, life, price, news }: History): Owed => {
+const itMustCost = ({
+  of,
+  life,
+  price,
+  news,
+}: History): {
+  readonly its: readonly Charge[];
+  readonly lapsed: boolean | null;
+} => {
   const charges: Charge[] = [];
   let now = 0;
   let endedAt: number | null = null;
@@ -178,7 +225,7 @@ const mustCost = ({ of, life, price, news }: History): Owed => {
       (endedAt !== null || life === 'was never started')
     ) {
       isOpen = false;
-      lapsed = life === 'began' || life === 'began after an overtaken one';
+      lapsed = life === 'began';
     }
 
     if (
@@ -217,19 +264,81 @@ const mustCost = ({ of, life, price, news }: History): Owed => {
     charges.push(next());
   }
 
+  return { its: charges, lapsed };
+};
+
+// It is over before the first news. Where the price of the next run goes is no matter of its own.
+const overtakenMustCost = (
+  overtaken: Overtaken,
+  cents: number,
+  news: readonly News[],
+): readonly Charge[] => {
+  const paid = { cents, estimated: false };
+  const charges: Charge[] = [];
+  let now = 0;
+
+  for (const each of [...news, ...AT_LAST]) {
+    const before =
+      lastOf(charges) ?? (overtaken === 'began' ? 'reserved' : paid);
+
+    now += PASSES[each] ?? 0;
+
+    charges.push(
+      overtaken === 'never began'
+        ? 'none'
+        : each === 'the prices of overtaken runs come'
+          ? paid
+          : now > 3 * 60 && before === 'reserved'
+            ? ESTIMATE
+            : before,
+    );
+  }
+
+  return charges;
+};
+
+const changesOf = (charges: readonly Charge[], first: Charge): number =>
+  charges.filter((each, at) => each !== (at === 0 ? first : charges[at - 1]))
+    .length;
+
+const inOrder = (charges: readonly Charge[]): readonly Charge[] =>
+  charges
+    .filter((each) => each !== 'none')
+    .map((each) => ({ each, name: JSON.stringify(each) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ each }) => each);
+
+const mustCost = (history: History): Owed => {
+  const { its, lapsed } = itMustCost(history);
+  const overtaken = history.after.map((each, at) => ({
+    each,
+    charges: overtakenMustCost(each, (at + 1) * 100, history.news),
+  }));
+
   return {
-    charges,
+    charges: its.map((each, at) =>
+      inOrder([each, ...overtaken.map(({ charges }) => charges[at])]),
+    ),
     lapsed,
-    told: charges.filter(
-      (each, at) => each !== (at === 0 ? 'reserved' : charges[at - 1]),
-    ).length,
+    told:
+      changesOf(its, 'reserved') +
+      overtaken.reduce(
+        (sum, { each, charges }) =>
+          sum +
+          (each === 'never began'
+            ? 0
+            : each === 'began'
+              ? changesOf(charges, 'reserved')
+              : 1),
+        0,
+      ),
   };
 };
 
 // ---- What it costs ----
 
 const costOf = async (
-  { of, life, price, news }: History,
+  { of, after, life, price, news }: History,
   observe: (checkpoint: string, value: unknown) => void,
 ): Promise<void> => {
   const work = new AgentWork(new Date('2027-01-31T23:59:30.000Z'), 50);
@@ -248,6 +357,13 @@ const costOf = async (
   const over = (): void => {
     hasEnded = true;
     work.runIs('run_1', { started: began, ended: true });
+  };
+
+  const paysOvertaken = (at: number): void => {
+    work.costs(`overtaken_${at}`, {
+      harness: after[at] === 'never began' ? null : USD(at + 1),
+      metered: PRICED,
+    });
   };
 
   const DOES: Readonly<Record<News, () => Promise<void> | void>> = {
@@ -276,8 +392,18 @@ const costOf = async (
       work.now = new Date(work.now.getTime() + 3 * HOUR + MINUTE);
       await work.looksAfter();
     },
-    'the overtaken run’s price comes': () =>
-      work.costs('run_0', { harness: null, metered: PRICED }),
+    'the prices of overtaken runs come': () => {
+      for (const at of after.keys()) {
+        paysOvertaken(at);
+      }
+    },
+  };
+
+  const paysAsNextStarts = async (at: number): Promise<void> => {
+    if (after[at] === 'began, and was paid as the next one started') {
+      paysOvertaken(at);
+      await work.delivered();
+    }
   };
 
   if (of === 'a wake-up') {
@@ -301,14 +427,23 @@ const costOf = async (
     }
   }
 
-  if (life === 'began after an overtaken one') {
-    work.runIs('run_0', { started: false, ended: true });
-    await starts('run_0');
+  for (const [at, each] of after.entries()) {
+    const runId = `overtaken_${at}`;
+
+    await starts(runId);
+    await paysAsNextStarts(at - 1);
+    work.runIs(runId, { started: each !== 'never began', ended: true });
+
+    if (each === 'began, and was paid at once') {
+      paysOvertaken(at);
+      await work.delivered();
+    }
   }
 
   if (life !== 'was never started') {
     work.runIs('run_1', { started: began, ended: false });
     await starts('run_1');
+    await paysAsNextStarts(after.length - 1);
   }
 
   const charges = [];
@@ -317,15 +452,17 @@ const costOf = async (
     await DOES[each]();
     await work.delivered();
 
-    const all = work.spends.flatMap((spend) =>
-      spend.charges.map(({ state, dollars, estimated }) =>
-        state === 'reserved'
-          ? state
-          : { cents: Math.round(dollars * 100), estimated },
+    charges.push(
+      inOrder(
+        work.spends.flatMap((spend) =>
+          spend.charges.map(({ state, dollars, estimated }) =>
+            state === 'reserved'
+              ? state
+              : { cents: Math.round(dollars * 100), estimated },
+          ),
+        ),
       ),
     );
-
-    charges.push(all.length === 0 ? 'none' : all.length > 1 ? all : all[0]);
   }
 
   observe('charges', charges);
@@ -351,26 +488,28 @@ oracleProperty({
   id: 'agent-run-charged-once',
   law: {
     statement:
-      'However often and in whatever order news of a run comes, its agent is charged for it once, in the month in which the run was let go. It is charged the price, or at least $0.50 when a part of the price is unknown, and no charge ever falls. A run that still waits or works keeps its reservation. When no price comes for three hours after its end, it is charged $0.50, and a price that comes later still raises that to what it cost. A run that never began costs nothing once its wake-up is over. A wake-up lapses two hours after its run was started when that run ended unheard or never came, and says whether a run had begun. The run that it replaced changes nothing. Each change of what it is charged is told once.',
+      'However often and in whatever order news of a run comes, its agent is charged for it once, in the month in which the run was let go. It is charged the price, or at least $0.50 when a part of the price is unknown, and no charge ever falls. A run that still waits or works keeps its reservation. When no price comes for three hours after its end, it is charged $0.50, and a price that comes later still raises that to what it cost. A run that never began costs nothing once its wake-up is over. A wake-up lapses two hours after its run was started when that run ended unheard or never came, and says whether a run had begun. When a person overtook runs of its wake-up in the queue, each that had begun is charged like this too, and in the same month. Each change of what it is charged is told once.',
     authority:
       "RunCharges: 'Charges an agent for what it does by itself: first a reservation, then the price of the run.' AgentSpend: 'The same one is reserved once', 'A part without a price costs at least what was reserved', 'Gives the reservation back, because no run ever began.' 'What was charged never falls.' The specs: 'charges what was reserved when no price came for three hours'. The glossary of CONTRIBUTING.md on agent charge.",
     limits:
-      'One run at a time. The upkeep looks each time that time passes. A price below $0.50 that comes after the three hours changes nothing: the estimate stays. Left out, as it does not hold yet: a run that had begun, went back to the queue and was overtaken there by a person. Its wake-up gets a second run, and only the first price counts.',
+      'The upkeep looks each time that time passes. A price below $0.50 that comes after the three hours changes nothing: the estimate stays. At most two runs are overtaken, and they ended before the next one starts, as Work does it.',
   },
   owns: [
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.reserve',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.settle',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.giveUpOnPrice',
+    'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.overtake',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.release',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.charge',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settle',
+    'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.overtake',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.close',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settleForgotten',
     'src/contexts/agents/application/services/agents-upkeep.service.ts#AgentsUpkeep.processDue',
   ],
   histories: HISTORIES,
-  label: ({ of, life, price, news }) =>
-    `The run of ${of} ${life} and costs ${price}: ${news.join(', ') || 'all in order'}`,
+  label: ({ of, after, life, price, news }) =>
+    `The run of ${of} ${life} and costs ${price}${after.map((each) => `, after one that ${each}`).join('')}: ${news.join(', ') || 'all in order'}`,
   resolve: (history: History) => history,
   model: mustCost,
   driver: noting(costOf),
@@ -407,8 +546,8 @@ oracleProperty({
       law: 'it is charged once, and as much as it cost',
       history: { enumerated: 0 },
       corrupt: saying('charges', [
-        ['reserved', 'reserved'],
-        { cents: 600, estimated: false },
+        ['reserved'],
+        [{ cents: 600, estimated: false }],
       ]),
     },
     {
