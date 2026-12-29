@@ -1,4 +1,7 @@
-import type { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
+import type {
+  AgentSpend,
+  Room,
+} from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
@@ -40,14 +43,19 @@ export const WakeUpAdmission = {
     );
   },
 
+  /** The last part of the ceiling is kept for questions of tasks. What shares a wake-up with one goes with it. */
   room(
     wakeUp: WakeUp,
     spend: AgentSpend,
-    agent: Pick<Agent, 'monthlyCeiling'>,
-  ): ReturnType<AgentSpend['roomUnder']> {
-    return wakeUp.isAnswer
-      ? 'yes'
-      : spend.roomUnder(agent.monthlyCeiling, wakeUp.id.value);
+    { monthlyCeiling }: Pick<Agent, 'monthlyCeiling'>,
+  ): Room {
+    if (wakeUp.isAnswer) {
+      return 'yes';
+    }
+
+    return wakeUp.isOwnWork
+      ? spend.roomForOwnWork(monthlyCeiling, wakeUp.id.value)
+      : spend.roomUnder(monthlyCeiling, wakeUp.id.value);
   },
 
   /** Whether it may go now: its cost is reserved in this month, and still fits. Only people: nothing is counted. */

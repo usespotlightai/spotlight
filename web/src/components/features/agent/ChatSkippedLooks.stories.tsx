@@ -45,7 +45,7 @@ export const SeveralAtItsCeiling: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole('button', {
-        name: /2 completed tasks while at its monthly ceiling/,
+        name: /To stay within its monthly ceiling, it didn’t look for work related to 2 completed tasks/,
       }),
     );
     await expect(

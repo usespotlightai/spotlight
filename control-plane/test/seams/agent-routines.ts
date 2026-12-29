@@ -279,7 +279,7 @@ export class RoutinesOfJuno {
   // The agent as a server read it that has not looked since. Undefined when each reads it as it is.
   readBefore: Agent | null | undefined = undefined;
 
-  atCeiling = false;
+  atCeiling: 'no' | 'nearly' | 'yes' = 'no';
 
   // What Ann, the only person here, may still do on the team.
   ann: 'acts' | 'looks on' | 'is gone' = 'acts';
@@ -375,8 +375,13 @@ export class RoutinesOfJuno {
   });
 
   private readonly spends = partial<AgentSpendRepository>({
+    holdsOwnWork: async (id, month) =>
+      this.atCeiling !== 'no' &&
+      id.equals(JUNO.id) &&
+      month.value === this.now.toISOString().slice(0, 7),
     stoppedAmong: async (ids, month) =>
-      this.atCeiling && month.value === this.now.toISOString().slice(0, 7)
+      this.atCeiling === 'yes' &&
+      month.value === this.now.toISOString().slice(0, 7)
         ? ids.filter((id) => id.equals(JUNO.id))
         : [],
   });

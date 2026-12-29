@@ -58,7 +58,7 @@ export class TeamAgentResponseDto {
     enum: AGENT_STANDINGS,
     example: 'active',
     description:
-      'At its ceiling, it still answers people but starts nothing by itself until the next month',
+      'At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest',
   })
   readonly standing: AgentStanding;
 

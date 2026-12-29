@@ -11,6 +11,7 @@ import { RunCharges } from '@agents/application/services/run-charges.service';
 import type { Charge } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { RestBegan } from '@agents/domain/events/rest-began.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
@@ -570,6 +571,10 @@ const heldBackIn = (outcome: Outcome): WakeUp | null =>
 const ceilingOf = ({ isLowered }: Outcome): number =>
   isLowered ? LOWERED : CEILING;
 
+/** In cents. A fifth is kept for questions of tasks, and $0.50 at least. */
+const roomOf = (dollars: number, isAsked: boolean): number =>
+  isAsked ? dollars * 100 : dollars * 100 - Math.max(dollars * 20, 50);
+
 const spentOf = ({ charges }: Outcome): number =>
   Math.round(
     charges
@@ -614,6 +619,22 @@ const FULL = {
       { kind: 'wake', occurrence: 0 },
       { kind: 'settle', summary: 3 },
       { kind: 'settle', summary: 2 },
+    ],
+  },
+} as const;
+
+const NEARLY = {
+  name: 'prices leave room for a question, and for nothing else',
+  history: {
+    works: false,
+    heldBack: false,
+    givenUp: false,
+    race: [
+      { kind: 'settle', summary: 0 },
+      { kind: 'settle', summary: 1 },
+      { kind: 'settle', summary: 2 },
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'wake', occurrence: 5 },
     ],
   },
 } as const;
@@ -696,6 +717,8 @@ const PREMISES = racedPremises<Outcome>({
     outcome.wakeUps.some((each) => each.state === 'waiting'),
   'a price comes after it was given up': ({ history }) =>
     history.givenUp && history.race.some((each) => each.kind === 'settle'),
+  'its own work rests': ({ told }) =>
+    told.some((each) => each.kind === 'agent-spend.rest-began'),
   'the ceiling is reached': ({ told }) =>
     told.some((each) => each.kind === 'agent-spend.ceiling-reached'),
 });
@@ -704,9 +727,9 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached.',
+      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached, and once that the own work of the agent rests near it.',
     authority:
-      "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached: 'Told once for each ceiling.'",
+      "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached and RestBegan: 'Told once for each ceiling.'",
     limits:
       'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it. That a server refuses one just as another reserves for it is forced in a test of its own below.',
   },
@@ -727,6 +750,7 @@ oracleProperty({
     fixed: [
       TWO_WAKE,
       ALL_SETTLE,
+      NEARLY,
       FULL,
       JOINED_AS_IT_GOES,
       TWO_END,
@@ -822,9 +846,17 @@ oracleProperty({
             each.state !== 'waiting' ||
             (!each.isAnswer &&
               outcome.charges.some((charge) => charge.state === 'reserved') &&
-              outcome.charges.reduce((sum, { dollars }) => sum + dollars, 0) +
-                0.5 >
-                ceilingOf(outcome)),
+              Math.round(
+                outcome.charges.reduce(
+                  (sum, { dollars }) => sum + dollars * 100,
+                  0,
+                ),
+              ) +
+                50 >
+                roomOf(
+                  ceilingOf(outcome),
+                  each.causes.some((cause) => cause.kind === 'task-asked'),
+                )),
         ),
       broken: {
         history: { fixed: TWO_WAKE.name },
@@ -946,6 +978,28 @@ oracleProperty({
           ...outcome,
           told: [...outcome.told, ...outcome.told],
         }),
+      },
+    },
+    {
+      law: 'the team hears once at most for each ceiling that its own work rests, and always when it does',
+      holds: (outcome) => {
+        const near = outcome.told
+          .filter((each) => each.kind === 'agent-spend.rest-began')
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+          .map((each) => (each as RestBegan).ceiling);
+        const ceiling = ceilingOf(outcome);
+        const next = spentOf(outcome) + 50;
+
+        return (
+          new Set(near).size === near.length &&
+          (next <= roomOf(ceiling, false) ||
+            next > roomOf(ceiling, true) ||
+            near.includes(ceiling))
+        );
+      },
+      broken: {
+        history: { fixed: NEARLY.name },
+        shows: (outcome) => ({ ...outcome, told: [] }),
       },
     },
   ]),

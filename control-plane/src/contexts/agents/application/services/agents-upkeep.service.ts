@@ -1,3 +1,4 @@
+import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import type { RunCharges } from '@agents/application/services/run-charges.service';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
@@ -18,7 +19,7 @@ const LAPSES_AFTER_MS = 2 * HOUR_MS;
 
 const AT_ONCE = 100;
 
-/** Ends what nobody else ends: wake-ups without a run, reservations without a price, and ceilings of past months. */
+/** Ends what nobody else ends: wake-ups without a run, reservations without a price, ceilings of past months, and a rest without a reason. */
 export class AgentsUpkeep implements PendingJobsPort {
   readonly name = 'Upkeep of agents';
 
@@ -27,6 +28,7 @@ export class AgentsUpkeep implements PendingJobsPort {
   constructor(
     private readonly wakeUps: WakeUpRepository,
     private readonly spends: AgentSpendRepository,
+    private readonly ceiling: AgentCeiling,
     private readonly charges: RunCharges,
     private readonly runs: RunFactsPort,
     private readonly clock: ClockPort,
@@ -43,6 +45,7 @@ export class AgentsUpkeep implements PendingJobsPort {
     await this.lapse(now);
     await this.settle(now);
     await this.turnMonth(now);
+    await this.endStaleRests(now);
   }
 
   private async lapse(now: Date): Promise<void> {
@@ -96,13 +99,28 @@ export class AgentsUpkeep implements PendingJobsPort {
   }
 
   private async turnMonth(now: Date): Promise<void> {
-    const past = await this.spends.stoppedBefore(
-      SpendingMonth.at(now),
-      AT_ONCE,
-    );
+    const past = await this.spends.heldBefore(SpendingMonth.at(now), AT_ONCE);
 
     for (const spend of past) {
       await this.unlessChanged(this.spends.save(spend.lift(now)));
+    }
+  }
+
+  // A server of an older release does not end a rest when somebody raises the ceiling.
+  private async endStaleRests(now: Date): Promise<void> {
+    const month = SpendingMonth.at(now);
+    let page = await this.spends.restingIn(month, AT_ONCE, null);
+
+    while (page.length > 0) {
+      for (const agentId of page) {
+        await this.unlessChanged(this.ceiling.weigh(agentId));
+      }
+
+      page = await this.spends.restingIn(
+        month,
+        AT_ONCE,
+        firstOf(page.slice(-1)) ?? null,
+      );
     }
   }
 

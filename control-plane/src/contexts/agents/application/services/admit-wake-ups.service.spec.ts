@@ -287,6 +287,36 @@ describe('AdmitWakeUps', () => {
     ).toHaveLength(1);
   });
 
+  it('keeps the last part of the ceiling for questions of tasks', async () => {
+    const { wakeUps, spends, next } = begun(
+      juno({ monthlyCeiling: MonthlyCeiling.of(2) }),
+    );
+
+    await spends.port.save(spentOf(1.2));
+    await wakeUps.waiting('wake_1');
+    await wakeUps.waiting(
+      'wake_2',
+      minutesAfter(1),
+      causeOf('look', 'team-task-ended'),
+    );
+    await next();
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('refused');
+    expect(wakeUps.state('wake_2')).toBe('refused');
+    expect(
+      spends.kinds.filter((kind) => kind === 'agent-spend.rest-began'),
+    ).toHaveLength(1);
+
+    const routine = await wakeUps.waiting('wake_3');
+
+    await wakeUps.port.save(routine.join(causeOf('asked', 'task-asked'), NOON));
+    await next();
+
+    expect(wakeUps.state('wake_3')).toBe('admitted');
+    expect(spends.kinds).not.toContain('agent-spend.ceiling-reached');
+  });
+
   it('looks at the room again for one that had its reservation before, and gives that back', async () => {
     const { agents, wakeUps, spends, next } = begun();
 
@@ -301,11 +331,11 @@ describe('AdmitWakeUps', () => {
 
   it('does not count its own reservation beside itself', async () => {
     const { wakeUps, spends, next } = begun(
-      juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+      juno({ monthlyCeiling: MonthlyCeiling.of(2) }),
     );
 
     await wakeUps.waiting('wake_1');
-    await spends.port.save(spentOf(0.5).reserve('wake_1', NOON));
+    await spends.port.save(spentOf(1).reserve('wake_1', NOON));
     await next();
 
     expect(wakeUps.state('wake_1')).toBe('admitted');
@@ -340,10 +370,10 @@ describe('AdmitWakeUps', () => {
     'reserves nothing for one that another server %s after it was read, and lets the next one go',
     async (_, closed) => {
       const { agents, wakeUps, spends, next } = begun(
-        juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+        juno({ monthlyCeiling: MonthlyCeiling.of(2) }),
       );
 
-      await spends.port.save(spentOf(0.2));
+      await spends.port.save(spentOf(1));
       const waiting = await wakeUps.waiting('wake_1');
       let isOver = false;
 
@@ -360,7 +390,7 @@ describe('AdmitWakeUps', () => {
 
       expect(wakeUps.state('wake_2')).toBe('admitted');
       expect(spends.charges).toEqual([
-        ['earlier', 'settled', 0.2],
+        ['earlier', 'settled', 1],
         ['wake_2', 'reserved', 0.5],
       ]);
     },

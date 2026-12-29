@@ -1119,6 +1119,30 @@ module.exports = {
       }
     },
     {
+      "name": "concept-agent-spending-4",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-rest-began.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-rest-began\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-agent-spending-5",
+      "comment": "What did an agent spend this month on work that nobody asked for, and is there room for more? is agents's to answer; shared-kernel/application/integration-events/agent-rest-ended.integration-event.ts is for agents, work. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(agents|work)/"
+      },
+      "to": {
+        "path": "^src/shared-kernel/application/integration-events/agent-rest-ended\\.integration-event\\.ts$"
+      }
+    },
+    {
       "name": "concept-agent-notebook-1",
       "comment": "What did an agent note down for itself, and who wrote each revision? is agents's to answer; contexts/agents/application/ports/notebooks.port.ts is for agents, work. Add a consumer to src/context-map.ts first.",
       "severity": "error",

@@ -99,11 +99,11 @@
   },
   "chatSkippedLooks": {
     "oncePaused": "Didn’t look for work related to <task/> while paused.",
-    "onceAtCeiling": "Didn’t look for work related to <task/> while at its monthly ceiling.",
+    "onceAtCeiling": "To stay within its monthly ceiling, it didn’t look for work related to <task/>.",
     "manyPaused_one": "Didn’t look for work related to {{count}} completed task while paused",
     "manyPaused_other": "Didn’t look for work related to {{count}} completed tasks while paused",
-    "manyAtCeiling_one": "Didn’t look for work related to {{count}} completed task while at its monthly ceiling",
-    "manyAtCeiling_other": "Didn’t look for work related to {{count}} completed tasks while at its monthly ceiling"
+    "manyAtCeiling_one": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed task",
+    "manyAtCeiling_other": "To stay within its monthly ceiling, it didn’t look for work related to {{count}} completed tasks"
   },
   "chatRenewed": {
     "agent": "The agent",

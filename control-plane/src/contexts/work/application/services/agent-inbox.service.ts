@@ -1,9 +1,13 @@
-import type { AgentsPort } from '@agents/application/ports/agents.port';
+import type {
+  AgentsPort,
+  CeilingHold,
+} from '@agents/application/ports/agents.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { AgentRestBeganIntegrationEvent } from '@shared-kernel/application/integration-events/agent-rest-began.integration-event';
 import type { CeilingReachedIntegrationEvent } from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -26,6 +30,18 @@ const addresseeOf = (chat: Chat, message: ChatMessage): UserId | null =>
   (message.runId ? chat.askerOf(message.runId) : null);
 
 const ceilingOf = (agentId: string): string => `agent-ceiling:${agentId}`;
+
+const restOf = (agentId: string): string => `agent-rest:${agentId}`;
+
+interface AgentOfTeam {
+  readonly workspaceId: string;
+  readonly teamId: string;
+  readonly agentId: string;
+}
+
+interface NoLonger extends Pick<AgentOfTeam, 'teamId' | 'agentId'> {
+  readonly at: string;
+}
 
 const pageOf = (chat: Chat, agentId: AgentId): string =>
   chat.scope.isMain
@@ -169,35 +185,69 @@ export class AgentInbox {
     });
   }
 
-  async reachedCeiling(event: CeilingReachedIntegrationEvent): Promise<void> {
-    const words = AgentNotices.atCeiling(event);
+  reachedCeiling(event: CeilingReachedIntegrationEvent): Promise<void> {
+    return this.advise(
+      event,
+      'at-ceiling',
+      ceilingOf(event.agentId),
+      AgentNotices.atCeiling(event),
+      this.clock.now(),
+    );
+  }
+
+  belowCeiling(event: NoLonger): Promise<void> {
+    return this.settled(event, ceilingOf(event.agentId));
+  }
+
+  restsNearCeiling(event: AgentRestBeganIntegrationEvent): Promise<void> {
+    return this.advise(
+      event,
+      'near-ceiling',
+      restOf(event.agentId),
+      AgentNotices.nearCeiling(event),
+      new Date(event.at),
+    );
+  }
+
+  // Also once it reached its ceiling, which has a notice of its own.
+  restsNoMore(event: NoLonger): Promise<void> {
+    return this.settled(event, restOf(event.agentId));
+  }
+
+  // The news that it is over can come before this one. Then nothing would take the notice away.
+  private async advise(
+    { workspaceId, teamId, agentId }: AgentOfTeam,
+    hold: CeilingHold,
+    subject: string,
+    words: ReturnType<typeof AgentNotices.atCeiling>,
+    cameBackAt: Date,
+  ): Promise<void> {
+    if ((await this.agents.ceilingHoldOf(AgentId.of(agentId))) !== hold) {
+      return;
+    }
 
     await this.notices.create({
-      workspaceId: WorkspaceId.of(event.workspaceId),
-      teamId: TeamId.of(event.teamId),
+      workspaceId: WorkspaceId.of(workspaceId),
+      teamId: TeamId.of(teamId),
       addressee: null,
       form: 'advice',
-      subject: ceilingOf(event.agentId),
-      link: `agents/${event.agentId}/settings`,
+      subject,
+      link: `agents/${agentId}/settings`,
       linkLabel: AgentNotices.openSettings,
       externalLink: null,
       headline: words.headline,
       points: words.points,
       autoResolve: false,
-      cameBackAt: this.clock.now(),
+      cameBackAt,
     });
   }
 
-  belowCeiling(event: {
-    readonly teamId: string;
-    readonly agentId: string;
-    readonly at: string;
-  }): Promise<void> {
+  private settled({ teamId, at }: NoLonger, subject: string): Promise<void> {
     return this.notices.resolve({
-      teamId: TeamId.of(event.teamId),
+      teamId: TeamId.of(teamId),
       form: 'advice',
-      subject: ceilingOf(event.agentId),
-      endedAt: new Date(event.at),
+      subject,
+      endedAt: new Date(at),
     });
   }
 

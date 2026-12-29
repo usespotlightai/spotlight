@@ -1,4 +1,7 @@
-import type { TeamAgent } from '@agents/application/ports/agents.port';
+import type {
+  CeilingHold,
+  TeamAgent,
+} from '@agents/application/ports/agents.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -37,7 +40,11 @@ const main = () =>
     newId: () => 'chat_1',
   });
 
-const inboxOf = (chat: Chat | null, hasAgent = true) => {
+const inboxOf = (
+  chat: Chat | null,
+  hasAgent = true,
+  hold: CeilingHold = 'none',
+) => {
   const create = vi.fn<NoticesPort['create']>(async () => undefined);
   const resolve = vi.fn<NoticesPort['resolve']>(async () => undefined);
   const resolveEach = vi.fn<NoticesPort['resolveEach']>(async () => undefined);
@@ -48,11 +55,14 @@ const inboxOf = (chat: Chat | null, hasAgent = true) => {
     resolveEach,
     inbox: new AgentInbox(
       partial<ChatRepository>({ find: async () => chat }),
-      agentsOf(
-        hasAgent
-          ? [partial<TeamAgent>({ id: JUNO, teamId: TEAM, name: 'Juno' })]
-          : [],
-      ),
+      {
+        ...agentsOf(
+          hasAgent
+            ? [partial<TeamAgent>({ id: JUNO, teamId: TEAM, name: 'Juno' })]
+            : [],
+        ),
+        ceilingHoldOf: async () => hold,
+      },
       partial<NoticesPort>({ create, resolve, resolveEach }),
       partial<TeamDirectoryPort>({
         find: async () => ({
@@ -171,7 +181,7 @@ describe('AgentInbox', () => {
   });
 
   it('says when the agent starts work again, and who can change it', async () => {
-    const { inbox, create } = inboxOf(null);
+    const { inbox, create } = inboxOf(null, true, 'at-ceiling');
     const reached = {
       kind: 'agents.ceiling-reached.v1' as const,
       agentId: 'agent_juno',
@@ -194,6 +204,76 @@ describe('AgentInbox', () => {
       ],
     ]);
   });
+
+  it('says what still works close to the ceiling, and settles that by itself', async () => {
+    const { inbox, create, resolve } = inboxOf(null, true, 'near-ceiling');
+    const at = '2026-12-27T09:00:00.000Z';
+
+    await inbox.restsNearCeiling({
+      kind: 'agents.agent-rest-began.v1',
+      agentId: 'agent_juno',
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      name: 'Juno',
+      month: '2026-12',
+      ceiling: 50,
+      managedBy: 'app',
+      at,
+    });
+    await inbox.restsNoMore({ teamId: 'team_1', agentId: 'agent_juno', at });
+
+    const [notice] = create.mock.calls.map(([each]) => each);
+
+    expect(notice).toMatchObject({
+      form: 'advice',
+      headline: 'Juno keeps the rest of its monthly ceiling for questions',
+      points: [
+        'Its routines and follow-ups rest until January 1. It still answers people and questions from tasks. A workspace admin can raise the ceiling.',
+      ],
+      link: 'agents/agent_juno/settings',
+      cameBackAt: new Date(at),
+    });
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: notice.subject,
+        endedAt: new Date(at),
+      }),
+    );
+  });
+
+  it.each(['none', 'near-ceiling', 'at-ceiling'] as const)(
+    'tells nobody of a ceiling that no longer holds it back, as it is now: %s',
+    async (hold) => {
+      const { inbox, create } = inboxOf(null, true, hold);
+      const news = {
+        agentId: 'agent_juno',
+        workspaceId: 'ws_1',
+        teamId: 'team_1',
+        name: 'Juno',
+        month: '2026-12',
+        ceiling: 50,
+        managedBy: 'app' as const,
+      };
+
+      await inbox.restsNearCeiling({
+        ...news,
+        kind: 'agents.agent-rest-began.v1',
+        at: NOW.toISOString(),
+      });
+      await inbox.reachedCeiling({
+        ...news,
+        kind: 'agents.ceiling-reached.v1',
+      });
+
+      expect(create.mock.calls.map(([notice]) => notice.subject)).toEqual(
+        {
+          none: [],
+          'near-ceiling': ['agent-rest:agent_juno'],
+          'at-ceiling': ['agent-ceiling:agent_juno'],
+        }[hold],
+      );
+    },
+  );
 
   it('offers a name only to a team that has no agent', async () => {
     const without = inboxOf(null, false);

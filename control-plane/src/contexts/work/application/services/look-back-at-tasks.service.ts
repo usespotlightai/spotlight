@@ -76,7 +76,7 @@ export class LookBackAtTasks {
     });
   }
 
-  /** The agent is paused or at its ceiling, so its chat says what it did not look at. */
+  /** The agent is paused, or near or at its ceiling, so its chat says what it did not look at. */
   async onRefused(event: WakeUpRefusedIntegrationEvent): Promise<void> {
     const tasks = event.causes.flatMap((cause) => {
       const id = cause.kind === LOOK ? taskIn(cause.key) : null;

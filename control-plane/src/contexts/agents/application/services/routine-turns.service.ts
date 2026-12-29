@@ -124,7 +124,7 @@ export class RoutineTurns implements PendingJobsPort {
 
   // What was planned in a private chat rests while its person has no access to the team.
   private async mayWake(agent: Agent, { place }: Routine): Promise<boolean> {
-    if ((await this.ceiling.stopping(agent)) !== null) {
+    if ((await this.ceiling.resting(agent)) !== null) {
       return false;
     }
 

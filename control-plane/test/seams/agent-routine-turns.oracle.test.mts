@@ -36,13 +36,21 @@ interface Case {
   readonly stoppedBy:
     | 'a pause'
     | 'the ceiling'
+    | 'the rest near the ceiling'
     | 'Ann, who left'
     | 'Ann, who looks on';
 }
 
 const CASES: readonly Case[] = [
   ...(['a routine', 'a follow-up'] as const).flatMap((plan) =>
-    (['a pause', 'the ceiling', 'Ann, who left'] as const).map((stoppedBy) => ({
+    (
+      [
+        'a pause',
+        'the ceiling',
+        'the rest near the ceiling',
+        'Ann, who left',
+      ] as const
+    ).map((stoppedBy) => ({
       plan,
       stoppedBy,
     })),
@@ -220,6 +228,7 @@ const UNTIL_REFUSED = [
 const REFUSED_ONCE: readonly Case[] = [
   { plan: 'a follow-up', stoppedBy: 'a pause' },
   { plan: 'a follow-up', stoppedBy: 'the ceiling' },
+  { plan: 'a follow-up', stoppedBy: 'the rest near the ceiling' },
   { plan: 'a routine', stoppedBy: 'a pause' },
 ];
 
@@ -265,7 +274,10 @@ const stop = (
       world.agent &&= juno({ paused: stopped });
       break;
     case 'the ceiling':
-      world.atCeiling = stopped;
+      world.atCeiling = stopped ? 'yes' : 'no';
+      break;
+    case 'the rest near the ceiling':
+      world.atCeiling = stopped ? 'nearly' : 'no';
       break;
     case 'Ann, who left':
       world.ann = stopped ? 'is gone' : 'acts';
@@ -289,7 +301,7 @@ oracleProperty({
   id: 'agent-routine-turns',
   law: {
     statement:
-      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. News of a turn that a follow-up got back wakes nobody. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn. A wake-up says what the agent must do, and comes in the chat that the routine belongs to: nothing from a private chat reaches the team.',
+      'Each turn of a routine or follow-up wakes its agent at most once, however many servers look and however often they hear of it. While the agent is stopped, or close to its ceiling, a routine skips its turn, and a follow-up keeps it, says that it is late after ten minutes, and wakes the agent when it may go on. News of a turn that a follow-up got back wakes nobody. A routine makes up for none of the turns it missed: the first look takes one, and the next is the next time it names, at least 15 minutes after the one it took was due. What is cancelled, or belongs to a deleted agent, takes no turn. A wake-up says what the agent must do, and comes in the chat that the routine belongs to: nothing from a private chat reaches the team.',
     authority:
       'Routine.takeTurn: ‘a repeating routine skips it, and a follow-up keeps it until the agent may’. RoutineSchedule.nextDueAt: ‘It skips those missed since, and leaves 15 minutes between two.’ RoutineTurns: ‘Another replica took the turn’, ‘What was planned in a private chat rests while its person has no access to the team.’ The routine spec: ‘makes up for none that it missed’.',
     limits:

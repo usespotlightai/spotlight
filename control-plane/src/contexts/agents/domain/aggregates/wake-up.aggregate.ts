@@ -111,8 +111,11 @@ export class WakeUp extends EventRecorder {
 
     const joined = this.with({ causes: [...this.causes, cause] });
 
-    // Nothing holds it back any more, so somebody must look at it again.
-    if (cause.isByPerson && !this.isAnswer) {
+    // Less holds it back than before, or nothing, so somebody must look at it again.
+    if (
+      (cause.isByPerson && !this.isAnswer) ||
+      (!cause.isOwnWork && this.isOwnWork)
+    ) {
       joined.record(new WakeUpRequested(this.id, this.agent, at));
     }
 
@@ -263,6 +266,11 @@ export class WakeUp extends EventRecorder {
   /** A task waits for it. What shares the wake-up with the question goes with it. */
   get hasQuestion(): boolean {
     return this.causes.some((each) => each.isQuestion);
+  }
+
+  /** Neither a person nor a task waits for it. */
+  get isOwnWork(): boolean {
+    return this.causes.every((each) => each.isOwnWork);
   }
 
   /** Something else woke the agent too, so its cost counts against the ceiling. */

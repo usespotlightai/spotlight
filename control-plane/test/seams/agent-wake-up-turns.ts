@@ -292,6 +292,8 @@ export class Turning {
   constructor(
     private readonly times = 1,
     ceiling = 50,
+    /** What each run costs, in dollars. */
+    private readonly cost = 0.1,
   ) {
     this.work = new AgentWork(new Date('2027-01-04T12:00:00.000Z'), ceiling);
   }
@@ -390,7 +392,7 @@ export class Turning {
 
   private paid(run: string): void {
     this.work.costs(run, {
-      harness: { amount: 0.1, currency: 'USD' },
+      harness: { amount: this.cost, currency: 'USD' },
       metered: { calls: 0, cost: null },
     });
   }
