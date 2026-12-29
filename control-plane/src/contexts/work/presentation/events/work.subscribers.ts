@@ -242,7 +242,7 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
   return nonEmpty(at) ? new Date(at) : null;
 };
 
-// Why the agent of a wake-up that got no run no longer has the question it was for.
+// Why an agent no longer has the question that its run was for.
 const endedBecause = (
   event: ChatRunEnded | ChatRunNotStarted,
   failed: boolean,
@@ -258,6 +258,7 @@ const endedBecause = (
   return event.keptSession && !failed ? 'said-nothing' : 'run-failed';
 };
 
+// Why the agent of a wake-up that got no run no longer has the question it was for.
 const lostBecause = (
   event:
     | WakeUpRefusedIntegrationEvent

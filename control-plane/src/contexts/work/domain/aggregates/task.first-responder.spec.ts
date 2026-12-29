@@ -843,8 +843,17 @@ describe('Task that limits what agents answer', () => {
         TeamMembers.of([PEOPLE.leon, PEOPLE.maya]),
       ),
     );
+    asked.pullEvents();
+
     const corrected = asked.corrected(byMaya, maya, MEMBERS);
 
+    expect(
+      corrected
+        .pullEvents()
+        .flatMap((event) =>
+          event instanceof TaskAskLeftToPeople ? [event.because] : [],
+        ),
+    ).toEqual(['needs-a-person']);
     expect(asked.firstResponder).not.toBeNull();
     expect(corrected.waitsOnAQuestion).toBe(true);
     expect(corrected.firstResponder).toBeNull();

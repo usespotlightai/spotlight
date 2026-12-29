@@ -84,6 +84,17 @@ describe('AGENTS_EVENT_MAPPERS', () => {
     ]);
   });
 
+  it.each(['agent-gone', 'conversation-gone'] as const)(
+    'publishes why a wake-up was cancelled: %s',
+    (because) => {
+      const cancelled = wakeUpAt(WakeUpPlace.main).cancel(because, NOON);
+
+      expect(published(cancelled.pullEvents())).toMatchObject([
+        { kind: 'agents.wake-up-cancelled.v1', because },
+      ]);
+    },
+  );
+
   it('publishes a cancelled and a lapsed wake-up, and none that ended', () => {
     const admitted = () => wakeUpAt(WakeUpPlace.main).admit(NOON);
     const kinds = (wakeUp: WakeUp) =>

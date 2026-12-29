@@ -257,12 +257,12 @@ describe('TaskQuestions', () => {
 
   it.each([
     ['waiting', false],
-    ['refused', true],
+    ['at-ceiling', true],
   ] as const)(
     'keeps in the thread whether the agent missed the end of the task: %s, %s',
     async (answer, missed) => {
       const { questions, stored, origin } = questionsOf(
-        answer,
+        answer === 'waiting' ? answer : { refused: answer },
         TEAM_ID,
         chatIn(THREAD),
       );

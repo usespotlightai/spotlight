@@ -240,7 +240,7 @@ export class TaskQuestions {
         },
       });
 
-      if (answer === 'refused') {
+      if (answer !== 'waiting') {
         await this.missed(task, task.follower.id);
       }
     }

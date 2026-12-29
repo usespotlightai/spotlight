@@ -6,6 +6,7 @@
 //   the same at 15:00, before the timer runs                   // → too late
 //   juno's run gives way to a person; its next run fails       // → its run failed, and nothing before that
 //   maya stops juno's run in its chat                          // → stopped by a person
+//   paused; asked again for missed news, whose run fails       // → paused, and nothing after that
 //   maya answers; juno's run fails                             // → juno did not leave it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
@@ -93,6 +94,8 @@ const WAYS = {
   'maya stops its run before it has a session': 'stopped',
   'maya stops its run after words in its chat': 'stopped',
   'its run gives way to a person': 'kept',
+  'a wake-up for missed news is refused at the ceiling': 'kept',
+  'the run of a wake-up for missed news fails': 'kept',
   'juno passes it on': 'passed-on',
   'the timer runs': 'kept',
   'juno answers': 'answered',
@@ -116,6 +119,15 @@ const ENDS_ITS_RUN: readonly Way[] = [
   'maya stops its run after words in its chat',
 ];
 
+const NEWS_RUN: Way = 'the run of a wake-up for missed news fails';
+
+// None of these ends what juno does for the question, also once its time is over.
+const LEAVES_IT: readonly Way[] = [
+  'its run gives way to a person',
+  'a wake-up for missed news is refused at the ceiling',
+  NEWS_RUN,
+];
+
 const TIMES = [0, OVER - 1, OVER, OVER + MINUTE] as const;
 
 interface Step {
@@ -137,10 +149,15 @@ interface Expected {
 
 const expectedOf = (steps: readonly Step[]): Expected => {
   let had: Expected = { left: [], has: true };
+  // After a run gave way, the question waits in the chat, and the next run there takes it along, whatever that run is for.
+  let waits = false;
 
   for (const { way, at } of steps) {
-    const why = WAYS[way];
+    const takesItAlong = waits && way === NEWS_RUN;
+    const why = takesItAlong ? 'run-failed' : WAYS[way];
     const isOver = at >= OVER;
+
+    waits ||= way === 'its run gives way to a person';
 
     if (!had.has) {
       continue;
@@ -149,7 +166,7 @@ const expectedOf = (steps: readonly Step[]): Expected => {
     if (way === 'maya answers' || (way === 'juno answers' && !isOver)) {
       had = { ...had, has: false };
     } else if (
-      isOver ? way !== 'its run gives way to a person' : why !== 'kept'
+      isOver ? takesItAlong || !LEAVES_IT.includes(way) : why !== 'kept'
     ) {
       had = {
         left: [{ why: isOver ? 'too-late' : why, at }],
@@ -205,6 +222,7 @@ const REACTIONS = [
   'work.wake-agent-for-question',
   'work.leave-question-of-lost-wake-up',
   'work.leave-unanswered-question',
+  'work.keep-wake-up-that-was-missed',
 ];
 
 class Working {
@@ -370,6 +388,10 @@ class Working {
         return this.runEnds(runStopped({ session: 'session_1' }), this.now);
       case 'its run gives way to a person':
         return this.runEnds(runCancelled());
+      case 'a wake-up for missed news is refused at the ceiling':
+        return this.hears(this.news(WAKE_UP_REFUSED, 'at-ceiling', 'resumed'));
+      case 'the run of a wake-up for missed news fails':
+        return this.runEnds(runFailed(), null, 'resumed');
       case 'juno passes it on':
         await this.questions.answer(JUNO.id, this.task.id, 'Ask.', 'pass-on');
         return;
@@ -414,11 +436,16 @@ class Working {
     }
   }
 
-  private news(kind: string, because?: string): WakeUpAdmittedIntegrationEvent {
+  // Once it may work again, an agent is asked again for the news that it missed, and not for a question.
+  private news(
+    kind: string,
+    because?: string,
+    cause: 'task-asked' | 'resumed' = 'task-asked',
+  ): WakeUpAdmittedIntegrationEvent {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     return {
       kind,
-      wakeUpId: 'wake_1',
+      wakeUpId: cause === 'resumed' ? 'wake_2' : 'wake_1',
       agentId: JUNO.id.value,
       workspaceId: LINE.workspaceId.value,
       teamId: TEAM_ID.value,
@@ -426,8 +453,11 @@ class Working {
       trust: 'internal',
       causes: [
         {
-          kind: 'task-asked',
-          key: `task-asked:${this.task.id.value}:0`,
+          kind: cause,
+          key:
+            cause === 'resumed'
+              ? 'resumed:2026-12-29'
+              : `task-asked:${this.task.id.value}:0`,
           subject: 'Fix the login',
           instruction: null,
           late: false,
@@ -466,8 +496,9 @@ class Working {
   private async runEnds(
     ending: RunEndedIntegrationEvent | null,
     lastWordsAt: Date | null = null,
+    cause: 'task-asked' | 'resumed' = 'task-asked',
   ): Promise<void> {
-    await this.hears(this.news(WAKE_UP_ADMITTED));
+    await this.hears(this.news(WAKE_UP_ADMITTED, undefined, cause));
 
     // After one that gave way, the wake-up gets another run.
     const working = this.chat.currentRunId ? this.chat : this.taken(this.chat);
@@ -504,7 +535,7 @@ oracleProperty({
   id: 'work-questions-left',
   law: {
     statement:
-      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing. Where nobody said why, the reason is not known, and none is made up.',
+      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing: the question waits for the next run in the chat, and ends with that one. A wake-up for news that the agent missed leaves nothing either, unless its run took the question along like that. Where nobody said why, the reason is not known, and none is made up.',
     authority:
       "The owner's plan for reliable agents, part 9, of 2026-12-29: of the questions that an agent had first, show why the others reached people without it. Each question has exactly one outcome, and what has no reason is not known.",
     limits:

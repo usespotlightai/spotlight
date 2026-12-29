@@ -216,6 +216,7 @@ const serverOf = (tell: (events: readonly DomainEvent[]) => void): Server => {
         context,
         clock,
       ),
+      agents,
       wakeUps,
       charges,
       context,

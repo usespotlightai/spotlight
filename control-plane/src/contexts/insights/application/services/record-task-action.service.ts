@@ -8,7 +8,10 @@ import {
 } from '@insights/domain/services/line-work';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
-import { leftBecauseOf } from '@insights/domain/value-objects/left-because';
+import {
+  type LeftBecause,
+  leftBecauseOf,
+} from '@insights/domain/value-objects/left-because';
 import { actionKindOf } from '@insights/domain/value-objects/person-action.vo';
 import {
   QuestionHandling,
@@ -110,8 +113,9 @@ export class RecordTaskAction {
     });
   }
 
+  // Typed, so that a new reason of Work does not compile until Insights knows it.
   leftToPeople(
-    event: QuestionReceived & { readonly because?: string },
+    event: QuestionReceived & { readonly because?: LeftBecause },
   ): Promise<void> {
     return this.handled(event, {
       leftAt: new Date(event.at),

@@ -10,6 +10,7 @@ import type {
 import type { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import type { RunCharges } from '@agents/application/services/run-charges.service';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
+import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
@@ -20,6 +21,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export class AgentWakeUps implements WakeUpsPort {
   constructor(
     private readonly requests: RequestWakeUps,
+    private readonly agents: AgentRepository,
     private readonly wakeUps: WakeUpRepository,
     private readonly charges: RunCharges,
     private readonly transaction: TransactionPort,
@@ -66,9 +68,15 @@ export class AgentWakeUps implements WakeUpsPort {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(wakeUpId));
 
     if (wakeUp) {
+      // Its place can be gone because the agent is, before ForgetAgents got to its wake-ups.
+      const agent = await this.agents.withId(wakeUp.agent.id);
+
       await this.saved(
         wakeUp,
-        wakeUp.cancel('conversation-gone', this.clock.now()),
+        wakeUp.cancel(
+          agent ? 'conversation-gone' : 'agent-gone',
+          this.clock.now(),
+        ),
       );
     }
   }

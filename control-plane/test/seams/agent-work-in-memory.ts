@@ -347,6 +347,7 @@ export class AgentWork {
       this.transaction,
       this.clock,
     ),
+    this.agents,
     this.wakeUpStore,
     this.charges,
     this.transaction,

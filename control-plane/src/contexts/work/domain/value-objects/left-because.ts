@@ -9,7 +9,7 @@ export type LeftBecause =
   | 'paused'
   | 'at-ceiling'
   | 'agent-gone'
-  // A person stopped the run of the task.
+  // A person stopped the run of the task or of the agent.
   | 'stopped'
   // No agent may answer it any more, as after the same failure again.
   | 'needs-a-person';
