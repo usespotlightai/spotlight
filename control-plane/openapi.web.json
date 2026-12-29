@@ -17522,7 +17522,7 @@
               "at-ceiling"
             ],
             "example": "paused",
-            "description": "Why the agent did not look: it was paused, or at its monthly ceiling"
+            "description": "Why the agent did not look: it was paused, or near or at its monthly ceiling"
           },
           "tasks": {
             "type": "array",
@@ -18601,7 +18601,7 @@
               "at-ceiling"
             ],
             "example": "active",
-            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month"
+            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest"
           },
           "createdAt": {
             "type": "string",
@@ -18755,7 +18755,7 @@
               "at-ceiling"
             ],
             "example": "active",
-            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month"
+            "description": "At its ceiling, it still answers people but starts nothing by itself until the next month. Close to its ceiling, it stays active: it still answers questions from tasks, but its routines and follow-ups rest"
           },
           "createdAt": {
             "type": "string",
@@ -18969,7 +18969,7 @@
           "late": {
             "type": "boolean",
             "example": false,
-            "description": "It fell due while the agent was paused or at its ceiling"
+            "description": "It fell due while the agent was paused, or near or at its ceiling"
           }
         },
         "required": [

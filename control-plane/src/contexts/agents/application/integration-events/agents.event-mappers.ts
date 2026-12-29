@@ -5,6 +5,8 @@ import type { AgentDeleted } from '@agents/domain/events/agent-deleted.event';
 import type { AgentResumed } from '@agents/domain/events/agent-resumed.event';
 import type { CeilingLifted } from '@agents/domain/events/ceiling-lifted.event';
 import type { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
+import type { RestBegan } from '@agents/domain/events/rest-began.event';
+import type { RestEnded } from '@agents/domain/events/rest-ended.event';
 import type { RoutineCancelled } from '@agents/domain/events/routine-cancelled.event';
 import type { RoutineIdle } from '@agents/domain/events/routine-idle.event';
 import type { RoutinePaused } from '@agents/domain/events/routine-paused.event';
@@ -31,6 +33,14 @@ import {
   AGENT_DELETED,
   type AgentDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
+import {
+  AGENT_REST_BEGAN,
+  type AgentRestBeganIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-rest-began.integration-event';
+import {
+  AGENT_REST_ENDED,
+  type AgentRestEndedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-rest-ended.integration-event';
 import {
   CEILING_REACHED,
   type CeilingReachedIntegrationEvent,
@@ -140,6 +150,16 @@ const activeAgain = (
   at: event.at.toISOString(),
 });
 
+const nearOrAt = (event: CeilingReached | RestBegan) => ({
+  agentId: event.agentId.value,
+  workspaceId: event.workspaceId.value,
+  teamId: event.teamId.value,
+  name: event.name,
+  month: event.month.value,
+  ceiling: event.ceiling,
+  managedBy: event.managedBy,
+});
+
 export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
   mapping<AgentCreated>(
     'agent.created',
@@ -163,13 +183,26 @@ export const AGENTS_EVENT_MAPPERS: readonly IntegrationEventMapper[] = [
     'agent-spend.ceiling-reached',
     (event): CeilingReachedIntegrationEvent => ({
       kind: CEILING_REACHED,
+      ...nearOrAt(event),
+    }),
+  ),
+  mapping<RestBegan>(
+    'agent-spend.rest-began',
+    (event): AgentRestBeganIntegrationEvent => ({
+      kind: AGENT_REST_BEGAN,
+      ...nearOrAt(event),
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<RestEnded>(
+    'agent-spend.rest-ended',
+    (event): AgentRestEndedIntegrationEvent => ({
+      kind: AGENT_REST_ENDED,
       agentId: event.agentId.value,
       workspaceId: event.workspaceId.value,
       teamId: event.teamId.value,
-      name: event.name,
-      month: event.month.value,
-      ceiling: event.ceiling,
-      managedBy: event.managedBy,
+      stoppedAt: event.stoppedAt?.toISOString() ?? null,
+      at: event.at.toISOString(),
     }),
   ),
   mapping<WakeUpAdmitted>(

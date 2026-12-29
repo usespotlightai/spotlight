@@ -405,6 +405,8 @@ const after = (said: Said, step: Step): Said | 'refused' | null => {
 
 interface History {
   readonly follower: Agent | null;
+  // Juno proposed the task and a person accepted it, instead of starting it itself.
+  readonly wasAccepted?: boolean;
   readonly steps: readonly Step[];
 }
 
@@ -512,6 +514,11 @@ const HISTORIES: readonly History[] = [
   ...walks(begun(null), 3).map((steps) => ({ follower: null, steps })),
   ...walks(begun('juno'), 4).map((steps) => ({
     follower: 'juno' as const,
+    steps,
+  })),
+  ...walks(begun('juno'), 3).map((steps) => ({
+    follower: 'juno' as const,
+    wasAccepted: true,
     steps,
   })),
   ...BEFORE.flatMap((before) =>
@@ -791,7 +798,7 @@ oracleProperty({
     authority:
       "The owner's decisions on the limits of what agents answer. task.first-responder.spec.ts, 'Task that limits what agents answer'.",
     limits:
-      'One task with one or two stations. Its history starts new or with up to twelve steps, and goes on for up to three steps, or four where juno has the task from the start. Approvals, connections and holds, which no agent answers anyway, and moves by hand are in task.first-responder.spec.ts. That a late answer becomes advice is in task-questions.service.spec.ts. What is stored, and the inbox, are in agent-answers-first.e2e-spec.ts. Every kind of stop is in work-stopped-answers.',
+      'One task with one or two stations, which juno started, or proposed and maya accepted. Its history starts new or with up to twelve steps, and goes on for up to three steps, or four where juno has the task from the start. Approvals, connections and holds, which no agent answers anyway, and moves by hand are in task.first-responder.spec.ts. That a late answer becomes advice is in task-questions.service.spec.ts. What is stored, and the inbox, are in agent-answers-first.e2e-spec.ts. Every kind of stop is in work-stopped-answers.',
   },
   owns: [
     'src/contexts/work/domain/services/agents-answers.ts#AgentsAnswers.withheld',
@@ -801,16 +808,26 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftBy',
   ],
   histories: HISTORIES,
-  label: ({ follower, steps }) =>
-    [`${follower ?? 'nobody'}'s task`, ...steps].join('; '),
+  label: ({ follower, wasAccepted, steps }) =>
+    [
+      `${follower ?? 'nobody'}'s task${wasAccepted === true ? ', which maya accepted' : ''}`,
+      ...steps,
+    ].join('; '),
   model: expectedOf,
-  driver: noting(async ({ follower, steps }, observe) => {
+  driver: noting(async ({ follower, wasAccepted, steps }, observe) => {
     let task = Task.add({
       line: LINE,
       at: stationAt('implementation').id,
       title: TaskTitle.of('Fix the login'),
       rank: RANK,
-      startedByAgent: follower && AgentStart.onItsOwn(SPEAKING[follower]),
+      ...(wasAccepted === true
+        ? {
+            createdBy: PEOPLE.maya,
+            proposedByAgent: follower && SPEAKING[follower],
+          }
+        : {
+            startedByAgent: follower && AgentStart.onItsOwn(SPEAKING[follower]),
+          }),
       now: START,
       newId: () => 'task_1',
     });

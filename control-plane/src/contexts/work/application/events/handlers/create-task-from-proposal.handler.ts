@@ -1,3 +1,4 @@
+import type { AgentsPort } from '@agents/application/ports/agents.port';
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -20,7 +21,9 @@ import type { TaskProposalSetRepository } from '@work/domain/repositories/task-p
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Blocking } from '@work/domain/services/blocking';
 import { Placement } from '@work/domain/services/placement';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 
 const copiedFrom = (origin: ProposalOrigin): string =>
   origin.kind === 'chat'
@@ -54,6 +57,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     >,
     private readonly tasks: Pick<TaskRepository, 'blockersAmong'>,
     private readonly transaction: TransactionPort,
+    private readonly agents: Pick<AgentsPort, 'find'>,
   ) {}
 
   async onProposalAccepted(event: ProposalAccepted): Promise<void> {
@@ -76,6 +80,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     );
 
     const base = await requestedBase(this.settings, line, event.base);
+    const proposedByAgent = await this.proposerOf(event.origin, line);
 
     try {
       await this.transaction.inTransaction(async () => {
@@ -103,6 +108,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
             ),
             createdBy: event.acceptedBy,
             startedByAgent: event.startedByAgent,
+            proposedByAgent,
             proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),
@@ -148,6 +154,23 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
         await this.proposalSets.save(became);
       }
     }
+  }
+
+  // Nobody, where text from outside led to the proposal, and where the agent is gone or could not answer a task of this
+  // line. The run of a task is no named agent.
+  private async proposerOf(
+    origin: ProposalOrigin,
+    line: LineMap,
+  ): Promise<SpeakingAgent | null> {
+    const proposer =
+      origin.kind === 'chat'
+        ? (await this.chats.find(origin.chatId))?.proposerAt(origin.position)
+        : null;
+    const agent = proposer ? await this.agents.find(proposer) : null;
+
+    return agent?.teamId.equals(line.teamId)
+      ? SpeakingAgent.of({ id: agent.id.value, name: agent.name })
+      : null;
   }
 
   private async stillAccepted(origin: ProposalOrigin): Promise<boolean> {

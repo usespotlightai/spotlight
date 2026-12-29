@@ -25,11 +25,18 @@ export interface AgentSpendRepository {
     month: SpendingMonth,
   ): Promise<readonly AgentId[]>;
 
-  // Of earlier months, still marked as at their ceiling.
-  stoppedBefore(
+  // Whether the own work of the agent rests this month: it is at its ceiling, or close to it.
+  holdsOwnWork(agentId: AgentId, month: SpendingMonth): Promise<boolean>;
+
+  // Whose own work is marked as resting this month, in the order of their ids, and those after this one.
+  restingIn(
     month: SpendingMonth,
     max: number,
-  ): Promise<readonly AgentSpend[]>;
+    after: AgentId | null,
+  ): Promise<readonly AgentId[]>;
+
+  // Of earlier months, still marked as at their ceiling or close to it.
+  heldBefore(month: SpendingMonth, max: number): Promise<readonly AgentSpend[]>;
 
   // Charges reserved before this moment whose price did not come yet, oldest first, and those after the last one that was read.
   reservedBefore(

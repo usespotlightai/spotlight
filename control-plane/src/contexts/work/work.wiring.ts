@@ -2443,6 +2443,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       REPOSITORY_SETTINGS,
       TASK_REPOSITORY,
       TRANSACTION,
+      AGENTS,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2456,6 +2457,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       settings: RepositorySettingsPort,
       tasks: TaskRepository,
       transaction: TransactionPort,
+      agents: AgentsPort,
     ) =>
       new CreateTaskFromProposal(
         chats,
@@ -2469,6 +2471,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         settings,
         tasks,
         transaction,
+        agents,
       ),
   },
 

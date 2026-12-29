@@ -121,10 +121,15 @@ const storedSpend = (saved: AgentSpend, version: number): AgentSpend =>
     month: saved.month,
     charges: saved.charges.map((each) => ({ ...each })),
     stopped: saved.stopped,
-    stoppedAt: saved.stoppedAt,
+    resting: saved.resting,
+    heldSince: saved.heldSince,
     announced: [...saved.announced],
+    warned: [...saved.warned],
     version,
   });
+
+const isHeld = ({ stopped, resting }: AgentSpend): boolean =>
+  stopped || resting;
 
 const again = {
   wakeUp: (one: WakeUp | undefined): WakeUp | null =>
@@ -260,10 +265,25 @@ export class AgentWork {
             agentIds.some((id) => id.equals(each.agentId)),
         )
       ).map((each) => each.agentId),
-    stoppedBefore: async (month, max) =>
+    holdsOwnWork: async (agentId, month) =>
       (
         await this.spendsWhere(
-          (each) => each.stopped && each.month.value < month.value,
+          (each) =>
+            isHeld(each) &&
+            each.month.equals(month) &&
+            each.agentId.equals(agentId),
+        )
+      ).length > 0,
+    restingIn: async (month, max, after) =>
+      this.spends
+        .filter((each) => each.resting && each.month.equals(month))
+        .map((each) => each.agentId)
+        .filter((each) => !after || each.value > after.value)
+        .slice(0, max),
+    heldBefore: async (month, max) =>
+      (
+        await this.spendsWhere(
+          (each) => isHeld(each) && each.month.value < month.value,
         )
       ).slice(0, max),
     reservedBefore: async (moment, max, after) =>
@@ -330,6 +350,7 @@ export class AgentWork {
   private readonly upkeep = new AgentsUpkeep(
     this.wakeUpStore,
     this.spendStore,
+    this.ceiling,
     this.charges,
     this.runFacts,
     this.clock,

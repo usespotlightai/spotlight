@@ -19,16 +19,23 @@ export const agentSpend = pgTable(
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
     stopped: boolean('stopped').notNull(),
-    stoppedAt: timestamptz('stopped_at'),
+    // Its own work rests, as it is close to its ceiling.
+    resting: boolean('resting').notNull().default(false),
+    heldSince: timestamptz('held_since'),
     // The ceilings, in dollars, that the team heard the agent reached.
     announced: integer('announced').array().notNull(),
+    // Those that the team heard it came close to.
+    warned: integer('warned')
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
     version: integer('version').notNull().default(1),
   },
   (table) => [
     primaryKey({ columns: [table.agentId, table.month] }),
-    index('agent_spend_stopped_idx')
+    index('agent_spend_held_idx')
       .on(table.month)
-      .where(sql`${table.stopped}`),
+      .where(sql`${table.stopped} or ${table.resting}`),
   ],
 );
 

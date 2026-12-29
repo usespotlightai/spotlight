@@ -27,7 +27,7 @@ export interface WakeUpCauseView {
   // The title of the task or routine.
   readonly subject: string;
   readonly instruction: string | null;
-  // It fell due while the agent was paused or at its ceiling.
+  // It fell due while the agent was paused, or near or at its ceiling.
   readonly late: boolean;
   // What happened outside, for a routine that waits for an event. Its text may come from anybody.
   readonly happened: {

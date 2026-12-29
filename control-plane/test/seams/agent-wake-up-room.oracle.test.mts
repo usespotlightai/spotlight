@@ -2,7 +2,7 @@
 // first. A server may die at that moment too. Does Juno start more than it may?
 //
 //   task 1 ends, a person tags Juno before it goes, somebody lowers its ceiling to $1, the answer ends
-//       // → task 1 waits behind the answer, and is refused then, if Juno spent more than $0.50. Its $0.50 are free again
+//       // → task 1 waits behind the answer, and is refused then, if Juno spent anything. Its $0.50 are free again
 //   the same without a lower ceiling    // → task 1 goes. Its own $0.50 are not counted twice
 //   there is room for one more, task 2 ends, and a task asks Juno before that goes
 //       // → the question goes, with the $0.50 that task 2 had, and task 2 waits
@@ -71,6 +71,8 @@ const HISTORIES: readonly History[] = [
   // It spent most of $1, or two open runs reserved all of it.
   ['a chat is summarized', 'the summary costs $0.90'] as const,
   ['a chat is summarized', 'a chat is summarized'] as const,
+  // Room for a question of a task, and for nothing else that it does by itself.
+  ['its ceiling is $1', 'a chat is summarized'] as const,
   // Room for a single one, and nothing in flight.
   ['its ceiling is $1', 'task 1 ends', 'its run ends'] as const,
 ].flatMap((before) =>
@@ -99,10 +101,17 @@ const HISTORIES: readonly History[] = [
 // What each run of a wake-up costs is $0.10.
 const CEILING = 2;
 
+// In cents. A fifth of the ceiling is kept for questions of tasks, and $0.50 at least.
+const roomUnder = (dollars: number, isAsked: boolean): number =>
+  isAsked ? dollars * 100 : dollars * 100 - Math.max(dollars * 20, 50);
+
 const FEBRUARY = new Date('2027-02-01T00:00:30.000Z');
 
 const isOpen = ({ state }: WakeUp): boolean =>
   state === 'admitted' || state === 'started';
+
+const isAsked = (causes: WakeUp['causes']): boolean =>
+  causes.some((each) => each.kind === 'task-asked');
 
 const isForAPerson = (each: Occurrence): boolean => each.startsWith('a person');
 
@@ -206,7 +215,10 @@ class Watched {
 
     if (open.size === 0) {
       for (const each of waiting) {
-        if (each.isAnswer || (!this.hasGrown && this.fits(each.id.value))) {
+        if (
+          each.isAnswer ||
+          (!this.hasGrown && this.fits(each.id.value, each.causes))
+        ) {
           this.wrong.add('one waits, and nothing holds it back');
         }
 
@@ -228,10 +240,14 @@ class Watched {
       this.wrong.add('money stays reserved once every run was paid');
     }
 
-    const refused = wakeUps.filter((each) => each.state === 'refused');
-
-    if (refused.length > 0 && this.most + 50 <= this.lowest * 100) {
-      this.wrong.add('one is refused, though the ceiling was never reached');
+    if (
+      wakeUps.some(
+        (each) =>
+          each.state === 'refused' &&
+          this.most + 50 <= roomUnder(this.lowest, isAsked(each.causes)),
+      )
+    ) {
+      this.wrong.add('one is refused, though its room was never spent');
     }
   }
 
@@ -282,12 +298,12 @@ class Watched {
   }
 
   // Beside all others that are charged this month, and not beside itself.
-  private fits(wakeUpId: string): boolean {
+  private fits(wakeUpId: string, causes: WakeUp['causes']): boolean {
     const others = this.charges
       .filter((each) => each.key !== wakeUpId)
       .reduce((sum, { dollars }) => sum + Math.round(dollars * 100), 0);
 
-    return others + 50 <= Math.round(this.ceiling * 100);
+    return others + 50 <= roomUnder(this.ceiling, isAsked(causes));
   }
 
   private hears(event: DomainEvent): void {
@@ -313,7 +329,7 @@ class Watched {
       this.wentIn.set(wakeUpId.value, this.month);
     }
 
-    if (own && !answers && !this.fits(wakeUpId.value)) {
+    if (own && !answers && !this.fits(wakeUpId.value, causes)) {
       this.wrong.add('one goes without room for it');
     }
 
@@ -428,9 +444,9 @@ oracleProperty({
   id: 'agent-wake-up-room',
   law: {
     statement:
-      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month, and the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. Nothing is reserved for one that another server refused, not even for a moment in which nobody works. One that went keeps its charge in the month in which it went, unless it lapses.',
+      'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month. When no task asks either, they fit even without the part of the ceiling that is kept for questions: a fifth of it, and $0.50 at least. And the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. Nothing is reserved for one that another server refused, not even for a moment in which nobody works. One that went keeps its charge in the month in which it went, unless it lapses.',
     authority:
-      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
+      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' and 'A fifth of the ceiling, and room for one at least, is kept for questions of tasks.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
     limits:
       'One change of the room at a time, and between two calls of the first server, never inside a transaction of it: agent-wake-up-races asks the database for that.',
   },
@@ -439,6 +455,8 @@ oracleProperty({
     'src/contexts/agents/domain/services/wake-up-admission.ts#WakeUpAdmission.room',
     'src/contexts/agents/domain/services/wake-up-admission.ts#WakeUpAdmission.mayGo',
     'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.roomUnder',
+    'src/contexts/agents/domain/aggregates/agent-spend.aggregate.ts#AgentSpend.roomForOwnWork',
+    'src/contexts/agents/domain/aggregates/wake-up.aggregate.ts#WakeUp.join',
   ],
   histories: HISTORIES,
   label: ({ before, first, meanwhile, after }) =>

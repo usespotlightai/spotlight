@@ -37,8 +37,14 @@ export interface TeamAgent {
   readonly managedBy: 'app' | 'terraform';
 }
 
+/** Near: its own work rests, and it still answers questions of tasks. At: it starts nothing by itself. */
+export type CeilingHold = 'none' | 'near-ceiling' | 'at-ceiling';
+
 export interface AgentsPort {
   find(id: AgentId): Promise<TeamAgent | null>;
+
+  // What its ceiling holds back now, also while it is paused.
+  ceilingHoldOf(id: AgentId): Promise<CeilingHold>;
 
   // Oldest first.
   ofTeam(teamId: TeamId): Promise<readonly TeamAgent[]>;

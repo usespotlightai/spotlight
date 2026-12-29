@@ -42,6 +42,8 @@ export interface ProposalRow {
   readonly blockedByTasks?: readonly string[];
   readonly replacedBy?: number | null;
   readonly dismissedBecause?: string | null;
+  // Absent on one that was stored before this was noted.
+  readonly fromOutside?: boolean | null;
 }
 
 export interface TraceRow {

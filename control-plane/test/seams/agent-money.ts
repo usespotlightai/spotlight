@@ -1,5 +1,6 @@
 // Juno's months: what wakes it, what its runs cost, and what its ceiling is meanwhile.
 import type { CeilingReached } from '@agents/domain/events/ceiling-reached.event';
+import type { RestBegan } from '@agents/domain/events/rest-began.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -19,6 +20,7 @@ const ENDINGS = Object.keys(ENDS).filter((each): each is End => each in ENDS);
 
 export const MONEY_STEPS = [
   'something wakes it',
+  'a task asks it',
   'a person tags it',
   'a chat is summarized',
   ...ENDINGS,
@@ -52,10 +54,16 @@ interface Juno {
   readonly month: number;
   readonly months: readonly Month[];
   readonly open: readonly OpenRun[];
-  readonly waiting: { readonly own: boolean; readonly person: boolean } | null;
-  readonly stopped: boolean;
-  /** The ceilings that the team heard of this month. */
+  readonly waiting: {
+    readonly own: boolean;
+    readonly question: boolean;
+    readonly person: boolean;
+  } | null;
+  /** Resting: only for what nobody waits for. Stopped: for questions of tasks too. */
+  readonly holds: 'nothing' | 'its own work' | 'questions too';
+  /** The ceilings that the team heard of this month, and those that it heard were close. */
   readonly heard: readonly number[];
+  readonly warned: readonly number[];
   readonly said: readonly string[];
   /** What it may have spent this month at most, since it last started something by itself. */
   readonly most: number | null;
@@ -73,29 +81,56 @@ const spentNow = (juno: Juno): number => juno.months[juno.month]?.spent ?? 0;
 const reservedIn = (juno: Juno, month: number): number =>
   juno.open.filter((each) => each.month === month).length * RESERVED;
 
-const weighed = (juno: Juno): Juno => {
-  const over = spentNow(juno) + RESERVED > juno.ceiling;
+// A fifth of the ceiling is kept for questions of tasks, and $0.50 at least.
+const forOwnWork = ({ ceiling }: Juno): number =>
+  ceiling - Math.max(ceiling / 5, RESERVED);
 
-  if (!over) {
-    return juno.stopped ? say({ ...juno, stopped: false }, 'goes on') : juno;
+const holdsAt = (juno: Juno): Juno['holds'] => {
+  const next = spentNow(juno) + RESERVED;
+
+  return next > juno.ceiling
+    ? 'questions too'
+    : next > forOwnWork(juno)
+      ? 'its own work'
+      : 'nothing';
+};
+
+const OVER = {
+  nothing: null,
+  'its own work': 'rests no more',
+  'questions too': 'goes on',
+} as const;
+
+const held = (juno: Juno, holds: Juno['holds']): Juno => {
+  const over = juno.holds === holds ? null : OVER[juno.holds];
+
+  return { ...(over === null ? juno : say(juno, over)), holds };
+};
+
+const weighed = (before: Juno): Juno => {
+  const juno = held(before, holdsAt(before));
+  const { ceiling } = juno;
+
+  if (juno.holds === 'questions too' && !juno.heard.includes(ceiling)) {
+    return say(
+      { ...juno, heard: [...juno.heard, ceiling] },
+      `reached $${ceiling / 100}`,
+    );
   }
 
-  return juno.heard.includes(juno.ceiling)
-    ? { ...juno, stopped: true }
-    : say(
-        {
-          ...juno,
-          stopped: true,
-          heard: [...juno.heard, juno.ceiling],
-        },
-        `reached $${juno.ceiling / 100}`,
-      );
+  return juno.holds === 'its own work' && !juno.warned.includes(ceiling)
+    ? say(
+        { ...juno, warned: [...juno.warned, ceiling] },
+        `rests near $${ceiling / 100}`,
+      )
+    : juno;
 };
 
 const begun = (
   juno: Juno,
   own: boolean,
-  how: 'answers' | 'starts by itself',
+  how: 'answers' | 'answers a task' | 'starts by itself',
+  room: number,
 ): Juno =>
   say(
     {
@@ -105,7 +140,7 @@ const begun = (
       most:
         how === 'answers'
           ? juno.most
-          : juno.ceiling - reservedIn(juno, juno.month) - RESERVED,
+          : room - reservedIn(juno, juno.month) - RESERVED,
       open: [...juno.open, { of: 'a wake-up', month: own ? juno.month : null }],
     },
     how,
@@ -119,16 +154,24 @@ const looked = (juno: Juno): Juno => {
   }
 
   if (waiting.person) {
-    return begun(juno, waiting.own, 'answers');
+    return begun(juno, waiting.own || waiting.question, 'answers', 0);
   }
 
-  if (spentNow(juno) + RESERVED > juno.ceiling) {
+  // What shares a wake-up with a question goes with it.
+  const room = waiting.question ? juno.ceiling : forOwnWork(juno);
+
+  if (spentNow(juno) + RESERVED > room) {
     return say(weighed({ ...juno, waiting: null }), 'refused');
   }
 
-  return spentNow(juno) + reservedIn(juno, juno.month) + RESERVED > juno.ceiling
+  return spentNow(juno) + reservedIn(juno, juno.month) + RESERVED > room
     ? juno
-    : begun(juno, true, 'starts by itself');
+    : begun(
+        juno,
+        true,
+        waiting.question ? 'answers a task' : 'starts by itself',
+        room,
+      );
 };
 
 const charged = (juno: Juno, month: number, cents: number | null): Juno => {
@@ -149,6 +192,18 @@ const charged = (juno: Juno, month: number, cents: number | null): Juno => {
         most: juno.most === null ? null : juno.most + (cents ?? RESERVED),
       })
     : { ...juno, months };
+};
+
+const NOBODY = { own: false, question: false, person: false };
+
+// What joins one that waits brings it here again only when less holds that one back from then.
+const wokenBy = (juno: Juno, by: keyof typeof NOBODY): Juno => {
+  const before = juno.waiting;
+  const joined = { ...juno, waiting: { ...(before ?? NOBODY), [by]: true } };
+  const isHeldAsBefore =
+    before !== null && (by === 'own' || before[by] || before.person);
+
+  return isHeldAsBefore ? joined : looked(joined);
 };
 
 const after = (juno: Juno, step: MoneyStep): Juno => {
@@ -174,17 +229,15 @@ const after = (juno: Juno, step: MoneyStep): Juno => {
     case 'its ceiling is $3':
       return weighed({ ...juno, ceiling: 300 });
     case 'something wakes it':
-      return juno.stopped
+      return juno.holds === 'nothing'
+        ? wokenBy(juno, 'own')
+        : say(juno, 'not woken');
+    case 'a task asks it':
+      return juno.holds === 'questions too'
         ? say(juno, 'not woken')
-        : looked({
-            ...juno,
-            waiting: { own: true, person: juno.waiting?.person ?? false },
-          });
+        : wokenBy(juno, 'question');
     case 'a person tags it':
-      return looked({
-        ...juno,
-        waiting: { own: juno.waiting?.own ?? false, person: true },
-      });
+      return wokenBy(juno, 'person');
     case 'a chat is summarized':
       return {
         ...juno,
@@ -196,19 +249,18 @@ const after = (juno: Juno, step: MoneyStep): Juno => {
         month: juno.month + 1,
         months: [...juno.months, EMPTY],
         heard: [],
+        warned: [],
         most: null,
       };
 
-      return juno.stopped
-        ? say({ ...turned, stopped: false }, 'goes on')
-        : turned;
+      return held(turned, 'nothing');
     }
   }
 };
 
 export interface Money {
   readonly said: readonly string[];
-  readonly stopped: boolean;
+  readonly holds: Juno['holds'];
   /** For each month: what it spent, what is reserved, and whether a part of it is an estimate. In cents. */
   readonly months: readonly (readonly [number, number, boolean])[];
 }
@@ -222,8 +274,9 @@ export const moneyOf = (
     months: [EMPTY],
     open: [],
     waiting: null,
-    stopped: false,
+    holds: 'nothing',
     heard: [],
+    warned: [],
     said: [],
     most: null,
   });
@@ -231,7 +284,7 @@ export const moneyOf = (
   return {
     money: {
       said: juno.said,
-      stopped: juno.stopped,
+      holds: juno.holds,
       months: juno.months.map(
         (each, at) =>
           [each.spent, reservedIn(juno, at), each.estimated] as const,
@@ -256,13 +309,28 @@ const WORDS: Partial<Record<string, (event: DomainEvent) => string>> = {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     `reached $${(event as CeilingReached).ceiling}`,
   'agent-spend.ceiling-lifted': () => 'goes on',
-  'wake-up.refused': () => 'refused',
-  'wake-up.admitted': (event) =>
+  'agent-spend.rest-began': (event) =>
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    (event as WakeUpAdmitted).causes.some((each) => each.isByPerson)
+    `rests near $${(event as RestBegan).ceiling}`,
+  'agent-spend.rest-ended': () => 'rests no more',
+  'wake-up.refused': () => 'refused',
+  'wake-up.admitted': (event) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const kinds = (event as WakeUpAdmitted).causes.map((each) => each.kind);
+
+    return kinds.includes('task-tagged')
       ? 'answers'
-      : 'starts by itself',
+      : kinds.includes('task-asked')
+        ? 'answers a task'
+        : 'starts by itself';
+  },
 };
+
+const CAUSES = {
+  'something wakes it': 'task-ended',
+  'a task asks it': 'task-asked',
+  'a person tags it': 'task-tagged',
+} as const;
 
 export const lived = async (steps: readonly MoneyStep[]): Promise<Money> => {
   const work = new AgentWork(monthAt(0), 2);
@@ -340,12 +408,13 @@ export const lived = async (steps: readonly MoneyStep[]): Promise<Money> => {
           work.capsAt(3);
           break;
         case 'something wakes it':
+        case 'a task asks it':
         case 'a person tags it': {
           const answer = await work.wakes({
             agentId: JUNO,
             place: MAIN,
             cause: {
-              kind: step === 'a person tags it' ? 'task-tagged' : 'task-ended',
+              kind: CAUSES[step],
               key: `cause_${at}`,
               subject: 'Fix the build',
               instruction: null,
@@ -381,7 +450,11 @@ export const lived = async (steps: readonly MoneyStep[]): Promise<Money> => {
 
   return {
     said,
-    stopped: spends[month]?.stopped ?? false,
+    holds: spends[month]?.stopped
+      ? 'questions too'
+      : spends[month]?.resting
+        ? 'its own work'
+        : 'nothing',
     months: spends.map((each) => [
       cents(each?.spent ?? 0),
       cents(

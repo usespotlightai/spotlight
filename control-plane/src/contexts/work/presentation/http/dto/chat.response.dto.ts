@@ -401,7 +401,7 @@ export class ChatSkippedLookResponseDto {
     enum: LOOK_SKIPPED_REASON_NAMES,
     example: 'paused',
     description:
-      'Why the agent did not look: it was paused, or at its monthly ceiling',
+      'Why the agent did not look: it was paused, or near or at its monthly ceiling',
   })
   readonly because: string;
 

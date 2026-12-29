@@ -288,6 +288,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
         kind: 'integration-event',
         at: `${EVENTS}/agent-active-again.integration-event.ts`,
       },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-rest-began.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/agent-rest-ended.integration-event.ts`,
+      },
     ],
     consumers: ['work'],
     names: ['AgentSpend', 'MonthlyCeiling'],

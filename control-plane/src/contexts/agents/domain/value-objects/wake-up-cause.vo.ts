@@ -66,6 +66,11 @@ export class WakeUpCause {
     return this.kind === 'task-asked';
   }
 
+  /** Nobody waits for it, so it rests once the agent is close to its ceiling. */
+  get isOwnWork(): boolean {
+    return !this.isByPerson && !this.isQuestion;
+  }
+
   equals(other: WakeUpCause): boolean {
     return (
       other instanceof WakeUpCause &&

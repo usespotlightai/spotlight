@@ -137,6 +137,39 @@ describe('AGENTS_EVENT_MAPPERS', () => {
         at: LATER.toISOString(),
       },
     ]);
+
+    const near = AgentSpend.start({
+      agentId: JUNO.id,
+      workspaceId: JUNO.workspaceId,
+      teamId: JUNO.teamId,
+      month: SpendingMonth.at(NOON),
+    })
+      .reserve('w', NOON)
+      .settle(
+        'w',
+        RunPrice.of({ amount: 4, currency: 'USD' }, { calls: 0, cost: null }),
+        NOON,
+      )
+      .weigh(agent(5), NOON)
+      .weigh(agent(9), NOON);
+
+    expect(published(near.pullEvents())).toEqual([
+      {
+        kind: 'agents.agent-rest-began.v1',
+        ...OF_JUNO,
+        name: 'Juno',
+        month: '2027-01',
+        ceiling: 5,
+        managedBy: 'app',
+        at: NOON.toISOString(),
+      },
+      {
+        kind: 'agents.agent-rest-ended.v1',
+        ...OF_JUNO,
+        stoppedAt: NOON.toISOString(),
+        at: NOON.toISOString(),
+      },
+    ]);
   });
 
   it('publishes a cancelled routine with who cancelled it', () => {

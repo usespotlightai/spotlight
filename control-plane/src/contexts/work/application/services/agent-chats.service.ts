@@ -2,6 +2,7 @@ import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.cont
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { AgentActiveAgainIntegrationEvent } from '@shared-kernel/application/integration-events/agent-active-again.integration-event';
+import type { AgentRestEndedIntegrationEvent } from '@shared-kernel/application/integration-events/agent-rest-ended.integration-event';
 import type { RoutineCancelledIntegrationEvent } from '@shared-kernel/application/integration-events/routine-cancelled.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -87,8 +88,10 @@ export class AgentChats {
       : this.dispatch.renewedUnlessQuiet(main);
   }
 
-  // Resumed, or below its ceiling again. It reads what came in meanwhile.
-  async activeAgain(event: AgentActiveAgainIntegrationEvent): Promise<void> {
+  // Resumed, or with room for its own work again. It reads what came in meanwhile.
+  async activeAgain(
+    event: AgentActiveAgainIntegrationEvent | AgentRestEndedIntegrationEvent,
+  ): Promise<void> {
     const agentId = AgentId.of(event.agentId);
     const main = await this.chats.mainOf(agentId);
 

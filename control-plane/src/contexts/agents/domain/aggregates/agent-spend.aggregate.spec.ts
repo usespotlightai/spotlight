@@ -34,6 +34,9 @@ const keys = (spend: AgentSpend) => spend.charges.map((each) => each.key);
 
 const kinds = (spend: AgentSpend) => spend.pullEvents().map((e) => e.kind);
 
+const news = (spend: AgentSpend) =>
+  kinds(spend).filter((kind) => kind !== 'agent-spend.charge-settled');
+
 describe('AgentSpend', () => {
   it('has room as long as one more wake-up fits under the ceiling', () => {
     expect(spentOn(0.5).roomUnder(MonthlyCeiling.of(1))).toBe('yes');
@@ -149,9 +152,78 @@ describe('AgentSpend', () => {
     const lowered = raised.weigh(under(50), NOON);
 
     expect(lowered.stopped).toBe(true);
-    expect(
-      kinds(lowered).filter((kind) => kind !== 'agent-spend.charge-settled'),
-    ).toEqual(['agent-spend.ceiling-reached', 'agent-spend.ceiling-lifted']);
+    expect(news(lowered)).toEqual([
+      'agent-spend.ceiling-reached',
+      'agent-spend.ceiling-lifted',
+      'agent-spend.rest-began',
+      'agent-spend.rest-ended',
+    ]);
+  });
+
+  // The ceiling, and what may be spent before its own work rests.
+  it.each([
+    [1, 0],
+    [2, 1],
+    [3, 1.9],
+    [10, 7.5],
+    [50, 39.5],
+  ])(
+    'keeps a fifth of $%i for questions, and $0.50 at least',
+    (ceiling, spent) => {
+      const before = spentOn(spent).weigh(under(ceiling), NOON);
+      const after = spentOn(spent + 0.01).weigh(under(ceiling), NOON);
+
+      expect(before.resting).toBe(false);
+      expect(before.roomForOwnWork(MonthlyCeiling.of(ceiling))).toBe('yes');
+      expect(after.resting).toBe(true);
+      expect(after.roomForOwnWork(MonthlyCeiling.of(ceiling))).toBe('no');
+      expect(after.roomUnder(MonthlyCeiling.of(ceiling))).toBe('yes');
+    },
+  );
+
+  it('rests only for spent money, not for what is reserved', () => {
+    const reserved = spentOn(1).reserve('next', NOON);
+
+    expect(reserved.weigh(under(2), NOON).resting).toBe(false);
+    expect(reserved.roomForOwnWork(MonthlyCeiling.of(2))).toBe('not-yet');
+  });
+
+  it('says once per ceiling that it rests, and each time that it no longer does', () => {
+    const resting = spentOn(40).weigh(under(50), NOON);
+
+    expect(resting.weigh(under(50), NOON)).toBe(resting);
+
+    const lowered = resting.weigh(under(100), NOON).weigh(under(50), NOON);
+
+    expect(lowered.resting).toBe(true);
+    expect(news(lowered)).toEqual([
+      'agent-spend.rest-began',
+      'agent-spend.rest-ended',
+    ]);
+  });
+
+  it('no longer rests once the ceiling is reached or the month is over', () => {
+    const resting = spentOn(40).weigh(under(50), NOON);
+    const reached = resting.weigh(under(40), NOON);
+
+    expect(reached).toMatchObject({ stopped: true, resting: false });
+    expect(news(reached)).toEqual([
+      'agent-spend.rest-began',
+      'agent-spend.rest-ended',
+      'agent-spend.ceiling-reached',
+    ]);
+    expect(spentOn(40).weigh(under(50), NOON).lift(NOON).resting).toBe(false);
+  });
+
+  it('keeps when it first rested until it neither rests nor stops', () => {
+    const later = new Date(NOON.getTime() + 60_000);
+    const resting = spentOn(40).weigh(under(50), NOON);
+    const reached = resting.weigh(under(40), later);
+
+    expect(resting.heldSince).toEqual(NOON);
+    expect(reached.heldSince).toEqual(NOON);
+    expect(reached.weigh(under(50), later).heldSince).toEqual(NOON);
+    expect(reached.lift(later).heldSince).toBeNull();
   });
 
   it('lets the agent go on when the month is over', () => {

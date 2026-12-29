@@ -1,3 +1,4 @@
+import { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
 import {
   AT_ONCE,
   juno,
@@ -26,22 +27,17 @@ const spendAt = (moment: Date) =>
     month: SpendingMonth.at(moment),
   });
 
-const begun = (now: Date, facts: readonly RunFacts[] = []) => {
+const begun = (now: Date, facts: readonly RunFacts[] = [], agent = juno()) => {
   const wakeUps = new WakeUpsInMemory();
   const spends = new SpendsInMemory();
   const clock = { now: () => now, sleep: async () => {} };
   const runs = { of: async () => facts };
+  const agents = new OneAgent(agent).port;
   const upkeep = new AgentsUpkeep(
     wakeUps.port,
     spends.port,
-    new RunCharges(
-      new OneAgent(juno()).port,
-      spends.port,
-      wakeUps.port,
-      runs,
-      AT_ONCE,
-      clock,
-    ),
+    new AgentCeiling(agents, spends.port, clock),
+    new RunCharges(agents, spends.port, wakeUps.port, runs, AT_ONCE, clock),
     runs,
     clock,
   );
@@ -154,5 +150,60 @@ describe('AgentsUpkeep', () => {
 
     expect(spends.stored.map((each) => each.stopped)).toEqual([false]);
     expect(spends.kinds).toContain('agent-spend.ceiling-lifted');
+  });
+
+  it('ends a rest that has no reason any more, and no other', async () => {
+    const resting = spendAt(NOON)
+      .reserve('run_1', NOON)
+      .settle(
+        'run_1',
+        RunPrice.of({ amount: 4, currency: 'USD' }, { calls: 0, cost: null }),
+        NOON,
+      )
+      .weigh(juno({ monthlyCeiling: MonthlyCeiling.of(5) }), NOON);
+
+    // Raised to $20 by a server that knows of no rest.
+    const raised = begun(minutesAfter(1));
+
+    await raised.spends.port.save(resting);
+    await raised.upkeep.processDue();
+
+    expect(raised.spends.stored.map((each) => each.resting)).toEqual([false]);
+    expect(raised.spends.kinds).toContain('agent-spend.rest-ended');
+
+    const kept = begun(
+      minutesAfter(1),
+      [],
+      juno({ monthlyCeiling: MonthlyCeiling.of(5) }),
+    );
+
+    await kept.spends.port.save(resting);
+    await kept.upkeep.processDue();
+
+    expect(kept.spends.stored.map((each) => each.resting)).toEqual([true]);
+  });
+
+  it('lets the own work of an agent go on in a new month', async () => {
+    const { spends, upkeep } = begun(new Date('2027-02-01T00:01:00.000Z'));
+
+    await spends.port.save(
+      spendAt(NOON)
+        .reserve('run_1', NOON)
+        .settle(
+          'run_1',
+          RunPrice.of(
+            { amount: 0.3, currency: 'USD' },
+            { calls: 0, cost: null },
+          ),
+          NOON,
+        )
+        .weigh(juno({ monthlyCeiling: MonthlyCeiling.of(1) }), NOON),
+    );
+    expect(spends.stored.map((each) => each.resting)).toEqual([true]);
+    await upkeep.processDue();
+
+    expect(spends.stored.map((each) => each.resting)).toEqual([false]);
+    expect(spends.kinds).toContain('agent-spend.rest-ended');
+    expect(spends.kinds).not.toContain('agent-spend.ceiling-lifted');
   });
 });

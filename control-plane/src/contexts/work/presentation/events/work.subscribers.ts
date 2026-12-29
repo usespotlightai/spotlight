@@ -15,6 +15,14 @@ import {
   type AgentDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
 import {
+  AGENT_REST_BEGAN,
+  type AgentRestBeganIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-rest-began.integration-event';
+import {
+  AGENT_REST_ENDED,
+  type AgentRestEndedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-rest-ended.integration-event';
+import {
   CEILING_REACHED,
   type CeilingReachedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/ceiling-reached.integration-event';
@@ -340,9 +348,11 @@ export const workSubscribers = (reactions: {
     (event) => reactions.artifactFiles.on(event),
     { callsOut: true },
   ),
-  subscribing<AgentActiveAgainIntegrationEvent>(
+  subscribing<
+    AgentActiveAgainIntegrationEvent | AgentRestEndedIntegrationEvent
+  >(
     'work.follow-agent-active-again',
-    [AGENT_ACTIVE_AGAIN],
+    [AGENT_ACTIVE_AGAIN, AGENT_REST_ENDED],
     (event) => reactions.agentChats.activeAgain(event),
     { callsOut: true },
   ),
@@ -486,6 +496,16 @@ export const workSubscribers = (reactions: {
     'work.settle-ceiling-notice',
     [AGENT_ACTIVE_AGAIN, AGENT_DELETED],
     (event) => reactions.agentInbox.belowCeiling(event),
+  ),
+  subscribing<AgentRestBeganIntegrationEvent>(
+    'work.tell-team-of-rest-near-ceiling',
+    [AGENT_REST_BEGAN],
+    (event) => reactions.agentInbox.restsNearCeiling(event),
+  ),
+  subscribing<AgentRestEndedIntegrationEvent | AgentDeletedIntegrationEvent>(
+    'work.settle-rest-notice',
+    [AGENT_REST_ENDED, AGENT_DELETED],
+    (event) => reactions.agentInbox.restsNoMore(event),
   ),
   subscribing<TeamCreatedIntegrationEvent>(
     'work.offer-naming-agent',

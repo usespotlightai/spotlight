@@ -1,6 +1,6 @@
 {
-  "id": "9bf715b8-15a0-4ec2-b227-2be6ccfb80ba",
-  "prevId": "8ee7149a-14ef-4f76-8b2d-382be25c2751",
+  "id": "cd73e67a-51f4-4926-8561-503ac0581704",
+  "prevId": "b0d57f61-283c-4ce9-9c31-91e79599ad06",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -678,11 +678,31 @@
           "primaryKey": false,
           "notNull": true
         },
+        "resting": {
+          "name": "resting",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "held_since": {
+          "name": "held_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "announced": {
           "name": "announced",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true
+        },
+        "warned": {
+          "name": "warned",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::integer[]"
         },
         "version": {
           "name": "version",
@@ -693,8 +713,8 @@
         }
       },
       "indexes": {
-        "agent_spend_stopped_idx": {
-          "name": "agent_spend_stopped_idx",
+        "agent_spend_held_idx": {
+          "name": "agent_spend_held_idx",
           "columns": [
             {
               "expression": "month",
@@ -704,7 +724,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"agent_spend\".\"stopped\"",
+          "where": "\"agent_spend\".\"stopped\" or \"agent_spend\".\"resting\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -848,6 +868,12 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "paused_at": {
+          "name": "paused_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "managed_by": {
           "name": "managed_by",

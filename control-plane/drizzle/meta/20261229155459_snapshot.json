@@ -1,6 +1,6 @@
 {
-  "id": "2cc6126c-5013-47a8-b9ce-49b9a18d429a",
-  "prevId": "9bf715b8-15a0-4ec2-b227-2be6ccfb80ba",
+  "id": "b0d57f61-283c-4ce9-9c31-91e79599ad06",
+  "prevId": "8ee7149a-14ef-4f76-8b2d-382be25c2751",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -678,17 +678,25 @@
           "primaryKey": false,
           "notNull": true
         },
-        "stopped_at": {
-          "name": "stopped_at",
-          "type": "timestamp (3) with time zone",
+        "resting": {
+          "name": "resting",
+          "type": "boolean",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": false
         },
         "announced": {
           "name": "announced",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true
+        },
+        "warned": {
+          "name": "warned",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::integer[]"
         },
         "version": {
           "name": "version",
@@ -699,8 +707,8 @@
         }
       },
       "indexes": {
-        "agent_spend_stopped_idx": {
-          "name": "agent_spend_stopped_idx",
+        "agent_spend_held_idx": {
+          "name": "agent_spend_held_idx",
           "columns": [
             {
               "expression": "month",
@@ -710,7 +718,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"agent_spend\".\"stopped\"",
+          "where": "\"agent_spend\".\"stopped\" or \"agent_spend\".\"resting\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -854,12 +862,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
-        },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "managed_by": {
           "name": "managed_by",
@@ -1281,7 +1283,7 @@
       "checkConstraints": {
         "routine_known_values": {
           "name": "routine_known_values",
-          "value": "\"routine\".\"state\" in ('active', 'paused', 'finished') and \"routine\".\"author_kind\" in ('agent', 'person', 'terraform') and \"routine\".\"place_kind\" in ('main', 'thread', 'private', 'outside')"
+          "value": "\"routine\".\"state\" in ('active', 'paused', 'finished') and \"routine\".\"author_kind\" in ('agent', 'person', 'terraform') and \"routine\".\"place_kind\" in ('main', 'private', 'outside')"
         },
         "routine_declared_with_key": {
           "name": "routine_declared_with_key",
@@ -1469,7 +1471,7 @@
       "checkConstraints": {
         "wake_up_known_values": {
           "name": "wake_up_known_values",
-          "value": "\"wake_up\".\"state\" in ('waiting', 'admitted', 'started', 'ended', 'refused', 'cancelled', 'lapsed') and \"wake_up\".\"place_kind\" in ('main', 'thread', 'private', 'outside')"
+          "value": "\"wake_up\".\"state\" in ('waiting', 'admitted', 'started', 'ended', 'refused', 'cancelled', 'lapsed') and \"wake_up\".\"place_kind\" in ('main', 'private', 'outside')"
         },
         "wake_up_outcome_when_ended": {
           "name": "wake_up_outcome_when_ended",

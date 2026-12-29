@@ -9,7 +9,7 @@ const NAMED_AT_MOST = 20;
 
 const WHY: Record<LookSkippedReason, string> = {
   paused: 'you were paused',
-  'at-ceiling': 'you were at your monthly ceiling',
+  'at-ceiling': 'you had to stay within your monthly ceiling',
 };
 
 export const SkippedLooks = {

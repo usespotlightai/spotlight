@@ -32,6 +32,8 @@ import {
   sql,
 } from 'drizzle-orm';
 
+const HELD = or(agentSpend.stopped, agentSpend.resting);
+
 @Injectable()
 export class DrizzleAgentSpends implements AgentSpendRepository {
   constructor(
@@ -94,16 +96,50 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
     return rows.map((row) => AgentId.of(row.agentId));
   }
 
-  async stoppedBefore(
+  async holdsOwnWork(agentId: AgentId, month: SpendingMonth): Promise<boolean> {
+    const rows = await this.context.db
+      .select({ agentId: agentSpend.agentId })
+      .from(agentSpend)
+      .where(
+        and(
+          eq(agentSpend.agentId, agentId.value),
+          eq(agentSpend.month, month.value),
+          HELD,
+        ),
+      );
+
+    return rows.length > 0;
+  }
+
+  async restingIn(
+    month: SpendingMonth,
+    max: number,
+    after: AgentId | null,
+  ): Promise<readonly AgentId[]> {
+    const rows = await this.context.db
+      .select({ agentId: agentSpend.agentId })
+      .from(agentSpend)
+      .where(
+        and(
+          eq(agentSpend.resting, true),
+          eq(agentSpend.month, month.value),
+          after ? gt(agentSpend.agentId, after.value) : undefined,
+        ),
+      )
+      .orderBy(asc(agentSpend.agentId))
+      .limit(max);
+
+    return rows.map((row) => AgentId.of(row.agentId));
+  }
+
+  async heldBefore(
     month: SpendingMonth,
     max: number,
   ): Promise<readonly AgentSpend[]> {
     const rows = await this.context.db
       .select()
       .from(agentSpend)
-      .where(
-        and(eq(agentSpend.stopped, true), lt(agentSpend.month, month.value)),
-      )
+      .where(and(HELD, lt(agentSpend.month, month.value)))
       .limit(max);
 
     return this.allWithCharges(rows);
@@ -183,8 +219,10 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
   ): Promise<readonly { readonly agentId: string }[]> {
     const values = {
       stopped: saved.stopped,
-      stoppedAt: saved.stoppedAt,
+      resting: saved.resting,
+      heldSince: saved.heldSince,
       announced: [...saved.announced],
+      warned: [...saved.warned],
     };
     const inPlace = and(
       eq(agentSpend.agentId, saved.agentId.value),
@@ -311,8 +349,10 @@ export class DrizzleAgentSpends implements AgentSpendRepository {
         at: chargedAt,
       })),
       stopped: row.stopped,
-      stoppedAt: row.stoppedAt,
+      resting: row.resting,
+      heldSince: row.heldSince,
       announced: row.announced,
+      warned: row.warned,
       version: row.version,
     });
   }
