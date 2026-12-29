@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentLookPicker } from '@/components/features/agents/AgentLookPicker';
 import { FieldInput } from '@/components/shared/form/FieldInput';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   type AgentDraft,
   LONGEST_AGENT_NAME,
@@ -10,14 +11,20 @@ import {
   nameTaken,
   sanitizeAgentName,
 } from '@/lib/agent-draft';
+import { draftStage } from '@/lib/agent-draft-avatar';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export const FIELD_LABEL = 'font-medium text-foreground text-xs';
 
+// How long nobody types before the agent has its name.
+const NAME_SETTLES_MS = 600;
+
 type AgentDraftFieldsProps = {
   draft: AgentDraft;
   takenNames: readonly string[];
+  // The agent is on its way.
+  creating?: boolean;
   // As tall as the other fields of a sign-up screen.
   large?: boolean;
   onChange: (draft: AgentDraft) => void;
@@ -26,10 +33,12 @@ type AgentDraftFieldsProps = {
 export function AgentDraftFields({
   draft,
   takenNames,
+  creating = false,
   large = false,
   onChange,
 }: AgentDraftFieldsProps) {
   const id = useId();
+  const settledName = useDebouncedValue(draft.name, NAME_SETTLES_MS);
   const refused = nameReserved(draft.name)
     ? t('agents.agentDraftFields.reserved', { name: draft.name })
     : nameTaken(draft.name, takenNames)
@@ -40,7 +49,13 @@ export function AgentDraftFields({
     <div className="flex flex-col gap-4">
       <AgentAvatar
         look={draft.look}
-        mood={draft.name === '' ? 'asleep' : 'idle'}
+        attentive
+        stage={draftStage({
+          name: draft.name,
+          settledName,
+          refused: refused !== null,
+          creating,
+        })}
         className="mx-auto size-24"
       />
 

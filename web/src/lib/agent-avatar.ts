@@ -196,7 +196,7 @@ export const SHAPE_DEFINITIONS: Record<AgentShape, AvatarDefinition> = {
 };
 
 // The library rests an avatar a little turned. This much more faces it to the reader.
-const FACING = -BASE_YAW;
+export const FACING = -BASE_YAW;
 
 const TURN_SECONDS = 1.3;
 
