@@ -50,6 +50,16 @@ describe('useMountedAvatar', () => {
     expect(played()).toEqual(['arrive', 'refuse', 'hop']);
   });
 
+  it('does not hop for the name when a quick creation failed', () => {
+    const { rerender } = render(avatar('typing'));
+
+    rerender(avatar('creating'));
+    rerender(avatar('typing'));
+    rerender(avatar('named'));
+
+    expect(played()).toEqual(['arrive', 'hop']);
+  });
+
   it('reacts to another look only while someone makes the agent', () => {
     const draft = render(avatar('named'));
     draft.rerender(avatar('named', { ...STAR, shape: 'clover' }));
