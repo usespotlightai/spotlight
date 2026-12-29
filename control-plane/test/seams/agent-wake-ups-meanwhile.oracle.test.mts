@@ -92,7 +92,6 @@ const cameTo = async (history: History): Promise<readonly Came[]> => {
       await juno.comesToRest();
     }
 
-    await juno.hoursPass();
     all.push({ atOnce, atLast: juno.turns });
   }
 };
@@ -121,7 +120,7 @@ const wrongIn = (history: History, came: Came): readonly string[] => {
   }
 
   if (atLast.reserved > 0) {
-    wrong.push('money stays reserved three hours after every run ended');
+    wrong.push('money stays reserved once every run ended');
   }
 
   if (atOnce.answers.length !== asked.length) {
@@ -162,11 +161,11 @@ oracleProperty({
   id: 'agent-wake-ups-meanwhile',
   law: {
     statement:
-      'Whatever another server does while one deals with the wake-ups of an agent, each occurrence that was taken has one turn, or is refused or cancelled, and none is forgotten. Nothing waits while nothing works. A person is always answered, unless the agent is gone. No money stays reserved for more than three hours after every run has ended.',
+      'Whatever another server does while one deals with the wake-ups of an agent, each occurrence that was taken has one turn, or is refused or cancelled, and none is forgotten. Nothing waits while nothing works. A person is always answered, unless the agent is gone. No money stays reserved once every run has ended and its price is known.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up and wake-up cause. WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.' AdmitWakeUps: 'When that changed, or another one goes next, it looks again.' The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.'",
     limits:
-      'When the other server refuses a wake-up just before this one reserves money for it, that money stays reserved until the upkeep gives it back after three hours. The other server does all of its part between two calls of the first, never inside a transaction of it: agent-wake-up-races asks the database for that. A pause in the moment in which a wake-up goes can come too late for it. The ceiling is far away: agent-wake-up-room brings it near.',
+      'The other server does all of its part between two calls of the first, never inside a transaction of it: agent-wake-up-races asks the database for that. A pause in the moment in which a wake-up goes can come too late for it. The ceiling is far away: agent-wake-up-room brings it near.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',

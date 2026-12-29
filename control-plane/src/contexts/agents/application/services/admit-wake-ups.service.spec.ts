@@ -8,6 +8,7 @@ import {
 } from '@agents/application/services/agents-in-memory.fake-spec';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
@@ -331,6 +332,39 @@ describe('AdmitWakeUps', () => {
       ['wake_2', 'reserved', 0.5],
     ]);
   });
+
+  it.each([
+    ['refused', (each: WakeUp) => each.refuse('paused', NOON)],
+    ['cancelled', (each: WakeUp) => each.cancel(NOON)],
+  ])(
+    'reserves nothing for one that another server %s after it was read, and lets the next one go',
+    async (_, closed) => {
+      const { agents, wakeUps, spends, next } = begun(
+        juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+      );
+
+      await spends.port.save(spentOf(0.2));
+      const waiting = await wakeUps.waiting('wake_1');
+      let isOver = false;
+
+      await wakeUps.waiting('wake_2', minutesAfter(1));
+      agents.port.locked = async () => {
+        if (!isOver) {
+          isOver = true;
+          await wakeUps.port.save(closed(waiting));
+        }
+
+        return agents.stored;
+      };
+      await next();
+
+      expect(wakeUps.state('wake_2')).toBe('admitted');
+      expect(spends.charges).toEqual([
+        ['earlier', 'settled', 0.2],
+        ['wake_2', 'reserved', 0.5],
+      ]);
+    },
+  );
 
   it('charges the month in which it goes, not the one in which it had its reservation', async () => {
     const { wakeUps, spends, next } = begun();
