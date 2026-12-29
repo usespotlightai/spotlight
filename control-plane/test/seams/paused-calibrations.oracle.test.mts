@@ -271,7 +271,7 @@ oracleProperty({
   id: 'paused-calibrations',
   law: {
     statement:
-      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. Under its own config, and with no other judge set, it waits while the team has no judge or a search measures the station. A start that is refused for either reason leaves it paused. The station page says it waits for its ceiling only while that alone holds it back. A plan says what a start right after it does.',
+      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. Under its own config, and with no other judge set, it waits while the team has no judge or a search measures the station. A start that is refused for either reason leaves it paused. The station page says it waits for its ceiling only while that alone holds it back, and never that searches wait for it, as it grows no reading. A plan says what a start right after it does.',
     authority:
       "calibration-resume.ts: 'It stays valid only while the station's config and the team's judge are the ones it started under' and 'The team's judge now, set or not; null when the team has none', with the specs 'ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed' and 'waits while judging is held, a search measures the station, or the line has no replay_check'. stop-replays-of-changed-judge.service.ts: 'Judging merely held, with no judge set, waits for the judge instead.' replay-calibrations.service.ts: 'a plan asks the same, so the two cannot disagree'.",
     limits:
@@ -323,9 +323,7 @@ oracleProperty({
         ...told,
         calibration: await becameOf(station, id),
         waitsFor: pause
-          ? pause.pause.kind === 'ceiling'
-            ? 'its ceiling'
-            : pause.pause.kind
+          ? `its ${pause.pause.kind}${pause.holdsSearches ? ', and holds searches' : ''}`
           : null,
       });
     }

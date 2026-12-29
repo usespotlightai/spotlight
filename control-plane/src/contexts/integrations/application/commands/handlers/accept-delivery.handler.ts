@@ -1,6 +1,7 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import type { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
+import { DeliveryTokenOutOfTimeError } from '@integrations/application/errors/delivery-token-out-of-time.error';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import type {
@@ -27,6 +28,7 @@ type Refusal =
   | 'unknown-team'
   | 'unknown-integration'
   | 'bad-signature'
+  | DeliveryTokenOutOfTimeError['reason']
   | 'too-large'
   | 'too-large-to-store'
   | 'too-deep-to-store';
@@ -162,6 +164,10 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         },
         'A webhook delivery could not be verified',
       );
+
+      if (error instanceof DeliveryTokenOutOfTimeError) {
+        return error.reason;
+      }
 
       return error instanceof DeliveryTooLargeError
         ? 'too-large'

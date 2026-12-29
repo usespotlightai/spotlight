@@ -16,6 +16,7 @@ export interface TaskLookupReading {
   readonly pullRequests: readonly PullRequestUrl[];
   readonly openPullRequests: readonly PullRequestUrl[];
   readonly currentRunId: RunId | null;
+  readonly working: boolean;
 }
 
 export interface TaskNoteReading {

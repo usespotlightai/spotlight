@@ -226,11 +226,19 @@ export class QuestionAnswer
 
   /** The session that grades this reply now: a retried job grades in a new round, a job that waits keeps its round. */
   get gradingRound(): GradingRound {
-    return GradingRound.of({
-      answerId: this.id,
-      answeredAt: this.answeredAt,
-      attempt: this.job.attempts,
-    });
+    return this.roundOf(this.job.attempts);
+  }
+
+  /** The rounds of this reply before the one under way. A server that was lost may have left a grade in one of them. */
+  get earlierRounds(): readonly GradingRound[] {
+    return this.roundsUpTo(this.job.attempts - 1);
+  }
+
+  /** Every round in which a session may have been ordered for this reply. A job that waits handed its attempt back. */
+  get orderedRounds(): readonly GradingRound[] {
+    return this.roundsUpTo(
+      this.job.attempts + (this.job.waitingSince === null ? 0 : 1),
+    );
   }
 
   get hasPendingJob(): boolean {
@@ -322,6 +330,20 @@ export class QuestionAnswer
           job: PendingJob.fresh(),
         })
       : this;
+  }
+
+  private roundsUpTo(last: number): readonly GradingRound[] {
+    return Array.from({ length: Math.max(0, last) }, (_, at) =>
+      this.roundOf(at + 1),
+    );
+  }
+
+  private roundOf(attempt: number): GradingRound {
+    return GradingRound.of({
+      answerId: this.id,
+      answeredAt: this.answeredAt,
+      attempt,
+    });
   }
 
   private with(change: {

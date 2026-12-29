@@ -74,6 +74,7 @@ const signalling = (
               reviewedPullRequest: PULL,
               reviewing: true,
               currentRunId: RUN,
+              working: false,
               ...over.task,
             },
       run: async (runId: RunId) =>

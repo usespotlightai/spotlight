@@ -61,6 +61,22 @@ describe('GitHubAppIdentity', () => {
     await expect(new GitHubAppIdentity(env).installUrl()).resolves.toBeNull();
   });
 
+  it('says that it cannot tell the name while GitHub does not answer', async () => {
+    const identity = new GitHubAppIdentity(env);
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    await expect(identity.slug()).rejects.toMatchObject({ retryable: true });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 502 }));
+    await expect(identity.slug()).rejects.toMatchObject({ status: 502 });
+
+    vi.stubGlobal('fetch', answering({}, false));
+    await expect(identity.slug()).resolves.toBeNull();
+
+    vi.stubGlobal('fetch', answering({ slug: 'spotlight-dev' }));
+    await expect(identity.slug()).resolves.toBe('spotlight-dev');
+  });
+
   it('answers null where GitHub cannot be reached at all', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 

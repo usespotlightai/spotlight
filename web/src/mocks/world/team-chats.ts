@@ -156,6 +156,12 @@ export const messageBy = (
   traces,
   proposal: null,
   pullRequest: null,
+  taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  skippedLook: null,
+  approval: null,
+  waitsFor: null,
 });
 
 export const proposalAt = (
@@ -187,6 +193,7 @@ export const proposalAt = (
     blockedBy: [],
     blockedByTasks: [],
     replacedBy: null,
+    dismissedBecause: null,
     ...over,
   };
 };
@@ -208,6 +215,12 @@ const proposed = (
   traces: [],
   proposal,
   pullRequest: null,
+  taskEnding: null,
+  wakeUp: null,
+  renewal: null,
+  skippedLook: null,
+  approval: null,
+  waitsFor: null,
 });
 
 const chatOf = (
@@ -223,7 +236,12 @@ const chatOf = (
   progress: null,
   waiting: null,
   waitingForYou: false,
+  scope: 'private',
+  agentId: null,
+  startedFrom: null,
+  unread: false,
   runId: null,
+  runPurpose: 'answering',
   ...over,
 });
 
@@ -514,12 +532,10 @@ const proposalStatesChat = (): ChatRecord => {
           ),
           replacedBy: 4,
         }),
-        proposed(
-          2,
-          'run_chat_proposal_states_1',
-          secondsAfter(proposedAt, 2),
-          proposal('Log every rejected webhook', 'dismissed'),
-        ),
+        proposed(2, 'run_chat_proposal_states_1', secondsAfter(proposedAt, 2), {
+          ...proposal('Log every rejected webhook', 'dismissed'),
+          dismissedBecause: 'Our logs are already too noisy',
+        }),
         messageBy(
           SAM,
           3,
@@ -614,6 +630,12 @@ const pullRequestChat = (): ChatRecord => {
             stationPosition: station?.position ?? null,
             stationCount: line?.stations.length ?? null,
           },
+          taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          skippedLook: null,
+          approval: null,
+          waitsFor: null,
         },
         {
           position: 2,
@@ -627,6 +649,12 @@ const pullRequestChat = (): ChatRecord => {
           traces: [],
           proposal: null,
           pullRequest: null,
+          taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          skippedLook: null,
+          approval: null,
+          waitsFor: null,
         },
       ],
     }),
@@ -831,6 +859,12 @@ const failedRunChat = (): ChatRecord => {
           traces: [],
           proposal: null,
           pullRequest: null,
+          taskEnding: null,
+          wakeUp: null,
+          renewal: null,
+          skippedLook: null,
+          approval: null,
+          waitsFor: null,
         },
       ],
     }),

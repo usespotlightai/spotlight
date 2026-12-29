@@ -4,9 +4,7 @@ export class TaskVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Task ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Task ${id} has changed. Reload and try again.`);
     this.name = 'TaskVersionConflictError';
   }
 }

@@ -35,6 +35,7 @@
       "@catalog/*": ["./src/contexts/catalog/*"],
       "@notifications/*": ["./src/contexts/notifications/*"],
       "@assist/*": ["./src/contexts/assist/*"],
+      "@agents/*": ["./src/contexts/agents/*"],
       "@/*": ["./src/*"]
     },
     "strict": true,

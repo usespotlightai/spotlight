@@ -5,6 +5,7 @@ import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchableField } from '@shared-kernel/domain/value-objects/searchable-field';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +15,7 @@ const briefed = (
   asks: readonly string[] = [],
   pattern: Parameters<typeof SearchBriefing.of>[0]['pattern'] = null,
   lessons: Parameters<typeof SearchBriefing.of>[0]['lessons'] = [],
+  keep: readonly SearchableField[] = [],
 ) =>
   SearchBriefing.of({
     stationKey: 'build',
@@ -28,6 +30,8 @@ const briefed = (
     searchedTasks: 7,
     heldOutTasks: 3,
     objective,
+    keep,
+    unwritable: null,
     configCauses,
     asks,
     pattern,
@@ -191,5 +195,56 @@ describe('SearchBriefing', () => {
       briefing.indexOf('## What earlier changes taught'),
     );
     expect(briefed('pattern')).not.toContain('What earlier changes taught');
+  });
+
+  describe('of a search that keeps fields', () => {
+    const keeping = (
+      objective: SearchObjective,
+      ...keep: readonly SearchableField[]
+    ) => briefed(objective, [], [], null, [], keep);
+
+    it('lists only the fields that may change, and says which the search keeps', () => {
+      const briefing = keeping('success', 'harness', 'model');
+
+      expect(briefing).toContain(
+        "A candidate may change only the station's `prompt`, `effort`, `profile`, `skills`, `tools`, `decisions`, `memories`, `description`.",
+      );
+      expect(briefing).toContain(
+        'The team keeps these fields as they are: `harness`, `model`. Do not change them',
+      );
+      expect(briefed('success')).toContain(
+        "may change only the station's `prompt`, `harness`, `model`,",
+      );
+      expect(briefed('success')).not.toContain('The team keeps');
+    });
+
+    it('suggests saving only on what may change', () => {
+      expect(briefed('cost')).toContain(
+        'without needing to: a cheaper model or a lower effort, a shorter prompt, fewer tools or skills.',
+      );
+      expect(keeping('cost', 'model', 'skills')).toContain(
+        'without needing to: a lower effort, a shorter prompt, fewer tools.',
+      );
+      expect(
+        keeping('cost', 'model', 'effort', 'prompt', 'tools', 'skills'),
+      ).toContain('without needing to.\n');
+    });
+
+    it('offers no other effort for a cheaper model when it keeps the effort', () => {
+      const pattern = {
+        shows: 'Runs cost more than they used to',
+        reproduction: null,
+        runs: [],
+        provesOnCanary: false,
+        ladder: ['claude-haiku-5-5'],
+      };
+
+      expect(briefed('pattern', [], [], pattern)).toContain(
+        "changes only the block's `model`, and its `effort` where that model needs another.",
+      );
+      expect(briefed('pattern', [], [], pattern, [], ['effort'])).toContain(
+        "changes only the block's `model`. Spotlight",
+      );
+    });
   });
 });

@@ -1,9 +1,13 @@
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import {
   awaitsAPerson,
   conversationsOf,
+  failureIn,
+  hasSeenLastAskIn,
   lastAskIn,
+  lastNewsIn,
   notesIn,
   pendingIn,
   reopenable,
@@ -73,6 +77,97 @@ describe('unreadIn', () => {
 
   it('counts no ask of a finished task as unread', () => {
     expect(unreadIn({ notes: [unseen] }, true)).toBe(false);
+  });
+});
+
+describe('hasSeenLastAskIn', () => {
+  const [ADA, BEA, CY] = ['ada', 'bea', 'cy'].map((each) => UserId.of(each));
+  const asked = (readBy: UserId | null = null) => ({
+    kind: 'asked' as const,
+    readBy: readBy?.value ?? null,
+    authorId: null,
+    failure: null,
+  });
+  const by = (kind: 'answered' | 'passed' | 'reopened', person: UserId) => ({
+    kind,
+    readBy: null,
+    authorId: person.value,
+    failure: null,
+  });
+  const failedIn = (source: string) => ({
+    kind: 'message' as const,
+    readBy: null,
+    authorId: null,
+    failure: { source, code: 'loop' },
+  });
+  const seen = (
+    notes: Parameters<typeof hasSeenLastAskIn>[0],
+    person: UserId,
+    isOnHold = false,
+  ) => hasSeenLastAskIn(notes, person, isOnHold);
+
+  it('is so for who opened the question first', () => {
+    expect(seen([asked(ADA)], ADA)).toBe(true);
+    expect(seen([asked(ADA)], BEA)).toBe(false);
+    expect(seen([asked()], ADA)).toBe(false);
+  });
+
+  it('is so for who opened the conversation again, as for who opened the question', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA)];
+
+    expect(seen(notes, BEA)).toBe(true);
+    expect(seen(notes, ADA)).toBe(true);
+    expect(seen(notes, CY)).toBe(false);
+  });
+
+  it('is so only for the last one who opened it again', () => {
+    const notes = [
+      asked(),
+      by('passed', CY),
+      by('reopened', BEA),
+      by('passed', CY),
+      by('reopened', ADA),
+    ];
+
+    expect(seen(notes, ADA)).toBe(true);
+    expect(seen(notes, BEA)).toBe(false);
+  });
+
+  it('is not so once something else is asked', () => {
+    const notes = [asked(ADA), by('passed', CY), by('reopened', BEA), asked()];
+
+    expect(seen(notes, BEA)).toBe(false);
+    expect(seen(notes, ADA)).toBe(false);
+  });
+
+  it('is not so for who opened it again before it failed, and is so for who does after', () => {
+    const notes = [
+      asked(),
+      by('passed', ADA),
+      by('reopened', ADA),
+      failedIn('run'),
+    ];
+
+    expect(seen(notes, ADA)).toBe(false);
+    expect(seen([...notes, by('passed', BEA), by('reopened', BEA)], BEA)).toBe(
+      true,
+    );
+  });
+
+  it('stays so while the task is on hold and a hook reports a failure, and not once the run fails', () => {
+    const notes = [asked(), by('passed', ADA), by('reopened', ADA)];
+    const hookFailed = [...notes, failedIn('hook:notify')];
+
+    expect(seen(hookFailed, ADA, true)).toBe(true);
+    expect(seen(hookFailed, ADA)).toBe(false);
+    expect(seen([...notes, failedIn('run')], ADA, true)).toBe(false);
+    expect(
+      seen([...notes, failedIn('run'), failedIn('hook:notify')], ADA, true),
+    ).toBe(false);
+  });
+
+  it('is so for nobody where nothing was asked', () => {
+    expect(seen([], ADA)).toBe(false);
   });
 });
 
@@ -337,5 +432,119 @@ describe('lastAskIn', () => {
 
   it('finds nothing where nobody was asked', () => {
     expect(lastAskIn([{ kind: 'passed' }] as const)).toBeNull();
+  });
+});
+
+describe('lastNewsIn', () => {
+  const note = (kind: TaskNoteKind, failure: string | null = null) => ({
+    kind,
+    failure: failure === null ? null : { source: failure, code: 'loop' },
+  });
+  const [NOTIFY, AUDIT] = ['hook:notify', 'hook:audit'];
+  const newest = (
+    notes: readonly ReturnType<typeof note>[],
+    isOnHold = false,
+  ) => {
+    const news = lastNewsIn(notes, isOnHold);
+
+    return news && notes.indexOf(news);
+  };
+
+  it('is what was asked last, whatever people say about it', () => {
+    expect(
+      newest([note('asked'), note('answered'), note('asked'), note('message')]),
+    ).toBe(2);
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    expect(newest([note('asked'), note('message', NOTIFY)])).toBe(1);
+    expect(newest([note('asked', NOTIFY), note('message', AUDIT)])).toBe(1);
+  });
+
+  it('is no failure that has happened since the question', () => {
+    expect(
+      newest([
+        note('asked'),
+        note('message', NOTIFY),
+        note('message', AUDIT),
+        note('message', NOTIFY),
+        note('message', AUDIT),
+      ]),
+    ).toBe(2);
+    expect(newest([note('asked', NOTIFY), note('message', NOTIFY)])).toBe(0);
+  });
+
+  it('is a failure of before that comes again after a later question, or after somebody opened the conversation again', () => {
+    const before = [note('asked'), note('message', NOTIFY)];
+
+    expect(
+      newest([
+        ...before,
+        note('answered'),
+        note('asked'),
+        note('message', NOTIFY),
+      ]),
+    ).toBe(4);
+    expect(
+      newest([
+        ...before,
+        note('passed'),
+        note('reopened'),
+        note('message', NOTIFY),
+      ]),
+    ).toBe(4);
+  });
+
+  it('is no failure of a hook while the task is on hold, and is one of the run', () => {
+    const failed = [note('asked'), note('message', 'run')];
+
+    expect(newest([...failed, note('message', NOTIFY)], true)).toBe(1);
+  });
+
+  it('is no failure of a hook that happened on hold and comes again', () => {
+    const failed = [note('asked'), note('message', NOTIFY)];
+
+    expect(newest([...failed, note('message', NOTIFY)], true)).toBe(0);
+    expect(newest([...failed, note('message', NOTIFY)])).toBe(1);
+  });
+
+  it('is nothing where nobody was asked', () => {
+    expect(newest([note('message', NOTIFY)])).toBeNull();
+  });
+});
+
+describe('failureIn', () => {
+  const note = (kind: TaskNoteKind, failure: string | null = null) => ({
+    kind,
+    failure,
+  });
+
+  it('is the failure that was told last, whatever people say about it', () => {
+    expect(
+      failureIn([
+        note('asked', 'exited'),
+        note('message', 'looped'),
+        note('message'),
+        note('answered'),
+      ]),
+    ).toBe('looped');
+  });
+
+  it('is a failure that is told while a question waits', () => {
+    expect(failureIn([note('asked'), note('message', 'looped')])).toBe(
+      'looped',
+    );
+  });
+
+  it('is nothing once a later question asks for something else', () => {
+    const asked = [note('asked', 'exited'), note('answered'), note('asked')];
+
+    expect(failureIn([...asked, note('message')])).toBeNull();
+    expect(failureIn([...asked, note('asked', 'exited')])).toBe('exited');
+    expect(failureIn([...asked, note('message', 'exited')])).toBe('exited');
+  });
+
+  it('is nothing where the conversation is not about a failure', () => {
+    expect(failureIn([note('asked'), note('asked')])).toBeNull();
   });
 });

@@ -31,7 +31,7 @@ export function Dockable({ id, children }: DockableProps) {
     >
       <DecisionStatusIcon status="pending" />
       <span className="shrink-0 font-medium text-foreground">
-        {WAITING_FOR_YOU}
+        {docked.waitsFor ?? WAITING_FOR_YOU}
       </span>{' '}
       <span className="min-w-0 truncate text-muted-foreground">
         {docked.label}

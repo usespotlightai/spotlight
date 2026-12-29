@@ -46,12 +46,12 @@ export const freeSlotsAmong = (
     .slice(0, room);
 };
 
-// Until one of its runs is priced its ceiling bounds none in flight, so a team's replay then takes only the fewest at once, as its start cost counts.
+// Until one of its runs is priced its ceiling bounds none in flight, so a team's replay then takes only the fewest at once, as its start cost counts. A run that nobody could price, or that spent nothing, does not change that.
 const offeredTo = (
   replay: Replay,
   slots: readonly number[],
 ): readonly number[] =>
-  replay.searchId || replay.measuredRuns > 0
+  replay.searchId || replay.hasPricedRun
     ? slots
     : slots.slice(
         0,

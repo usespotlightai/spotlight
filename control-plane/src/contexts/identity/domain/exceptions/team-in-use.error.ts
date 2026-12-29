@@ -6,7 +6,7 @@ export class TeamInUseError extends DomainError {
 
   constructor(key: string, dependents: Dependents) {
     super(
-      `Team ${key} is not empty. It still has: ${dependents.described.join(', ')}`,
+      `Team ${key} still has dependencies: ${dependents.described.join(', ')}`,
     );
     this.name = 'TeamInUseError';
   }

@@ -8,7 +8,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AttachmentSummary } from '@work/application/ports/attachment-reader.port';
 import type {
-  InboxApproval,
   InboxConnection,
   InboxFailure,
   InboxFoldedVisit,
@@ -37,15 +36,13 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { firstOpenerOf } from '@work/infrastructure/persistence/drizzle/first-opener';
 import { toDeferredMove } from '@work/infrastructure/persistence/drizzle/mappers/deferred-move.mapper';
 import {
   OWNED_PULL_REQUEST_COLUMNS,
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
-import {
-  toApprovalSubject,
-  toEditedCall,
-} from '@work/infrastructure/persistence/drizzle/repositories/approval-subject.rows';
+import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   type ApprovalRow,
@@ -139,30 +136,6 @@ export const attachmentsFor = async (
   return byTask;
 };
 
-const approvalOf = (
-  parts: ApprovalRow | null,
-  named: ReadonlyMap<string, { readonly name: string }>,
-): InboxApproval | null => {
-  if (!parts) {
-    return null;
-  }
-
-  const subject = toApprovalSubject(parts.subject);
-
-  return {
-    kind: subject.kind,
-    name: subject.name,
-    because: parts.because,
-    inputs: subject.writtenInputs,
-    status: parts.status,
-    edited: toEditedCall(parts)?.writtenInputs ?? null,
-    intent: parts.intent ?? null,
-    askedOf: nonEmpty(parts.askedOf)
-      ? { id: parts.askedOf, name: named.get(parts.askedOf)?.name ?? '' }
-      : null,
-  };
-};
-
 const failed = (parts: FailureRow | null): InboxFailure | null =>
   parts
     ? {
@@ -187,14 +160,6 @@ const connecting = (
       }
     : null;
 
-export const failureIn = (
-  notes: readonly Pick<InboxNote, 'failure'>[],
-): InboxFailure | null =>
-  notes.reduce<InboxFailure | null>(
-    (about, note) => note.failure ?? about,
-    null,
-  );
-
 const NOTE_COLUMNS = {
   taskId: taskNote.taskId,
   position: taskNote.position,
@@ -210,6 +175,9 @@ const NOTE_COLUMNS = {
   body: taskNote.body,
   at: taskNote.at,
   authorId: taskNote.authorId,
+  agentId: taskNote.agentId,
+  agentName: taskNote.agentName,
+  tagged: taskNote.tagged,
   source: taskNote.source,
   deferredTo: deferredStation.name,
   coAuthorIds: taskNote.coAuthorIds,
@@ -236,6 +204,9 @@ type NoteRow = Pick<
   | 'body'
   | 'at'
   | 'authorId'
+  | 'agentId'
+  | 'agentName'
+  | 'tagged'
   | 'source'
   | 'coAuthorIds'
   | 'approval'
@@ -412,6 +383,8 @@ const inboxNotesOf = async (
         name: authors.get(id)?.name ?? '',
         image: authors.get(id)?.image ?? null,
       })),
+      agent: agentOf(row),
+      tagged: row.tagged,
       source: row.source,
       deferredTo:
         waiting.get(row.taskId) === row.position ? row.deferredTo : null,
@@ -603,6 +576,9 @@ export const notesAt = async (
   );
 };
 
+const agentOf = (row: Pick<NoteRow, 'agentId' | 'agentName'>) =>
+  nonEmpty(row.agentId) ? { id: row.agentId, name: row.agentName ?? '' } : null;
+
 export type ConversationMark = Pick<
   InboxNote,
   | 'position'
@@ -614,14 +590,21 @@ export type ConversationMark = Pick<
   | 'stationPosition'
   | 'runId'
   | 'failure'
+  | 'agent'
 >;
+
+export interface MarkedNote extends ConversationMark {
+  // Who opened or answered a question first, which reads it for everybody it asks. Null where nobody is known, as after an agent's answer.
+  readonly readBy: string | null;
+  readonly authorId: string | null;
+}
 
 export const marksFor = async (
   db: DrizzleDatabase,
   taskIds: readonly string[],
-): Promise<Map<string, ConversationMark[]>> => {
+): Promise<Map<string, MarkedNote[]>> => {
   const named = [...new Set(taskIds)];
-  const marks = new Map<string, ConversationMark[]>();
+  const marks = new Map<string, MarkedNote[]>();
 
   if (named.length === 0) {
     return marks;
@@ -633,11 +616,16 @@ export const marksFor = async (
       position: taskNote.position,
       kind: taskNote.kind,
       readAt: taskNote.readAt,
+      readBy: taskNote.readBy,
+      readByAt: taskNote.readByAt,
+      authorId: taskNote.authorId,
       at: taskNote.at,
       station: taskNote.station,
       stationColor: workStation.color,
       stationPosition: workStation.position,
       runId: taskNote.runId,
+      agentId: taskNote.agentId,
+      agentName: taskNote.agentName,
       failure: taskNote.failure,
     })
     .from(taskNote)
@@ -653,14 +641,16 @@ export const marksFor = async (
     )
     .orderBy(asc(taskNote.taskId), asc(taskNote.position));
 
-  for (const { taskId, ...row } of rows) {
+  for (const { taskId, readByAt, agentId, agentName, ...row } of rows) {
     marks.set(taskId, [
       ...(marks.get(taskId) ?? []),
       {
         ...row,
+        readBy: firstOpenerOf({ ...row, readByAt }),
         stationColor: row.stationColor ?? PLAIN_STATION_COLOR,
         stationPosition: row.stationPosition ?? 0,
         failure: failed(row.failure),
+        agent: agentOf({ agentId, agentName }),
       },
     ]);
   }

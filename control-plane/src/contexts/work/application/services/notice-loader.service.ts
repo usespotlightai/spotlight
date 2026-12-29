@@ -23,10 +23,13 @@ export class NoticeLoader {
       throw unknown();
     }
 
-    Notice.assertActedOnBy(
-      await this.standingOf(notice, viewer, slug, unknown),
-      unknown,
-    );
+    const standing = await this.standingOf(notice, viewer, slug, unknown);
+
+    if (!notice.readBy(standing)) {
+      throw unknown();
+    }
+
+    Notice.assertActedOnBy(standing, unknown);
 
     return notice;
   }

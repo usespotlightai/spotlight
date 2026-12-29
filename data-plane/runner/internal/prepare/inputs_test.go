@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
@@ -19,7 +20,7 @@ func TestSetupInputsChangeOnlyWithTheCommandOrADependencyFile(t *testing.T) {
 
 	inputs := func(command string) string {
 		t.Helper()
-		got, err := prepare.SetupInputs(context.Background(), tree, command)
+		got, err := prepare.SetupInputs(context.Background(), account.OwnerOf(nil), tree, command)
 		if err != nil {
 			t.Fatal(err)
 		}

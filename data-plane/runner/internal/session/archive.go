@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/archive"
 	"usespotlight.ai/data-plane/runner/internal/workspace"
 )
@@ -76,6 +77,8 @@ type ArchivingSandbox interface {
 }
 
 type archiver struct {
+	// owner is whose the workspace is.
+	owner   account.Owner
 	lease   *lease
 	run     protocol.Run
 	space   *workspace.Workspace
@@ -113,10 +116,12 @@ type kept struct {
 }
 
 func newArchiver(
+	owner account.Owner,
 	run protocol.Run, space *workspace.Workspace, journal *journalWriter, control Journal, through http.RoundTripper, log *slog.Logger,
 	host *HostWorkingCopy,
 ) *archiver {
 	return &archiver{
+		owner:   owner,
 		run:     run,
 		space:   space,
 		journal: journal,
@@ -572,7 +577,7 @@ func (a *archiver) rebuilt(ctx context.Context) []string {
 	if a.host != nil {
 		return nil
 	}
-	leaveOut, _, err := setupOutputs(ctx, a.space, a.run.Spec.Checkouts)
+	leaveOut, _, err := setupOutputs(ctx, a.owner, a.space, a.run.Spec.Checkouts)
 	if err != nil {
 		a.log.Warn("could not tell what the checkouts ignore", "error", err)
 	}
@@ -585,7 +590,7 @@ func (a *archiver) preserved(ctx context.Context) []string {
 	if a.host != nil {
 		return nil
 	}
-	_, keep, err := setupOutputs(ctx, a.space, a.run.Spec.Checkouts)
+	_, keep, err := setupOutputs(ctx, a.owner, a.space, a.run.Spec.Checkouts)
 	if err != nil {
 		a.log.Warn("could not tell what the checkouts ignore; setting them up again", "error", err)
 	}

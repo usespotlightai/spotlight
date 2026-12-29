@@ -71,7 +71,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the overview' }),
+      await canvas.findByRole('status', { name: 'Loading overview' }),
     ).toBeVisible();
   },
 };
@@ -81,7 +81,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The overview could not be loaded.'),
+      await canvas.findByText('Couldn’t load the overview.'),
     ).toBeVisible();
   },
 };

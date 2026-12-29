@@ -1,23 +1,32 @@
+import { StackWaitText } from '@/components/features/changes/StackWaitText';
 import { Button } from '@/components/ui/button';
 import type { ChangeStack } from '@/lib/change-stack';
 import { t } from '@/lib/i18n';
 import { useReviewing } from '@/lib/review-context';
 
 type NewerStackNoticeProps = {
-  newer: Pick<ChangeStack, 'state' | 'waiting' | 'failure'>;
+  newer: Pick<ChangeStack, 'state' | 'waiting' | 'waitsFor' | 'failure'>;
   onShow: () => void;
 };
 
 const stateOf = ({
   state,
   waiting,
+  waitsFor,
   failure,
 }: NewerStackNoticeProps['newer']) => {
   if (state === 'failed') {
-    return failure ?? t('changes.changeStackNotice.errorDescription');
+    return t('changes.newerStackNotice.failed', {
+      reason: failure ?? t('changes.changeStackNotice.errorDescription'),
+    });
   }
   if (state === 'ready') {
     return t('changes.newerStackNotice.ready');
+  }
+
+  // An old server does not send it, and says a hold alone.
+  if (waitsFor) {
+    return <StackWaitText wait={waitsFor} />;
   }
 
   return waiting ?? t('changes.newerStackNotice.generating');

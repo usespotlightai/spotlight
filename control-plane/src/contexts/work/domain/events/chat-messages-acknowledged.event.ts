@@ -11,7 +11,8 @@ export class ChatMessagesAcknowledged implements DomainEvent {
   constructor(
     readonly chatId: ChatId,
     readonly workspaceId: WorkspaceId,
-    readonly startedBy: UserId,
+    // The one person who can read the chat. Null when its team can.
+    readonly reader: UserId | null,
     readonly runId: RunId,
     readonly upTo: MessagePosition,
   ) {}

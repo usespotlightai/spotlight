@@ -48,7 +48,7 @@ describe('offlineWordsOf', () => {
     vi.setSystemTime(new Date('2026-11-27T20:30:00.000Z'));
 
     expect(offlineWordsOf({ hosts: ['dev-host'], since: SINCE }, 'chat')).toBe(
-      `Queued: dev-host, the only host that can take this chat, has been offline since ${formatDate(new Date(SINCE), { hour: '2-digit', minute: '2-digit' })}.`,
+      `Queued. dev-host is the only compatible host for this chat and has been offline since ${formatDate(new Date(SINCE), { hour: '2-digit', minute: '2-digit' })}.`,
     );
   });
 
@@ -59,26 +59,26 @@ describe('offlineWordsOf', () => {
     expect(
       offlineWordsOf({ hosts: ['dev-host', 'ci-host'], since: SINCE }, 'run'),
     ).toBe(
-      `Queued: the 2 hosts that can take this run have been offline since ${formatDate(new Date(SINCE), { month: 'short', day: 'numeric' })}.`,
+      `Queued. All 2 compatible hosts for this run have been offline since ${formatDate(new Date(SINCE), { month: 'short', day: 'numeric' })}.`,
     );
   });
 
   it('says no host is online when none is left to hear from', () => {
     expect(offlineWordsOf({ hosts: [], since: null }, 'run')).toBe(
-      'Queued: no host that can take this run is online.',
+      'Queued. No compatible host is online for this run.',
     );
     expect(offlineWordsOf({ hosts: [], since: null }, 'chat')).toBe(
-      'Queued: no host that can take this chat is online.',
+      'Queued. No compatible host is online for this chat.',
     );
   });
 
   it('gives no time when it does not know since when the hosts are offline', () => {
     expect(offlineWordsOf({ hosts: ['dev-host'], since: null }, 'run')).toBe(
-      'Queued: dev-host, the only host that can take this run, has been offline.',
+      'Queued. dev-host is the only compatible host for this run and is offline.',
     );
     expect(
       offlineWordsOf({ hosts: ['dev-host', 'ci-host'], since: null }, 'chat'),
-    ).toBe('Queued: the 2 hosts that can take this chat have been offline.');
+    ).toBe('Queued. All 2 compatible hosts for this chat are offline.');
   });
 });
 
@@ -97,7 +97,7 @@ describe('pausedWordsOf (R11-P3-4)', () => {
         harness: 'claude-code',
       }),
     ).toBe(
-      `Paused: usage limit until ${formatDate(until, { hour: '2-digit', minute: '2-digit' })}.`,
+      `Paused until ${formatDate(until, { hour: '2-digit', minute: '2-digit' })} due to a usage limit.`,
     );
     expect(
       pausedWordsOf({

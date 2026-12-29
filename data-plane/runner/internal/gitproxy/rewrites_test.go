@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/runner/internal/account"
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
@@ -62,7 +63,7 @@ func TestNamesOnlyTheVerifiedFastForwardsForTheControlPlane(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestNamesOnlyTheVerifiedFastForwardsForTheControlPlane(t *testing.T) {
 	}
 }
 
-func TestNamesNoFastForwardsForARepositoryOutsideTheWorkspace(t *testing.T) {
+func TestNamesNoFastForwardsForARepositoryWithoutACheckout(t *testing.T) {
 	var header string
 	var seen bool
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,13 +106,13 @@ func TestNamesNoFastForwardsForARepositoryOutsideTheWorkspace(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", t.TempDir(), false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", t.TempDir(), []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	defer func() { _ = served.Close() }()
 
-	request, err := http.NewRequest(http.MethodPost, served.Remote+"/../escape/git-receive-pack", strings.NewReader("0000PACK"))
+	request, err := http.NewRequest(http.MethodPost, served.Remote+"/api/git-receive-pack", strings.NewReader("0000PACK"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +124,8 @@ func TestNamesNoFastForwardsForARepositoryOutsideTheWorkspace(t *testing.T) {
 	}
 	_ = response.Body.Close()
 
-	if seen && header != "" {
-		t.Errorf("fast-forwards = %q, want none", header)
+	if !seen || header != "" {
+		t.Errorf("fast-forwards = %q (carried on: %v), want none", header, seen)
 	}
 }
 
@@ -158,7 +159,7 @@ func TestTrustsNoReplacedHistoryWhenItChecksAFastForward(t *testing.T) {
 	}))
 	defer control.Close()
 
-	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, false, nil)
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", workspace, []string{"api"}, account.OwnerOf(nil), false, nil)
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

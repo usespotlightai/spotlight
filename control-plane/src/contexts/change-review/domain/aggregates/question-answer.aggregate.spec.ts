@@ -10,6 +10,7 @@ import {
   HunkId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { MAX_JOB_ATTEMPTS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -118,6 +119,23 @@ describe('QuestionAnswer', () => {
     expect(waiting.gradingRound.equals(given('The bot.').gradingRound)).toBe(
       true,
     );
+  });
+
+  it('knows the rounds before the one under way, and all that were ordered', () => {
+    const attemptsOf = (rounds: readonly GradingRound[]) =>
+      rounds.map((each) => each.attempt);
+    const first = given('The bot.').leaseJob(NOW);
+    const second = first.leaseJob(new Date(NOW.getTime() + 3_600_000));
+
+    expect(given('The bot.').orderedRounds).toEqual([]);
+    expect(attemptsOf(first.earlierRounds)).toEqual([]);
+    expect(attemptsOf(first.orderedRounds)).toEqual([1]);
+    expect(attemptsOf(second.earlierRounds)).toEqual([1]);
+    expect(itemAt(second.earlierRounds, 0)?.equals(first.gradingRound)).toBe(
+      true,
+    );
+    // Waiting hands the attempt back, and its session was ordered all the same.
+    expect(attemptsOf(second.waitJob(LATER).orderedRounds)).toEqual([1, 2]);
   });
 
   it('wakes the job that waits for the session grading its reply, and nothing else', () => {

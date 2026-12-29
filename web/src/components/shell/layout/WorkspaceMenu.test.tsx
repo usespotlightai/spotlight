@@ -287,7 +287,7 @@ describe('WorkspaceMenu', () => {
   it('logs the user out', async () => {
     const user = await open();
 
-    await user.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     expect(signOut).toHaveBeenCalled();
   });

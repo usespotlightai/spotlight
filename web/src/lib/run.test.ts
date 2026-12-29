@@ -186,7 +186,7 @@ describe('runStatus', () => {
   });
 
   it('reads a cancelled run as cancelled', () => {
-    expect(runStatus(run('cancelled'))).toBe('Cancelled');
+    expect(runStatus(run('cancelled'))).toBe('Canceled');
   });
 
   it('says nothing of a run that has ended, however it ended', () => {
@@ -282,7 +282,7 @@ describe('waitReason', () => {
 
   it('says why a queued run waits', () => {
     expect(waitReason({ state: 'queued', waiting })).toBe(
-      'The pools that can take this run are full or not ready for its image. It starts when one of them can take it.',
+      'All compatible pools are busy or waiting for the image. This run will start when a pool is ready.',
     );
   });
 
@@ -293,7 +293,7 @@ describe('waitReason', () => {
         waiting: { ...waiting, reason: 'platform-pool-not-allowed' },
       }),
     ).toBe(
-      'Only the platform pool can take this run, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.',
+      'Only the platform pool supports this run, but it doesn’t allow secrets. Add a runner pool or host, or ask the deployment operator to allow secrets.',
     );
   });
 
@@ -301,12 +301,12 @@ describe('waitReason', () => {
     const off = { ...waiting, reason: 'platform-pool-disabled' } as const;
 
     expect(waitReason({ state: 'queued', waiting: off })).toBe(
-      'Only the platform pool can take this run, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the run uses secrets, ask the operator to allow those too.',
+      'Only the platform pool supports this run, but it’s disabled for this workspace. Add a runner pool or host, or ask the deployment operator to enable the platform pool and allow secrets if this run needs them.',
     );
 
     for (const what of ['chat', 'judging run', 'replay run'] as const) {
       expect(waitWordsOf(off, what)).toBe(
-        `Only the platform pool can take this ${what}, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the ${what} uses secrets, ask the operator to allow those too.`,
+        `Only the platform pool supports this ${what}, but it’s disabled for this workspace. Add a runner pool or host, or ask the deployment operator to enable the platform pool and allow secrets if this ${what} needs them.`,
       );
     }
   });
@@ -317,7 +317,7 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'no-pool-keeps-its-working-copies' },
       }),
-    ).toMatch(/store that the run’s working copy is in/);
+    ).toMatch(/store containing the working copy/);
   });
 
   it('names an egress among what a pool can lack when no pool can take the run', () => {
@@ -327,7 +327,7 @@ describe('waitReason', () => {
         waiting: { ...waiting, reason: 'no-pool-matches' },
       }),
     ).toBe(
-      'No pool can take this run. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.',
+      'No pool matches this run. Add a pool with the required labels and image. If the run uses secrets, configure egress too.',
     );
   });
 
@@ -342,16 +342,14 @@ describe('waitReason', () => {
         },
       }),
     ).toBe(
-      "No online host can start this run's image spotlight-runner:local. Runners shows why.",
+      'No online host can start image spotlight-runner:local for this run. Open Runners for details.',
     );
     expect(
       waitReason({
         state: 'queued',
         waiting: { ...waiting, reason: 'image-unavailable' },
       }),
-    ).toBe(
-      'The hosts of a pull pool or a trust can take this run. It starts when one of them does.',
-    );
+    ).toBe('Waiting for a host in a pull pool or trust to pick up this run.');
   });
 
   it('says that no online host has a default image ready, and what to do if it stays so', () => {
@@ -361,7 +359,7 @@ describe('waitReason', () => {
         waiting: { ...waiting, reason: 'no-default-image' },
       }),
     ).toBe(
-      'This run uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.',
+      'Waiting for an online host’s default image. This run will start when the image is ready. If this takes more than a few minutes, restart the host.',
     );
   });
 
@@ -372,10 +370,10 @@ describe('waitReason', () => {
     } as const;
 
     expect(waitReason(lacking, [{ id: 'codex', name: 'Codex' }])).toBe(
-      'No online host has Codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
+      'No online host has Codex in the required image. Add it to the image, start a compatible host or change the station’s agent and restart the run.',
     );
     expect(waitReason(lacking)).toBe(
-      'No online host has codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
+      'No online host has codex in the required image. Add it to the image, start a compatible host or change the station’s agent and restart the run.',
     );
   });
 
@@ -387,10 +385,10 @@ describe('waitReason', () => {
     } as const;
 
     expect(waitWordsOf(lacking, 'chat')).toBe(
-      'No online host has codex in the image that this chat uses. Add it to that image, or start a host that has it.',
+      'No online host has codex in the image for this chat. Add it to the image or start a compatible host.',
     );
     expect(waitWordsOf(lacking, 'judging run')).toBe(
-      'No online host has codex in the image that this judging run uses. Add it to that image, or start a host that has it.',
+      'No online host has codex in the image for this judging run. Add it to the image or start a compatible host.',
     );
   });
 

@@ -1,3 +1,4 @@
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
@@ -8,6 +9,7 @@ import type {
 } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
+  CompletedTaskReading,
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
@@ -27,6 +29,10 @@ const MAX_TASKS = 50;
 
 const EXCERPT_LENGTH = 600;
 
+const MAX_COMPLETED = 20;
+
+const COMPLETED_WITHIN_MS = 14 * 24 * 60 * 60 * 1000;
+
 const CUT_SHORT =
   'A description or last note that ends in … is cut short. Read the whole of one with: spotlight tools call open-tasks --task <id>';
 
@@ -41,6 +47,7 @@ export class OpenTasksToolUse implements BuiltInToolUse {
   constructor(
     private readonly lines: LineMapsPort,
     private readonly tasks: OpenTaskReaderPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async call(context: ToolContext, inputs: ToolInputs): Promise<unknown> {
@@ -70,12 +77,64 @@ export class OpenTasksToolUse implements BuiltInToolUse {
       more:
         listed.length > MAX_TASKS ||
         tasks.length < Math.min(listed.length, MAX_TASKS),
+      ...(context.kind === 'chat' && {
+        completed: await this.completedOf(context),
+      }),
       ...(shown.some(
         ({ task }) =>
           exceeds(task.description, EXCERPT_LENGTH) ||
           exceeds(task.lastNote, EXCERPT_LENGTH),
       ) && { next: CUT_SHORT }),
     };
+  }
+
+  private async completedOf({ teamId }: ChatToolContext) {
+    const since = new Date(this.clock.now().getTime() - COMPLETED_WITHIN_MS);
+    const lines = await this.lines.ofTeam(teamId);
+    const each = await Promise.all(
+      lines.map(async (line) =>
+        (await this.tasks.completedSince(line.id, since, MAX_COMPLETED)).map(
+          (task) => ({ line, task }),
+        ),
+      ),
+    );
+
+    return each
+      .flat()
+      .sort(
+        (one, other) =>
+          other.task.completedAt.getTime() - one.task.completedAt.getTime(),
+      )
+      .slice(0, MAX_COMPLETED)
+      .map(({ line, task }) => ({
+        ...this.shownCompleted(line, task),
+        lastNote: excerptOf(task.lastNote, EXCERPT_LENGTH),
+      }));
+  }
+
+  private shownCompleted(line: LineMap, task: CompletedTaskReading) {
+    return {
+      id: task.id.value,
+      title: task.title.value,
+      line: line.key.value,
+      completedAt: task.completedAt.toISOString(),
+      pullRequests: task.pullRequests,
+    };
+  }
+
+  // Of a chat only, as in the list.
+  private async wholeCompleted(lines: readonly LineMap[], taskId: TaskId) {
+    const task = await this.tasks.findCompleted(taskId);
+    const line =
+      task && lines.find((each) => each.stationAt(task.stationId) !== null);
+
+    return task && line
+      ? {
+          ...this.shownCompleted(line, task),
+          description: wholeOf(task.description),
+          lastNote: wholeOf(task.lastNote),
+        }
+      : null;
   }
 
   private async whole(context: ToolContext, taskId: TaskId) {
@@ -91,12 +150,21 @@ export class OpenTasksToolUse implements BuiltInToolUse {
     const station = task ? line?.stationAt(task.stationId) : null;
 
     if (!task || !line || !station) {
+      const completed =
+        context.kind === 'chat'
+          ? await this.wholeCompleted(lines, taskId)
+          : null;
+
+      if (completed) {
+        return completed;
+      }
+
       throw new InvalidToolInputError(
         this.tool.value,
-        `has no open task ${taskId.value} on ${
+        `${
           context.kind === 'task'
-            ? 'the line of this task'
-            : 'the lines of this team'
+            ? `has no open task ${taskId.value} on the line of this task`
+            : `has no task ${taskId.value} on the lines of this team`
         }. Take its id from the list: spotlight tools call open-tasks`,
       );
     }

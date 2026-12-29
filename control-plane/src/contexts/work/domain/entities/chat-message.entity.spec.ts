@@ -75,6 +75,25 @@ describe('ChatMessage', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('has a notice only under what a person sent', () => {
+    expect(() =>
+      ChatMessage.rehydrate({
+        position: MessagePosition.of(0),
+        kind: 'noted',
+        body: ChatMessageBody.of('Merged.').withNotice('Also tagged here.'),
+        at: NOW,
+        author: null,
+        runId: null,
+        attachments: [],
+        traces: [],
+        proposal: null,
+        acknowledgedAt: null,
+        acknowledgedBy: null,
+        pullRequest: null,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('is a message only when a person sent it', () => {
     expect(() =>
       ChatMessage.rehydrate({
@@ -146,6 +165,7 @@ describe('ChatMessage', () => {
     ['happened', 'by a run', RUN, null, null],
     ['happened', 'by a person', null, ADA, null],
     ['happened', 'with a pull request', null, null, OPENED],
+    ['look-skipped', 'without a skipped look', null, null, null],
     ['failed', 'by no run', null, null, null],
     ['failed', 'by a person', RUN, ADA, null],
     ['failed', 'with a pull request', RUN, null, OPENED],

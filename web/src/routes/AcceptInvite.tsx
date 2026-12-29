@@ -20,15 +20,15 @@ const STATUS_TEXT: Record<EndedStatus, string> = {
   accepted: t('pages.acceptInvite.status.accepted'),
   revoked: t('pages.acceptInvite.status.revoked'),
   expired: t('pages.acceptInvite.status.expired'),
-  stopped: t('pages.acceptInvite.status.stopped'),
 };
 
 export function AcceptInvite() {
   const { token } = useParams();
   const { data: session, isPending: reading } = useSession();
-  const preview = useInvite(token);
+  // Read once it is known who is signed in, because the answer depends on it.
+  const preview = useInvite(reading ? undefined : token, session?.user.id);
 
-  if (loading(preview) || reading) {
+  if (reading || loading(preview)) {
     return null;
   }
 
@@ -71,10 +71,10 @@ export function AcceptInvite() {
         <p role="alert" className="text-center text-muted-foreground text-sm">
           {STATUS_TEXT[invite.status]}
         </p>
-      ) : session?.user ? (
+      ) : session?.user && invite.viewerIsInvitee !== null ? (
         <AcceptAsSignedIn
           token={token}
-          invitedEmail={invite.email}
+          viewerIsInvitee={invite.viewerIsInvitee}
           signedInAs={session.user.email}
         />
       ) : (

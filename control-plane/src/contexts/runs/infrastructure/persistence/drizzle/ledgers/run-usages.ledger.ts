@@ -35,10 +35,15 @@ import { readingOf } from '@runs/infrastructure/journal/attempt-reading';
 import { HARNESS_FRAME } from '@runs/infrastructure/journal/harness-events';
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { recordedAgentSpendOf } from '@runs/infrastructure/persistence/drizzle/readers/run-usages.reader';
+import {
+  sessionTotalsBefore,
+  startedEarlierForTheSame,
+} from '@runs/infrastructure/persistence/drizzle/readers/session-totals.reader';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import {
   run,
   runJournalEntry,
+  runSessionTotal,
   type RunUsageSpent,
   runUsage,
   runUsageDue,
@@ -66,6 +71,7 @@ import {
   notExists,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 type UsageRow = typeof runUsage.$inferSelect;
 
@@ -249,15 +255,20 @@ const usageReadingsOf = async (
     )
     .orderBy(asc(runJournalEntry.attempt), asc(runJournalEntry.seq));
 
+  const before = (await sessionTotalsBefore(context.db, [runId.value])).get(
+    runId.value,
+  );
+
   return {
     run: usingRunOf(runId, found),
     readings: () => {
       const journals = new Map<number, JournalBuilder>([
-        [found.attempt, new JournalBuilder()],
+        [found.attempt, new JournalBuilder(null, before)],
       ]);
 
       for (const row of entries) {
-        const journal = journals.get(row.attempt) ?? new JournalBuilder();
+        const journal =
+          journals.get(row.attempt) ?? new JournalBuilder(null, before);
 
         journals.set(row.attempt, journal);
         journal.take(row);
@@ -322,8 +333,34 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
     runId: RunId,
     usageOf: (read: UsageReadings) => RecordedRunUsage,
   ): Promise<UsageRecording> {
-    return this.recordEnded(runId, async (found) =>
-      this.insert(usageOf(await usageReadingsOf(this.context, runId, found))),
+    return this.recordEnded(runId, async (found) => {
+      const recorded = usageOf(
+        await usageReadingsOf(this.context, runId, found),
+      );
+
+      await this.insert(recorded);
+      await this.keepTotals(recorded);
+    });
+  }
+
+  recordApart(
+    runId: RunId,
+    usageOf: (read: UsageReadings) => RecordedRunUsage,
+  ): Promise<UsageRecording> {
+    return this.context.inSavepoint(() => this.record(runId, usageOf));
+  }
+
+  async earlierDueOf(runId: RunId): Promise<readonly RunId[]> {
+    const earlier = alias(run, 'earlier');
+
+    return idsOf(
+      await this.context.db
+        .select({ id: earlier.id })
+        .from(run)
+        .innerJoin(earlier, startedEarlierForTheSame(earlier))
+        .innerJoin(runUsageDue, eq(runUsageDue.runId, earlier.id))
+        .where(and(eq(run.id, runId.value), isNotNull(earlier.endedAt)))
+        .orderBy(asc(earlier.createdAt), asc(earlier.id)),
     );
   }
 
@@ -523,6 +560,33 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
 
       return true;
     });
+  }
+
+  private async keepTotals({
+    run: { id },
+    sessionTotals,
+  }: RecordedRunUsage): Promise<void> {
+    if (sessionTotals.size === 0) {
+      return;
+    }
+
+    await this.context.db
+      .insert(runSessionTotal)
+      .values(
+        [...sessionTotals].map(([session, total]) => ({
+          runId: id.value,
+          session,
+          amount: total.amount,
+          currency: total.currency,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [runSessionTotal.runId, runSessionTotal.session],
+        set: {
+          amount: sql`excluded.amount`,
+          currency: sql`excluded.currency`,
+        },
+      });
   }
 
   private async forgetDue(runId: RunId): Promise<void> {

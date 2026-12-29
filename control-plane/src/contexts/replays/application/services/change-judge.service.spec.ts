@@ -143,6 +143,7 @@ const judging = async (
               guidance: options.guidance ?? null,
             };
       },
+      withdraw: async () => true,
       roundOf: (session) => (session.key === 'mine' ? ROUND : null),
     },
   );

@@ -1,3 +1,4 @@
+import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -59,6 +60,7 @@ import { PullRequestChecks } from '@work/domain/value-objects/pull-request-check
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -201,6 +203,7 @@ const tasks = (found: Task | null = task()) =>
     settingUpIn: vi.fn(async () => []),
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
+    withAgentAnswerDueBefore: vi.fn(),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     pushedWithoutPullRequestBetween: vi.fn(async () => []),
@@ -229,6 +232,7 @@ const handOver = async (
   lastWords: string | null = null,
   checks: PullRequestChecksPort = pullRequestChecks(),
   maps: LineMapsPort = lines(),
+  stopRequested = false,
 ) => {
   const routing = new RunRouting(stored, dispatch, clock, checks);
   const journals = partial<RunJournalReaderPort>({
@@ -242,6 +246,10 @@ const handOver = async (
     journals,
     readings,
     new ClaimEvidence(journals, readings),
+    {
+      of: async (runIds) =>
+        runIds.map((runId) => partial<RunFacts>({ runId, stopRequested })),
+    },
   );
   if (ended.handsOver) {
     return routedAsItsTurn(
@@ -379,6 +387,30 @@ describe('HandOver', () => {
     expect(
       saved?.pullEvents().find((each) => each instanceof TaskAsked),
     ).toMatchObject({ runAsked: false });
+    expect(saved?.pendingAsk?.stoppedAfter).toEqual(NotePosition.of(0));
+  });
+
+  it('leaves a run that failed after a person stopped it to people, and no other one', async () => {
+    const failing = (stopRequested: boolean) =>
+      handOver(
+        run(true),
+        tasks(),
+        null,
+        pullRequestChecks(),
+        lines(),
+        stopRequested,
+      );
+
+    await failing(true);
+
+    expect(saved?.pendingAsk).toMatchObject({
+      form: 'failure',
+      stoppedAfter: NotePosition.of(0),
+    });
+
+    await failing(false);
+
+    expect(saved?.pendingAsk?.stoppedAfter).toBeNull();
   });
 
   it('says the run asked when it put the task to a person itself', async () => {
@@ -522,7 +554,7 @@ describe('HandOver', () => {
             voice: Voice.person(by),
           },
           StationId.of('station_1'),
-          { person: by, team: MEMBER },
+          { person: by, team: MEMBER, actors: everybodyActs },
         )
         .assignRun(RunId.of('run_1'), OPENING);
       const after = await routed(driven);
@@ -710,6 +742,7 @@ describe('HandOver', () => {
       expect(saved?.currentRunId).toBeNull();
       expect(saved?.awaitingReview).toBe(true);
       expect(saved?.notes).toHaveLength(1);
+      expect(saved?.pendingAsk?.stoppedAfter).toEqual(NotePosition.of(0));
     });
 
     it('never finishes or passes on a task whose question is still open', async () => {
@@ -847,7 +880,7 @@ describe('HandOver', () => {
       ).task;
 
       return asked.answerAs(
-        { person: UserId.of('user_1'), team: MEMBER },
+        { person: UserId.of('user_1'), team: MEMBER, actors: everybodyActs },
         NotePosition.of(1),
         {
           line: null,

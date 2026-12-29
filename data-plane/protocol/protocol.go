@@ -466,6 +466,24 @@ type AttachmentRequest struct {
 	Size        int64  `json:"size"`
 }
 
+// HandedArtifact is what the agent publishes, with the bytes of its file.
+type HandedArtifact struct {
+	Title string     `json:"title,omitempty"`
+	File  HandedFile `json:"file"`
+}
+
+// ArtifactPublication names the file by its id once the runner uploaded it.
+type ArtifactPublication struct {
+	Title string `json:"title,omitempty"`
+	File  string `json:"file"`
+}
+
+type PublishedArtifact struct {
+	Title          string `json:"title"`
+	Version        int    `json:"version"`
+	SharedWithTeam bool   `json:"sharedWithTeam"`
+}
+
 type AttachmentGrant struct {
 	ID      string            `json:"id"`
 	URL     string            `json:"url"`

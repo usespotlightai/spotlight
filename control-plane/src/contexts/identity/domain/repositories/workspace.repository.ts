@@ -17,7 +17,4 @@ export interface WorkspaceRepository
   save(workspace: Workspace): Promise<void>;
 
   findBySlug(slug: WorkspaceSlug): Promise<Workspace | null>;
-
-  // Nobody else changes the workspace or its members until the transaction ends.
-  findLocked(workspaceId: WorkspaceId): Promise<Workspace | null>;
 }

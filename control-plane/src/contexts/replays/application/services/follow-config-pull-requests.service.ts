@@ -23,6 +23,7 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -64,6 +65,24 @@ const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
 
 // The live config of each station, read once for all the pull requests looked at together.
 export type LiveConfigs = Map<string, Promise<LiveConfig | null>>;
+
+// Whether its station has a merged config already; as it was when that cannot be read, since the hourly pass of ReconcileConfigPullRequests looks again.
+export const seenLiveOrLater = async (
+  follow: Pick<FollowConfigPullRequests, 'liveSeen'>,
+  logger: Pick<LoggerPort, 'warn'>,
+  merged: ConfigPullRequest,
+  live?: LiveConfigs,
+): Promise<ConfigPullRequest> => {
+  try {
+    return await follow.liveSeen(merged, live);
+  } catch (error) {
+    logger.warn(
+      { err: error, pullRequestId: merged.id.value },
+      'Could not tell whether a station has a merged config; Spotlight looks again within the hour',
+    );
+    return merged;
+  }
+};
 
 export class FollowConfigPullRequests {
   constructor(

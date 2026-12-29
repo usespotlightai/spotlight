@@ -12,6 +12,8 @@ export class ChatStarted implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly teamId: TeamId,
     readonly startedBy: UserId,
+    // Null when its team can read it.
+    readonly reader: UserId | null,
     readonly at: Date,
   ) {}
 }

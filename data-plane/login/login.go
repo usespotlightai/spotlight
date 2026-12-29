@@ -80,9 +80,9 @@ func Main(args []string, version string) (string, int) {
 	address, err := newClient(version).login(ctx, args)
 	switch {
 	case errors.As(err, &notSpotlight{}):
-		err = fmt.Errorf("%w. To log in to another address, run: spotlight login --url <address>", err)
+		err = fmt.Errorf("%w. To sign in to another address, run: spotlight login --url <address>", err)
 	case errors.Is(err, ErrStopped):
-		err = fmt.Errorf("%w. No login was kept", err)
+		err = fmt.Errorf("%w. No credentials were saved", err)
 	}
 	return address, exit("spotlight login", err)
 }
@@ -198,18 +198,18 @@ func ForEditor(ctx context.Context, address, version string, out io.Writer) (str
 		return "", err
 	}
 
-	fmt.Fprintf(out, "Open this page to log in to %s:\n  %s\n", address, request.Page)
+	fmt.Fprintf(out, "Open this page to sign in to %s:\n  %s\n", address, request.Page)
 	fmt.Fprintf(out, "Check that the page shows the code %s.\n", request.Code)
 	if request.Open() == nil {
 		fmt.Fprintln(out, "Opened the page in your browser.")
 	}
-	fmt.Fprintln(out, "Waiting for you to approve the login in the browser.")
+	fmt.Fprintln(out, "Waiting for approval in your browser.")
 
 	user, err := request.Wait(ctx)
 	if err != nil {
 		return "", err
 	}
-	fmt.Fprintf(out, "Logged in to %s as %s.\n", address, user)
+	fmt.Fprintf(out, "Signed in to %s as %s.\n", address, user)
 
 	return credentials.Stored(os.Getenv, address)
 }
@@ -293,19 +293,19 @@ func (c *client) logIn(ctx context.Context, address string, noBrowser bool) erro
 		return err
 	}
 
-	fmt.Fprintf(c.out, "Open this page to log in to %s:\n  %s\n", address, request.Page)
+	fmt.Fprintf(c.out, "Open this page to sign in to %s:\n  %s\n", address, request.Page)
 	fmt.Fprintf(c.out, "Check that the page shows the code %s.\n", request.Code)
 	if !noBrowser && c.browse != nil && c.browse(request.Page) == nil {
 		fmt.Fprintln(c.out, "Opened the page in your browser.")
 	}
-	fmt.Fprintln(c.out, "Waiting for you to approve the login. Press Ctrl-C to stop.")
+	fmt.Fprintln(c.out, "Waiting for approval in your browser. Press Ctrl-C to cancel.")
 
 	user, err := c.wait(ctx, request)
 	if err != nil {
 		return err
 	}
 
-	fmt.Fprintf(c.out, "Logged in to %s as %s.\n", address, user)
+	fmt.Fprintf(c.out, "Signed in to %s as %s.\n", address, user)
 	return nil
 }
 
@@ -450,7 +450,7 @@ func (c *client) poll(ctx context.Context, address string, code deviceCode) (str
 		case answer.Error == "expired_token":
 			return "", expired()
 		case answer.Error == "access_denied":
-			return "", errors.New("the login was denied in the browser")
+			return "", errors.New("sign-in was denied in your browser")
 		case answer.Error != "":
 			return "", refused(answer)
 		default:
@@ -460,7 +460,7 @@ func (c *client) poll(ctx context.Context, address string, code deviceCode) (str
 }
 
 func expired() error {
-	return errors.New("the code expired before the login was approved. Run spotlight login again")
+	return errors.New("the code expired before approval. Run spotlight login again")
 }
 
 func refused(answer grant) error {
@@ -506,7 +506,7 @@ func (c *client) logout(ctx context.Context, args []string) error {
 
 	login, found := file.Login(address)
 	if !found {
-		fmt.Fprintf(c.out, "You are not logged in to %s.\n", address)
+		fmt.Fprintf(c.out, "You are not signed in to %s.\n", address)
 		if file.Remove(address) {
 			return file.Save()
 		}
@@ -522,7 +522,7 @@ func (c *client) logout(ctx context.Context, args []string) error {
 		return err
 	}
 
-	fmt.Fprintf(c.out, "Logged out of %s.\n", address)
+	fmt.Fprintf(c.out, "Signed out of %s.\n", address)
 	return nil
 }
 

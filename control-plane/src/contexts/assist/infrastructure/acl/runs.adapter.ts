@@ -187,6 +187,19 @@ export class Runs implements RunsPort {
     await this.runs.cancel(run, reason);
   }
 
+  async cancelUnstarted(run: RunId, reason: string): Promise<boolean> {
+    const known = firstOf(await this.facts.of([run]));
+
+    if (!known || known.started) {
+      return false;
+    }
+
+    return (
+      known.ended ||
+      (await this.runs.cancelIfQueued(run, reason)).outcome === 'cancelled'
+    );
+  }
+
   // On the harness, profile, model and effort the order names, whatever the base run ran on; never a default.
   private launchedOn(
     runsOn: AssistRunsOn,

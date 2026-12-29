@@ -232,7 +232,11 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       // It still counts against its run, as any send-back without a known cause does; the team sees the cause is unknown and may retract it.
       if (unread.unknownReads + 1 >= UNKNOWN_READS) {
-        await this.corrections.causeUnknown(correction.id, now);
+        await this.corrections.causeUnknown(
+          correction.id,
+          unread.unknownReads,
+          now,
+        );
         this.logger.warn(
           { correctionId: correction.id.value, reads: unread.unknownReads + 1 },
           'GitHub never said whether a correction came of its base moving; its cause is shown as unknown',
@@ -242,6 +246,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       await this.corrections.causeUnknownUntil(
         correction.id,
+        unread.unknownReads,
         new Date(now.getTime() + UNKNOWN_AGAIN_MS),
       );
       return 'put-off';

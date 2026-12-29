@@ -45,12 +45,12 @@ function ChangeStackLayout({
       <PageHeader
         title={title}
         trailing={
-          ready && (
+          stack && (
             <>
-              <StackPushOrigin stack={ready} />
+              {ready && <StackPushOrigin stack={ready} />}
               <StackRepositoryPills
                 stacks={current}
-                stack={ready}
+                stack={stack}
                 onChange={switchTo}
                 className="hidden shrink grow justify-end-safe pr-2 @4xl/pane:flex"
               />
@@ -60,10 +60,10 @@ function ChangeStackLayout({
         actions={actions}
       />
 
-      {ready !== null && (
+      {stack !== null && (
         <StackRepositoryPills
           stacks={current}
-          stack={ready}
+          stack={stack}
           onChange={switchTo}
           className="border-border border-b-[0.5px] @md/pane:px-4 @4xl/pane:hidden"
         />

@@ -20,6 +20,7 @@ import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { scenario } from '@/mocks/scenario';
 import { world } from '@/mocks/world';
+import { SIGN_IN_EMAIL } from '@/mocks/world/emails';
 import {
   type EndedInvite,
   INVITE_DAYS,
@@ -34,14 +35,11 @@ const ofWorkspace = (slug: unknown) => slug === world().workspace.slug;
 
 const isAdmin = () => scenario().account !== 'member';
 
-const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired' | 'stopped', string> =
-  {
-    accepted: 'This invite has already been accepted.',
-    revoked: 'This invite has been revoked.',
-    expired: 'This invite has expired. Please request a new one.',
-    stopped:
-      'This invitation no longer works. Ask an admin of the workspace to send a new one.',
-  };
+const NOT_PENDING_BECAUSE: Record<EndedInvite | 'expired', string> = {
+  accepted: 'This invite has already been accepted.',
+  revoked: 'This invite has been revoked.',
+  expired: 'This invite has expired. Please request a new one.',
+};
 
 const endedInvite = (inviteId: unknown): EndedInvite | undefined =>
   entryOf(membersWorld().ended, String(inviteId));
@@ -136,6 +134,17 @@ const mayBeSuspended = (person: WorkspacePerson): boolean =>
 const mayBeUnsuspended = (person: WorkspacePerson): boolean =>
   person.suspendedAt !== null && suspensionDenial(person) === null;
 
+// Every team lists its members with it too.
+const suspendedFrom = (person: WorkspacePerson, at: string | null) => {
+  person.suspendedAt = at;
+
+  for (const each of Object.values(world().members).flat()) {
+    if (each.id === person.id) {
+      each.suspendedAt = at;
+    }
+  }
+};
+
 const mayLeave = (person: WorkspacePerson): boolean =>
   person.id === SIGNED_IN.id && !lastOwner(person);
 
@@ -167,14 +176,12 @@ const createdFor = (
   invitedBy: inviter(),
   invitedAt: daysAgo(0),
   expiresAt: daysAgo(-INVITE_DAYS),
-  status: 'pending',
 });
 
 const resend = (invite: WorkspaceInviteResponseDto) => {
   invite.invitedAt = daysAgo(0);
   invite.expiresAt = daysAgo(-INVITE_DAYS);
   invite.invitedBy = inviter();
-  invite.status = 'pending';
 };
 
 const bounces = (email: string): boolean =>
@@ -313,8 +320,14 @@ const inviteHandlers = [
       return notFound();
     }
 
-    const { token: _token, ...preview } = found;
-    return json(preview);
+    const { token: _token, email, ...preview } = found;
+    return json({
+      ...preview,
+      viewerIsInvitee:
+        scenario().account === 'signed-out'
+          ? null
+          : sameAddress(email, SIGN_IN_EMAIL),
+    });
   }),
 
   api.post('/invites/:token/accept', ({ params }) => {
@@ -396,7 +409,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt ??= daysAgo(0);
+    suspendedFrom(person, person.suspendedAt ?? daysAgo(0));
     return noContent();
   }),
 
@@ -415,7 +428,7 @@ const memberHandlers = [
       return problem(...denial);
     }
 
-    person.suspendedAt = null;
+    suspendedFrom(person, null);
     return noContent();
   }),
 
@@ -429,7 +442,7 @@ const memberHandlers = [
       return problem(409, LAST_OWNER);
     }
 
-    me.suspendedAt = daysAgo(0);
+    suspendedFrom(me, daysAgo(0));
     return noContent();
   }),
 
@@ -444,10 +457,7 @@ const memberHandlers = [
         return notFound();
       }
       if (!person) {
-        return problem(
-          422,
-          'This person is not a member of this workspace. Please invite them first.',
-        );
+        return problem(422, 'Invite this person to the workspace first.');
       }
       if (team.some((each) => each.id === userId)) {
         return problem(
@@ -470,6 +480,7 @@ const memberHandlers = [
         assignableRoles: assignableRolesOf(person).filter(
           (each) => each !== person.role,
         ),
+        suspendedAt: person.suspendedAt,
       });
       return noContent();
     },

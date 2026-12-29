@@ -1383,7 +1383,7 @@ describe('scoring a replayed task', () => {
       );
 
       for (const [key, each] of changeJudgings.stored) {
-        changeJudgings.stored.set(key, each.stoppedAtCeiling(NOW));
+        changeJudgings.stored.set(key, each.stoppedBeforeJudging(NOW));
       }
       memory.candidates.clear();
       await requestingJudging().requested(wanted);

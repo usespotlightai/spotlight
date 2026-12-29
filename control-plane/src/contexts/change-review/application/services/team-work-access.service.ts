@@ -164,15 +164,17 @@ export class TeamWorkAccess {
     };
   }
 
+  /** Whether the person may do more in the team than read. */
+  async actsOnTeam(teamId: string, viewerId: string): Promise<boolean> {
+    return this.people.actsOnTeam(TeamId.of(teamId), UserId.of(viewerId));
+  }
+
   private async standingOn(
     teamId: string,
     viewerId: string,
   ): Promise<TeamStanding> {
     return TeamStanding.of({
-      actsOnTeam: await this.people.actsOnTeam(
-        TeamId.of(teamId),
-        UserId.of(viewerId),
-      ),
+      actsOnTeam: await this.actsOnTeam(teamId, viewerId),
     });
   }
 

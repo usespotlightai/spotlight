@@ -60,8 +60,9 @@ export type NewInboxWrite =
       readonly sentAt: number;
       readonly teamId: string;
       readonly chatId: string;
-      readonly model: SendChatMessageRequestDto['model'];
-      readonly effort: SendChatMessageRequestDto['effort'];
+      readonly model?: SendChatMessageRequestDto['model'];
+      readonly effort?: SendChatMessageRequestDto['effort'];
+      readonly timeZone?: string;
     })
   | (OnEntry & {
       readonly kind: 'read';

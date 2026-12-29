@@ -62,7 +62,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the OIDC trusts' }),
+      screen.getByRole('status', { name: 'Loading OIDC trusts' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: 'OIDC trusts' }),
@@ -78,7 +78,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'OIDC trusts could not be loaded.',
+      'Couldn’t load OIDC trusts.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -91,15 +91,13 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByText(
-        'No OIDC trusts. Define them in Terraform to give CI jobs short-lived tokens without a stored key.',
-      ),
+      screen.getByText('No OIDC trusts yet. Define one in Terraform.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('counts the trusts, and says of each when it last issued a token', () => {
+  it('lists the trusts, and says of each when it last issued a token', () => {
     listed.mockReturnValue([
       trust(),
       trust({
@@ -112,7 +110,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /^OIDC trusts\s*2$/ }),
+      screen.getByRole('heading', { level: 2, name: 'OIDC trusts' }),
     ).toBeInTheDocument();
     expect(screen.getByText('infra-apply')).toBeInTheDocument();
     expect(screen.getByText('infra-plan')).toBeInTheDocument();
@@ -120,14 +118,14 @@ describe('OidcTrustsSection', () => {
     expect(screen.getByText('Never issued a token')).toBeInTheDocument();
   });
 
-  it('shows the description of a trust in two lines, and all of it in the tooltip', () => {
+  it('shows the description of a trust in one line, and all of it in the tooltip', () => {
     const description = 'Applies the platform from main. '.repeat(20).trim();
     listed.mockReturnValue([trust({ description })]);
 
     renderPage();
 
     const [shown] = screen.getAllByText(description);
-    expect(shown).toHaveClass('line-clamp-2');
+    expect(shown).toHaveClass('line-clamp-1');
     expect(shown).toHaveAccessibleDescription(description);
   });
 
@@ -159,7 +157,7 @@ describe('OidcTrustsSection', () => {
 
     const issued = screen.getByText('Issued just now').closest('span');
     expect(issued).toHaveAccessibleDescription(
-      /^Created by Ada Lovelace\. It keeps working if this person loses access\. Created: .+\. Last issued: .+\. Issuer: https:\/\/token\.actions\.githubusercontent\.com\. Subject: repo:acme\/infra:ref:refs\/heads\/main\. Claim workflow: apply\. Token lifetime: 60 minutes\.$/,
+      /^Created by Ada Lovelace\. This trust stays active even if its creator loses access\. Created: .+\. Last issued: .+\. Issuer: https:\/\/token\.actions\.githubusercontent\.com\. Subject: repo:acme\/infra:ref:refs\/heads\/main\. Claim workflow: apply\. Token lifetime: 60 minutes\.$/,
     );
     expect(
       screen.getByText('Never issued a token'),

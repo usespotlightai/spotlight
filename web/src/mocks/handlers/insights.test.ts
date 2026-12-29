@@ -132,6 +132,7 @@ describe('the mock insights', () => {
     );
     expect(flow.data.flow.delivery.merged).toBeGreaterThan(0);
     expect(people.data.load.unanswered).toBe(3);
+    expect(people.data.agentAnswers?.answered).toBeGreaterThan(0);
     expect(
       people.data.adoption.people
         .map((each) => each.name)
@@ -311,6 +312,11 @@ describe('the mock insights of a fresh workspace', () => {
     expect(cost.data.cost.spend).toBeNull();
     expect(flow.data.flow.stations).toEqual([]);
     expect(people.data.adoption.people).toEqual([]);
+    expect(people.data.agentAnswers).toEqual({
+      answered: 0,
+      passedOn: 0,
+      corrected: 0,
+    });
     expect(tools.data.skills).toEqual([]);
     expect(memory.data.standingCount).toBe(0);
     expect(agentConfigs.data.agentConfigs).toEqual([]);

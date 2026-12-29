@@ -2,7 +2,7 @@ import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-re
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 
-export const BUSY_MESSAGE = 'The service is busy. Please retry shortly.';
+export const BUSY_MESSAGE = 'The service is busy. Try again shortly.';
 
 export const RETRY_AFTER_SECONDS = '5';
 

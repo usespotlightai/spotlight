@@ -99,7 +99,7 @@ describe('InboxNotice', () => {
     failing.mockReturnValue(true);
     renderNotice();
 
-    expect(screen.getByText(/The notice/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn’t load the notice/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Try again/ })).toBeVisible();
   });
 

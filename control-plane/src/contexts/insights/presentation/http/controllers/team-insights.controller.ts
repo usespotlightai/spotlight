@@ -608,7 +608,7 @@ export class TeamInsightsController {
     required: false,
     type: Boolean,
     description:
-      'true for only runs of tasks that asked someone in the inbox during the period',
+      'true for only runs of tasks with a question that people got in the inbox during the period. One that an agent has first counts once it reaches people',
   })
   @ApiOkResponse({ type: InsightsTracesResponseDto })
   @ApiUnprocessableEntityResponse({

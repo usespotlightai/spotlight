@@ -64,14 +64,14 @@ describe.each(presentations)('%s', (name, renderControl) => {
     renderControl();
 
     fireEvent.click(screen.getByRole('link', { name: 'Open in VS Code' }));
-    expect(screen.queryByText('Set up this computer once')).toBeNull();
+    expect(screen.queryByText('Set up this computer')).toBeNull();
     act(() => {
       vi.advanceTimersByTime(2_000);
     });
 
-    expect(screen.getByText('Set up this computer once')).toBeInTheDocument();
+    expect(screen.getByText('Set up this computer')).toBeInTheDocument();
     expect(
-      screen.getByText(/If VS Code did not open, this computer needs/),
+      screen.getByText(/If VS Code didn’t open, install the Spotlight CLI/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Copy: Configure SSH' }),
@@ -80,7 +80,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
       screen.getByText(`spotlight ssh setup --url ${window.location.origin}`),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Copy: Add to the VS Code settings' }),
+      screen.getByRole('button', { name: 'Copy: Add to VS Code settings' }),
     ).toBeInTheDocument();
     expect(
       screen.getByText('"remote.SSH.connectTimeout": 600'),
@@ -97,7 +97,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
       vi.advanceTimersByTime(2_000);
     });
 
-    expect(screen.queryByText('Set up this computer once')).toBeNull();
+    expect(screen.queryByText('Set up this computer')).toBeNull();
   });
 
   it('watches for the editor connection after the click only', () => {
@@ -121,7 +121,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
       vi.advanceTimersByTime(19_999);
     });
     expect(
-      screen.queryByText('VS Code did not connect to Spotlight'),
+      screen.queryByText('Couldn’t connect VS Code to Spotlight'),
     ).toBeNull();
 
     act(() => {
@@ -129,10 +129,10 @@ describe.each(presentations)('%s', (name, renderControl) => {
     });
 
     expect(
-      screen.getByText('VS Code did not connect to Spotlight'),
+      screen.getByText('Couldn’t connect VS Code to Spotlight'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/If a Spotlight login page opened in your browser/),
+      screen.getByText(/If Spotlight opened in your browser/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(`spotlight login --url ${window.location.origin}`),
@@ -161,7 +161,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
     });
 
     expect(
-      screen.queryByText('VS Code did not connect to Spotlight'),
+      screen.queryByText('Couldn’t connect VS Code to Spotlight'),
     ).toBeNull();
   });
 
@@ -176,7 +176,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
     });
 
     expect(
-      screen.queryByText('VS Code did not connect to Spotlight'),
+      screen.queryByText('Couldn’t connect VS Code to Spotlight'),
     ).toBeNull();
   });
 
@@ -188,7 +188,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
     act(() => {
       vi.advanceTimersByTime(2_000);
     });
-    expect(screen.getByText('Set up this computer once')).toBeInTheDocument();
+    expect(screen.getByText('Set up this computer')).toBeInTheDocument();
 
     connection.answer = { data: true };
     rerender(
@@ -202,7 +202,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
 
-    expect(screen.queryByText('Set up this computer once')).toBeNull();
+    expect(screen.queryByText('Set up this computer')).toBeNull();
   });
 
   it('stops watching once the editor connects, and does not show the setup again later', () => {
@@ -228,7 +228,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
       vi.advanceTimersByTime(10 * 60_000);
     });
 
-    expect(screen.queryByText('Set up this computer once')).toBeNull();
+    expect(screen.queryByText('Set up this computer')).toBeNull();
   });
 
   it('stops watching after 10 minutes and shows nothing then', () => {
@@ -255,7 +255,7 @@ describe.each(presentations)('%s', (name, renderControl) => {
 
     expect(connection.watched.at(-1)).toBe(false);
     expect(
-      screen.queryByText('VS Code did not connect to Spotlight'),
+      screen.queryByText('Couldn’t connect VS Code to Spotlight'),
     ).toBeNull();
   });
 });
@@ -269,9 +269,7 @@ describe('OpenInEditorRow', () => {
     expect(screen.getByRole('link', { name: 'Open in VS Code' })).toHaveFocus();
     expect(screen.queryByRole('link', { name: 'Open in Cursor' })).toBeNull();
     await user.tab();
-    expect(
-      screen.getByRole('button', { name: 'Choose the editor' }),
-    ).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Choose editor' })).toHaveFocus();
 
     await user.keyboard('{Enter}');
 
@@ -290,7 +288,7 @@ describe('OpenInEditorRow', () => {
     );
 
     const [rowMenu] = screen.getAllByRole('button', {
-      name: 'Choose the editor',
+      name: 'Choose editor',
     });
     await user.click(rowMenu);
     await user.click(
@@ -315,7 +313,7 @@ describe('OpenInEditor', () => {
     const user = userEvent.setup();
     render(<OpenInEditor slug="acme" target={task} />);
 
-    await user.click(screen.getByRole('button', { name: 'Choose the editor' }));
+    await user.click(screen.getByRole('button', { name: 'Choose editor' }));
 
     expect(
       (await screen.findAllByRole('menuitem')).map((each) => each.textContent),

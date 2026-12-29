@@ -22,15 +22,15 @@ export const CLOSED_FOR: Readonly<
 > = {
   'signed-out': {
     code: 4401,
-    reason: 'Your session ended. Please sign in, and connect again.',
+    reason: 'Your session ended. Sign in and reconnect.',
   },
   refused: {
     code: 4403,
-    reason: 'You do not have access to this sandbox now.',
+    reason: 'You don’t have access to this sandbox.',
   },
   unanswered: {
     code: 4503,
-    reason: 'Sorry, Spotlight could not check your access. Please try again.',
+    reason: 'Couldn’t verify your access. Try again.',
   },
 };
 

@@ -31,7 +31,7 @@ export const stationTimeOfOpened = (team: TeamInPeriod): SQL => {
   const { lookback } = team.period;
   const queuedMs = sql`facts.queued_ms::float8`;
   const runningMs = sql`facts.running_ms::float8`;
-  const answerMs = msOf(sql`waits.acted_at - waits.asked_at`);
+  const waitedMs = msOf(sql`waits.ended_at - waits.reached_at`);
 
   return sql`
     with ran as (
@@ -44,7 +44,7 @@ export const stationTimeOfOpened = (team: TeamInPeriod): SQL => {
       group by facts.task_id, facts.station_id
     ),
     answered as materialized (
-      select waits.task_id, waits.station_id, sum(${answerMs}) as inbox
+      select waits.task_id, waits.station_id, sum(${waitedMs}) as inbox
       from ${inboxWaits(team, lookback.from, lookback.to)}
       where waits.task_id in (select opened.task_id from opened)
       group by waits.task_id, waits.station_id

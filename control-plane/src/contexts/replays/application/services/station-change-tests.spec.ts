@@ -889,6 +889,43 @@ describe('StationChangeTests', () => {
     });
   });
 
+  it('refuses a change to a field the search keeps', async () => {
+    policy = policyOf({ keep: ['model'] });
+
+    expect(
+      await asked({ fields: { model: 'claude-haiku-5-5' } }),
+    ).toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station.model',
+          reason: expect.stringContaining(
+            'This search keeps the station’s model',
+          ) as unknown,
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
+  });
+
+  it('holds a change that joins a running search to the fields that search kept as it started, whatever the line keeps now', async () => {
+    policy = policyOf({ keep: ['effort'] });
+    await asked({ mode: 'search' });
+    policy = policyOf({ keep: ['model'] });
+
+    const joining = (name: string, fields: Record<string, unknown>) =>
+      asked({ name, requester: UserId.of('user_other'), fields });
+
+    expect(searches()[0]?.keep).toEqual(['effort']);
+    expect(await joining('second', { effort: 'low' })).toMatchObject({
+      outcome: 'invalid',
+      problems: [{ path: 'station.effort' }],
+    });
+    expect(await joining('third', { model: 'claude-haiku-5-5' })).toMatchObject(
+      { outcome: 'joined' },
+    );
+  });
+
   it('adds a change to a running search, and refuses a name another candidate has', async () => {
     await asked({ mode: 'search' });
 
@@ -1074,6 +1111,24 @@ describe('StationChangeTests', () => {
     expect(searches()).toEqual([]);
   });
 
+  it('validates a field that differs only in how its accents are written in the form the live config has, and one that changes with its accents joined', async () => {
+    liveBlock = {
+      key: 'build',
+      name: 'Build',
+      kind: 'work',
+      prompt: 'Pr\u00fcfe es.',
+    };
+    const blocks = validatedBlocks();
+
+    await asked({ fields: { prompt: 'Pru\u0308fe es.' } });
+    await asked({ fields: { prompt: 'Pru\u0308fe es gut.' } });
+
+    expect(blocks).toMatchObject([
+      { prompt: 'Pr\u00fcfe es.' },
+      { prompt: 'Pr\u00fcfe es gut.' },
+    ]);
+  });
+
   it('checks search off before anything else', async () => {
     policy = policyOf({ enabled: false });
     memory.sets.clear();
@@ -1087,7 +1142,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'set-too-small',
       reason: expect.stringContaining(
-        'The replay set of the station has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
+        'The station’s replay set has 4 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 1 more task at this station.',
       ) as unknown,
     });
 
@@ -1358,7 +1413,7 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'judge-unstable',
       reason:
-        'The judge of the station does not give the same verdict twice for the same run. Calibration judged 20 runs twice, and the two verdicts agreed for 15 of them (75%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “It keeps the order of the jobs.” in 5 runs; “It drains the queue without dropping a job.” in 1 run. Please make the claims of the judge more exact.',
+        'The station’s judge gave different verdicts for the same run. Calibration judged 20 runs twice, and the two verdicts agreed for 15 of them (75%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “It keeps the order of the jobs.” in 5 runs; “It drains the queue without dropping a job.” in 1 run. Make the judge’s claims more specific.',
     });
   });
 
@@ -1374,7 +1429,7 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'source-drifted',
       reason:
-        "The station's file in the line's declared source does not say what the live config says, so a change Spotlight picks could not be written onto it as tested. In teams/core/delivery.tf on the default branch of acme/platform, `prompt`, `judge.claims` differ from the live config. Please apply the line from its declared source, or point the line's source at the repository and file it is applied from.",
+        'The station’s source file doesn’t match its live configuration. Spotlight can’t apply the change as tested. In teams/core/delivery.tf on the default branch of acme/platform, `prompt`, `judge.claims` differ from the live config. Apply the line from its declared source or update the source to match the repository and file you use.',
     });
     expect(await memory.searchRepository.ofStation(STATION.stationId)).toEqual(
       [],
@@ -1390,7 +1445,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'source-drifted',
       reason: expect.stringContaining(
-        'Spotlight cannot edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
+        'Spotlight can’t apply the change as tested, because it can’t edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
       ) as unknown,
     });
 
@@ -1398,6 +1453,35 @@ describe('StationChangeTests', () => {
 
     expect(await asked()).toMatchObject({ outcome: 'started' });
   });
+
+  it.each([
+    ['a change', {}],
+    ['an ask', { mode: 'search' as const, name: 'pattern-p2', fields: {} }],
+  ])(
+    'refuses %s for a running search too when the line was not applied from its declared source, and counts nothing',
+    async (kind, over) => {
+      await asked({ mode: 'search', name: 'first' });
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const before = memory.schedules.get(STATION.stationId.value);
+
+      drift = {
+        kind: 'drifted',
+        repository: 'acme/platform',
+        path: 'teams/core/delivery.tf',
+        fields: ['prompt'],
+      };
+
+      expect(await asked(over)).toMatchObject({ code: 'source-drifted' });
+      expect(memory.schedules.get(STATION.stationId.value)).toEqual(before);
+
+      drift = { kind: 'matches' };
+
+      expect(await asked(over)).toMatchObject({ outcome: 'joined' });
+    },
+  );
 
   it('refuses while a config pull request of the station is open, or the last search has not given its result', async () => {
     await pullRequests.add(
@@ -1725,6 +1809,29 @@ describe('StationChangeTests', () => {
       });
     });
 
+    it('does not go on to remove an unused skill when the search keeps the skills', async () => {
+      policy = policyOf({ keep: ['skills'] });
+      liveBlock = { ...liveBlock, skills: ['deploy-runbook'] };
+      unchanged();
+
+      expect(
+        await asked(
+          patternAsk(
+            PatternAim.of({
+              code: '{"mode":"unused-skill"}',
+              shows: 'The skill deploy-runbook is never read',
+              gate: 'no',
+              proof: 'canary',
+              tasks: [],
+              runs: [],
+              unused: [{ part: 'skill', name: 'deploy-runbook' }],
+            }),
+          ),
+        ),
+      ).toMatchObject({ outcome: 'refused', code: 'replay-off-live' });
+      expect(searches()).toEqual([]);
+    });
+
     it('refuses removing an unused part the live config no longer has, whatever the newest run had (R11-P1-73)', async () => {
       unchanged();
 
@@ -1811,6 +1918,19 @@ describe('StationChangeTests', () => {
       ]);
       expect(search.budget.iterations).toBe(1);
       expect(search.budget.perIteration).toBe(2);
+    });
+
+    it('steps down no ladder when the search keeps the model, and searches the other fields', async () => {
+      policy = policyOf({ keep: ['model'] });
+      unchanged();
+
+      expect(await asked(costAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.stepsDownTheLadder).toBe(false);
+      expect(search.keep).toEqual(['model']);
+      expect(search.budget.iterations).toBe(policy.iterations ?? 3);
     });
 
     it('searches as before where the harness runs no cheaper model', async () => {

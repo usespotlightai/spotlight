@@ -45,6 +45,7 @@ const IN_CHAT: ChatToolContext = {
   chatId: ChatId.of('chat_1'),
   teamId: TeamId.of('team_1'),
   requester: null,
+  approver: null,
 };
 
 const answering: BuiltInToolUse<TaskToolContext> = {

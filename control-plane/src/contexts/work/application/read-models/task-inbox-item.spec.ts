@@ -64,15 +64,20 @@ const piece = (
     about: kind === 'alert' ? `alert_${id}` : null,
     open: true,
     waits: overrides.open ?? true,
+    waitsForViewer: overrides.open ?? true,
+    seenByViewer: false,
+    openedAt: null,
     unread: true,
     asks: 1,
     unreadSince: at(minute),
     arrivedAt: at(minute),
+    toldAt: at(minute),
     interactedAt: at(minute),
     resolvedAt: null,
     resolvable: true,
     reopenable: false,
     ...overrides,
+    standsIn: false,
   };
 
   return {

@@ -107,7 +107,7 @@ describe('ChangeJudging', () => {
 
   it('takes the judge of its replay when asked for again, where it was stored without one, and keeps its own', () => {
     const named = judgedOnce(null).judgedOn('judge_1', NOW);
-    const stopped = requested().stoppedAtCeiling(NOW);
+    const stopped = requested().stoppedBeforeJudging(NOW);
 
     expect(judgedOnce(null).requeued('judge_2', NOW).judgedBy).toBe('judge_2');
     expect(named.requeued('judge_2', NOW).judgedBy).toBe('judge_1');
@@ -115,7 +115,7 @@ describe('ChangeJudging', () => {
     expect(
       requested()
         .judgedOn('judge_1', NOW)
-        .stoppedAtCeiling(NOW)
+        .stoppedBeforeJudging(NOW)
         .reopened('judge_2', NOW).judgedBy,
     ).toBe('judge_1');
   });

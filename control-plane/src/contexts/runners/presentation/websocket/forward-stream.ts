@@ -55,7 +55,7 @@ export class ForwardStream {
       if (!server) {
         this.close(
           HOST_UNREACHABLE,
-          'The host of the sandbox is not connected. Please try again.',
+          'The sandbox host is offline. Try again when it reconnects.',
         );
         return;
       }
@@ -66,7 +66,7 @@ export class ForwardStream {
         { sandboxId: this.forward.sandboxId, error },
         'A forward connection failed',
       );
-      this.close(1011, 'Sorry, the connection to the sandbox failed.');
+      this.close(1011, 'Couldn’t connect to the sandbox.');
     } finally {
       clearInterval(pinging);
       this.viewer.destroy();

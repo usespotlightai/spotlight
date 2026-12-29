@@ -3,6 +3,8 @@
 //   memories, no assignee, a workspace admin   // → sees it, reached as neither
 //   alert, someone else is the assignee, a member of the team  // → sees it, can resolve it
 //   memories, someone else is the assignee, a member of the team  // → does not see it
+//   memories, no assignee, someone who only sees the team     // → sees it, is not told of it
+//   memories, the assignee cannot act on the team, a member of it  // → sees it, reached as the team
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
@@ -11,6 +13,7 @@ import {
   INBOX_REQUEST_FORMS,
   type InboxRequestForm,
 } from '@work/domain/value-objects/inbox-request-form';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 
 import { noting, saying, seen } from './histories';
@@ -44,7 +47,19 @@ const WHO = [
   'does not see the team',
 ] as const satisfies readonly (keyof typeof STANDINGS)[];
 
-const ASSIGNEES = ['the viewer', 'someone else', 'nobody'] as const;
+const ASSIGNEES = [
+  'the viewer',
+  'someone else',
+  'someone who cannot act',
+  'nobody',
+] as const;
+
+const ASSIGNED = {
+  'the viewer': VIEWER,
+  'someone else': UserId.of('user_bea'),
+  'someone who cannot act': UserId.of('user_cal'),
+  nobody: null,
+} as const;
 const CLOSED = ['open', 'closed by the asker', 'closed by a person'] as const;
 
 interface History {
@@ -69,6 +84,9 @@ interface Expected {
   readonly sees: boolean;
   readonly listed: boolean;
   readonly reachedAs: ReturnType<typeof InboxRequest.standingOf>;
+  readonly isTold: boolean;
+  // Only because the assignee cannot act.
+  readonly instead: boolean;
   readonly can: readonly string[];
   readonly acting: 'may' | 'must join' | 'unseen';
   readonly unread: boolean;
@@ -96,16 +114,18 @@ oracleProperty({
   id: 'work-inbox-request-audience',
   law: {
     statement:
-      'An alert is for everyone who acts on the team, whoever has the task. Any other request is for the assignee of its task alone, or for everyone who sees the team while the task has none. The inbox lists every request that a person sees. It reaches a person as the assignee of the task, or, while nobody is, as the team: an alert everyone who acts on the team, another request the members. Whoever acts on the team can resolve an open request and open a closed one again; with the item of its task, only one that a person closed. Someone who only sees the team is told to join it, and someone who does not is told nothing of the request. It is unread until the person reads it or it closes.',
+      'An alert is for everyone who acts on the team, whoever has the task. Any other request is for the assignee of its task alone, or for everyone who sees the team while the task has none. An assignee who cannot act on the team counts as none. The inbox lists every request that a person sees. It reaches a person as the assignee of the task, or, while nobody is, as the team: an alert everyone who acts on the team, another request the members. Whoever sees an open request and acts on the team is told of it, also of an alert on the task of a colleague; someone who only sees the team is not. A request other than an alert is shown to the others only because the assignee cannot act, when the task has such an assignee. Whoever acts on the team can resolve an open request and open a closed one again; with the item of its task, only one that a person closed. Someone who only sees the team is told to join it, and someone who does not is told nothing of the request. It is unread until the person reads it or it closes.',
     authority:
       "inbox-request.aggregate.spec.ts: 'who sees it', 'how it reaches a person', 'who can resolve or reopen it' and 'reopens with its task’s item only where a person resolved it'. That the inbox lists each request a person sees is how inbox.reader.ts uses audienceOf before it asks visibleTo.",
     limits:
-      'The rules of the domain only: that the inbox and its commands ask them is not checked. An assignee is reached as one even by an alert that they may not see, as they only see the team; what is sent goes by what they see.',
+      'The rules of the domain only: that the inbox and its commands ask them is not checked.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.visibleTo',
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.audienceOf',
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.standingOf',
+    'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.waitsFor',
+    'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.standsIn',
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.resolvableBy',
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.reopenableBy',
     'src/contexts/work/domain/aggregates/inbox-request.aggregate.ts#InboxRequest.reopensWithItem',
@@ -119,21 +139,31 @@ oracleProperty({
     const acts =
       who === 'is on the team' || who === 'acts on the team as an admin';
     const seesTeam = who !== 'does not see the team';
+    const has =
+      assignee === 'someone who cannot act' ||
+      (assignee === 'the viewer' && !acts)
+        ? 'nobody'
+        : assignee;
     const sees =
       form === 'alert'
         ? acts
-        : assignee === 'the viewer' || (assignee === 'nobody' && seesTeam);
+        : has === 'the viewer' || (has === 'nobody' && seesTeam);
     const forTeam = form === 'alert' ? acts : who === 'is on the team';
 
     return {
       sees,
       listed: true,
       reachedAs:
-        assignee === 'the viewer'
+        has === 'the viewer'
           ? 'assignee'
-          : assignee === 'nobody' && forTeam
+          : has === 'nobody' && forTeam
             ? 'team'
             : null,
+      isTold: closed === 'open' && sees && acts,
+      instead:
+        form !== 'alert' &&
+        (assignee === 'someone who cannot act' ||
+          (assignee === 'the viewer' && !acts)),
       can: !acts
         ? []
         : closed === 'open'
@@ -151,11 +181,12 @@ oracleProperty({
     const visibility = {
       form,
       viewer: VIEWER,
-      assignee:
-        assignee === 'nobody'
-          ? null
-          : UserId.of(assignee === 'the viewer' ? 'user_ada' : 'user_bea'),
+      assignee: ASSIGNED[assignee],
       team,
+      actors: TeamActors.of([
+        ASSIGNED['someone else'],
+        ...(team.actsOnTasks ? [VIEWER] : []),
+      ]),
     };
     const sees = InboxRequest.visibleTo(visibility);
     const audience = InboxRequest.audienceOf(VIEWER);
@@ -164,8 +195,13 @@ oracleProperty({
       listed:
         !sees ||
         audience.formsForTeamActors.includes(form) ||
-        (visibility.assignee?.equals(audience.assignee) ?? audience.unassigned),
+        (visibility.actors
+          .assigneeWhoCounts(visibility.assignee)
+          ?.equals(audience.assignee) ??
+          audience.unassigned),
       reachedAs: InboxRequest.standingOf(visibility),
+      isTold: InboxRequest.waitsFor(visibility, resolvedAt),
+      instead: InboxRequest.standsIn(visibility),
       can: [
         ...(InboxRequest.resolvableBy(team, resolvedAt) ? ['resolve'] : []),
         ...(InboxRequest.reopenableBy(team, resolvedAt) ? ['reopen'] : []),
@@ -211,8 +247,54 @@ oracleProperty({
         sees: true,
         listed: true,
         reachedAs: null,
+        isTold: false,
+        instead: false,
         can: [],
         acting: 'unseen',
+        unread: true,
+      }),
+    },
+    {
+      name: 'a member hears nothing of an alert on the task of a colleague',
+      law: 'who sees it, is reached by it and can act on it',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          (each) =>
+            each.form === 'alert' &&
+            each.who === 'is on the team' &&
+            each.assignee === 'someone else',
+        ),
+      },
+      corrupt: saying('shown', {
+        sees: true,
+        listed: true,
+        reachedAs: null,
+        isTold: false,
+        instead: false,
+        can: ['resolve'],
+        acting: 'may',
+        unread: true,
+      }),
+    },
+    {
+      name: 'someone who only sees the team is told of its memories',
+      law: 'who sees it, is reached by it and can act on it',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          (each) =>
+            each.form === 'memories' &&
+            each.who === 'only sees the team' &&
+            each.assignee === 'nobody',
+        ),
+      },
+      corrupt: saying('shown', {
+        sees: true,
+        listed: true,
+        reachedAs: null,
+        isTold: true,
+        instead: false,
+        can: [],
+        acting: 'must join',
         unread: true,
       }),
     },

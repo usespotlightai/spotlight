@@ -118,7 +118,7 @@ const pullRequestAt = (id: string, station: ReplayedStation, number: number) =>
     at: AT,
     by: BY,
   })
-    .commit(CommitSha.of('a'.repeat(40)), AT)
+    .commit(CommitSha.of('a'.repeat(40)), [], AT)
     .open(
       {
         url: PullRequestUrl.of(

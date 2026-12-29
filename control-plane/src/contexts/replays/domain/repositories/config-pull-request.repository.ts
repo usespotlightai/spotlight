@@ -4,6 +4,7 @@ import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-p
 import type { ConfigPullRequestState } from '@replays/domain/value-objects/config-pull-request-state';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -72,6 +73,12 @@ export interface ConfigPullRequestRepository {
 
   // Merged at the station and not undone.
   mergedAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
+
+  // The files that merged ones made for the station in the repository, also those of one that is undone.
+  madeFilesAt(
+    stationId: StationId,
+    repository: Repository,
+  ): Promise<readonly string[]>;
 
   // Merged since a moment and not undone.
   mergedOnLine(

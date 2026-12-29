@@ -1,6 +1,7 @@
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { MessagedTask } from '@work/domain/services/message-effect';
 import { TaskWaits } from '@work/domain/services/task-waits';
+import { everybodyActs } from '@work/domain/value-objects/team-actors.fake-spec';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -32,12 +33,22 @@ const task = (over: Partial<MessagedTask> = {}): MessagedTask => ({
 describe('TaskWaits', () => {
   it('waits for Alice, the assignee, whose message to the task answers it', () => {
     expect(
-      TaskWaits.forViewer(task(), { person: ALICE, team: member }),
+      TaskWaits.forViewer(task(), {
+        person: ALICE,
+        team: member,
+        actors: everybodyActs,
+      }),
     ).toEqual({ waitingForYou: true, yourMessage: 'answer' });
   });
 
   it('does not wait for Bob, whose message is refused while the task waits for Alice', () => {
-    expect(TaskWaits.forViewer(task(), { person: BOB, team: member })).toEqual({
+    expect(
+      TaskWaits.forViewer(task(), {
+        person: BOB,
+        team: member,
+        actors: everybodyActs,
+      }),
+    ).toEqual({
       waitingForYou: false,
       yourMessage: 'awaits-another',
     });
@@ -47,10 +58,18 @@ describe('TaskWaits', () => {
     const unassigned = task({ pending: { assignee: null, ask: null } });
 
     expect(
-      TaskWaits.forViewer(unassigned, { person: BOB, team: member }),
+      TaskWaits.forViewer(unassigned, {
+        person: BOB,
+        team: member,
+        actors: everybodyActs,
+      }),
     ).toEqual({ waitingForYou: true, yourMessage: 'answer' });
     expect(
-      TaskWaits.forViewer(unassigned, { person: ADA, team: admin }),
+      TaskWaits.forViewer(unassigned, {
+        person: ADA,
+        team: admin,
+        actors: everybodyActs,
+      }),
     ).toEqual({ waitingForYou: false, yourMessage: 'awaits-another' });
   });
 
@@ -59,6 +78,7 @@ describe('TaskWaits', () => {
       TaskWaits.forViewer(task({ running: true }), {
         person: ALICE,
         team: member,
+        actors: everybodyActs,
       }).yourMessage,
     ).toBe('answer');
     expect(
@@ -73,7 +93,7 @@ describe('TaskWaits', () => {
             },
           },
         }),
-        { person: ALICE, team: member },
+        { person: ALICE, team: member, actors: everybodyActs },
       ).yourMessage,
     ).toBe('awaits-decision');
   });
@@ -81,11 +101,23 @@ describe('TaskWaits', () => {
   it('waits for nobody while nothing is asked, and a message to the task holds nothing, from a member or an admin off the team', () => {
     const quiet = task({ pending: null });
 
-    expect(TaskWaits.forViewer(quiet, { person: BOB, team: member })).toEqual({
+    expect(
+      TaskWaits.forViewer(quiet, {
+        person: BOB,
+        team: member,
+        actors: everybodyActs,
+      }),
+    ).toEqual({
       waitingForYou: false,
       yourMessage: 'message',
     });
-    expect(TaskWaits.forViewer(quiet, { person: ADA, team: admin })).toEqual({
+    expect(
+      TaskWaits.forViewer(quiet, {
+        person: ADA,
+        team: admin,
+        actors: everybodyActs,
+      }),
+    ).toEqual({
       waitingForYou: false,
       yourMessage: 'message',
     });
@@ -96,6 +128,7 @@ describe('TaskWaits', () => {
       TaskWaits.forViewer(task({ pending: null, finished: true }), {
         person: ADA,
         team: admin,
+        actors: everybodyActs,
       }),
     ).toEqual({ waitingForYou: false, yourMessage: 'reopens' });
   });

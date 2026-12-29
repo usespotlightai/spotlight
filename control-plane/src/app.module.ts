@@ -1,3 +1,4 @@
+import { AgentsModule } from '@agents/agents.module';
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
@@ -25,6 +26,7 @@ import { ContextBindingsModule } from './context-bindings.module';
     IdentityModule,
     SecretsModule,
     CatalogModule,
+    AgentsModule,
     GitHubModule,
     NotificationsModule,
     MaintenanceModule,

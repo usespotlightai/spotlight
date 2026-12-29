@@ -22,6 +22,7 @@ import type {
   HumanLoadDeltas,
 } from '@insights/domain/services/human-load';
 import type { Spread } from '@insights/domain/services/measures';
+import type { AgentAnswers } from '@insights/domain/services/people-counts';
 import type {
   RunTally,
   TallyCounted,
@@ -181,10 +182,13 @@ export interface AdoptionDto {
   readonly people: readonly PersonUseDto[];
 }
 
+export type AgentAnswersDto = AgentAnswers;
+
 export interface InsightsPeopleDto {
   readonly period: PeriodDto;
   readonly load: HumanLoadDto;
   readonly loadChanges: HumanLoadDeltasDto;
+  readonly agentAnswers: AgentAnswersDto;
   readonly adoption: AdoptionDto;
 }
 

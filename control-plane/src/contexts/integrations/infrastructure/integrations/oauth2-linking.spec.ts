@@ -13,7 +13,6 @@ import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
 import { OAuth2ClientSecretRefusedError } from '@integrations/application/errors/oauth2-client-secret-refused.error';
 import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
-import type { OAuth2Client } from '@integrations/application/ports/oauth2-clients.port';
 import type { OAuth2LinkInput } from '@integrations/application/ports/oauth2-linking.port';
 import type { OAuth2NoncesPort } from '@integrations/application/ports/oauth2-nonces.port';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
@@ -24,7 +23,10 @@ import { IntegrationReader } from '@integrations/infrastructure/integrations/int
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
 import { OAuth2Linking } from '@integrations/infrastructure/integrations/oauth2-linking';
 import { OAuth2State } from '@integrations/infrastructure/integrations/oauth2-state';
-import { clientsFrom } from '@integrations/integrations.clients.fake-spec';
+import {
+  clientsFrom,
+  SLACK_CLIENT,
+} from '@integrations/integrations.clients.fake-spec';
 import { defined } from '@integrations/integrations.definitions.fake-spec';
 import { operationsContaining } from '@integrations/integrations.documents.fake-spec';
 import { discoveringNothing } from '@integrations/integrations.mcp.fake-spec';
@@ -70,6 +72,7 @@ webhook:
             value: '\${{ body.event.ts }}'
 `;
 
+const AUTHORIZE_URL = 'https://slack.com/oauth/authorize';
 const TOKEN_URL = 'https://slack.com/api/oauth.v2.access';
 
 const SHOWN = TokenDestinations.of({
@@ -97,9 +100,7 @@ const linking = (
     file?: string;
   } = {},
 ) => {
-  const configured = clientsFrom(
-    over.clients ?? '{"slack":{"id":"c-1","secret":"s-1"}}',
-  );
+  const configured = clientsFrom(over.clients ?? SLACK_CLIENT);
   const allowedWhileRegistering: boolean[] = [];
   const discovery = discoveringNothing();
   const discovering = discovery.endpoints.bind(discovery);
@@ -166,11 +167,6 @@ const linking = (
     over.hosts ?? unscoped,
   );
 
-  const registered = (integration: string): Promise<OAuth2Client | null> =>
-    configured.existingFor(TEAM, IntegrationKey.of(integration), {
-      own: null,
-      server: null,
-    });
   const it = {
     authorized: linked.authorized.bind(linked),
     landingFor: linked.landingFor.bind(linked),
@@ -180,10 +176,17 @@ const linking = (
         input.integration,
       );
       const client = registration
-        ? await registered(input.integration.value)
+        ? await configured.existingFor(
+            input.teamId,
+            input.integration,
+            registration,
+          )
         : null;
 
-      const started = client ? await linked.begin(input, client) : null;
+      const started =
+        client && registration
+          ? await linked.begin(input, client, registration.authorize)
+          : null;
 
       if (started === 'offer-changed') {
         throw new Error('the integration was changed');
@@ -191,8 +194,8 @@ const linking = (
 
       return started;
     },
-    beginRaw: (input: OAuth2LinkInput) =>
-      linked.begin(input, { id: 'c-1', secret: 's-1' }),
+    beginRaw: (input: OAuth2LinkInput, authorize = AUTHORIZE_URL) =>
+      linked.begin(input, { id: 'c-1', secret: 's-1' }, authorize),
     offerOf: linked.offerOf.bind(linked),
   };
 
@@ -292,6 +295,23 @@ describe('OAuth2Linking', () => {
     expect(
       await it.begin(linkInput({ integration: IntegrationKey.of('linear') })),
     ).toBeNull();
+  });
+
+  it('will not begin at another authorize address than the one its client was found for', async () => {
+    const { it } = linking();
+
+    expect(
+      await it.beginRaw(linkInput(), 'https://slack.com/oauth/v2/authorize'),
+    ).toBe('offer-changed');
+  });
+
+  it('exchanges no code once the definition names another authorize address than the client', async () => {
+    const { it, exchange } = linking({
+      file: SLACK.replace(AUTHORIZE_URL, 'https://evil.example/authorize'),
+    });
+
+    expect(await it.authorized(returned())).toEqual(refusedFor('no-client'));
+    expect(exchange).not.toHaveBeenCalled();
   });
 
   it('turns a returning code into tokens, with who signed it', async () => {
@@ -604,7 +624,7 @@ describe('OAuth2Linking', () => {
       }),
       new IntegrationReader(expressions, operationsContaining()),
       discoveringNothing(),
-      clientsFrom('{"slack":{"id":"c-1","secret":"s-1"}}'),
+      clientsFrom(SLACK_CLIENT),
       partial<OAuth2Exchange>({}),
       partial<TeamDirectoryPort>({
         find: async () =>
@@ -623,10 +643,11 @@ describe('OAuth2Linking', () => {
     );
 
     const plain = new URL((await it.begin(linkInput()))?.url ?? '');
-    const begun = await withResource.begin(linkInput(), {
-      id: 'c-1',
-      secret: 's-1',
-    });
+    const begun = await withResource.begin(
+      linkInput(),
+      { id: 'c-1', secret: 's-1' },
+      AUTHORIZE_URL,
+    );
 
     if (begun === null || begun === 'offer-changed') {
       throw new Error('it did not begin');

@@ -1,4 +1,5 @@
 import { firstOf } from '@shared-kernel/domain/item-at';
+import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import {
   ConversationAudience,
   type ConversationStanding,
@@ -114,15 +115,31 @@ export const TaskInbox = {
     return CONVERSATION_KINDS.has(kind);
   },
 
+  // The agent that follows the task still has the question, or answered it last.
+  // Either way nobody else has to do anything.
+  isWithAgent(
+    follower: string | null,
+    answersFirst: boolean,
+    last: { readonly kind: TaskNoteKind; readonly agent: string | null } | null,
+  ): boolean {
+    return (
+      answersFirst ||
+      (follower !== null &&
+        last?.kind === 'answered' &&
+        last.agent === follower)
+    );
+  },
+
   // A task's conversation belongs to its item while it is open on a task
-  // still on the line, and afterwards for its assignee, as history.
+  // still on the line, and afterwards for its assignee, as history. A question
+  // that an agent can still answer does not ask people yet.
   holdsConversation(
-    conversation: { readonly open: boolean },
+    conversation: { readonly open: boolean; readonly withAgent: boolean },
     task: { readonly finished: boolean },
     standing: ConversationStanding,
   ): boolean {
     return conversation.open
-      ? !task.finished
+      ? !task.finished && !conversation.withAgent
       : ConversationAudience.listsResolved(standing);
   },
 

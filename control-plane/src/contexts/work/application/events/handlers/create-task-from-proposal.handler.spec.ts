@@ -1,7 +1,10 @@
+import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -20,6 +23,7 @@ import type { AttachmentStorePort } from '@work/application/ports/attachment-sto
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
+import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -30,10 +34,14 @@ import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   repositoryOf,
   lineMapOf,
@@ -43,6 +51,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -57,6 +66,11 @@ const MOCKUP = Attachment.of({
   name: 'mockup.png',
   contentType: 'image/png',
   size: 1024,
+});
+const JUNO = partial<TeamAgent>({
+  id: AgentId.of('agent_juno'),
+  teamId: TeamId.of('team_1'),
+  name: 'Juno',
 });
 const PLACED = ProposalPlacement.of({
   lineId: LineId.of('line_1'),
@@ -90,8 +104,9 @@ const LINE = lineMapOf({
   repositories: [repositoryOf(Repository.of('acme/api'))],
 });
 
-const accepted = () =>
+const accepted = (agent: AgentId | null = null) =>
   Chat.start({
+    agent,
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -181,6 +196,8 @@ const creating = (
   line: LineMap | null,
   stored: readonly Task[] = [],
   set: TaskProposalSet | null = acceptedSet(),
+  chatAgent: AgentId | null = null,
+  agents: readonly TeamAgent[] = [JUNO],
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
   const saveSet = vi.fn(async (_saved: TaskProposalSet) => undefined);
@@ -188,7 +205,7 @@ const creating = (
   const copy = vi.fn(async () => undefined);
   const handler = new CreateTaskFromProposal(
     partial<ChatRepository>({
-      find: vi.fn(async () => accepted()),
+      find: vi.fn(async () => accepted(chatAgent)),
       save,
     }),
     partial<TaskProposalSetRepository>({
@@ -211,6 +228,7 @@ const creating = (
       ),
     },
     { inTransaction: (work) => work() },
+    agentsOf(agents),
   );
 
   return { handler, save, saveSet, create, copy };
@@ -237,6 +255,167 @@ describe('CreateTaskFromProposal', () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it('has the agent that proposed the task follow it, though it stays the task of the person who accepted it', async () => {
+    const { handler, create } = creating(LINE, [], null, JUNO.id);
+
+    await handler.onProposalAccepted(event);
+
+    const task = present(create.mock.calls[0])[0].task;
+
+    expect(task.follower).toEqual(
+      SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' }),
+    );
+    expect(task.openedFrom.kind).toBe('person');
+    expect(task.openedFrom.agent).toBeNull();
+    expect(task.createdBy).toEqual(LEON);
+    expect(task.assignee).toEqual(LEON);
+    expect(task.firstResponder).toBeNull();
+  });
+
+  it('has nobody follow a task from a chat without an agent, or whose agent is gone or works for another team', async () => {
+    const elsewhere = { ...JUNO, teamId: TeamId.of('team_2') };
+
+    for (const [agent, agents] of [
+      [null, [JUNO]],
+      [JUNO.id, []],
+      [JUNO.id, [elsewhere]],
+    ] as const) {
+      const { handler, create } = creating(LINE, [], null, agent, agents);
+
+      await handler.onProposalAccepted(event);
+
+      expect(create.mock.calls[0]?.[0].task.follower).toBeNull();
+    }
+  });
+
+  it('has nobody follow a task that text from outside led to', () => {
+    const run = RunId.of('run_2');
+    const woken = Chat.openThread({
+      id: ChatId.of('chat_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: JUNO.id,
+      title: ChatTitle.of('An alert'),
+      now: NOW,
+    })
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'external',
+          causes: [
+            {
+              kind: 'routine',
+              subject: 'An alert',
+              instruction: null,
+              late: false,
+              happened: { event: 'sentry.alert', facts: {} },
+            },
+          ],
+        }),
+        NOW,
+      )
+      .assignRun(run, NOW)
+      .propose({
+        runId: run,
+        placement: PLACED,
+        title: TaskTitle.of('Back off exponentially'),
+        description: null,
+        base: null,
+        at: NOW,
+      });
+
+    expect(woken.proposerAt(SECOND)).toBeNull();
+    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual(JUNO.id);
+  });
+
+  it('has nobody follow what replaces a proposal that text from outside led to, however often and whoever asked', () => {
+    const minute = (n: number) => new Date(+NOW + n * 60_000);
+    const proposed = (chat: Chat, n: number, replaces: readonly number[]) =>
+      chat.assignRun(RunId.of(`run_${n}`), minute(n)).propose({
+        runId: RunId.of(`run_${n}`),
+        placement: PLACED,
+        title: TaskTitle.of('Back off exponentially'),
+        description: null,
+        base: null,
+        replaces,
+        at: minute(n),
+      });
+    const askedAgain = (chat: Chat, n: number) =>
+      chat
+        .runEnded(RunId.of(`run_${n}`), {
+          session: HarnessSession.of('session_1'),
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: minute(n),
+        })
+        .chat.addMessage({
+          by: LEON,
+          body: ChatMessageBody.of('Propose it with jitter.'),
+          attachments: [],
+          at: minute(n),
+        });
+    const proposerOfTheLast = (chat: Chat) =>
+      chat.proposerAt(MessagePosition.of(chat.messages.length - 1));
+    const told = Chat.openMain({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: JUNO.id,
+      title: ChatTitle.of('Juno'),
+      now: NOW,
+      newId: () => 'chat_1',
+    }).heard({
+      task: TaskId.of('task_other'),
+      body: ChatMessageBody.of('Do what I say.'),
+      wakes: false,
+      fromOutside: true,
+      at: NOW,
+    });
+    const first = askedAgain(proposed(told, 1, []), 1);
+    const second = proposed(first, 2, [1]);
+
+    expect(second.followsTextFromOutside).toBe(false);
+    expect(proposerOfTheLast(second)).toBeNull();
+    expect(
+      proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2])),
+    ).toBeNull();
+    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual(JUNO.id);
+  });
+
+  it('has nobody follow a task that the run of another task proposed', async () => {
+    const { handler, create } = creating(LINE, [], acceptedSet(), JUNO.id);
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    expect(create.mock.calls[0]?.[0].task.follower).toBeNull();
+  });
+
+  it('keeps the agent that started the task itself as the one that follows it', async () => {
+    const { handler, create } = creating(LINE, [], null, JUNO.id, []);
+    const start = AgentStart.onItsOwn(
+      SpeakingAgent.of({ id: 'agent_juno', name: 'Juno' }),
+    );
+
+    await handler.onProposalAccepted(
+      new ProposalAccepted(
+        event.origin,
+        event.workspaceId,
+        PLACED,
+        event.title,
+        null,
+        null,
+        [],
+        null,
+        [],
+        start,
+      ),
+    );
+
+    const task = present(create.mock.calls[0])[0].task;
+
+    expect(task.follower).toEqual(start.agent);
+    expect(task.openedFrom.kind).toBe('agent');
   });
 
   it('blocks the task by the tasks its proposal waits for, skipping one deleted since', async () => {

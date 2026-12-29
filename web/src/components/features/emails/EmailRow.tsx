@@ -1,8 +1,5 @@
-import { Mail } from 'lucide-react';
-
 import { EmailActions } from '@/components/features/emails/EmailActions';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
-import { RowIcon } from '@/components/shared/RowIcon';
 import { statusOfEmail, type UserEmail } from '@/lib/emails';
 
 type EmailRowProps = {
@@ -12,12 +9,9 @@ type EmailRowProps = {
 export function EmailRow({ email }: EmailRowProps) {
   return (
     <li data-slot="email-row">
-      <SettingsRow label={email.email} leading={<RowIcon icon={Mail} />}>
-        <span className="flex items-center gap-2">
-          <span className="text-muted-foreground text-sm">
-            {statusOfEmail[email.status]}
-          </span>
-          <EmailActions email={email} />
+      <SettingsRow label={email.email} actions={<EmailActions email={email} />}>
+        <span className="text-muted-foreground text-sm">
+          {statusOfEmail[email.status]}
         </span>
       </SettingsRow>
     </li>

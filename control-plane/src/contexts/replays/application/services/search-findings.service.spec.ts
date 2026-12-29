@@ -89,7 +89,7 @@ describe('SearchFindings', () => {
     expect(found.join(' ')).toContain('Evidence 2.');
     expect(found.join(' ')).not.toContain('Evidence 1.');
     expect(await findings().stallFixesOf(search)).toEqual([
-      'Untitled task: the cause is the check. Evidence 2. Please fix the check of the station.',
+      'Untitled task: the cause is the check. Evidence 2. Fix the station’s check.',
     ]);
   });
 

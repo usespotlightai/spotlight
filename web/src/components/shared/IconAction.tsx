@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { ICON_ACTION } from '@/components/shared/icon-action';
 import {
@@ -9,9 +9,11 @@ import {
 import { cn } from '@/lib/utils';
 
 type IconActionProps = {
+  ref?: Ref<HTMLButtonElement>;
   label: string;
   tip?: ReactNode;
   pressed?: boolean;
+  expanded?: boolean;
   disabled?: boolean;
   focusNext?: boolean;
   onClick: () => void;
@@ -19,9 +21,11 @@ type IconActionProps = {
 };
 
 export function IconAction({
+  ref,
   label,
   tip,
   pressed,
+  expanded,
   disabled,
   focusNext,
   onClick,
@@ -33,9 +37,11 @@ export function IconAction({
         iconOnly
         render={
           <button
+            ref={ref}
             type="button"
             aria-label={label}
             aria-pressed={pressed}
+            aria-expanded={expanded}
             disabled={disabled}
             data-focus-next={focusNext === true || undefined}
             onClick={onClick}

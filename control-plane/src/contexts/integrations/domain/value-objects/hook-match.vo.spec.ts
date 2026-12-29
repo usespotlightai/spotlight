@@ -131,6 +131,42 @@ describe('HookMatch', () => {
     expect(match.matches(TASK, pullRequestOpening([]))).toBe(false);
   });
 
+  it('matches paths when some may have changed that nobody named, and goes by the rest as ever', () => {
+    const cut = pullRequestOpening(['src/app.ts'], 'acme/web', false);
+    const paths = ['db/migrations/'];
+
+    expect(matching('pull-request.opening', { paths }).matches(TASK, cut)).toBe(
+      true,
+    );
+    expect(
+      matching('pull-request.opening', {
+        paths,
+        repositories: ['acme/api'],
+      }).matches(TASK, cut),
+    ).toBe(false);
+    expect(
+      matching('pull-request.merged', { paths }).matches(
+        TASK,
+        pullRequestMerged(),
+      ),
+    ).toBe(false);
+  });
+
+  it('tells a hook of no more paths than it can read, and that some are left out', () => {
+    const paths = (count: number) =>
+      Array.from({ length: count }, (_, at) => `src/${at}.ts`);
+
+    expect(pullRequestOpening(paths(512)).toldPaths).toEqual({
+      paths: paths(512),
+      complete: true,
+    });
+    expect(pullRequestOpening(paths(513)).toldPaths).toEqual({
+      paths: paths(512),
+      complete: false,
+    });
+    expect(pullRequestMerged().toldPaths).toBeNull();
+  });
+
   it('refuses tools on an event about no tool, and paths on an event about no change', () => {
     expect(
       refused('task.moved', { tools: [ToolName.of('grafana.search')] }),

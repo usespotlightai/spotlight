@@ -74,7 +74,7 @@ const problemOf = (exception: unknown): Problem => {
 
   return ProblemException.withStatus(
     HttpStatus.INTERNAL_SERVER_ERROR,
-    'The server failed with an unexpected error.',
+    'Unexpected server error.',
   ).problem;
 };
 

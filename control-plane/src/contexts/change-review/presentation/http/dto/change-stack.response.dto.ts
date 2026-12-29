@@ -6,6 +6,8 @@ import {
   DIFF_FILE_STATUS_NAMES,
   LAYER_REVISION_STATUS_NAMES,
   STACK_CHECK_STATUS_NAMES,
+  STACK_WAIT_REASON_NAMES,
+  type StackWaitDto,
 } from '@change-review/application/dto/change-stack.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -443,6 +445,99 @@ export class PushOriginResponseDto {
   }
 }
 
+class StackQuietHostsResponseDto {
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    description:
+      'The hosts that could take the session, none of which reports in; empty when none is left',
+  })
+  readonly hosts: readonly string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description:
+      'When Spotlight last heard from one of them; null when none is left to hear from',
+  })
+  readonly since: string | null;
+
+  constructor(hosts: readonly string[], since: string | null) {
+    this.hosts = hosts;
+    this.since = since;
+  }
+}
+
+export class StackWaitResponseDto {
+  @ApiProperty({
+    enum: STACK_WAIT_REASON_NAMES,
+    example: 'next-try',
+    description:
+      'The draft of another change stack of the same change, whose layers it takes (shared-draft), its next try after a draft that could not be used (next-try), or a runner for the session that drafts it, for the reason a run gives why it waits',
+  })
+  readonly reason: StackWaitDto['reason'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description:
+      'When the next try starts, the usage limit resets, or a run may start to see whether the credential works again; set for next-try, usage-limit and rejected-credential',
+  })
+  readonly until: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description:
+      'When Spotlight stops waiting; set in place of until where the usage limit resets, or the credential is tried again, later than that',
+  })
+  readonly stopsAt: string | null;
+
+  @ApiProperty({
+    type: StackQuietHostsResponseDto,
+    nullable: true,
+    description: 'The offline hosts it waits for; set for hosts-offline',
+  })
+  readonly quiet: StackQuietHostsResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The image that no online host can start; set for image-unavailable',
+  })
+  readonly image: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The harness that is held, or that no online host has in the image of the session',
+  })
+  readonly harness: string | null;
+
+  constructor(wait: StackWaitDto) {
+    this.reason = wait.reason;
+    this.until = wait.until;
+    this.stopsAt = wait.stopsAt;
+    this.quiet =
+      wait.quiet &&
+      new StackQuietHostsResponseDto(wait.quiet.hosts, wait.quiet.since);
+    this.image = wait.image;
+    this.harness = wait.harness;
+  }
+}
+
+const WAITS_FOR = {
+  type: StackWaitResponseDto,
+  nullable: true,
+  description:
+    'What the stack still drafting waits for; null when it does not wait, as while a session drafts it',
+};
+
 export class ChangeStackResponseDto {
   @ApiProperty()
   readonly id: string;
@@ -496,9 +591,12 @@ export class ChangeStackResponseDto {
     type: String,
     example: 'Waiting for the usage limit to reset.',
     description:
-      'What the stack still drafting waits for, in one sentence, or null',
+      'The usage limit or rejected credential the stack still drafting waits for, in one sentence, or null. waitsFor says every wait',
   })
   readonly waiting: string | null;
+
+  @ApiProperty(WAITS_FOR)
+  readonly waitsFor: StackWaitResponseDto | null;
 
   @ApiProperty({
     nullable: true,
@@ -508,6 +606,12 @@ export class ChangeStackResponseDto {
       'Since when the stack waits for the session that drafts it, or null. After a day it stops waiting',
   })
   readonly awaitingDraftSince: string | null;
+
+  @ApiProperty({
+    description:
+      'Whether the caller can generate this failed change stack again. Doing so uses at most one new session',
+  })
+  readonly canGenerateAgain: boolean;
 
   constructor(
     id: string,
@@ -521,7 +625,9 @@ export class ChangeStackResponseDto {
     runId: string | null,
     push: PushOriginResponseDto | null,
     waiting: string | null,
+    waitsFor: StackWaitResponseDto | null,
     awaitingDraftSince: string | null,
+    canGenerateAgain: boolean,
   ) {
     this.id = id;
     this.repository = repository;
@@ -534,7 +640,9 @@ export class ChangeStackResponseDto {
     this.runId = runId;
     this.push = push;
     this.waiting = waiting;
+    this.waitsFor = waitsFor;
     this.awaitingDraftSince = awaitingDraftSince;
+    this.canGenerateAgain = canGenerateAgain;
   }
 }
 
@@ -567,18 +675,23 @@ export class LatestChangeStackResponseDto {
   @ApiProperty({ example: 11, description: 'Lines removed across the stack' })
   readonly removed: number;
 
+  @ApiProperty(WAITS_FOR)
+  readonly waitsFor: StackWaitResponseDto | null;
+
   constructor(
     repository: string | null,
     state: (typeof CHANGE_STACK_STATE_NAMES)[number],
     checkStatus: (typeof STACK_CHECK_STATUS_NAMES)[number] | null,
     added: number,
     removed: number,
+    waitsFor: StackWaitResponseDto | null,
   ) {
     this.repository = repository;
     this.state = state;
     this.checkStatus = checkStatus;
     this.added = added;
     this.removed = removed;
+    this.waitsFor = waitsFor;
   }
 }
 

@@ -677,7 +677,7 @@ describe('an integration naming a remote MCP server (e2e)', () => {
 
     expect([tooLarge.status, tooDeep.status]).toEqual([422, 422]);
     expect(tooLarge.text).toContain('takes more than 128 MB');
-    expect(tooDeep.text).toContain('more than 1000 levels');
+    expect(tooDeep.text).toContain('limit of 1000 nested levels');
     await expect(uses()).resolves.toEqual([]);
 
     // Written out in 309 digits each, as jsonb does, these take more than Node can read.

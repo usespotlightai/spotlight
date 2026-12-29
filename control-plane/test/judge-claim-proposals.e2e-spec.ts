@@ -795,8 +795,19 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       }),
     ]);
 
-    // The line's later proposals open their own pull requests, so this one goes back to opening.
-    const { state, open, dueAt, mergedAt, appliedAt } = present(pullRequest);
+    // The line's later proposals open their own pull requests, so this one goes back to opening, also where the app's own worker already failed it and left the reason.
+    const {
+      state,
+      open,
+      dueAt,
+      mergedAt,
+      appliedAt,
+      errorCode,
+      errorMessage,
+      errorAttribute,
+      errorExpression,
+      errorWanted,
+    } = present(pullRequest);
     await db
       .update(schema.configPullRequest)
       .set({
@@ -805,6 +816,11 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         dueAt,
         mergedAt,
         appliedAt,
+        errorCode,
+        errorMessage,
+        errorAttribute,
+        errorExpression,
+        errorWanted,
         version: sql`${schema.configPullRequest.version} + 1`,
       })
       .where(eq(schema.configPullRequest.id, present(pullRequest).id));
@@ -1557,7 +1573,7 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
           kind: 'judge-unstable',
           blocking: true,
           todo: expect.stringMatching(
-            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Please start a calibration of the station: while the judge is unmeasured, it judges each run twice\.$/,
+            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Calibrate the station\. Until calibration is complete, the judge evaluates each run twice\.$/,
           ) as unknown,
         },
       ],
@@ -1720,7 +1736,7 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
       // The waiting proposal says what to do, so the reading asks for no judge fix by hand.
       expect(
         (await searchabilityOf()).reasons.map((each) => each.todo).join(' '),
-      ).not.toContain('Then start a calibration again.');
+      ).not.toContain('Then recalibrate the station.');
     } finally {
       await monthlyCeiling(100);
     }

@@ -1,5 +1,6 @@
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { AgentTurn } from '@shared-kernel/domain/value-objects/agent-turn.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
@@ -65,6 +66,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 
 export const SHARED_KERNEL_PAYLOAD_TYPES = [
   AgentCommand,
+  AgentId,
   AgentTurn,
   CheckoutHead,
   Actor,

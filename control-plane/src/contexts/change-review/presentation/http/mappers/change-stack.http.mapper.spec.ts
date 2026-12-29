@@ -83,8 +83,9 @@ describe('ChangeStackHttpMapper', () => {
           check: null,
           runId: 'run-1',
           push: null,
-          waiting: null,
+          waitsFor: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -150,8 +151,9 @@ describe('ChangeStackHttpMapper', () => {
           },
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: 'octocat' },
-          waiting: null,
+          waitsFor: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -186,15 +188,24 @@ describe('ChangeStackHttpMapper', () => {
           ...stack,
           runId: 'run-1',
           push: null,
-          waiting: 'usage-limit',
+          waitsFor: {
+            reason: 'usage-limit',
+            until: '2026-12-10T14:00:00.000Z',
+            stopsAt: null,
+            quiet: null,
+            image: null,
+            harness: null,
+          },
           awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+          canGenerateAgain: false,
         },
         {
           ...stack,
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: null },
-          waiting: null,
+          waitsFor: null,
           awaitingDraftSince: null,
+          canGenerateAgain: false,
         },
       ],
     });
@@ -206,7 +217,9 @@ describe('ChangeStackHttpMapper', () => {
             runId: each.runId,
             push: each.push,
             waiting: each.waiting,
+            waitsFor: each.waitsFor,
             awaitingDraftSince: each.awaitingDraftSince,
+            canGenerateAgain: false,
           })),
         ),
       ),
@@ -215,13 +228,24 @@ describe('ChangeStackHttpMapper', () => {
         runId: 'run-1',
         push: null,
         waiting: 'Waiting for the usage limit to reset.',
+        waitsFor: {
+          reason: 'usage-limit',
+          until: '2026-12-10T14:00:00.000Z',
+          stopsAt: null,
+          quiet: null,
+          image: null,
+          harness: null,
+        },
         awaitingDraftSince: '2026-12-10T11:46:00.000Z',
+        canGenerateAgain: false,
       },
       {
         runId: null,
         push: { head: 'b'.repeat(40), pushedBy: null },
         waiting: null,
+        waitsFor: null,
         awaitingDraftSince: null,
+        canGenerateAgain: false,
       },
     ]);
   });
@@ -235,6 +259,7 @@ describe('ChangeStackHttpMapper for the public', () => {
     runId: 'run-1',
     push: { head: 'abc', pushedBy: 'octocat' },
     startedAt: '2026-09-16T10:00:00.000Z',
+    waitsFor: { reason: 'hosts-offline', quiet: { hosts: ['build-box'] } },
   };
 
   const response = ChangeStackHttpMapper.toPublicResponse({
@@ -313,7 +338,7 @@ describe('ChangeStackHttpMapper for the public', () => {
 
   it.each([
     ['too-large', 'The change is too large for one change stack.'],
-    ['insufficient-credits', 'Spotlight couldn’t generate the change stack.'],
+    ['insufficient-credits', 'Spotlight didn’t get a usable draft.'],
   ] as const)(
     'says why a stack failed (%s), but nothing about the workspace’s model provider',
     (failure, text) => {

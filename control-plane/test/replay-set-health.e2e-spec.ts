@@ -148,6 +148,7 @@ const judgedRuns = new Map<string, number>();
 let judgeFlipsLeft = 4;
 
 const judge: ChangeJudgeSessionsPort = {
+  withdraw: async () => true,
   roundOf: () => null,
   judge: async (request: ChangeJudgeRequest) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));

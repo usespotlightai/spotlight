@@ -72,6 +72,7 @@ const recording = (
       reviewedPullRequest: null,
       reviewing: false,
       currentRunId: RunId.of(RUN),
+      working: false,
       ...over.task,
     }),
     taskWithPullRequest: async () => null,
@@ -198,7 +199,7 @@ describe('recording the decisions of a run', () => {
     const refused = handler.execute(sent([DECISION]));
 
     await expect(refused).rejects.toMatchObject({ kind: 'conflict' });
-    await expect(refused).rejects.toThrow(/keeps no decisions/);
+    await expect(refused).rejects.toThrow(/Enable decisions for this station/);
   });
 
   it('refuses a run of no task, a trial, or a task that reviews a pull request', async () => {
