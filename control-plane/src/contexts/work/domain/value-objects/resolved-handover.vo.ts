@@ -9,6 +9,8 @@ interface HandoverNote {
   readonly attachments: readonly Attachment[];
   // What Spotlight found under the note, which the body ends with; absent when it found nothing.
   readonly notice?: string;
+  // A person stopped the run, so only people let the task go on. Absent when nobody did.
+  readonly stopped?: boolean;
 }
 
 export type ResolvedHandover =
@@ -37,6 +39,11 @@ export const ResolvedHandover = {
       ? { ...handover, body, account: body, notice }
       : { ...handover, body, notice };
   },
+
+  stoppedByAPerson: (handover: ResolvedHandover): ResolvedHandover => ({
+    ...handover,
+    stopped: true,
+  }),
 
   suggestsClosing: (handover: ResolvedHandover): boolean =>
     handover.kind === 'review' && handover.suggestsClosing,

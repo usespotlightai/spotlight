@@ -3082,6 +3082,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CHAT_REPLIES,
       AgentInbox,
       TaskQuestions,
+      RUN_FACTS,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3135,6 +3136,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       replies: ChatRepliesPort,
       agentInbox: AgentInbox,
       taskQuestions: TaskQuestions,
+      facts: RunFactsPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -3155,6 +3157,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             journals,
             readings,
             new ClaimEvidence(journals, readings),
+            facts,
           ),
           answeredRuns: new TakeUpAnsweredRun(
             tasks,
