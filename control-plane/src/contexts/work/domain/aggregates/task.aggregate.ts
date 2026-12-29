@@ -177,6 +177,7 @@ import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
+import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
@@ -368,6 +369,8 @@ export class Task extends EventRecorder {
     // The agent that takes care of its questions: it started or proposed the task, or a person handed it over.
     readonly follower: SpeakingAgent | null = null,
     readonly firstResponder: FirstResponder | null = null,
+    // The goal that its agent started it for.
+    readonly goal: GoalId | null = null,
   ) {
     super();
   }
@@ -462,6 +465,8 @@ export class Task extends EventRecorder {
       [],
       Task.distinct(input.agentCommands ?? []),
       startedByAgent?.agent ?? input.proposedByAgent ?? null,
+      null,
+      startedByAgent?.goal ?? null,
     );
 
     task.record(
@@ -594,6 +599,7 @@ export class Task extends EventRecorder {
     agentCommands?: readonly AgentCommand[];
     follower?: SpeakingAgent | null;
     firstResponder?: FirstResponder | null;
+    goal?: GoalId | null;
   }): Task {
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
@@ -772,6 +778,7 @@ export class Task extends EventRecorder {
       Task.distinct(input.agentCommands ?? []),
       input.follower ?? null,
       input.firstResponder ?? null,
+      input.goal ?? null,
     );
 
     if (task.firstResponder && !task.awaitingReview) {
@@ -5153,6 +5160,7 @@ export class Task extends EventRecorder {
       part.firstResponder !== undefined
         ? part.firstResponder
         : this.firstResponder,
+      this.goal,
     );
 
     next.inheritEvents(this);

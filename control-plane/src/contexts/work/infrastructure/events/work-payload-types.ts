@@ -23,6 +23,7 @@ import { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
+import { GoalChanged } from '@work/domain/events/goal-changed.event';
 import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
@@ -138,6 +139,7 @@ import { FilesOfPush } from '@work/domain/value-objects/files-of-push.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
+import { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
@@ -245,6 +247,7 @@ export const WORK_PAYLOAD_TYPES = [
   CommitSha,
   ArtifactAudience,
   ArtifactId,
+  GoalId,
   ArtifactTitle,
   ArtifactVersionNumber,
   ChatId,
@@ -350,6 +353,7 @@ export const WORK_PAYLOAD_TYPES = [
   ArtifactDeleted,
   ArtifactPublished,
   ArtifactShared,
+  GoalChanged,
   ChatDeleted,
   ChatMarkedRead,
   ChatReopened,

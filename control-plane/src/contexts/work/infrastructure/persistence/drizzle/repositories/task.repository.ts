@@ -49,6 +49,7 @@ import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
+import { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
@@ -314,6 +315,7 @@ const toTask = (
       : null,
     createdBy: nonEmpty(row.createdById) ? UserId.of(row.createdById) : null,
     openedFrom: TaskOrigin.decode(row.openedFrom),
+    goal: row.goalId === null ? null : GoalId.of(row.goalId),
     proposedIn: proposalOriginOf(row),
     assignee: nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null,
     finishedAt: row.finishedAt,
@@ -457,6 +459,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         createdById: added.createdBy?.value ?? null,
         openedFrom: added.openedFrom.encoded,
         ...followerRow(added),
+        goalId: added.goal?.value ?? null,
         ...proposalOriginRow(added.proposedIn),
         assigneeId: added.assignee?.value ?? null,
         reviewedPullRequest: added.reviewedPullRequest?.url.value ?? null,

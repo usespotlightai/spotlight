@@ -2061,7 +2061,8 @@ export class Chat extends EventRecorder {
       !this.running ||
       !this.scope.agent?.equals(start.agent.id) ||
       this.limit !== null ||
-      start.onItsOwn !== this.actsOnItsOwn
+      // What a goal covers needs nobody to ask for it.
+      (start.goal === null && start.onItsOwn !== this.actsOnItsOwn)
     ) {
       throw new InvalidChatTransitionError(
         `The agent of chat ${this.id.value} cannot start this task.`,
