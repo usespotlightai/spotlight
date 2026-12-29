@@ -10,6 +10,7 @@
 //   maya plans with juno; juno starts the task because she asked    // → juno started it, and follows it
 //   maya asks juno in a thread that something outside opened;
 //     juno starts the task                                          // → juno started it, and follows it, as today
+//   juno looks back at a completed task and proposes; maya accepts // → maya's task, and juno follows it
 //   the run of a task proposes; maya accepts                        // → maya's task, and nobody follows it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -62,6 +63,7 @@ const PLACES = [
   'a private chat with juno',
   "a private chat with the team's unnamed agent",
   "juno's chat with the team",
+  "juno's chat with the team, where juno looks back at a completed task",
   'a thread that something outside opened',
   'a thread that something outside opened, once maya asked in it',
   "juno's chat with the team, where juno follows text from outside",
@@ -434,7 +436,12 @@ const chatIn = (place: Place, earlier: History['earlier']): Chat => {
       return earlier === 'nothing'
         ? opened(place)
         : asked(read(opened(place), 'run_before', after(1), both), after(2));
-    default:
+    case "juno's chat with the team":
+    case "juno's chat with the team, where juno looks back at a completed task":
+    case "juno's chat with the team, where juno follows text from outside":
+    case 'a thread that something outside opened':
+    case "a private chat with the team's unnamed agent":
+    case 'the run of a task':
       return earlier === 'nothing'
         ? opened(place)
         : read(opened(place), 'run_before', after(1), both);
@@ -454,6 +461,23 @@ const opened = (
       return mainChat();
     case "juno's chat with the team, where juno follows text from outside":
       return toldFromOutside(mainChat(), START);
+    case "juno's chat with the team, where juno looks back at a completed task":
+      return mainChat().woken(
+        ChatWakeUp.of({
+          reference: 'wake_look',
+          trust: 'internal',
+          causes: [
+            {
+              kind: 'team-task-ended',
+              subject: 'Remove the old login',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+        }),
+        START,
+      );
     case 'a thread that something outside opened':
       return Chat.openThread({
         ...TEAMS,
@@ -521,7 +545,8 @@ const failureOf = (firstTry: History['firstTry']): Error | null => {
       return new TaskBranchTakenError('fix-the-login');
     case 'breaks off midway':
       return new Error('the database went away');
-    default:
+    case 'creates it':
+    case 'finds no line':
       return null;
   }
 };
