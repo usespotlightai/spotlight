@@ -250,5 +250,9 @@ export class RoutinesInMemory {
 
 export const runFact = (
   runId: RunId,
-  progress: { readonly started: boolean; readonly ended: boolean },
-): RunFacts => partial<RunFacts>({ runId, ...progress });
+  progress: {
+    readonly started: boolean;
+    readonly ended: boolean;
+    readonly endedAt?: Date;
+  },
+): RunFacts => partial<RunFacts>({ runId, endedAt: null, ...progress });

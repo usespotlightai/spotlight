@@ -200,6 +200,48 @@ describe('AdmitWakeUps', () => {
     ).toHaveLength(1);
   });
 
+  it('looks at the room again for one that had its reservation before, and gives that back', async () => {
+    const { agents, wakeUps, spends, next } = begun();
+
+    await wakeUps.waiting('wake_1');
+    await spends.port.save(spentOf(0.9).reserve('wake_1', NOON));
+    agents.stored = juno({ monthlyCeiling: MonthlyCeiling.of(1) });
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('refused');
+    expect(spends.charges).toEqual([['earlier', 'settled', 0.9]]);
+  });
+
+  it('does not count its own reservation beside itself', async () => {
+    const { wakeUps, spends, next } = begun(
+      juno({ monthlyCeiling: MonthlyCeiling.of(1) }),
+    );
+
+    await wakeUps.waiting('wake_1');
+    await spends.port.save(spentOf(0.5).reserve('wake_1', NOON));
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('admitted');
+  });
+
+  it('charges the month in which it goes, not the one in which it had its reservation', async () => {
+    const { wakeUps, spends, next } = begun();
+
+    await wakeUps.waiting('wake_1');
+    await spends.port.save(
+      AgentSpend.start({
+        agentId: JUNO.id,
+        workspaceId: JUNO.workspaceId,
+        teamId: JUNO.teamId,
+        month: SpendingMonth.at(new Date(NOON.getTime() - 40 * 86_400_000)),
+      }).reserve('wake_1', NOON),
+    );
+    await next();
+
+    expect(wakeUps.state('wake_1')).toBe('admitted');
+    expect(spends.stored.map((each) => each.charges.length)).toEqual([0, 1]);
+  });
+
   it('stores nothing about an agent that was deleted meanwhile', async () => {
     const { agents, wakeUps, spends, next } = begun();
 

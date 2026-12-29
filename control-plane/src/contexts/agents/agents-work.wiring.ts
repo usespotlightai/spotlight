@@ -283,12 +283,20 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: WAKE_UPS,
-    inject: [RequestWakeUps, WAKE_UP_REPOSITORY, CLOCK],
+    inject: [
+      RequestWakeUps,
+      WAKE_UP_REPOSITORY,
+      RunCharges,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       requests: RequestWakeUps,
       wakeUps: WakeUpRepository,
+      charges: RunCharges,
+      transaction: TransactionPort,
       clock: ClockPort,
-    ) => new AgentWakeUps(requests, wakeUps, clock),
+    ) => new AgentWakeUps(requests, wakeUps, charges, transaction, clock),
   },
 
   {

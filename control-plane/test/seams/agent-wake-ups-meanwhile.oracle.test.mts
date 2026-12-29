@@ -166,7 +166,7 @@ oracleProperty({
     authority:
       "The glossary of CONTRIBUTING.md on wake-up and wake-up cause. WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.' AdmitWakeUps: 'When that changed, or another one goes next, it looks again.' The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.'",
     limits:
-      'When the other server refuses a wake-up just before this one reserves money for it, that money stays reserved until the upkeep gives it back after three hours. The other server does all of its part between two calls of the first, never inside a transaction of it: agent-wake-up-races asks the database for that. A pause in the moment in which a wake-up goes can come too late for it. The ceiling is far away. Left out, as it does not hold yet: when a person comes between the reservation of a wake-up and its turn, it keeps that reservation while it waits, and then goes without a look at the ceiling.',
+      'When the other server refuses a wake-up just before this one reserves money for it, that money stays reserved until the upkeep gives it back after three hours. The other server does all of its part between two calls of the first, never inside a transaction of it: agent-wake-up-races asks the database for that. A pause in the moment in which a wake-up goes can come too late for it. The ceiling is far away: agent-wake-up-room brings it near.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',

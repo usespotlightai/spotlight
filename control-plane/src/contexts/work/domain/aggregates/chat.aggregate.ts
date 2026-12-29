@@ -1267,7 +1267,7 @@ export class Chat extends EventRecorder {
     });
   }
 
-  // The run that nobody waits for was cancelled before it began. Its wake-up waits again, behind the person who wrote.
+  // The run that nobody waits for was cancelled in the queue. Its wake-up waits again, behind the person who wrote.
   yields(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId) || this.purpose === 'answering') {
       return this;

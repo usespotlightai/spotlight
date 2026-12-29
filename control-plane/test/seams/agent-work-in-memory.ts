@@ -145,13 +145,19 @@ export class AgentWork {
 
   private ids = 0;
 
-  private readonly lives = new Map<string, RunLife>();
+  private readonly lives = new Map<
+    string,
+    RunLife & { readonly endedAt: Date | null }
+  >();
 
   /** Called before each step that another server or a crash could come between: a call outside a transaction, or one that begins. */
   between: () => Promise<void> = async () => {};
 
   /** Called before each call of a repository. */
   calling: () => void = () => {};
+
+  /** Called with each event, in the moment in which what it tells of is stored. */
+  telling: (event: DomainEvent) => void = () => {};
 
   readonly clock: ClockPort = { now: () => this.now, sleep: async () => {} };
 
@@ -315,6 +321,8 @@ export class AgentWork {
       this.clock,
     ),
     this.wakeUpStore,
+    this.charges,
+    this.transaction,
     this.clock,
   );
 
@@ -398,7 +406,10 @@ export class AgentWork {
   }
 
   runIs(runId: string, life: RunLife): void {
-    this.lives.set(runId, life);
+    this.lives.set(runId, {
+      ...life,
+      endedAt: life.ended ? (this.lives.get(runId)?.endedAt ?? this.now) : null,
+    });
   }
 
   /** The usage of a run is known. Null: it could not be read. */
@@ -680,6 +691,7 @@ export class AgentWork {
           .map((subscriber) => ({ subscriber, event })),
       ],
     };
+    this.telling(event);
   }
 
   private async transacted<Result>(

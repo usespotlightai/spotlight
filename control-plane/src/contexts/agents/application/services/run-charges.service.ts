@@ -1,11 +1,13 @@
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
-import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
-import type { AgentSpendRepository } from '@agents/domain/repositories/agent-spend.repository';
+import type {
+  AgentSpendRepository,
+  OpenCharge,
+} from '@agents/domain/repositories/agent-spend.repository';
 import type { AgentRepository } from '@agents/domain/repositories/agent.repository';
 import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repository';
-import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
+import type { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
@@ -16,6 +18,16 @@ import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const TRIES = 3;
+
+interface RunLife {
+  readonly began: boolean;
+  readonly hasEnded: boolean;
+  readonly endedAt: Date | null;
+}
+
+// None at all, or one that ended before it began. One that a runner took and lost counts as begun.
+const neverBegan = ({ began, hasEnded }: RunLife): boolean =>
+  hasEnded && !began;
 
 /** Charges an agent for what it does by itself: first a reservation, then the price of the run. */
 export class RunCharges implements AgentSpendingPort {
@@ -64,15 +76,36 @@ export class RunCharges implements AgentSpendingPort {
     }
   }
 
+  /** Before another run of the wake-up starts, in the same transaction. */
+  async overtake(wakeUp: WakeUpId, overtaken: RunId, by: RunId): Promise<void> {
+    const run = firstOf(await this.runs.of([overtaken]));
+
+    await this.change(wakeUp.value, (spend) =>
+      spend.overtake(
+        { wakeUp: wakeUp.value, run: overtaken.value, by: by.value },
+        // A wake-up hears of its run before the run is enqueued. So one that Runs does not know was never enqueued, and
+        // nothing it did can cost anything. Elsewhere such a run counts as begun: see lifeOf.
+        run?.started ?? false,
+      ),
+    );
+  }
+
   /** The price of a run is known, or known to be unknown. */
   async settle(runId: RunId, price: RunPrice): Promise<void> {
     const wakeUp = await this.wakeUps.ofRun(runId);
+    const { began } = await this.lifeOf(runId);
 
-    if (await this.began(runId)) {
-      await this.price(wakeUp?.id.value ?? runId.value, price);
+    if (began) {
+      await this.change(wakeUp?.id.value ?? runId.value, (spend, at) =>
+        spend.settle(
+          spend.chargeOf(wakeUp?.id.value ?? runId.value, runId.value),
+          price,
+          at,
+        ),
+      );
     } else if (!wakeUp || wakeUp.isClosed) {
       // Work may still start the wake-up again with another run while it is open.
-      await this.release(wakeUp?.id.value ?? runId.value);
+      await this.release(wakeUp?.id.value ?? runId.value, runId);
     }
   }
 
@@ -80,51 +113,53 @@ export class RunCharges implements AgentSpendingPort {
   async close(id: WakeUpId): Promise<void> {
     const wakeUp = await this.wakeUps.withId(id);
 
-    if (wakeUp?.isClosed && !(await this.beganOf(wakeUp))) {
-      await this.release(id.value);
+    if (wakeUp?.isClosed && neverBegan(await this.lifeOf(wakeUp.runId))) {
+      await this.release(id.value, wakeUp.runId);
     }
   }
 
-  /** Settles a reservation whose price never came. */
-  async settleForgotten(key: string): Promise<void> {
+  /** Looks after a reservation whose price did not come. A run that still waits or works keeps it. */
+  async settleForgotten({ key, at }: OpenCharge): Promise<void> {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(key));
 
-    if (wakeUp) {
-      if (!wakeUp.isClosed) {
-        return;
-      }
-
-      return (await this.beganOf(wakeUp))
-        ? this.price(key, RunPrice.unknown)
-        : this.release(key);
-    }
-
-    const run = firstOf(await this.runs.of([RunId.of(key)]));
-
-    if (run && !run.ended) {
+    if (wakeUp && !wakeUp.isClosed) {
       return;
     }
 
-    return run && !run.started
-      ? this.release(key)
-      : this.price(key, RunPrice.unknown);
+    const runId = wakeUp ? wakeUp.runId : RunId.of(key);
+    const life = await this.lifeOf(runId);
+
+    if (neverBegan(life)) {
+      await this.release(key, runId);
+    } else if (life.hasEnded) {
+      const endedAt = life.endedAt ?? wakeUp?.closedAt ?? at;
+
+      await this.change(key, (spend, now) =>
+        spend.giveUpOnPrice(key, endedAt, now),
+      );
+    }
   }
 
-  private async beganOf(wakeUp: WakeUp): Promise<boolean> {
-    return wakeUp.runId !== null && (await this.began(wakeUp.runId));
+  // One that Runs does not know counts as begun and ended: a price or an end was heard of it, or its wake-up is over, so
+  // it may have cost something.
+  private async lifeOf(runId: RunId | null): Promise<RunLife> {
+    if (!runId) {
+      return { began: false, hasEnded: true, endedAt: null };
+    }
+
+    const run = firstOf(await this.runs.of([runId]));
+
+    return {
+      began: run?.started ?? true,
+      hasEnded: run?.ended ?? true,
+      endedAt: run?.endedAt ?? null,
+    };
   }
 
-  // One that Spotlight no longer knows counts as begun, so that its cost is never missed.
-  private async began(runId: RunId): Promise<boolean> {
-    return firstOf(await this.runs.of([runId]))?.started ?? true;
-  }
-
-  private price(key: string, price: RunPrice): Promise<void> {
-    return this.change(key, (spend, at) => spend.settle(key, price, at));
-  }
-
-  private release(key: string): Promise<void> {
-    return this.change(key, (spend, at) => spend.release(key, at));
+  private release(key: string, runId: RunId | null): Promise<void> {
+    return this.change(key, (spend, at) =>
+      spend.release(runId ? spend.chargeOf(key, runId.value) : key, at),
+    );
   }
 
   private change(

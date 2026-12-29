@@ -24,6 +24,22 @@ export const WakeUpAdmission = {
     spend: AgentSpend,
     agent: Pick<Agent, 'monthlyCeiling'>,
   ): ReturnType<AgentSpend['roomUnder']> {
-    return wakeUp.isAnswer ? 'yes' : spend.roomUnder(agent.monthlyCeiling);
+    return wakeUp.isAnswer
+      ? 'yes'
+      : spend.roomUnder(agent.monthlyCeiling, wakeUp.id.value);
+  },
+
+  /** Whether it may go now: its cost is reserved in this month, and still fits. Only people: nothing is counted. */
+  mayGo(
+    wakeUp: WakeUp,
+    spend: AgentSpend | null,
+    agent: Pick<Agent, 'monthlyCeiling'>,
+  ): boolean {
+    return (
+      !wakeUp.isCharged ||
+      (spend !== null &&
+        spend.holds(wakeUp.id.value) &&
+        WakeUpAdmission.room(wakeUp, spend, agent) === 'yes')
+    );
   },
 };

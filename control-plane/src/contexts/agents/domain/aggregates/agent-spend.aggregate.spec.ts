@@ -3,7 +3,7 @@ import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import { MonthlyCeiling } from '@agents/domain/value-objects/monthly-ceiling.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
-import { JUNO, NOON } from '@agents/domain/woken-agent.fake-spec';
+import { JUNO, minutesAfter, NOON } from '@agents/domain/woken-agent.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const fresh = () =>
@@ -29,6 +29,8 @@ const under = (dollars: number) => ({
   managedBy: 'app' as const,
   monthlyCeiling: MonthlyCeiling.of(dollars),
 });
+
+const keys = (spend: AgentSpend) => spend.charges.map((each) => each.key);
 
 const kinds = (spend: AgentSpend) => spend.pullEvents().map((e) => e.kind);
 
@@ -73,6 +75,61 @@ describe('AgentSpend', () => {
     expect(spend.spent).toBe(0.5);
     expect(spend.estimated).toBe(true);
     expect(spentOn(1).estimated).toBe(false);
+  });
+
+  it('gives up on a price three hours after the end of the run, and not before', () => {
+    const reserved = fresh().reserve('w', NOON);
+
+    expect(reserved.giveUpOnPrice('w', NOON, minutesAfter(179))).toBe(reserved);
+    expect(
+      reserved.giveUpOnPrice('w', NOON, minutesAfter(180)).charges,
+    ).toMatchObject([{ dollars: 0.5, state: 'settled', estimated: true }]);
+
+    const paid = spentOn(3);
+
+    expect(paid.giveUpOnPrice('w0', NOON, minutesAfter(600))).toBe(paid);
+  });
+
+  it('takes the price that comes after an estimate once, and never charges less for it', () => {
+    const estimate = fresh()
+      .reserve('w', NOON)
+      .settle('w', RunPrice.unknown, NOON);
+    const paid = estimate.settle('w', priced(20), NOON);
+
+    expect(paid.spent).toBe(20);
+    expect(paid.estimated).toBe(false);
+    expect(paid.settle('w', priced(20), NOON)).toBe(paid);
+    expect(estimate.settle('w', priced(0.2), NOON)).toBe(estimate);
+    expect(estimate.settle('w', RunPrice.unknown, NOON)).toBe(estimate);
+  });
+
+  it('charges a run that began and the one that takes its place, and shares the reservation otherwise', () => {
+    const reserved = fresh().reserve('wake', NOON);
+    const first = { wakeUp: 'wake', run: 'run_1', by: 'run_2' };
+    const second = { wakeUp: 'wake', run: 'run_2', by: 'run_3' };
+
+    expect(reserved.overtake(first, false)).toBe(reserved);
+    expect(fresh().overtake(first, true).charges).toEqual([]);
+
+    const both = reserved.overtake(first, true);
+
+    expect(
+      both
+        .settle(both.chargeOf('wake', 'run_2'), priced(4), NOON)
+        .settle('run_1', priced(3), NOON).spent,
+    ).toBe(7);
+
+    const paid = reserved.settle('wake', priced(3), NOON).overtake(first, true);
+    const third = paid.overtake(second, false);
+
+    expect(keys(paid)).toEqual(['wake', 'run_2']);
+    expect(keys(third)).toEqual(['wake', 'run_3']);
+    expect(keys(paid.overtake(second, true))).toEqual([
+      'wake',
+      'run_2',
+      'run_3',
+    ]);
+    expect(kinds(third)).toEqual(['agent-spend.charge-settled']);
   });
 
   it('gives a reservation back when no run began', () => {
