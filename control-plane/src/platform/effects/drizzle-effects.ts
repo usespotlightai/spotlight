@@ -72,6 +72,24 @@ export class DrizzleEffects implements EffectsPort {
       : { state: 'started', startedAt: row.startedAt };
   }
 
+  // Which of these keys are claimed or settled in which of these scopes.
+  async known(
+    scopes: readonly string[],
+    keys: readonly string[],
+  ): Promise<readonly { readonly scope: string; readonly key: string }[]> {
+    return scopes.length === 0 || keys.length === 0
+      ? []
+      : this.root
+          .select({ scope: effectTable.scope, key: effectTable.key })
+          .from(effectTable)
+          .where(
+            and(
+              inArray(effectTable.scope, [...scopes]),
+              inArray(effectTable.key, [...keys]),
+            ),
+          );
+  }
+
   async claim(effect: Effect): Promise<EffectRecord> {
     for (let tried = 0; tried < CLAIM_TRIES; tried += 1) {
       if (await this.inserted(effect)) {

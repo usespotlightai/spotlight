@@ -11,6 +11,7 @@ import type {
   BranchOfMain,
   MainChatsPort,
 } from '@work/application/ports/main-chats.port';
+import type { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
@@ -20,8 +21,10 @@ import { and, eq, isNotNull, or } from 'drizzle-orm';
 const placeOf = ({ main, repository, branch }: BranchOfMain): string =>
   `${main.value}:${repository.value.toLowerCase()}:${branch.value}`;
 
+const pushesTo = (to: BranchOfMain): string => `chat-push:${placeOf(to)}`;
+
 const pushOf = (runId: RunId, to: BranchOfMain): Effect => ({
-  scope: `chat-push:${placeOf(to)}`,
+  scope: pushesTo(to),
   key: runId.value,
   request: null,
 });
@@ -97,8 +100,18 @@ export class DrizzleMainChats implements MainChatsPort {
     );
   }
 
-  async hasPushed(runId: RunId, to: BranchOfMain): Promise<boolean> {
-    return this.has(pushOf(runId, to));
+  async pushedBy(
+    runs: readonly RunId[],
+    to: readonly BranchOfMain[],
+  ): Promise<readonly Branch[]> {
+    const pushed = await this.effects.known(
+      to.map(pushesTo),
+      runs.map((each) => each.value),
+    );
+
+    return to.flatMap((each) =>
+      pushed.some(({ scope }) => scope === pushesTo(each)) ? [each.branch] : [],
+    );
   }
 
   async recordPush(runId: RunId, to: BranchOfMain): Promise<void> {

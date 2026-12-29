@@ -25,7 +25,11 @@ export interface MainChatsPort {
   // The runs that go on now, or wait to start, in the main chat and in the threads that stand in for it.
   runsFor(teamId: TeamId, agentId: AgentId): Promise<readonly RunId[]>;
 
-  hasPushed(runId: RunId, to: BranchOfMain): Promise<boolean>;
+  // Those of the branches that one of these runs pushed to, in the same order.
+  pushedBy(
+    runs: readonly RunId[],
+    to: readonly BranchOfMain[],
+  ): Promise<readonly Branch[]>;
 
   // The same run again changes nothing.
   recordPush(runId: RunId, to: BranchOfMain): Promise<void>;

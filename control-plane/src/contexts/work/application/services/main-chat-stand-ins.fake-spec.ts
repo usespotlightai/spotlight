@@ -36,7 +36,10 @@ export const mainsAmong = (
       of(agent).flatMap((each) =>
         each.currentRunId && each.scope.actsAsMain ? [each.currentRunId] : [],
       ),
-    hasPushed: async (runId, to) => pushes.has(keyOf(runId, to)),
+    pushedBy: async (runs, to) =>
+      to.flatMap((each) =>
+        runs.some((run) => pushes.has(keyOf(run, each))) ? [each.branch] : [],
+      ),
     recordPush: async (runId, to) => {
       pushes.add(keyOf(runId, to));
     },

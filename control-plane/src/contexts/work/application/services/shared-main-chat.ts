@@ -3,7 +3,7 @@ import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
 /** The main chat that a thread shares words and artifacts with. Null for each other chat. */
-export const continuedMainChat = async (
+export const sharedMainChat = async (
   { teamId, scope }: Pick<Chat, 'teamId' | 'scope'>,
   mains: Pick<MainChatsPort, 'mainOf'>,
 ): Promise<ChatId | null> =>
@@ -15,4 +15,4 @@ export const continuedMainChat = async (
 export const artifactHomeOf = async (
   chat: Pick<Chat, 'id' | 'teamId' | 'scope'>,
   mains: Pick<MainChatsPort, 'mainOf'>,
-): Promise<ChatId> => (await continuedMainChat(chat, mains)) ?? chat.id;
+): Promise<ChatId> => (await sharedMainChat(chat, mains)) ?? chat.id;

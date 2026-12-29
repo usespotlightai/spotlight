@@ -14,11 +14,11 @@ import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-cha
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { AgentToolContext } from '@work/application/services/agent-tools/agent-tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
-import { artifactHomeOf } from '@work/application/services/continued-main-chat';
 import {
   mainsAmong,
   standInsAmong,
 } from '@work/application/services/main-chat-stand-ins.fake-spec';
+import { artifactHomeOf } from '@work/application/services/shared-main-chat';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';

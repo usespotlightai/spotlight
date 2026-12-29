@@ -1,4 +1,5 @@
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -64,10 +65,6 @@ export class MainChatStandIns {
     repository: Repository,
     updates: readonly RefUpdate[],
   ): Promise<Branch | null> {
-    const pushed = updates.flatMap(({ branch, to }) =>
-      branch ? [{ branch, commit: to }] : [],
-    );
-
     return this.transaction.inTransaction(async () => {
       // Keeps the main chat, so that of two runs that push at once, one is first.
       const main = await this.mains.heldMainOf(teamId, agent);
@@ -76,21 +73,24 @@ export class MainChatStandIns {
         return null;
       }
 
+      const pushed = updates.flatMap(({ branch, to }) =>
+        branch ? [{ to: { main, repository, branch }, commit: to }] : [],
+      );
       const others = (await this.mains.runsFor(teamId, agent)).filter(
         (each) => !each.equals(runId),
       );
+      const taken = firstOf(
+        await this.mains.pushedBy(
+          others,
+          pushed.map(({ to }) => to),
+        ),
+      );
 
-      for (const { branch } of pushed) {
-        for (const other of others) {
-          if (await this.mains.hasPushed(other, { main, repository, branch })) {
-            return branch;
-          }
-        }
+      if (taken) {
+        return taken;
       }
 
-      for (const { branch, commit } of pushed) {
-        const to = { main, repository, branch };
-
+      for (const { to, commit } of pushed) {
         await this.mains.recordPush(runId, to);
         await this.mains.recordCommit(id, to, commit);
       }

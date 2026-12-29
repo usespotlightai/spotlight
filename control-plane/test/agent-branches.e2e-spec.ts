@@ -288,6 +288,38 @@ describe('the branches that an agent pushes to from several chats (e2e)', () => 
     expect(await Promise.all(pushing.map(push))).toEqual(taken);
   });
 
+  it('keeps every branch of one push, and knows the commit of each', async () => {
+    const agent = AgentId.of(randomUUID());
+    const main = await mainOf(agent);
+    const asked = await threadOf(agent, aQuestion());
+    const more = Branch.of('fix/more');
+    const own = Branch.of('fix/own');
+    const updates = [to(FIX), to(more)];
+
+    expect(
+      await standIns.takenBranch(
+        main,
+        present(main.currentRunId),
+        WEB,
+        updates,
+      ),
+    ).toBeNull();
+    expect(await pushOf(asked, own, more)).toBe('fix/more');
+    expect(await pushOf(asked, more, FIX)).toBe('fix/more');
+    expect(await pushOf(asked, FIX, own)).toBe('fix/retries');
+    expect(
+      await Promise.all(
+        updates.map(({ branch, to: commit }) =>
+          standIns.replacedFrom(
+            asked,
+            WEB,
+            to(present(branch), '9'.repeat(40), commit.value),
+          ),
+        ),
+      ),
+    ).toEqual(['another-chat', 'another-chat']);
+  });
+
   it('frees the branch of a run that was lost, or that lost its chat', async () => {
     const agent = AgentId.of(randomUUID());
     const main = await mainOf(agent);

@@ -15,7 +15,7 @@ import {
   textIn,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
-import { continuedMainChat } from '@work/application/services/continued-main-chat';
+import { sharedMainChat } from '@work/application/services/shared-main-chat';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
@@ -105,7 +105,7 @@ export class SearchConversationTool extends AgentTool {
     }
 
     const { teamId, scope } = chat;
-    const main = await continuedMainChat(chat, this.mains);
+    const main = await sharedMainChat(chat, this.mains);
     const questions =
       scope.agent && scope.actsAsMain
         ? await this.mains.questionThreadsOf(teamId, scope.agent)
