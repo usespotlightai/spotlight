@@ -187,6 +187,7 @@ const pairRequests: SideBySideJudgeRequest[] = [];
 
 const pairJudge: SideBySideJudgeSessionsPort = {
   roundOf: () => null,
+  withdraw: async () => true,
   judgePair: async (request) => {
     pairRequests.push(request);
     const fastIsA = request.a.hunks.some((each) =>

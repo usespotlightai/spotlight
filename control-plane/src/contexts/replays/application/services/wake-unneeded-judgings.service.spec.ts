@@ -1,9 +1,14 @@
-import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
+import {
+  InMemoryChangeJudgings,
+  InMemorySideBySideJudgings,
+} from '@replays/application/services/judgings.fake-spec';
 import { WakeUnneededJudgings } from '@replays/application/services/wake-unneeded-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
+import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import { aSearch, BY, NOW } from '@replays/domain/replays.fake-spec';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -18,11 +23,13 @@ import { describe, expect, it } from 'vitest';
 const REPLAY = ReplayId.of('replay_1');
 const RUNS = ['needed', 'left'].map((each) => RunId.of(each));
 const STOPPED = aSearch().stop(NOW, BY);
+const SEED_RUN = RunId.of('seed_run');
 const LATER = new Date(NOW.getTime() + 1_000);
 
-// Two judgings that wait for their judge, of which one is still needed.
+// Two judgings, and two comparisons with the seed's run, that wait for their judge, of which one is still needed.
 const waking = async (search: Search = STOPPED) => {
   const judgings = new InMemoryChangeJudgings();
+  const comparisons = new InMemorySideBySideJudgings();
 
   for (const runId of RUNS) {
     await judgings.add(
@@ -39,10 +46,26 @@ const waking = async (search: Search = STOPPED) => {
         .leaseJob(NOW)
         .waitJob(NOW),
     );
+    await comparisons.add(
+      SideBySideJudging.requested({
+        runId,
+        otherRunId: SEED_RUN,
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
+        reference: RunId.of('original_1'),
+        referenceStacks: [],
+        judgedBy: null,
+        now: NOW,
+      })
+        .leaseJob(NOW)
+        .waitJob(NOW),
+    );
   }
 
   const replay = partial<Replay>({
     awaitedJudgings: RUNS.map((runId) => ({ runId, judging: 1 as const })),
+    awaitedComparisons: RUNS.map((runId) => ({ runId, otherRunId: SEED_RUN })),
   });
   let loaded = 0;
   const wake = new WakeUnneededJudgings(
@@ -56,7 +79,11 @@ const waking = async (search: Search = STOPPED) => {
     },
     { find: async (id) => (id.equals(search.id) ? search : null) },
     judgings,
-    { needed: async (run) => run.value === 'needed' },
+    comparisons,
+    {
+      needed: async (run) => run.value === 'needed',
+      comparisonNeeded: async (run) => run.value === 'needed',
+    },
     { now: () => LATER, sleep: async () => {} },
   );
   const dueAt = async () =>
@@ -66,7 +93,23 @@ const waking = async (search: Search = STOPPED) => {
       ),
     );
 
-  return { wake, judgings, dueAt, loaded: () => loaded };
+  const comparisonsDueAt = async () =>
+    Promise.all(
+      RUNS.map(async (run) =>
+        present(
+          await comparisons.of(run, SEED_RUN),
+        ).job?.nextAttemptAt?.getTime(),
+      ),
+    );
+
+  return {
+    wake,
+    judgings,
+    comparisons,
+    dueAt,
+    comparisonsDueAt,
+    loaded: () => loaded,
+  };
 };
 
 const LOOKED_AT = NOW.getTime() + WAIT_MS;
@@ -83,6 +126,35 @@ describe('WakeUnneededJudgings', () => {
       await wakes(wake);
 
       expect(await dueAt()).toEqual([LOOKED_AT, LATER.getTime()]);
+    },
+  );
+
+  it('makes a waiting comparison nobody reads due now, by its search, and leaves one that is needed or looked at just now', async () => {
+    const { wake, comparisons, comparisonsDueAt } = await waking();
+    const { save } = comparisons;
+    comparisons.save = async () => {
+      throw new SideBySideJudgingVersionConflictError('left', 'seed_run');
+    };
+
+    await wake.ofSearch(STOPPED.id);
+    expect(await comparisonsDueAt()).toEqual([LOOKED_AT, LOOKED_AT]);
+
+    comparisons.save = save;
+    await wake.ofSearch(STOPPED.id);
+    expect(await comparisonsDueAt()).toEqual([LOOKED_AT, LATER.getTime()]);
+  });
+
+  it.each(['judgings', 'comparisons'] as const)(
+    'passes on any other error of saving its %s, so that the news comes again',
+    async (which) => {
+      const waited = await waking();
+      waited[which].save = async () => {
+        throw new Error('the database went away');
+      };
+
+      await expect(waited.wake.ofSearch(STOPPED.id)).rejects.toThrow(
+        'the database went away',
+      );
     },
   );
 
