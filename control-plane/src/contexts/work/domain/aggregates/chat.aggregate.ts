@@ -739,8 +739,13 @@ export class Chat extends EventRecorder {
   get followsTextFromOutside(): boolean {
     return (
       this.actsOnItsOwn &&
-      (this.messages.some((message) => message.wakeUp?.fromOutside) ||
-        this.toldFromOutsideSinceAPerson)
+      (this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson)
+    );
+  }
+
+  private get hasWokenFromOutside(): boolean {
+    return this.messages.some(
+      (message) => message.wakeUp?.fromOutside === true,
     );
   }
 
@@ -1797,7 +1802,10 @@ export class Chat extends EventRecorder {
       ),
       fromOutside:
         this.followsTextFromOutside ||
-        this.messages.some((each) => each.wakeUp?.fromOutside === true),
+        this.hasWokenFromOutside ||
+        ProposalList.named(this.proposals, input.replaces ?? []).some((each) =>
+          this.isProposalFromOutside(each),
+        ),
     });
     const proposed = replaced.chat
       .with({ messages: [...replaced.chat.messages, message] })
@@ -1890,18 +1898,23 @@ export class Chat extends EventRecorder {
   }
 
   // The agent that can look after the task of a proposal. Nobody, when text from outside led to it: whoever accepts it
-  // approves the task, not that such text reaches the agent in a chat where it has all its tools. Where the proposal does
-  // not say so, any such text before it counts.
+  // approves the task, not that such text reaches the agent in a chat where it has all its tools.
   proposerAt(position: MessagePosition): AgentId | null {
-    const fromOutside =
-      this.proposalAt(position).fromOutside ??
+    return this.isProposalFromOutside(this.proposalAt(position))
+      ? null
+      : this.scope.agent;
+  }
+
+  // Where the proposal does not say so, any text from outside before it counts.
+  private isProposalFromOutside(proposal: TaskProposal): boolean {
+    return (
+      proposal.fromOutside ??
       this.messages.some(
         (each) =>
-          each.position.value < position.value &&
+          each.position.value < proposal.position.value &&
           (each.tellsFromOutside || each.wakeUp?.fromOutside === true),
-      );
-
-    return fromOutside ? null : this.scope.agent;
+      )
+    );
   }
 
   accept(position: MessagePosition, by: UserId, at: Date): Chat {

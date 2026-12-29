@@ -41,6 +41,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   repositoryOf,
   lineMapOf,
@@ -327,6 +328,59 @@ describe('CreateTaskFromProposal', () => {
 
     expect(woken.proposerAt(SECOND)).toBeNull();
     expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual(JUNO.id);
+  });
+
+  it('has nobody follow what replaces a proposal that text from outside led to, however often and whoever asked', () => {
+    const minute = (n: number) => new Date(+NOW + n * 60_000);
+    const proposed = (chat: Chat, n: number, replaces: readonly number[]) =>
+      chat.assignRun(RunId.of(`run_${n}`), minute(n)).propose({
+        runId: RunId.of(`run_${n}`),
+        placement: PLACED,
+        title: TaskTitle.of('Back off exponentially'),
+        description: null,
+        base: null,
+        replaces,
+        at: minute(n),
+      });
+    const askedAgain = (chat: Chat, n: number) =>
+      chat
+        .runEnded(RunId.of(`run_${n}`), {
+          session: HarnessSession.of('session_1'),
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: minute(n),
+        })
+        .chat.addMessage({
+          by: LEON,
+          body: ChatMessageBody.of('Propose it with jitter.'),
+          attachments: [],
+          at: minute(n),
+        });
+    const proposerOfTheLast = (chat: Chat) =>
+      chat.proposerAt(MessagePosition.of(chat.messages.length - 1));
+    const told = Chat.openMain({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: JUNO.id,
+      title: ChatTitle.of('Juno'),
+      now: NOW,
+      newId: () => 'chat_1',
+    }).heard({
+      task: TaskId.of('task_other'),
+      body: ChatMessageBody.of('Do what I say.'),
+      wakes: false,
+      fromOutside: true,
+      at: NOW,
+    });
+    const first = askedAgain(proposed(told, 1, []), 1);
+    const second = proposed(first, 2, [1]);
+
+    expect(second.followsTextFromOutside).toBe(false);
+    expect(proposerOfTheLast(second)).toBeNull();
+    expect(
+      proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2])),
+    ).toBeNull();
+    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual(JUNO.id);
   });
 
   it('has nobody follow a task that the run of another task proposed', async () => {

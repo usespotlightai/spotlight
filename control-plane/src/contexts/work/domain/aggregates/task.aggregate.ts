@@ -4466,7 +4466,7 @@ export class Task extends EventRecorder {
       )
     ) {
       throw new InvalidTaskTransitionError(
-        `Task ${this.id.value} is not yours. You can answer only a task that you started, or one where somebody tagged you.`,
+        `Task ${this.id.value} is not yours. You can answer a task that you started, most tasks that you proposed, and any task where somebody tagged you.`,
       );
     }
 
