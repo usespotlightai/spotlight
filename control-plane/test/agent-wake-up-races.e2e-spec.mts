@@ -67,6 +67,9 @@ const OCCURRENCES = [
   { key: 'plan-1', place: 'private', person: false },
   { key: 'tag-1', place: 'main', person: true },
   { key: 'tag-2', place: 'private', person: true },
+  { key: 'question-1', place: 'main', person: false },
+  { key: 'question-2', place: 'private', person: false },
+  { key: 'look-1', place: 'main', person: false },
 ] as const;
 
 /** What the summaries cost that are open as the race begins, in cents. Together they pass the ceiling. */
@@ -301,7 +304,13 @@ const raced = async (history: History): Promise<Outcome> => {
               ? { kind: 'main' }
               : { kind: 'private', chatId: `chat_${tag}`, personId: 'user_1' },
           cause: {
-            kind: person ? 'task-tagged' : 'task-ended',
+            kind: person
+              ? 'task-tagged'
+              : key.startsWith('question')
+                ? 'task-asked'
+                : key.startsWith('look')
+                  ? 'team-task-ended'
+                  : 'task-ended',
             key,
             subject: key,
             instruction: null,

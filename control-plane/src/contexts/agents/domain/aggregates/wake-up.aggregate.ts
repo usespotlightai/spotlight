@@ -260,6 +260,11 @@ export class WakeUp extends EventRecorder {
     return this.causes[0].isLookBack;
   }
 
+  /** A task waits for it. What shares the wake-up with the question goes with it. */
+  get hasQuestion(): boolean {
+    return this.causes.some((each) => each.isQuestion);
+  }
+
   /** Something else woke the agent too, so its cost counts against the ceiling. */
   get isCharged(): boolean {
     return !this.causes.every((each) => each.isByPerson);

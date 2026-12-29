@@ -628,8 +628,7 @@ export class AgentWork {
         theirs.some((each) => IN_FLIGHT.includes(each.state))) ||
       (saved.state === 'waiting' &&
         theirs.some(
-          (each) =>
-            each.state === 'waiting' && each.place.key === saved.place.key,
+          (each) => each.state === 'waiting' && each.queue === saved.queue,
         )) ||
       theirs.some((each) =>
         each.causes.some((cause) =>
