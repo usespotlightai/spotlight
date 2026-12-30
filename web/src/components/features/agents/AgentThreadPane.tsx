@@ -2,6 +2,7 @@ import { AgentComposer } from '@/components/features/agents/AgentComposer';
 import { AgentConversation } from '@/components/features/agents/AgentConversation';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThreadStart } from '@/components/features/agents/AgentThreadStart';
+import { AwayFromThreadPane } from '@/components/features/agents/AwayFromThreadPane';
 import { OpenAgentChat } from '@/components/features/agents/OpenAgentChat';
 import { useOpenChat, type OpenChat } from '@/hooks/api/useOpenChat';
 import { useReplyInThread } from '@/hooks/api/useReplyInThread';
@@ -26,6 +27,22 @@ type AgentThreadPaneProps = {
   onLeave: () => void;
 };
 
+// What the team chat says at the message that a thread starts from.
+const entriesFrom = (
+  { chat, journal }: OpenChat,
+  from: number | null | undefined,
+  artifacts: readonly ArtifactResponseDto[],
+) =>
+  chat && from !== null && from !== undefined
+    ? agentEntriesOf({
+        chat,
+        journals: journal.data ?? [],
+        runs: journal.demand.runs,
+        artifacts,
+        work: false,
+      }).filter((entry) => entry.origin === from)
+    : [];
+
 export function AgentThreadPane({
   slug,
   teamId,
@@ -45,16 +62,7 @@ export function AgentThreadPane({
   const open = useOpenChat(slug, teamId, threadId);
   const reply = useReplyInThread();
   const from = position ?? thread?.startedFrom ?? open.chat?.startedFrom;
-  const about =
-    main.chat && from !== null && from !== undefined
-      ? agentEntriesOf({
-          chat: main.chat,
-          journals: main.journal.data ?? [],
-          runs: main.journal.demand.runs,
-          artifacts,
-          work: false,
-        }).filter((entry) => entry.origin === from)
-      : [];
+  const about = entriesFrom(main, from, artifacts);
   const start =
     main.chat && about.length > 0 ? (
       <JournalDemandContext value={main.journal.demand}>
@@ -108,6 +116,18 @@ export function AgentThreadPane({
       }
     />
   );
+
+  if (open.chat && open.chat.scope !== 'thread') {
+    return (
+      <AwayFromThreadPane
+        id={id}
+        slug={slug}
+        teamId={teamId}
+        agent={agent}
+        chat={open.chat}
+      />
+    );
+  }
 
   return (
     <>

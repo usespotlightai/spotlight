@@ -7,8 +7,11 @@ import type { TeamDirectoryPort } from '@identity/application/ports/team-directo
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
@@ -19,9 +22,16 @@ import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
+import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -39,6 +49,52 @@ const main = () =>
     now: NOW,
     newId: () => 'chat_1',
   });
+
+const opened = {
+  workspaceId: WORKSPACE,
+  teamId: TEAM,
+  startedBy: ADA,
+  agent: JUNO,
+  harness: HarnessId.of('claude-code'),
+  body: ChatMessageBody.of('Hi'),
+  lines: [],
+  now: NOW,
+};
+
+const thread = () =>
+  Chat.startThread({ ...opened, newId: () => 'chat_thread' });
+
+const own = () => Chat.start({ ...opened, newId: () => 'chat_2' });
+
+const RUN = RunId.of('run_1');
+
+const withProposal = (chat: Chat) =>
+  chat.assignRun(RUN, NOW).propose({
+    runId: RUN,
+    placement: ProposalPlacement.of({
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_1'),
+    }),
+    title: TaskTitle.of('Fix the export test'),
+    description: null,
+    base: null,
+    at: NOW,
+  });
+
+const withApproval = (chat: Chat) =>
+  chat.assignRun(RUN, NOW).clearFor({
+    subject: ApprovalSubject.toolCall(
+      ToolCall.of(Tool.of('linear.close'), ToolInputs.of({ issue: 'ENG-12' })),
+    ),
+    needed: ApprovalNeeded.of('linear.close', 'It closes the issue.'),
+    body: ChatMessageBody.of('Shall I close it?'),
+    intent: null,
+    by: RUN,
+    at: NOW,
+  }).chat;
+
+const lastOf = (chat: Chat): MessagePosition =>
+  chat.messages[chat.messages.length - 1].position;
 
 const inboxOf = (
   chat: Chat | null,
@@ -109,23 +165,44 @@ describe('AgentInbox', () => {
   });
 
   it('stays out of the inbox for a private chat, which is there itself', async () => {
-    const chat = Chat.start({
-      workspaceId: WORKSPACE,
-      teamId: TEAM,
-      startedBy: ADA,
-      agent: JUNO,
-      harness: HarnessId.of('claude-code'),
-      body: ChatMessageBody.of('Hi'),
-      lines: [],
-      now: NOW,
-      newId: () => 'chat_2',
-    });
+    const chat = own();
     const { inbox, create } = inboxOf(chat);
 
     await inbox.said(chat, '@Ada Done', NOW);
 
     expect(create).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['the team chat', main, 'agents/agent_juno'],
+    ['a thread', thread, 'agents/agent_juno?thread=chat_thread'],
+    ['a private chat, which is there itself', own, null],
+  ])(
+    'leads to %s for a mention, a proposal and an approval',
+    async (_where, start, link) => {
+      const proposing = withProposal(start());
+      const asking = withApproval(start());
+      const mention = inboxOf(start());
+      const proposal = inboxOf(proposing);
+      const approval = inboxOf(asking);
+
+      await mention.inbox.said(start(), '@Ada Is that right?', NOW);
+      await proposal.inbox.proposed(proposing.id, lastOf(proposing));
+      await approval.inbox.asksApproval(asking.id, lastOf(asking));
+
+      const links = [mention, proposal, approval].map(({ create }) =>
+        create.mock.calls.map(
+          ([notice]) =>
+            NoticeLink.of({
+              path: notice.link,
+              label: notice.linkLabel,
+            }).path,
+        ),
+      );
+
+      expect(links).toEqual(Array(3).fill(link === null ? [] : [link]));
+    },
+  );
 
   it('settles the question for the person who replies', async () => {
     const chat = main().addMessage({

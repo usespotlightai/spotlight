@@ -20,6 +20,7 @@ const WHERE = {
   'juno/chats/new': 'New private chat',
   'juno/chats/gone': 'Deleted private chat',
   'juno?thread=chat_juno_thread': 'Thread',
+  'juno/chats/chat_juno_thread': 'Thread, by its old address',
   'juno?notebook': 'Notebook',
   gone: 'Deleted agent',
 };
@@ -172,6 +173,22 @@ export const ThreadOpen: Story = {
     await expect(await canvas.findByText('Thank you both')).toBeVisible();
     const thread = await canvas.findByRole('complementary', { name: 'Thread' });
     await expect(within(thread).getByText(/^\d+ repl(y|ies)$/)).toBeVisible();
+  },
+};
+
+export const ThreadByItsOldAddress: Story = {
+  args: { where: 'juno/chats/chat_juno_thread' },
+  play: async ({ canvas }) => {
+    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
+    await waitFor(() =>
+      expect(
+        within(thread).getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toBeVisible(),
+    );
+    await expect(
+      canvas.getByRole('textbox', { name: 'Message Juno…' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('img', { name: 'Private' })).toBeNull();
   },
 };
 
