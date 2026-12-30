@@ -67,7 +67,7 @@ export class LookBackAtTasks {
         kind: 'task-ended',
         occurrence: `task-merged:${task.id.value}:${+task.finishedAt}`,
         subject: task.title.value,
-        instruction: `Its task ${task.id.value} is completed and merged. Tasks that waited only for it start by themselves. Check what it did against what done means, and go on with the goal.`,
+        instruction: `Its task ${task.id.value} is completed and merged. Tasks that waited only for it start by themselves. Check what it did against what done means, and whether it already covers a part of the open tasks. Then go on with the goal.`,
       });
 
       return;
