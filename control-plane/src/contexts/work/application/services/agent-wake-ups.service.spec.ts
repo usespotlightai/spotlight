@@ -152,6 +152,29 @@ describe('AgentWakeUps', () => {
     },
   );
 
+  it('keeps in the main chat what only the cause says, once', async () => {
+    const { waking, chat } = wakeUpsOf(idle());
+    const { trust: _, ...event } = admitted({ kind: 'main', reference: null });
+    const refused = {
+      ...event,
+      kind: 'agents.wake-up-refused.v1' as const,
+      because: 'at-ceiling' as const,
+      causes: event.causes.map((cause) => ({
+        ...cause,
+        kind: 'task-ended' as const,
+        instruction: 'Goal goal_1: its task task_1 is merged.',
+      })),
+    };
+
+    await waking.refused(refused);
+    await waking.refused(refused);
+
+    expect(chat()?.holdsNews).toBe(true);
+    expect(
+      chat()?.messages.filter((each) => each.body.value.includes('is merged')),
+    ).toHaveLength(1);
+  });
+
   it('gives the wake-up a run in the main chat, once', async () => {
     const { waking, chat } = wakeUpsOf(idle());
     const event = admitted({ kind: 'main', reference: null });

@@ -5,10 +5,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { AgentTasksReaderPort } from '@work/application/ports/agent-tasks-reader.port';
-import {
-  type GoalProgressPort,
-  standingOf,
-} from '@work/application/ports/goal-progress.port';
+import { type GoalProgressPort } from '@work/application/ports/goal-progress.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
@@ -27,6 +24,7 @@ import {
   type InitiativeRefusal,
   UNTOUCHED_AT_MOST,
 } from '@work/domain/services/agent-initiative';
+import { goalStandingOf } from '@work/domain/services/goal-task-standing';
 import { mentionedPeople } from '@work/domain/services/mentioned-people';
 import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
@@ -156,7 +154,7 @@ export class StartAgentTasks {
       const start = goal.start(
         agent,
         lineId,
-        standingOf(await this.progress.of(goal.id)),
+        goalStandingOf(await this.progress.of(goal.id)),
       );
 
       return (next, at) => next.startedByAgent(at, start, this.clock.now());

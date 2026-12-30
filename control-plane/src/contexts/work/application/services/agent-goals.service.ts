@@ -8,7 +8,6 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import {
   type GoalProgress,
   type GoalProgressPort,
-  standingOf,
 } from '@work/application/ports/goal-progress.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { Goal } from '@work/domain/aggregates/goal.aggregate';
@@ -17,6 +16,7 @@ import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import { UnknownGoalError } from '@work/domain/exceptions/unknown-goal.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
+import { goalStandingOf } from '@work/domain/services/goal-task-standing';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { GoalBudget } from '@work/domain/value-objects/goal-budget.vo';
 import { GoalId } from '@work/domain/value-objects/goal-id.vo';
@@ -126,7 +126,7 @@ export class AgentGoals {
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const goal = await this.own(agentId, goalId);
-      const standing = standingOf(await this.progress.of(goal.id));
+      const standing = goalStandingOf(await this.progress.of(goal.id));
 
       await this.goals.save(
         goal.achieve(

@@ -1655,9 +1655,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: GoalNews,
-    inject: [CHAT_REPOSITORY, WAKE_UPS],
-    useFactory: (chats: ChatRepository, wakeUps: WakeUpsPort) =>
-      new GoalNews(chats, wakeUps),
+    inject: [CHAT_REPOSITORY, WAKE_UPS, TRANSACTION, CLOCK],
+    useFactory: (
+      chats: ChatRepository,
+      wakeUps: WakeUpsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new GoalNews(chats, wakeUps, transaction, clock),
   },
   DrizzleArtifactRepository,
   { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },

@@ -4,11 +4,11 @@ import type { GoalDto, GoalTermsDto } from '@work/application/dto/goal.dto';
 import {
   type GoalProgressPort,
   type GoalWork,
-  goalTaskState,
 } from '@work/application/ports/goal-progress.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
+import { goalTaskState } from '@work/domain/services/goal-task-standing';
 import { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import type { GoalTerms } from '@work/domain/value-objects/goal-terms.vo';
 

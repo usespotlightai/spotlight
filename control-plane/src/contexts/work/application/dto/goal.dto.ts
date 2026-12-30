@@ -1,8 +1,8 @@
-import type { GoalTaskState } from '@work/application/ports/goal-progress.port';
 import {
   GOAL_STATES,
   type GoalState,
 } from '@work/domain/lifecycles/goal.lifecycle';
+import type { GoalTaskState } from '@work/domain/services/goal-task-standing';
 
 export const GOAL_STATE_NAMES = GOAL_STATES;
 

@@ -8,7 +8,7 @@ import {
 import {
   GOAL_TASK_STATES,
   type GoalTaskState,
-} from '@work/application/ports/goal-progress.port';
+} from '@work/domain/services/goal-task-standing';
 
 export class GoalTermsResponseDto {
   @ApiProperty({ description: 'What done means, as Markdown' })

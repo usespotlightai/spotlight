@@ -37,6 +37,8 @@ const following = (goal: Goal) => {
       new GoalNews(
         partial<ChatRepository>({ find: async () => null }),
         partial<WakeUpsPort>({ request }),
+        { inTransaction: (work) => work() },
+        { now: () => START, sleep: async () => {} },
       ),
     ),
   };

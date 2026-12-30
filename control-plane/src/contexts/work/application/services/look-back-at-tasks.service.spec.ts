@@ -35,7 +35,12 @@ const CLOCK: ClockPort = { now: () => START, sleep: async () => {} };
 const agent = (id: AgentId) => partial<TeamAgent>({ id, teamId: TEAM_ID });
 
 const finished = async (
-  over: Partial<Pick<Task, 'callsForALookBack' | 'follower'>> = {},
+  over: Partial<
+    Pick<
+      Task,
+      'callsForALookBack' | 'follower' | 'awaitsAMerge' | 'completedOn'
+    >
+  > = {},
   agents = [agent(JUNO), agent(MILO)],
   event: TaskFinished | TaskPullRequestClosed = new TaskFinished(
     TaskId.of('task_1'),
@@ -52,6 +57,8 @@ const finished = async (
     title: TaskTitle.of('Remove the old login'),
     stationId: LINE.completed.id,
     follower: null,
+    awaitsAMerge: false,
+    completedOn: () => true,
     goal: goal?.id ?? null,
     callsForALookBack: () => true,
     finishedAt: START,
@@ -65,7 +72,16 @@ const finished = async (
     { request },
     { mainOf: async () => null, save: async () => {} },
     { find: async () => goal },
-    new GoalNews({ find: async () => null }, { request }),
+    new GoalNews(
+      {
+        find: async () => null,
+        mainOf: async () => null,
+        save: async () => {},
+      },
+      { request },
+      AT_ONCE,
+      CLOCK,
+    ),
     AT_ONCE,
     CLOCK,
   ).onFinishedOrMerged(event);
@@ -98,7 +114,7 @@ const refused = async (
       },
     },
     { find: async () => null },
-    { tell: async () => {} },
+    { merged: async () => {} },
     AT_ONCE,
     CLOCK,
   );
@@ -154,7 +170,25 @@ describe('LookBackAtTasks', () => {
       agentId: JUNO,
       cause: { kind: 'task-ended', subject: 'Remove the old login' },
     });
-    expect(asked.cause.instruction).toContain('completed and merged');
+    expect(asked.cause.instruction).toContain('start by themselves');
+
+    const [still] = await finished(
+      { completedOn: () => false },
+      undefined,
+      undefined,
+      approvedGoal(),
+    );
+    expect(still.cause.instruction).toContain('It is not at Completed');
+    expect(still.cause.key).not.toBe(asked.cause.key);
+
+    expect(
+      await finished(
+        { awaitsAMerge: true },
+        undefined,
+        undefined,
+        approvedGoal(),
+      ),
+    ).toEqual([]);
 
     const [looked] = await finished(
       {},

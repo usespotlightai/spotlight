@@ -58,7 +58,7 @@ const steeringWith = (goal: Goal, spentDollars = 0) => {
         }),
       }),
       partial<TaskRepository>({
-        findUnchanging: async () => task,
+        findToChange: async () => task,
         save,
         remove,
       }),

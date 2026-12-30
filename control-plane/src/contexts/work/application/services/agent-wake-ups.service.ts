@@ -20,6 +20,7 @@ import type { ChatDispatching } from '@work/application/services/dispatch-chat.s
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
@@ -148,7 +149,18 @@ export class AgentWakeUps {
 
     await this.transaction.inTransaction(async () => {
       const chat = await this.placeOf(event);
-      const owed = chat?.missWakeUp(this.clock.now());
+      const now = this.clock.now();
+      // The chat has the ending of a task already. Other news of it stands only in its cause.
+      const owed = event.causes
+        .filter(({ kind }) => kind === 'task-ended')
+        .reduce(
+          (told, { instruction }) =>
+            nonEmpty(instruction)
+              ? told?.missedNews(ChatMessageBody.of(instruction), now)
+              : told,
+          chat ?? undefined,
+        )
+        ?.missWakeUp(now);
 
       if (owed && owed !== chat) {
         await this.chats.save(owed);

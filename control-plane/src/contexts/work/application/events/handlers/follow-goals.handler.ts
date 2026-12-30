@@ -28,7 +28,7 @@ const TOLD: Partial<Record<GoalChange, string>> = {
 export class FollowGoals {
   constructor(
     private readonly goals: GoalRepository,
-    private readonly news: Pick<GoalNews, 'tell'>,
+    private readonly news: Pick<GoalNews, 'decided'>,
   ) {}
 
   async onChanged(event: GoalChanged): Promise<void> {
@@ -41,12 +41,11 @@ export class FollowGoals {
     const goal = await this.goals.find(event.goalId);
 
     if (goal) {
-      await this.news.tell(goal, {
-        kind: 'goal-decided',
-        occurrence: `${event.change}:${+event.at}`,
-        subject: goal.title.value,
+      await this.news.decided(
+        goal,
+        `${event.change}:${+event.at}`,
         instruction,
-      });
+      );
     }
   }
 
@@ -67,12 +66,11 @@ export class FollowGoals {
     const goal = await this.goals.ofTask(ending.task);
 
     if (goal?.isActive) {
-      await this.news.tell(goal, {
-        kind: 'goal-decided',
-        occurrence: `task-deleted:${ending.task.value}:${+at}`,
-        subject: goal.title.value,
-        instruction: `A person deleted its task ${JSON.stringify(ending.title.value)}. Do not start the same task again. Change the plan, and go on with what is left.`,
-      });
+      await this.news.decided(
+        goal,
+        `task-deleted:${ending.task.value}:${+at}`,
+        `A person deleted its task ${JSON.stringify(ending.title.value)}. Do not start the same task again. Change the plan, and go on with what is left.`,
+      );
     }
   }
 

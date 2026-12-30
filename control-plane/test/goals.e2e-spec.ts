@@ -277,6 +277,33 @@ describe('the goals of a team', () => {
     expect(seen).toEqual(['started', 'stopped 204']);
   });
 
+  it('lets one steer of a task go after the other', async () => {
+    const goal = await proposed();
+    const task = Task.add({
+      line,
+      at: line.backlog.id,
+      title: TaskTitle.of('Limit the gateway'),
+      rank: TaskRank.of('i'),
+      now: new Date(),
+      newId: () => randomUUID(),
+    });
+    await tasks.add(task);
+    const order: string[] = [];
+    const steer = (name: string) =>
+      app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
+        await tasks.findToChange(task.id);
+        order.push(name);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        await goals.findUnchanging(goal.id);
+        order.push(name);
+      });
+
+    await Promise.all([steer('a'), steer('b')]);
+
+    expect(order[0]).toBe(order[1]);
+    expect(order[2]).toBe(order[3]);
+  });
+
   it('notes no task for a goal that is gone', async () => {
     const goal = await proposed();
     await goals.remove(present(await goals.find(goal.id)));

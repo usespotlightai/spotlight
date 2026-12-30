@@ -38,7 +38,7 @@ export class LookBackAtTasks {
     private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
     private readonly chats: Pick<ChatRepository, 'mainOf' | 'save'>,
     private readonly goals: Pick<GoalRepository, 'find'>,
-    private readonly news: Pick<GoalNews, 'tell'>,
+    private readonly news: Pick<GoalNews, 'merged'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -63,12 +63,15 @@ export class LookBackAtTasks {
     const goal = task.goal && (await this.goals.find(task.goal));
 
     if (goal?.isActive) {
-      await this.news.tell(goal, {
-        kind: 'task-ended',
-        occurrence: `task-merged:${task.id.value}:${+task.finishedAt}`,
-        subject: task.title.value,
-        instruction: `Its task ${task.id.value} is completed and merged. Tasks that waited only for it start by themselves. Check what it did against what done means, and whether it already covers a part of the open tasks. Then go on with the goal.`,
-      });
+      // With another of its pull requests open, the work of the task is not in yet.
+      if (!task.awaitsAMerge) {
+        await this.news.merged(
+          goal,
+          task,
+          task.finishedAt,
+          line !== null && task.completedOn(line),
+        );
+      }
 
       return;
     }

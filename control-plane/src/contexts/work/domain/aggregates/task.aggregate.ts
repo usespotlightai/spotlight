@@ -2407,6 +2407,10 @@ export class Task extends EventRecorder {
     );
   }
 
+  get awaitsAMerge(): boolean {
+    return this.ownedPullRequests.some((each) => !each.settled);
+  }
+
   // Also while a merge is recorded, and what the line does about it is still to come. Nothing moves it on from Completed.
   private awaitsMoveOnMerge(line: LineMap): boolean {
     if (line.completed.id.equals(this.stationId)) {

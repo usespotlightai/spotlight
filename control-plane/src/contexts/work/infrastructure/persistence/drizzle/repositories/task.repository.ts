@@ -832,12 +832,23 @@ export class DrizzleTaskRepository implements TaskRepository {
     return found ? ((await this.whole([found]))[0] ?? null) : null;
   }
 
-  async findUnchanging(id: TaskId): Promise<Task | null> {
+  findUnchanging(id: TaskId): Promise<Task | null> {
+    return this.locked(id, 'share');
+  }
+
+  findToChange(id: TaskId): Promise<Task | null> {
+    return this.locked(id, 'update');
+  }
+
+  private async locked(
+    id: TaskId,
+    how: 'share' | 'update',
+  ): Promise<Task | null> {
     const found = await this.context.db
       .select()
       .from(task)
       .where(eq(task.id, id.value))
-      .for('share');
+      .for(how);
 
     return (await this.whole(found))[0] ?? null;
   }
