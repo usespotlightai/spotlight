@@ -859,6 +859,13 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // The question of that task that it speaks of here. Null where that is whatever the task asks now.
+  questionOf(task: TaskId): NotePosition | null {
+    const own = this.scope.question;
+
+    return own?.task.equals(task) ? own.ask : null;
+  }
+
   // Why the run in progress may not do this to the task, which now asks that. Taking a task over would make it the
   // agent's to answer with all its tools, and only a person decides that. An answer from a question's thread is for that
   // question, so it must not land on a newer one of the same task.
@@ -904,6 +911,12 @@ export class Chat extends EventRecorder {
     }
 
     return this.onlyLooksBack ? 'only-looks-back' : null;
+  }
+
+  // Which limit holds for a push. After text from outside a run may go on with its own pull request, but one that looks
+  // back may not, so that one comes first where both hold.
+  get pushLimit(): UnattendedLimit | null {
+    return this.onlyLooksBack ? 'only-looks-back' : this.limit;
   }
 
   // Who approved a call of the tool that it did not make yet. A run that acts for nobody makes that one call as them.

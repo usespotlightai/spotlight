@@ -219,8 +219,8 @@ describe('the work of a chat run', () => {
         partial<Chat>({
           id: chat.id,
           followsTextFromOutside: limited,
-          onlyLooksBack: false,
           limit: limited ? 'woken-from-outside' : null,
+          pushLimit: limited ? 'woken-from-outside' : null,
         }),
         partial<ChatRepository>({}),
         partial<TaskRepository>({
@@ -248,4 +248,36 @@ describe('the work of a chat run', () => {
       expect(refusal?.includes('plan-wake-up')).toBe(plans);
     },
   );
+
+  it('pushes nothing to its own pull request while it looks back, also after text from outside', async () => {
+    const pushes = (pushLimit: Chat['pushLimit']) =>
+      new ChatRunWork(
+        partial<LeasedRunFacts>({ runId: RunId.of('run_1') }),
+        partial<Chat>({ id: chat.id, limit: 'woken-from-outside', pushLimit }),
+        partial<ChatRepository>({}),
+        partial<TaskRepository>({
+          onBranch: async () =>
+            partial<Task>({
+              heldFor: () => true,
+              pullRequestIn: () =>
+                PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+            }),
+        }),
+        defaultBranchIs('main'),
+        CLOCK,
+        tracesOver(),
+        partial<MainChatStandIns>({
+          holderOf: async () => chat.id,
+          replacedFrom: async () => null,
+          takenBranch: async () => null,
+        }),
+      ).pushRefusal(Repository.of('acme/api'), [
+        pushed('refs/heads/fix/retries'),
+      ]);
+
+    expect(await pushes('woken-from-outside')).toBeNull();
+    expect(await pushes('only-looks-back')).toContain(
+      'only looks back at completed tasks',
+    );
+  });
 });

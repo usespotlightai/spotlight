@@ -123,7 +123,6 @@ const refusal = (
   to: string = PUSHED,
   limit: UnattendedLimit | null = null,
   repository = Repository.of('acme/web'),
-  onlyLooksBack = limit === 'only-looks-back',
 ) =>
   ChatPush.refusal({
     chat: CHAT,
@@ -132,7 +131,6 @@ const refusal = (
     owner,
     repository,
     limit,
-    onlyLooksBack,
     replacedFrom: null,
   });
 
@@ -179,31 +177,6 @@ describe('ChatPush, which branches a chat may push', () => {
     ).toEqual({ kind: 'push-after-text-from-outside', branch: BRANCH });
   });
 
-  it('pushes nothing while it looks back, also to its own pull request after text from outside', () => {
-    const opened = heldBy(CHAT).recordChatPullRequest(
-      CHAT,
-      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
-      NOW,
-      line,
-    );
-    const lookingBack = (limit: UnattendedLimit) =>
-      refusal(
-        `refs/heads/${BRANCH.value}`,
-        opened,
-        PUSHED,
-        limit,
-        Repository.of('acme/web'),
-        true,
-      );
-
-    for (const limit of ['only-looks-back', 'woken-from-outside'] as const) {
-      expect(lookingBack(limit)).toEqual({
-        kind: 'push-while-looking-back',
-        branch: BRANCH,
-      });
-    }
-  });
-
   it('pushes nothing while it may only answer a task, also not to its own pull request', () => {
     const opened = heldBy(CHAT).recordChatPullRequest(
       CHAT,
@@ -242,7 +215,6 @@ describe('ChatPush, which branches a chat may push', () => {
         owner,
         repository: Repository.of('acme/web'),
         limit: null,
-        onlyLooksBack: false,
         replacedFrom,
       });
     const refused = {
@@ -307,8 +279,15 @@ describe('ChatPush, which branches a chat may push', () => {
     });
   });
 
-  it('lets a run that only looks back push nothing, also not to a branch of its chat', () => {
-    for (const owner of [null, heldBy(CHAT)]) {
+  it('lets a run that only looks back push nothing, also not to its own pull request', () => {
+    const opened = heldBy(CHAT).recordChatPullRequest(
+      CHAT,
+      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+      NOW,
+      line,
+    );
+
+    for (const owner of [null, heldBy(CHAT), opened]) {
       expect(
         refusal(`refs/heads/${BRANCH.value}`, owner, PUSHED, 'only-looks-back'),
       ).toEqual({ kind: 'push-while-looking-back', branch: BRANCH });

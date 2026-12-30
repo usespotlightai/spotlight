@@ -233,7 +233,10 @@ const questions = (
   );
 };
 
-const HERE = partial<Chat>({ answerRefusal: () => null });
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
 
 const proposedIn = (chat: Chat) => {
   const run = RunId.of(randomUUID());

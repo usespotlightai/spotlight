@@ -4266,12 +4266,14 @@ export class Task extends EventRecorder {
 
   // The agent cannot answer, or should not. People get the question with what it found.
   // Also what it advises a person who asked, on anything the task waits for.
-  passedToPeople(newNote: NewNote): Task {
+  // A question leaves the agent only if it is that one, so words on an older one take nothing from anybody. Null for
+  // whatever it asks now.
+  passedToPeople(newNote: NewNote, question: NotePosition | null = null): Task {
     this.assertAsked(newNote.voice);
 
     return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
       .toldBy(this, newNote.at)
-      .leftToPeople(null, newNote.at, 'passed-on');
+      .leftToPeople(question, newNote.at, 'passed-on');
   }
 
   // It goes first on every later question.

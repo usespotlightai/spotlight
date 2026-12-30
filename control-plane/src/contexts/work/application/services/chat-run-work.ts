@@ -111,8 +111,7 @@ export class ChatRunWork implements RunWork {
           ? await this.tasks.onBranch(this.chat.workspaceId, branch)
           : null,
         repository,
-        limit: this.chat.limit,
-        onlyLooksBack: this.chat.onlyLooksBack,
+        limit: this.chat.pushLimit,
         replacedFrom: await this.standIns.replacedFrom(
           this.chat,
           repository,

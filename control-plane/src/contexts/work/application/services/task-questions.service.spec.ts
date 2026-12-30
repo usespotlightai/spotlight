@@ -29,6 +29,7 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
@@ -81,7 +82,10 @@ const tagging =
 const RUN = RunId.of('run_1');
 
 // Any chat but a question's thread.
-const HERE = partial<Chat>({ answerRefusal: () => null });
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
 
 const questionsOf = (
   answer: RequestedWakeUp = 'waiting',
@@ -529,6 +533,16 @@ describe('TaskQuestions', () => {
     );
     expect(stored()).toBe(before);
     expect(markReply).not.toHaveBeenCalled();
+
+    // What it says there on the older one is a note, and Juno keeps the newer one.
+    expect(await says(threadFor(older), 'pass-on')).toBe('pass-on');
+    expect(stored().notes).toHaveLength(before.notes.length + 1);
+    expect(stored().firstResponder).toBe(before.firstResponder);
+    expect(
+      stored()
+        .pullEvents()
+        .filter((event) => event instanceof TaskAskLeftToPeople),
+    ).toEqual([]);
 
     expect(await says(threadFor(newer), 'answer')).toBe('answer');
   });

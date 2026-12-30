@@ -302,7 +302,7 @@ export class TaskQuestions {
     how: AnswerWay,
     runId: RunId,
     // Where the agent says it.
-    from: Pick<Chat, 'answerRefusal'>,
+    from: Pick<Chat, 'answerRefusal' | 'questionOf'>,
   ): Promise<AnswerWay | 'late'> {
     const agent = await this.agents.find(agentId);
 
@@ -350,7 +350,7 @@ export class TaskQuestions {
         how === 'take-over'
           ? task.takenOver(note)
           : how === 'pass-on' || isLate
-            ? task.passedToPeople(note)
+            ? task.passedToPeople(note, from.questionOf(taskId))
             : task.answeredByAgent(note);
 
       // Only now, as one that the task refuses leaves nothing.

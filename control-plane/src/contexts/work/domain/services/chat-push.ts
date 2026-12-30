@@ -22,8 +22,6 @@ export const ChatPush = {
     owner: Task | null;
     repository: Repository;
     limit: UnattendedLimit | null;
-    // Also while text from outside limits it, which `limit` then says instead.
-    onlyLooksBack: boolean;
     // Where the commit that it replaces was pushed.
     replacedFrom: PushedFrom | null;
   }): ChatRefusal | null {
@@ -47,10 +45,6 @@ export const ChatPush = {
     // After text from outside it still goes on with a pull request that its chat opened.
     if (refused && !(input.limit === 'woken-from-outside' && goesOn)) {
       return { kind: refused, branch };
-    }
-
-    if (input.onlyLooksBack) {
-      return { kind: REFUSED['only-looks-back'], branch };
     }
 
     if (owner && !held) {
