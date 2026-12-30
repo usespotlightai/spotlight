@@ -130,14 +130,20 @@ describe('scriptUrlOf', () => {
 });
 
 describe('isAppPath', () => {
-  it.each(['/w/acme/settings/members', '/'])('accepts %j', (to) => {
-    expect(isAppPath(to)).toBe(true);
-  });
+  it.each(['/w/acme/settings/members', '/', '/w/acme?q=a b'])(
+    'accepts %j',
+    (to) => {
+      expect(isAppPath(to)).toBe(true);
+    },
+  );
 
   it.each([
     'https://example.com',
     '//example.com/w',
     '/\\example.com',
+    '/\t/example.com',
+    '/\n/example.com',
+    '/\r/example.com',
     'w/acme',
     'javascript:alert(1)',
     '',

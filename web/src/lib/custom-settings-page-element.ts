@@ -64,12 +64,12 @@ export const loadCustomSettingsPageElement = (
   return loading;
 };
 
-// A path in this app that a page element may ask the app to open: on this origin, never another one.
+// A path in this app that a page element may ask the app to open: on this origin, never another one. It refuses a tab and a line break, because a browser drops them and then reads /\t/example.com as //example.com.
 export const isAppPath = (to: unknown): to is string =>
   typeof to === 'string' &&
   to.startsWith('/') &&
   !to.startsWith('//') &&
-  !to.includes('\\');
+  !/[\\\t\n\r]/.test(to);
 
 export const NAVIGATE_EVENT = 'spotlight-navigate';
 

@@ -1,4 +1,8 @@
 import type { JudgeStatusDto } from '@replays/application/dto/judge-status.dto';
+import type {
+  MoneyDto,
+  OracleReadingDto,
+} from '@replays/application/dto/replays.dto';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type {
   CalibrationBorderline,
@@ -44,6 +48,14 @@ export interface CalibrationReadingDto {
   readonly passRule: CalibrationPassRuleDto | null;
 }
 
+// The replay Spotlight starts after a calibration, of the live config handed each run's answer.
+export interface StationOracleDto extends OracleReadingDto {
+  readonly startedAt: string;
+  readonly endedAt: string | null;
+  readonly spent: MoneyDto;
+  readonly ceiling: MoneyDto;
+}
+
 export interface StationCalibrationDto {
   readonly stationId: string;
   readonly setId: string;
@@ -54,6 +66,7 @@ export interface StationCalibrationDto {
   readonly sidesRead: readonly CalibrationSide[];
   readonly reading: CalibrationReadingDto | null;
   readonly measuringReplayId: string | null;
+  readonly oracle: StationOracleDto | null;
   readonly refuses: boolean;
   readonly minSuccess: number;
   readonly maxSentBackSuccess: number;

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { AgentNewThread } from '@/components/features/agents/AgentNewThread';
 import { AgentThread } from '@/components/features/agents/AgentThread';
+import { ToChatPlace } from '@/components/features/agents/ToChatPlace';
 import { useAgentThread } from '@/hooks/useAgentThread';
 import { NEW_THREAD, STARTED_THREAD } from '@/lib/agent-view';
 import type { ChatSummaryResponseDto } from '@/lib/api';
@@ -49,6 +50,19 @@ export function AgentThreadPage({
 
 function StartedThread({ id, threads, ...props }: AgentThreadPageProps) {
   const thread = useAgentThread(props.slug, props.teamId, id, threads);
+  const { chat } = thread.open;
+
+  // Only its own page says that a chat is private.
+  if (chat && chat.scope !== 'thread') {
+    return (
+      <ToChatPlace
+        slug={props.slug}
+        teamId={props.teamId}
+        agent={props.agent}
+        chat={chat}
+      />
+    );
+  }
 
   return <AgentThread {...props} thread={thread} />;
 }

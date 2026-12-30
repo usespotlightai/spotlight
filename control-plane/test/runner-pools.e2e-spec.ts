@@ -1093,6 +1093,7 @@ describe('runner pools (e2e)', () => {
           },
         ],
         readyToRun: true,
+        platformPoolOn: false,
       });
     });
   });

@@ -164,6 +164,10 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
   }),
 }));
 
+vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
+  useCustomSettingsPages: () => ({ data: [] }),
+}));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({
     data: [
@@ -303,6 +307,16 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
     errorUpdateCount: runningFailing() ? 1 : 0,
     isFetching: runningFetching(),
     refetch: refetchRunning,
+  }),
+}));
+
+vi.mock('@/hooks/api/useStationCalibration', () => ({
+  useStationCalibration: () => ({
+    data: undefined,
+    isPending: false,
+    errorUpdateCount: 0,
+    isFetching: false,
+    refetch: vi.fn(),
   }),
 }));
 

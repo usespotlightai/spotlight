@@ -28,6 +28,7 @@ const readiness = (
     now?: Date;
     platformPoolSet?: boolean;
     platformPoolStartsDisabled?: boolean;
+    platformPoolSelfService?: boolean;
   } = {},
 ) => {
   const pools = partial<RunnerPoolRepository>({
@@ -50,6 +51,9 @@ const readiness = (
       {
         platformPoolSet: input.platformPoolSet ?? false,
         platformPoolStartsDisabled: input.platformPoolStartsDisabled ?? false,
+        platformPoolStartsAllowingSecrets: true,
+        platformPoolEgressSet: true,
+        platformPoolSelfService: input.platformPoolSelfService ?? false,
         platformEgressSet: true,
       },
     ),
@@ -57,6 +61,17 @@ const readiness = (
 };
 
 describe('RunnerReadiness', () => {
+  it.each([true, false])(
+    'passes on whether a workspace turns the platform pool on itself: %s',
+    (platformPoolSelfService) => {
+      expect(
+        readiness({
+          platformPoolSelfService,
+        }).readiness.platformPoolSelfService(),
+      ).toBe(platformPoolSelfService);
+    },
+  );
+
   it('asks the domain about the pools and hosts of the workspace', async () => {
     const {
       readiness: ready,
@@ -143,5 +158,10 @@ describe('RunnerReadiness', () => {
         platformPoolStartsDisabled: true,
       }).readiness.hasPlatformRunners(WORKSPACE),
     ).resolves.toBe(false);
+    await expect(
+      readiness({ platformPoolSet: true }).readiness.platformPoolInjectsSecrets(
+        WORKSPACE,
+      ),
+    ).resolves.toBe(true);
   });
 });

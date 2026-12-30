@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThread } from '@/components/features/agents/AgentThread';
+import { AwayFromThreadPane } from '@/components/features/agents/AwayFromThreadPane';
 import { useAgentThread } from '@/hooks/useAgentThread';
 import type { ChatSummaryResponseDto } from '@/lib/api';
 
@@ -25,6 +26,20 @@ export function AgentThreadPane({
   ...props
 }: AgentThreadPaneProps) {
   const thread = useAgentThread(props.slug, props.teamId, id, threads);
+
+  const { chat } = thread.open;
+
+  if (chat && chat.scope !== 'thread') {
+    return (
+      <AwayFromThreadPane
+        id={id}
+        slug={props.slug}
+        teamId={props.teamId}
+        agent={props.agent}
+        chat={chat}
+      />
+    );
+  }
 
   return (
     <>

@@ -1,5 +1,6 @@
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useAgentNeedsRunner } from '@/hooks/useAgentNeedsRunner';
 import { t } from '@/lib/i18n';
 import { runnersPath } from '@/lib/runner';
 import type { TeamAgent } from '@/lib/team-agent';
@@ -15,6 +16,8 @@ export function AgentHello({
   agent,
   needsHost = false,
 }: AgentHelloProps) {
+  const needsRunner = useAgentNeedsRunner(slug, agent.name);
+
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
       <AgentAvatar look={agent.look} mood={agent.mood} className="size-24" />
@@ -26,7 +29,7 @@ export function AgentHello({
         )}
         <p className="mt-2 text-muted-foreground text-sm">
           {needsHost
-            ? t('agents.agentHello.needsHost', { name: agent.name })
+            ? needsRunner
             : t('agents.agentHello.description', { name: agent.name })}
         </p>
       </div>

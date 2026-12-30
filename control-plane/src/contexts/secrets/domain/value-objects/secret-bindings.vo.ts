@@ -14,6 +14,10 @@ export class SecretBindings {
     return new SecretBindings([]);
   }
 
+  static only(binding: SecretBinding): SecretBindings {
+    return new SecretBindings([binding]);
+  }
+
   static of(
     inputs: readonly {
       host: string;

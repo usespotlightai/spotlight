@@ -5,6 +5,14 @@ import {
   type HostBecameReadyIntegrationEvent,
 } from '@shared-kernel/application/integration-events/host-became-ready.integration-event';
 import {
+  RUNNER_ACCESS_CREATED,
+  type RunnerAccessCreatedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/runner-access-created.integration-event';
+import {
+  RUNNER_POOL_CHANGED,
+  type RunnerPoolChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/runner-pool-changed.integration-event';
+import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
@@ -24,9 +32,14 @@ export const agentsSubscribers = (
   harnesses: SettleHarnesses,
   deleting: DeleteAgents,
 ): readonly DomainEventSubscriber[] => [
-  subscribing<HostBecameReadyIntegrationEvent>(
+  // A platform pool that is turned on, or added while it is on, gives the workspace runners without any host.
+  subscribing<
+    | HostBecameReadyIntegrationEvent
+    | RunnerPoolChangedIntegrationEvent
+    | RunnerAccessCreatedIntegrationEvent
+  >(
     'agents.settle-harness-of-waiting-agents',
-    [HOST_BECAME_READY],
+    [HOST_BECAME_READY, RUNNER_POOL_CHANGED, RUNNER_ACCESS_CREATED],
     (event) => harnesses.settleIn(WorkspaceId.of(event.workspaceId)),
     { callsOut: true },
   ),

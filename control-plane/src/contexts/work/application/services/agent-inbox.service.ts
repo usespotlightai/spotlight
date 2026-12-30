@@ -43,10 +43,18 @@ interface NoLonger extends Pick<AgentOfTeam, 'teamId' | 'agentId'> {
   readonly at: string;
 }
 
-const pageOf = (chat: Chat, agentId: AgentId): string =>
-  chat.scope.isMain
-    ? `agents/${agentId.value}`
-    : `agents/${agentId.value}/chats/${chat.id.value}`;
+const pageOf = ({ id, scope }: Chat, agentId: AgentId): string => {
+  const page = `agents/${agentId.value}`;
+
+  switch (scope.kind) {
+    case 'main':
+      return page;
+    case 'thread':
+      return `${page}?thread=${id.value}`;
+    case 'private':
+      return `${page}/chats/${id.value}`;
+  }
+};
 
 // What an agent puts in the inbox of its people. In a private chat, the chat is there itself.
 export class AgentInbox {

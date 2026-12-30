@@ -8,7 +8,8 @@ import { type OnboardingResponseDto, readOnboarding } from '@/lib/api';
 import { required } from '@/lib/required';
 import { setupStatusPollFor } from '@/lib/setup-status';
 
-const onboardingKeys = {
+export const onboardingKeys = {
+  all: ['onboarding'] as const,
   forTeam: (teamId?: string) => ['onboarding', teamId ?? null] as const,
 };
 
