@@ -126,12 +126,12 @@ export class AgentGoals {
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const goal = await this.own(agentId, goalId);
-      const { openTasks } = standingOf(await this.progress.of(goal.id));
+      const standing = standingOf(await this.progress.of(goal.id));
 
       await this.goals.save(
         goal.achieve(
           GoalText.of('a report', report),
-          openTasks,
+          standing,
           this.clock.now(),
         ),
       );

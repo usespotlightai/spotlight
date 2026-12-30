@@ -62,6 +62,8 @@ export interface GoalStanding {
   readonly spentDollars: number;
   // Also those that wait or are about to start.
   readonly openTasks: number;
+  // Tasks whose agents are done, but whose pull requests are still open.
+  readonly awaitingMerge: number;
 }
 
 const WHY_NOT: Readonly<Record<GoalStartRefusal, string>> = {
@@ -214,7 +216,7 @@ export class Goal extends EventRecorder {
   // Why the agent may not start a task for the goal now. Null when it may.
   startRefusal(
     line: LineId,
-    { spentDollars, openTasks }: GoalStanding,
+    { spentDollars, openTasks }: Omit<GoalStanding, 'awaitingMerge'>,
   ): GoalStartRefusal | null {
     if (!this.isActive) {
       return 'goal-not-active';
@@ -329,12 +331,25 @@ export class Goal extends EventRecorder {
     return this.changed({ wantedTerms: null }, 'terms-dismissed', by, at);
   }
 
-  achieve(report: GoalText, openTasks: number, at: Date): Goal {
+  achieve(
+    report: GoalText,
+    {
+      openTasks,
+      awaitingMerge,
+    }: Pick<GoalStanding, 'openTasks' | 'awaitingMerge'>,
+    at: Date,
+  ): Goal {
     const state = GOAL_LIFECYCLE.next('achieve', this.state);
 
     if (openTasks > 0) {
       throw new InvalidGoalTransitionError(
         `Goal still has ${openTasks} open ${openTasks === 1 ? 'task' : 'tasks'}, with any that you started a moment ago. Finish or delete ${openTasks === 1 ? 'it' : 'them'} first.`,
+      );
+    }
+
+    if (awaitingMerge > 0) {
+      throw new InvalidGoalTransitionError(
+        `Goal still has ${awaitingMerge} finished ${awaitingMerge === 1 ? 'task' : 'tasks'} whose pull request nobody merged. Ask a person to merge, and finish the goal after that.`,
       );
     }
 

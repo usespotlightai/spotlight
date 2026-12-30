@@ -54,6 +54,11 @@ const spent = (spentDollars: number, openTasks = 0) => ({
   openTasks,
 });
 
+const left = (openTasks: number, awaitingMerge = 0) => ({
+  openTasks,
+  awaitingMerge,
+});
+
 describe('Goal', () => {
   it('starts no task before a person approved it', () => {
     expect(proposed().startRefusal(API, spent(0))).toBe('goal-not-active');
@@ -126,11 +131,15 @@ describe('Goal', () => {
   });
 
   it('is not achieved while a task is open', () => {
-    expect(() => active().achieve(text('Done.'), 1, AT)).toThrow(
+    expect(() => active().achieve(text('Done.'), left(1), AT)).toThrow(
       'Goal still has 1 open task, with any that you started a moment ago. Finish or delete it first.',
     );
 
-    const goal = active().achieve(text('Done.'), 0, AT);
+    expect(() => active().achieve(text('Done.'), left(0, 2), AT)).toThrow(
+      'Goal still has 2 finished tasks whose pull request nobody merged.',
+    );
+
+    const goal = active().achieve(text('Done.'), left(0), AT);
 
     expect(goal.state).toBe('achieved');
     expect(goal.startRefusal(API, spent(0))).toBe('goal-not-active');

@@ -1,15 +1,12 @@
-import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
-import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
+import type { GoalNews } from '@work/application/services/goal-news.service';
 import type { Goal } from '@work/domain/aggregates/goal.aggregate';
 import type {
   GoalChange,
   GoalChanged,
 } from '@work/domain/events/goal-changed.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
-import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { GoalRepository } from '@work/domain/repositories/goal.repository';
 
 const TOLD: Partial<Record<GoalChange, string>> = {
@@ -31,8 +28,7 @@ const TOLD: Partial<Record<GoalChange, string>> = {
 export class FollowGoals {
   constructor(
     private readonly goals: GoalRepository,
-    private readonly chats: Pick<ChatRepository, 'find'>,
-    private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
+    private readonly news: Pick<GoalNews, 'tell'>,
   ) {}
 
   async onChanged(event: GoalChanged): Promise<void> {
@@ -45,7 +41,12 @@ export class FollowGoals {
     const goal = await this.goals.find(event.goalId);
 
     if (goal) {
-      await this.tell(goal, `${event.change}:${+event.at}`, instruction);
+      await this.news.tell(goal, {
+        kind: 'goal-decided',
+        occurrence: `${event.change}:${+event.at}`,
+        subject: goal.title.value,
+        instruction,
+      });
     }
   }
 
@@ -66,11 +67,12 @@ export class FollowGoals {
     const goal = await this.goals.ofTask(ending.task);
 
     if (goal?.isActive) {
-      await this.tell(
-        goal,
-        `task-deleted:${ending.task.value}:${+at}`,
-        `A person deleted its task ${JSON.stringify(ending.title.value)}. Do not start the same task again. Change the plan, and go on with what is left.`,
-      );
+      await this.news.tell(goal, {
+        kind: 'goal-decided',
+        occurrence: `task-deleted:${ending.task.value}:${+at}`,
+        subject: goal.title.value,
+        instruction: `A person deleted its task ${JSON.stringify(ending.title.value)}. Do not start the same task again. Change the plan, and go on with what is left.`,
+      });
     }
   }
 
@@ -78,28 +80,5 @@ export class FollowGoals {
     for (const goal of goals) {
       await this.goals.remove(goal);
     }
-  }
-
-  private async tell(
-    goal: Goal,
-    occurrence: string,
-    instruction: string,
-  ): Promise<void> {
-    await this.wakeUps.request({
-      agentId: goal.agent,
-      place: await this.placeOf(goal),
-      cause: {
-        kind: 'goal-decided',
-        key: `goal:${goal.id.value}:${occurrence}`,
-        subject: goal.title.value,
-        instruction: `Goal ${goal.id.value}: ${instruction}`,
-      },
-    });
-  }
-
-  private async placeOf(goal: Goal): Promise<WakeUpPlaceView> {
-    const chat = await this.chats.find(goal.chatId);
-
-    return (chat && placeOfTasksFrom(chat)) ?? { kind: 'main' };
   }
 }

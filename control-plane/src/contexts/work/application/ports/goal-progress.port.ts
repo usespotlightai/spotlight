@@ -60,6 +60,10 @@ export const standingOf = ({
 }: GoalProgress): GoalStanding => ({
   spentDollars,
   openTasks: tasks.filter((each) => each.finishedAt === null).length + starting,
+  awaitingMerge: tasks.filter(
+    (each) =>
+      goalTaskState(each) === 'finished' && each.openPullRequests.length > 0,
+  ).length,
 });
 
 export interface GoalProgressPort {

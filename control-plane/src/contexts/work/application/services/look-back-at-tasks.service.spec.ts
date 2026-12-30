@@ -6,6 +6,8 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { GoalNews } from '@work/application/services/goal-news.service';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -14,6 +16,8 @@ import {
   START,
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
+import type { Goal } from '@work/domain/aggregates/goal.aggregate';
+import { approvedGoal } from '@work/domain/aggregates/goals.fake-spec';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
@@ -39,6 +43,7 @@ const finished = async (
     LINE.completed.id,
     START,
   ),
+  goal: Goal | null = null,
 ) => {
   const request = vi.fn<WakeUpsPort['request']>(async () => 'waiting');
   const id = TaskId.of('task_1');
@@ -47,6 +52,7 @@ const finished = async (
     title: TaskTitle.of('Remove the old login'),
     stationId: LINE.completed.id,
     follower: null,
+    goal: goal?.id ?? null,
     callsForALookBack: () => true,
     finishedAt: START,
     ...over,
@@ -58,6 +64,8 @@ const finished = async (
     agentsOf(agents),
     { request },
     { mainOf: async () => null, save: async () => {} },
+    { find: async () => goal },
+    new GoalNews({ find: async () => null }, { request }),
     AT_ONCE,
     CLOCK,
   ).onFinishedOrMerged(event);
@@ -89,6 +97,8 @@ const refused = async (
         main = chat;
       },
     },
+    { find: async () => null },
+    { tell: async () => {} },
     AT_ONCE,
     CLOCK,
   );
@@ -135,6 +145,24 @@ describe('LookBackAtTasks', () => {
       },
     });
     expect(asked.cause.instruction).toContain('open-tasks --task task_1');
+  });
+
+  it('wakes the agent of an active goal to go on with it, in a run that may do more', async () => {
+    const [asked] = await finished({}, undefined, undefined, approvedGoal());
+
+    expect(asked).toMatchObject({
+      agentId: JUNO,
+      cause: { kind: 'task-ended', subject: 'Remove the old login' },
+    });
+    expect(asked.cause.instruction).toContain('completed and merged');
+
+    const [looked] = await finished(
+      {},
+      undefined,
+      undefined,
+      approvedGoal().stop(UserId.of('user_1'), START),
+    );
+    expect(looked.cause.kind).toBe('team-task-ended');
   });
 
   it('wakes the agent that follows the task instead', async () => {

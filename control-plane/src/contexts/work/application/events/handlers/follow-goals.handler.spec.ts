@@ -3,6 +3,7 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { FollowGoals } from '@work/application/events/handlers/follow-goals.handler';
+import { GoalNews } from '@work/application/services/goal-news.service';
 import {
   LINE,
   PEOPLE,
@@ -33,8 +34,10 @@ const following = (goal: Goal) => {
         find: async () => goal,
         ofTask: async () => goal,
       }),
-      partial<ChatRepository>({ find: async () => null }),
-      partial<WakeUpsPort>({ request }),
+      new GoalNews(
+        partial<ChatRepository>({ find: async () => null }),
+        partial<WakeUpsPort>({ request }),
+      ),
     ),
   };
 };
@@ -79,7 +82,11 @@ describe('FollowGoals', () => {
   });
 
   it('does not wake the agent for what it did itself', async () => {
-    const goal = approvedGoal().achieve(GOAL_TERMS.doneWhen, 0, START);
+    const goal = approvedGoal().achieve(
+      GOAL_TERMS.doneWhen,
+      { openTasks: 0, awaitingMerge: 0 },
+      START,
+    );
     const { follow, request } = following(goal);
 
     await follow.onChanged(changeIn(goal));

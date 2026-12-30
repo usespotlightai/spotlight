@@ -861,6 +861,7 @@ import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { GoalNews } from '@work/application/services/goal-news.service';
 import { GoalViews } from '@work/application/services/goal-views.service';
 import { HappeningOrigins } from '@work/application/services/happening-origins.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
@@ -1648,12 +1649,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: FollowGoals,
-    inject: [GOAL_REPOSITORY, CHAT_REPOSITORY, WAKE_UPS],
-    useFactory: (
-      goals: GoalRepository,
-      chats: ChatRepository,
-      wakeUps: WakeUpsPort,
-    ) => new FollowGoals(goals, chats, wakeUps),
+    inject: [GOAL_REPOSITORY, GoalNews],
+    useFactory: (goals: GoalRepository, news: GoalNews) =>
+      new FollowGoals(goals, news),
+  },
+  {
+    provide: GoalNews,
+    inject: [CHAT_REPOSITORY, WAKE_UPS],
+    useFactory: (chats: ChatRepository, wakeUps: WakeUpsPort) =>
+      new GoalNews(chats, wakeUps),
   },
   DrizzleArtifactRepository,
   { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },
@@ -3053,6 +3057,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       AGENTS,
       WAKE_UPS,
       CHAT_REPOSITORY,
+      GOAL_REPOSITORY,
+      GoalNews,
       TRANSACTION,
       CLOCK,
     ],
@@ -3062,6 +3068,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       agents: AgentsPort,
       wakeUps: WakeUpsPort,
       chats: ChatRepository,
+      goals: GoalRepository,
+      news: GoalNews,
       transaction: TransactionPort,
       clock: ClockPort,
     ) =>
@@ -3071,6 +3079,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         agents,
         wakeUps,
         chats,
+        goals,
+        news,
         transaction,
         clock,
       ),
