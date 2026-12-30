@@ -3,10 +3,12 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ChatThread } from '@/components/features/agent/ChatThread';
+import { AgentConversation } from '@/components/features/agents/AgentConversation';
+import type { RunJournals } from '@/hooks/api/useRunJournals';
 import type { ChatMessageResponseDto } from '@/lib/api';
 import type { Chat } from '@/lib/chat';
 import type { JournalledRun, RunJournal } from '@/lib/inbox';
+import type { TeamAgent } from '@/lib/team-agent';
 import { partial } from '@/test/partial';
 
 vi.mock('@/hooks/useJournalSight', () => ({
@@ -17,10 +19,25 @@ vi.mock('@/hooks/api/useHold', () => ({
   useResumeLine: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock('@/hooks/useAgentNeedsRunner', () => ({
+  useAgentNeedsRunner: () => '',
+}));
+
+const juno: TeamAgent = {
+  id: 'juno',
+  name: 'Juno',
+  role: '',
+  look: { shape: 'flower', color: 'amber' },
+  mood: 'idle',
+  doing: null,
+};
+
 const chat = (over: Partial<Chat> = {}) =>
   partial<Chat>({
     id: 'chat_1',
     title: 'Plan the retries',
+    scope: 'private',
+    agentId: 'juno',
     harness: 'claude-code',
     model: null,
     effort: null,
@@ -81,12 +98,20 @@ const thread = (
 ) => (
   <QueryClientProvider client={new QueryClient()}>
     <MemoryRouter>
-      <ChatThread
+      <AgentConversation
         slug="acme"
         teamId="team_1"
+        agent={juno}
         chat={chat(over)}
-        journals={journals}
-        runs={runs}
+        journal={partial<RunJournals>({
+          data: journals,
+          isFetching: false,
+          isPending: false,
+          errorUpdateCount: 0,
+          someLost: false,
+          demand: { runs, want: () => {} },
+        })}
+        artifacts={[]}
         footer={null}
       />
     </MemoryRouter>
@@ -122,7 +147,7 @@ const openedPullRequest = (state: 'held' | 'line'): Partial<Chat> => ({
   ],
 });
 
-describe('ChatThread', () => {
+describe('AgentConversation', () => {
   it('reserves a loading row for a run whose journal has not loaded', () => {
     render(thread([], [run({})]));
 

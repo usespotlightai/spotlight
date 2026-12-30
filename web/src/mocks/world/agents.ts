@@ -48,10 +48,16 @@ const WORKSPACE_AGENTS: readonly TeamAgentResponseDto[] = [
   }),
 ];
 
-// Teams have no agent, as before agents existed, until a story adds some.
-export const agentStore = perWorld((): { agents: TeamAgentResponseDto[] } => ({
-  agents: [],
-}));
+const SEEDED_AGENTS = WORKSPACE_AGENTS.filter(({ id }) =>
+  ['juno', 'nova'].includes(id),
+);
+
+// Every chat is with an agent, so each team has one. A story can add more, or take them away.
+export const agentStore = perWorld(
+  (kind): { agents: TeamAgentResponseDto[] } => ({
+    agents: kind === 'empty' ? [] : SEEDED_AGENTS.map((each) => ({ ...each })),
+  }),
+);
 
 export const withAgents = (
   agents: readonly TeamAgentResponseDto[] = WORKSPACE_AGENTS,

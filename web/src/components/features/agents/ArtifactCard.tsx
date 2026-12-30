@@ -10,6 +10,8 @@ type ArtifactCardProps = {
   artifact: ArtifactResponseDto;
   // The version its message published. Without it, the latest.
   version?: number;
+  // The page whose panel opens it. Without one, the page it is on.
+  pageAt?: string;
   // The thread it is shown in, if any.
   threadId?: string;
 };
@@ -17,11 +19,13 @@ type ArtifactCardProps = {
 export function ArtifactCard({
   artifact,
   version,
+  pageAt,
   threadId,
 }: ArtifactCardProps) {
   return (
     <TrailLink
       to={{
+        pathname: pageAt,
         search: panelSearch({ thread: threadId, artifact: artifact.id }),
       }}
       className="flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm shadow-xs outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"

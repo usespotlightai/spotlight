@@ -141,6 +141,7 @@ const teamAgent = (name: string, teamId = TEAM): TeamAgent => ({
 
 const startedChat = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WORKSPACE,
     teamId: TEAM,
@@ -275,10 +276,7 @@ const channels = ({
       ],
     }),
     HarnessId.of('claude-code'),
-    dispatch,
     { notify } satisfies ChannelNoticesPort,
-    clock,
-    ids,
     partial<LoggerPort>({ info: vi.fn(), warn }),
     new AgentThreads(
       known,
@@ -314,39 +312,28 @@ const refusalOf = (refusals: readonly ChannelAnswer[]) =>
   firstOf(refusals)?.body ?? null;
 
 describe('ChannelChats', () => {
-  it('starts a chat for the person on the team, with the repositories of its lines', async () => {
-    const { service, added } = channels();
+  it.each([
+    ['a question', mentioned('Why do retries fail?')],
+    ['a word on another harness', mentioned('Why?', { harness: 'codex' })],
+    ['nothing said', mentioned('')],
+  ])(
+    'starts no chat on a team without an agent, and says so, for %s',
+    async (_, happened) => {
+      const { service, added } = channels();
 
-    expect(
-      await service.reached(
-        WORKSPACE,
-        TEAM,
-        mentioned('Why do retries fail?'),
-        [],
-      ),
-    ).toEqual([]);
-
-    const chat = firstOf(added);
-    expect(chat?.startedBy).toEqual(ADA);
-    expect(chat?.teamId).toEqual(TEAM);
-    expect(chat?.harness).toEqual(HarnessId.of('claude-code'));
-    expect(chat?.repositories).toEqual([Repository.of('acme/api')]);
-    expect(chat?.marks).toEqual(MARKS);
-    expect(chat?.messages[0]?.body.value).toBe('Why do retries fail?');
-  });
-
-  it('starts it on the harness the integration names', async () => {
-    const { service, added } = channels();
-
-    await service.reached(
-      WORKSPACE,
-      TEAM,
-      mentioned('Why?', { harness: 'codex' }),
-      [],
-    );
-
-    expect(added[0]?.harness).toEqual(HarnessId.of('codex'));
-  });
+      expect(
+        await service.reached(WORKSPACE, TEAM, happened, []),
+      ).toMatchObject([
+        {
+          event: 'chat.refused',
+          body: ChannelReplies.noAgent,
+          marks: MARKS,
+          agent: null,
+        },
+      ]);
+      expect(added).toEqual([]);
+    },
+  );
 
   it('refuses a person who is not a member, or not on the team', async () => {
     expect(
@@ -369,46 +356,6 @@ describe('ChannelChats', () => {
         ),
       ),
     ).toBe(ChannelReplies.notInTeam);
-  });
-
-  it('refuses a mention with nothing said, or a harness Spotlight does not know', async () => {
-    const { service, added } = channels();
-
-    expect(
-      refusalOf(await service.reached(WORKSPACE, TEAM, mentioned(''), [])),
-    ).toBe(ChannelReplies.nothingSaid);
-    expect(
-      refusalOf(
-        await service.reached(
-          WORKSPACE,
-          TEAM,
-          mentioned('Why?', { harness: 'gemini' }),
-          [],
-        ),
-      ),
-    ).toBe(ChannelReplies.unknownHarness('gemini'));
-    expect(added).toEqual([]);
-  });
-
-  it('starts a chat when the lines run in different images and one works in every repository', async () => {
-    const { service, added } = channels({ images: ['node:22', 'python:3'] });
-
-    expect(
-      await service.reached(WORKSPACE, TEAM, mentioned('Why?'), []),
-    ).toEqual([]);
-    expect(added).toHaveLength(1);
-  });
-
-  it('refuses a team whose lines run in different images and none works in every repository', async () => {
-    const { service, added } = channels({
-      images: ['node:22', 'python:3'],
-      repositories: ['acme/api', 'acme/web'],
-    });
-
-    expect(
-      refusalOf(await service.reached(WORKSPACE, TEAM, mentioned('Why?'), [])),
-    ).toBe(ChannelReplies.mixedImages);
-    expect(added).toEqual([]);
   });
 
   it('refuses a person who is not a member in the thread of a chat', async () => {
@@ -771,6 +718,22 @@ describe('ChannelChats', () => {
           '> Bea: retries fail\n> since noon',
         ].join('\n\n'),
       ]);
+    });
+
+    it('refuses a harness that Spotlight does not know', async () => {
+      const { service, added } = channels({ agents: [JUNO] });
+
+      expect(
+        refusalOf(
+          await service.reached(
+            WORKSPACE,
+            TEAM,
+            mentioned('Why?', { harness: 'gemini' }),
+            [],
+          ),
+        ),
+      ).toBe(ChannelReplies.unknownHarness('gemini'));
+      expect(added).toEqual([]);
     });
 
     it('refuses a mention with nothing said, whatever is written there', async () => {

@@ -1,4 +1,5 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   AttachmentHolder,
@@ -104,7 +105,7 @@ describe('ReadAttachmentHandler', () => {
       kind: 'chat',
       ownership: {
         startedBy: UserId.of('user_1'),
-        scope: ChatScope.private(),
+        scope: ChatScope.private(AgentId.of('agent_juno')),
       },
       teamId: 'team_1',
     } as const;

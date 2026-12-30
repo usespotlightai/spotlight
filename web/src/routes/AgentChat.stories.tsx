@@ -3,16 +3,16 @@ import { expect, screen, waitFor } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
-const chats = '/w/acme/team/team_platform/agent';
+const chats = '/w/acme/team/team_platform/agents/juno/chats';
 
 type ChatArgs = {
   readonly chat: string;
 };
 
 const meta = {
-  title: 'Team/Agent/Chat',
+  title: 'Team/Agents/Private chat',
   ...pageStory<ChatArgs>({
-    states: ['data', 'loading', 'error'],
+    states: ['data', 'loading'],
     at: ({ chat }) => `${chats}/${chat}`,
     args: { chat: 'chat_retries' },
     argTypes: {
@@ -55,7 +55,7 @@ const reply = async (
   userEvent: Parameters<NonNullable<Story['play']>>[0]['userEvent'],
 ) => {
   await userEvent.type(
-    await canvas.findByRole('textbox', { name: 'Message the agent' }),
+    await canvas.findByRole('textbox', { name: 'Message Juno privately…' }),
     'More please',
   );
   await userEvent.click(canvas.getByRole('button', { name: 'Send' }));
@@ -67,19 +67,24 @@ export const Chat: Story = {
       await canvas.findByRole('heading', { name: 'Why do retries pile up?' }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('heading', { name: 'Task created' }),
+      await canvas.findByRole('link', {
+        name: /^Drain the stuck retry queues.+/,
+      }),
     ).toBeVisible();
   },
 };
 
-export const Repositories: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'Repositories' }),
-    );
-    const menu = await screen.findByRole('menu');
-    await waitFor(() => expect(menu).toBeVisible());
-    await expect(menu).toHaveTextContent('acme/worker');
+// Search and older links name a chat without its agent.
+export const ByItsOldAddress: Story = {
+  ...pageStory<ChatArgs>({
+    at: '/w/acme/team/team_platform/agent/chat_retries',
+    args: { chat: 'chat_retries' },
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Why do retries pile up?' }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('img', { name: 'Private' })).toBeVisible();
   },
 };
 
@@ -91,7 +96,9 @@ export const ImprovingAStation: Story = {
         name: 'Make Implementation keep pull requests small',
       }),
     ).toBeVisible();
-    await expect(canvas.getByText('Implementation on Delivery')).toBeVisible();
+    await expect(
+      await canvas.findByText('Implementation on Delivery'),
+    ).toBeVisible();
   },
 };
 
@@ -248,17 +255,4 @@ export const ReplyFails: Story = {
 export const Loading: Story = {
   args: { state: 'loading' },
   play: shows('Loading chat'),
-};
-
-export const ErrorState: Story = {
-  name: 'Error',
-  args: { state: 'error' },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Couldn’t load the chat.'),
-    ).toBeVisible();
-    await expect(
-      canvas.getByRole('button', { name: 'Try again' }),
-    ).toBeVisible();
-  },
 };

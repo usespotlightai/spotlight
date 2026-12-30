@@ -1,5 +1,6 @@
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -21,6 +22,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
@@ -81,6 +83,7 @@ const SECOND = MessagePosition.of(1);
 
 const started = (body = 'Plan how retries back off.\nThen split it up.') =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -94,6 +97,7 @@ const started = (body = 'Plan how retries back off.\nThen split it up.') =>
 
 const targetingStation = (stationTeam: TeamId) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -178,6 +182,7 @@ describe('Chat', () => {
       });
     const starting = (repositories: readonly string[]) =>
       Chat.start({
+        agent: AgentId.of('agent_juno'),
         lines: [
           lineIn('web', 'acme/web', 'node:22'),
           lineIn('api', 'acme/api', 'python:3.13'),
@@ -233,6 +238,7 @@ describe('Chat', () => {
       });
     const starting = (repositories: readonly string[]) =>
       Chat.start({
+        agent: AgentId.of('agent_juno'),
         lines: [
           lineIn('web', 'acme/web', 'pando-eu'),
           lineIn('api', 'acme/api', null),
@@ -259,6 +265,7 @@ describe('Chat', () => {
     const thread = Mark.of('slack.thread', 'C1:1700.1');
     const channel = Mark.of('slack.channel', 'C1');
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -295,6 +302,7 @@ describe('Chat', () => {
     const thread = Mark.of('slack.thread', 'C1:1700.1');
     const channel = Mark.of('slack.channel', 'C1');
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -363,6 +371,7 @@ describe('Chat', () => {
 
   it('names an attachment where nothing was typed', () => {
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -390,6 +399,7 @@ describe('Chat', () => {
     const traces = [retries, retries];
 
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -660,8 +670,8 @@ describe('Chat', () => {
     ).toHaveLength(0);
   });
 
-  it('answers with the model and effort the person picks, keeping the harness, and keeps them when nothing is picked', () => {
-    const picked = started().addMessage({
+  it('answers, in a chat from before every chat had an agent, with the model and effort the person picks, keeping the harness, and keeps them when nothing is picked', () => {
+    const picked = withoutAgent(started()).addMessage({
       by: LEON,
       body: ChatMessageBody.of('Think harder.'),
       model: HarnessModel.of('opus'),
@@ -934,6 +944,7 @@ describe('Chat', () => {
       size: 1024,
     });
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),

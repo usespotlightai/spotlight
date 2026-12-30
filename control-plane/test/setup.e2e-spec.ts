@@ -182,9 +182,13 @@ describe('the open setup lists of a team', () => {
 describe('the inbox item of a setup list', () => {
   const inbox = (state: 'open' | 'resolved' = 'open') =>
     new ListInboxHandler(
-      new DrizzleInboxReader(db, new DrizzlePersonReader(db), {
-        progressOf: async () => [],
-      }),
+      new DrizzleInboxReader(
+        db,
+        new DrizzlePersonReader(new DrizzleContext(db)),
+        {
+          progressOf: async () => [],
+        },
+      ),
       new WorkAccess(
         access(db),
         new WorkspaceReader(

@@ -27,6 +27,7 @@ import {
   fileNamed,
   PUBLISHED_AT,
 } from '@work/domain/aggregates/artifact.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ArtifactRepository } from '@work/domain/repositories/artifact.repository';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -68,12 +69,12 @@ const threadChat = () =>
     newId: () => 'chat_1',
   });
 
-const privateChat = (agent: AgentId | null = AGENT) =>
+const privateChat = () =>
   Chat.start({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     startedBy: ADA,
-    agent,
+    agent: AGENT,
     harness: HarnessId.of('claude-code'),
     body: ChatMessageBody.of('Hello'),
     lines: [],
@@ -218,7 +219,7 @@ describe('PublishArtifactHandler', () => {
 
   it.each([
     ['a run outside a chat', { inChat: false }],
-    ['a chat without an agent', { chat: privateChat(null) }],
+    ['a chat without an agent', { chat: withoutAgent(privateChat()) }],
     ['a chat that was deleted', { chat: null }],
     [
       'a run that an outside event started',

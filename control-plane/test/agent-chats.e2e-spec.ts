@@ -25,6 +25,7 @@ import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
@@ -145,7 +146,7 @@ const answered = (chat: Chat, at = LATER) =>
     endedAt: at,
   }).chat;
 
-const privateChat = (agent: AgentId | null, startedBy = ADA) =>
+const privateChat = (agent: AgentId, startedBy = ADA) =>
   Chat.start({
     workspaceId: WORKSPACE,
     teamId: TEAM,
@@ -350,7 +351,7 @@ describe('the chats of an agent', () => {
     const other = AgentId.of(randomUUID());
     const [mine, unnamed, others] = [
       privateChat(agent, person),
-      privateChat(null, person),
+      withoutAgent(privateChat(agent, person)),
       privateChat(other, person),
     ];
     for (const each of [mine, unnamed, others]) {
@@ -389,7 +390,7 @@ describe('the chats of an agent', () => {
     expect(await chats.idsOfAgent(agent.id)).toHaveLength(1);
   });
 
-  it('deletes the chat of the team with the agent, and leaves private chats to their person', async () => {
+  it('deletes every chat of an agent with it, private ones too', async () => {
     const agent = AgentId.of(randomUUID());
     const shared = main(agent);
     const own = privateChat(agent);
@@ -399,7 +400,7 @@ describe('the chats of an agent', () => {
     await agentChats().letGo(agent);
 
     expect(await chats.find(shared.id)).toBeNull();
-    expect((await chats.find(own.id))?.scope.agent).toBeNull();
+    expect(await chats.find(own.id)).toBeNull();
   });
 
   it('keeps that text from outside led to a task that ended', async () => {

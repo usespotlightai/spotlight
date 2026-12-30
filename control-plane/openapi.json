@@ -16951,19 +16951,19 @@
             }
           },
           "400": {
-            "description": "A model or effort that is not text"
+            "description": "No agent, or a model or effort that is not text"
           },
           "401": {
             "description": "No valid session"
           },
           "404": {
-            "description": "No such team for this caller"
+            "description": "No such team or agent for this caller"
           },
           "422": {
             "description": "An unknown harness, model, effort or repository"
           }
         },
-        "summary": "Start planning with the team’s agent",
+        "summary": "Start a private chat with an agent of the team",
         "tags": [
           "chats"
         ]
@@ -19451,6 +19451,7 @@
         ]
       },
       "delete": {
+        "description": "Also deletes its team chat, everyone’s private chats with it, and its goals, notebook and artifacts. You can’t undo this.",
         "operationId": "deleteTeamAgent",
         "parameters": [
           {
@@ -41010,6 +41011,12 @@
             "type": "string",
             "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84"
           },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "example": "5b0d7c1e-3a92-4f6d-8e47-0c9a1b2d3e4f",
+            "description": "The agent the chat is with. Null only for one from before every chat had an agent"
+          },
           "title": {
             "type": "string",
             "example": "Why does the queue stall?"
@@ -41082,6 +41089,7 @@
           "kind",
           "id",
           "teamId",
+          "agentId",
           "title",
           "progress",
           "waiting",
@@ -43162,7 +43170,7 @@
           "agentId": {
             "type": "string",
             "nullable": true,
-            "description": "The agent that published it. Null once that agent is deleted"
+            "description": "The agent that published it. Null only for an older artifact whose agent was deleted"
           },
           "sharedWithTeam": {
             "type": "boolean",
@@ -45843,7 +45851,7 @@
           },
           "agentId": {
             "type": "string",
-            "description": "The named agent to talk to. It sets the harness, the model and the effort"
+            "description": "The agent to talk to. It sets the harness, the model and the effort"
           },
           "timeZone": {
             "type": "string",
@@ -45853,7 +45861,8 @@
         },
         "required": [
           "harness",
-          "body"
+          "body",
+          "agentId"
         ]
       },
       "ChatTraceResponseDto": {

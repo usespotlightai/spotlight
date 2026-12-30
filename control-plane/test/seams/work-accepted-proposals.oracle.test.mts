@@ -31,6 +31,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   LINE,
@@ -562,20 +563,22 @@ const opened = (
     case 'a private chat with juno':
     case "a private chat with the team's unnamed agent":
     // A chat with juno that has nothing to do with it.
-    case 'the run of a task':
-      return Chat.start({
+    case 'the run of a task': {
+      const started = Chat.start({
         ...TEAMS,
         startedBy: PEOPLE.maya,
-        agent:
-          place === "a private chat with the team's unnamed agent"
-            ? null
-            : JUNO,
+        agent: JUNO,
         harness: HarnessId.of('claude-code'),
         body: ChatMessageBody.of('Plan the login.'),
         lines: [],
         now: START,
         newId: () => 'chat_1',
       });
+
+      return place === "a private chat with the team's unnamed agent"
+        ? withoutAgent(started)
+        : started;
+    }
   }
 };
 

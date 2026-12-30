@@ -14,7 +14,11 @@ describe('QuestionPlaces', () => {
     ['in a main chat', { scope: ChatScope.main(JUNO) }, true],
     ['in a thread of the team', { scope: ChatScope.thread(JUNO) }, true],
     ['in private with an agent', { scope: ChatScope.private(JUNO) }, false],
-    ['in private with no agent', { scope: ChatScope.private() }, false],
+    [
+      'in private with no agent',
+      { scope: ChatScope.rehydrate('private', null) },
+      false,
+    ],
     ['in a chat that is gone', null, false],
   ])(
     'says whether a question gets a thread when its task was planned %s, and none that the agent took over',

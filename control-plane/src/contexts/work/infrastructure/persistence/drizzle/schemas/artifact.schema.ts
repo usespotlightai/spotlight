@@ -16,7 +16,7 @@ export const artifact = pgTable(
     teamId: text('team_id').notNull(),
     // No foreign key: a team artifact outlives the private chat it came from.
     chatId: text('chat_id').notNull(),
-    // Null once the agent is deleted and the artifact stays with its person.
+    // Null only for one whose agent was deleted while private chats still outlived their agent.
     agentId: text('agent_id'),
     title: text('title').notNull(),
     // The one person who can open it. Null when its team can.

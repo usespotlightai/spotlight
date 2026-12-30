@@ -32,6 +32,7 @@ import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import { RunTraces } from '@work/application/services/run-traces.service';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
@@ -281,7 +282,7 @@ const proposedIn = (chat: Chat) => {
   };
 };
 
-const privateChat = (agent: AgentId | null) =>
+const privateChat = (agent: AgentId) =>
   Chat.start({
     workspaceId: line.workspaceId,
     teamId: line.teamId,
@@ -444,7 +445,7 @@ describe('a task that an agent proposed and a person accepted', () => {
   });
 
   it('cannot limit an agent where none follows the task', async () => {
-    const task = await acceptedIn(privateChat(null));
+    const task = await acceptedIn(withoutAgent(privateChat(JUNO)));
 
     await expect(
       database.db
@@ -476,7 +477,9 @@ describe('a task that an agent proposed and a person accepted', () => {
     expect(refused.waitsOnAQuestion).toBe(true);
 
     committed.length = 0;
-    const nobodys = await asks(await acceptedIn(privateChat(null)));
+    const nobodys = await asks(
+      await acceptedIn(withoutAgent(privateChat(JUNO))),
+    );
 
     expect(nobodys.follower).toBeNull();
     expect(nobodys.firstResponder).toBeNull();

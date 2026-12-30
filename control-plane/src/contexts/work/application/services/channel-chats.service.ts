@@ -1,8 +1,6 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -27,12 +25,9 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChannelReplies } from '@work/application/rendering/channel-replies';
 import type { AgentThreads } from '@work/application/services/agent-threads.service';
 import type { ContinueChat } from '@work/application/services/continue-chat.service';
-import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
-import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { EmptyChatMessageError } from '@work/domain/exceptions/empty-chat-message.error';
-import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
-import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownChatHarnessError } from '@work/domain/exceptions/unknown-chat-harness.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -78,10 +73,7 @@ export class ChannelChats {
     private readonly access: Pick<WorkAccess, 'seesTeam' | 'opensChat'>,
     private readonly launch: HarnessLaunchPort,
     private readonly defaultHarness: HarnessId,
-    private readonly dispatch: ChatDispatching,
     private readonly notices: ChannelNoticesPort,
-    private readonly clock: ClockPort,
-    private readonly ids: IdGeneratorPort,
     private readonly logger: LoggerPort,
     private readonly threads: AgentThreads,
     private readonly continues: ContinueChat,
@@ -181,16 +173,7 @@ export class ChannelChats {
       return [];
     }
 
-    const answer = await this.started(
-      workspaceId,
-      teamId,
-      speaker,
-      said,
-      happened,
-      attachments,
-    );
-
-    return answer ? [answer] : [];
+    return [await this.withoutAgent(workspaceId, teamId, speaker, happened)];
   }
 
   // A comment on GitHub that mentions Spotlight. It says nothing to an account that is no member of the workspace.
@@ -583,77 +566,34 @@ export class ChannelChats {
     );
   }
 
-  private async started(
+  // Every chat needs an agent, so a team without one gets no chat.
+  private async withoutAgent(
     workspaceId: WorkspaceId,
     teamId: TeamId,
     speaker: UserId | null,
-    said: string,
     happened: Reached,
-    attachments: readonly Attachment[],
-  ): Promise<ChannelAnswer | null> {
-    const refused = (body: string): ChannelAnswer => ({
+  ): Promise<ChannelAnswer> {
+    return {
       workspaceId,
       teamId,
       happened,
       marks: happened.chat.marks,
       event: 'chat.refused',
-      body,
+      body: await this.reasonWithoutAgent(teamId, speaker),
       agent: null,
-    });
+    };
+  }
 
+  private async reasonWithoutAgent(
+    teamId: TeamId,
+    speaker: UserId | null,
+  ): Promise<string> {
     if (!speaker) {
-      return refused(ChannelReplies.unknownPerson);
+      return ChannelReplies.unknownPerson;
     }
 
-    if (!(await this.access.seesTeam(teamId, speaker))) {
-      return refused(ChannelReplies.notInTeam);
-    }
-
-    try {
-      const body = ChatMessageBody.fromInput(said, attachments);
-      const harness = this.catalogue().chosen(
-        happened.chat.harness ?? this.defaultHarness.value,
-      );
-      const lines = await this.lines.ofTeam(teamId);
-      const chat = Chat.start({
-        workspaceId,
-        teamId,
-        startedBy: speaker,
-        harness,
-        repositories: lines.flatMap((line) => line.repositories.all),
-        lines,
-        body,
-        attachments,
-        marks: happened.chat.marks,
-        now: this.clock.now(),
-        newId: () => this.ids.generate(),
-      });
-
-      await this.chats.add(await this.dispatch.takenUp(chat));
-
-      return null;
-    } catch (error) {
-      if (error instanceof EmptyChatMessageError) {
-        return refused(ChannelReplies.nothingSaid);
-      }
-
-      if (error instanceof MixedRunnerImagesError) {
-        return refused(ChannelReplies.mixedImages);
-      }
-
-      if (error instanceof MixedWorkingCopyStoresError) {
-        return refused(ChannelReplies.mixedWorkingCopyStores);
-      }
-
-      if (error instanceof UnknownChatHarnessError) {
-        return refused(
-          ChannelReplies.unknownHarness(
-            happened.chat.harness ?? this.defaultHarness.value,
-          ),
-        );
-      }
-
-      throw error;
-    }
+    return (await this.access.seesTeam(teamId, speaker))
+      ? ChannelReplies.noAgent
+      : ChannelReplies.notInTeam;
   }
 }
