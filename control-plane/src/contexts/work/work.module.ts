@@ -1,4 +1,5 @@
 import { AgentsModule } from '@agents/agents.module';
+import { QUESTION_RUNS } from '@agents/application/ports/question-runs.port';
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
@@ -47,6 +48,7 @@ import { WORK_STARTUP } from '@work/work.startup';
 import { WORK_CONTROLLERS, WORK_PROVIDERS } from '@work/work.wiring';
 
 const BINDINGS = contextBindings([
+  QUESTION_RUNS,
   STATION_DELETION_GUARD,
   KEPT_WORKING_COPY_STORES,
   WORKING_COPY_ACCESS,

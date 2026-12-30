@@ -1,4 +1,5 @@
 import type { AgentCeiling } from '@agents/application/services/agent-ceiling.service';
+import type { LateQuestions } from '@agents/application/services/late-questions.service';
 import type { RunCharges } from '@agents/application/services/run-charges.service';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
@@ -19,7 +20,7 @@ const LAPSES_AFTER_MS = 2 * HOUR_MS;
 
 const AT_ONCE = 100;
 
-/** Ends what nobody else ends: wake-ups without a run, reservations without a price, ceilings of past months, and a rest without a reason. */
+/** Ends what nobody else ends: wake-ups without a run, reservations without a price, ceilings of past months, a rest without a reason, and late answers. */
 export class AgentsUpkeep implements PendingJobsPort {
   readonly name = 'Upkeep of agents';
 
@@ -32,6 +33,7 @@ export class AgentsUpkeep implements PendingJobsPort {
     private readonly charges: RunCharges,
     private readonly runs: RunFactsPort,
     private readonly clock: ClockPort,
+    private readonly questions: LateQuestions,
   ) {}
 
   async processDue(): Promise<void> {
@@ -46,6 +48,7 @@ export class AgentsUpkeep implements PendingJobsPort {
     await this.settle(now);
     await this.turnMonth(now);
     await this.endStaleRests(now);
+    await this.questions.giveUp(now);
   }
 
   private async lapse(now: Date): Promise<void> {

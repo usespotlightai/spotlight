@@ -170,6 +170,10 @@ export type ChatMoment =
       readonly key: string;
       readonly at: string;
       readonly subject: string;
+      /** For how many things it woke up. */
+      readonly count: number;
+      /** Spotlight ended it, because it did not answer in time. */
+      readonly tookTooLong: boolean;
     }
   | {
       readonly kind: 'checked';
@@ -213,11 +217,11 @@ const SAID_ELSEWHERE: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
 
 const wokenMoment = (
   { position, at, takenUpBy }: ChatMessage,
-  { causes, quiet }: ChatWakeUp,
+  { causes, quiet, tookTooLong }: ChatWakeUp,
 ): ChatMoment | null => {
   const key = `message:${position}`;
 
-  if (quiet !== null) {
+  if (quiet !== null && !tookTooLong) {
     const subject = causes.map((cause) => cause.subject).join(', ');
 
     return {
@@ -236,6 +240,8 @@ const wokenMoment = (
         key,
         at,
         subject: told.map((cause) => cause.subject).join(', '),
+        count: told.length,
+        tookTooLong,
       }
     : null;
 };

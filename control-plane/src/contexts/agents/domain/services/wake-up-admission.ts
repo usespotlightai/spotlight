@@ -5,23 +5,76 @@ import type {
 import type { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
+import {
+  OTHER_LANE,
+  QUESTION_LANES,
+  type WakeUpLane,
+} from '@agents/domain/value-objects/wake-up-lane';
 import type { WakeUpRefusal } from '@agents/domain/value-objects/wake-up-state';
-import { firstOf } from '@shared-kernel/domain/item-at';
+
+export interface NextWakeUp {
+  readonly wakeUp: WakeUp;
+  readonly lane: WakeUpLane;
+}
+
+const rankOf = (wakeUp: WakeUp): number => {
+  if (wakeUp.isAnswer) {
+    return 0;
+  }
+
+  if (wakeUp.hasQuestion) {
+    return 1;
+  }
+
+  return wakeUp.isLookBack ? 3 : 2;
+};
+
+// A question never takes the lane of the other work, so neither holds the other back. Only one that a person waits for too
+// takes it, when all lanes of questions are taken.
+const laneFor = (
+  wakeUp: WakeUp,
+  taken: ReadonlySet<WakeUpLane | null>,
+): WakeUpLane | null => {
+  const ofQuestions = wakeUp.hasQuestion
+    ? QUESTION_LANES.find((each) => !taken.has(each))
+    : undefined;
+
+  if (ofQuestions !== undefined) {
+    return ofQuestions;
+  }
+
+  const mayTakeOther = wakeUp.isAnswer || !wakeUp.hasQuestion;
+
+  return mayTakeOther && !taken.has(OTHER_LANE) ? OTHER_LANE : null;
+};
 
 /** What a person asked for goes first, and neither a pause nor the ceiling holds it back. A look back goes last. */
 export const WakeUpAdmission = {
   /**
    * The one that goes next, from those that wait, oldest first. What a person asked for goes first, then a question of a
-   * task, then the rest, and a look back last.
+   * task, then the rest, and a look back last. It needs a free lane, and its place: a chat has one run at a time. One that
+   * has to wait keeps its place from those after it.
    */
-  nextOf(waiting: readonly WakeUp[]): WakeUp | null {
-    return (
-      waiting.find((each) => each.isAnswer) ??
-      waiting.find((each) => each.hasQuestion) ??
-      waiting.find((each) => !each.isLookBack) ??
-      firstOf(waiting) ??
-      null
-    );
+  nextOf(
+    waiting: readonly WakeUp[],
+    inFlight: readonly WakeUp[],
+  ): NextWakeUp | null {
+    const lanes = new Set(inFlight.map((each) => each.lane));
+    const places = new Set(inFlight.map((each) => each.place.key));
+
+    // The order of two of the same rank stays, so the oldest goes first.
+    for (const wakeUp of [...waiting].sort((a, b) => rankOf(a) - rankOf(b))) {
+      const lane = laneFor(wakeUp, lanes);
+
+      if (lane !== null && !places.has(wakeUp.place.key)) {
+        return { wakeUp, lane };
+      }
+
+      // It has to wait, so what comes after it in its place does too.
+      places.add(wakeUp.place.key);
+    }
+
+    return null;
   },
 
   /** Why it may not go, when something stops what the agent does by itself. */

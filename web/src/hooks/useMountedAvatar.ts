@@ -43,6 +43,7 @@ export function useMountedAvatar<T extends HTMLElement>({
   const avatar = useRef<MountedAvatar>(null);
   const lastMood = useRef(mood);
   const lastDraft = useRef({ shape, color, stage });
+  const hoppedForName = useRef(false);
 
   // Updates the mounted avatar, so one mood eases into the next. An agent that
   // gets work nods first.
@@ -91,14 +92,22 @@ export function useMountedAvatar<T extends HTMLElement>({
     }
 
     if (stage) {
-      const move = moveInto(stage, before.stage ?? stage);
+      const move = moveInto(
+        stage,
+        before.stage ?? stage,
+        hoppedForName.current,
+      );
+      // A creation that fails goes back to a name that is not new.
+      if (stage === 'named' || stage === 'creating') {
+        hoppedForName.current = true;
+      }
 
       if (move) {
         avatar.current.play(move);
       }
 
       if (before.shape !== shape || before.color !== color) {
-        avatar.current.play('turn');
+        avatar.current.play('restyle');
       }
     }
 

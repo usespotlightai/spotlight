@@ -89,7 +89,9 @@
     "sentenceAfterTasks": "<start/>, after <tasks/>."
   },
   "chatWoke": {
-    "wokeUp": "Woke up for “{{subject}}”"
+    "wokeUp": "Woke up for “{{subject}}”",
+    "tookTooLong_one": "Took too long to answer the question on “{{subject}}”, so Spotlight stopped it. People can answer now.",
+    "tookTooLong_other": "Took too long to answer the questions on “{{subject}}”, so Spotlight stopped it. People can answer what is still open."
   },
   "chatChecks": {
     "once": "Checked “{{subject}}”, nothing new",

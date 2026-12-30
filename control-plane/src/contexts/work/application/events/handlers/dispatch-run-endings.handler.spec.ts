@@ -11,6 +11,7 @@ import {
   runExhausted,
   runFailed,
 } from '@work/application/ports/runs.fake-spec';
+import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
@@ -135,6 +136,8 @@ describe('DropUnorderedRun', () => {
     const drop = new DropUnorderedRun(
       partial<TaskRepository>({ find: async () => found, save }),
       partial<ChatRepository>({}),
+      partial<ChatDispatching>({}),
+      { toldOfLate: async (each) => each },
     );
     const refused = new DispatchRefused(RUN, WORKSPACE, TASK, null, 'no-order');
 

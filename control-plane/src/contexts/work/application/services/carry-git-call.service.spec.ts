@@ -5,6 +5,7 @@ import type {
 } from '@github/application/ports/repository-git.port';
 import type { LeasedWork } from '@runners/application/ports/runners.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -295,6 +296,7 @@ const carrying = (
   laterPushes: LaterPushHook = partial<LaterPushHook>({
     refusal: async () => null,
   }),
+  effects = new InMemoryEffects(),
 ) => {
   const git = {
     call: vi.fn(
@@ -342,6 +344,9 @@ const carrying = (
         ),
       ),
       { now: () => new Date(), sleep: async () => {} },
+      undefined,
+      undefined,
+      effects,
     ),
     {
       isConnected: vi.fn(async () => true),
@@ -355,7 +360,7 @@ const carrying = (
     logger,
   );
 
-  return { service, git, checks, leases, tasks, logger, clock };
+  return { service, git, checks, leases, tasks, logger, clock, effects };
 };
 
 const textOf = async (
@@ -522,6 +527,74 @@ describe('CarryGitCall', () => {
       Repository.of('acme/planning'),
       forwarded,
     );
+  });
+
+  it('marks a chat’s push before it carries it', async () => {
+    const { service, git, effects } = carrying(
+      claimedBy('runner_1', 'chat'),
+      null,
+    );
+    const marked: (readonly string[])[] = [];
+
+    git.call.mockImplementation(async () => {
+      marked.push(await effects.scopesUnder('run:run_1:'));
+
+      return { status: 200, headers: {}, body: null };
+    });
+
+    await service.carry(
+      'run_1',
+      'runner_1',
+      'planning',
+      'git-receive-pack',
+      push,
+    );
+
+    expect(marked[0]).toEqual(['run:run_1:push']);
+  });
+
+  it('carries no push of a chat that it could not mark', async () => {
+    const effects = new InMemoryEffects();
+    const { service, git } = carrying(
+      claimedBy('runner_1', 'chat'),
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      effects,
+    );
+
+    vi.spyOn(effects, 'claim').mockRejectedValue(new Error('disk full'));
+
+    await expect(
+      service.carry('run_1', 'runner_1', 'planning', 'git-receive-pack', push),
+    ).rejects.toThrow('disk full');
+    expect(git.call).not.toHaveBeenCalled();
+  });
+
+  it('marks nothing for the probe before a large push, or for a push it refuses', async () => {
+    for (const refs of [[], ['refs/heads/main']]) {
+      const { service, effects } = carrying(
+        claimedBy('runner_1', 'chat'),
+        null,
+        undefined,
+        undefined,
+        undefined,
+        pushing(...refs),
+      );
+
+      await service.carry(
+        'run_1',
+        'runner_1',
+        'planning',
+        'git-receive-pack',
+        push,
+      );
+
+      expect(await effects.scopesUnder('run:run_1:')).toEqual([]);
+    }
   });
 
   it('answers a chat’s push to the default branch with the refusal, and carries nothing', async () => {

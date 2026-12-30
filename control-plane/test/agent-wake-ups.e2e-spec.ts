@@ -213,7 +213,7 @@ describe('what an agent starts by itself (e2e)', () => {
     await seat.unseat();
   });
 
-  it('lets one go at a time, and gathers what comes meanwhile in the next', async () => {
+  it('works on one at a time in each chat, and gathers what comes meanwhile in the next', async () => {
     const chat = chatOf(seat.member);
 
     expect(await wakeFor('first', chat)).toBe('waiting');
@@ -687,7 +687,7 @@ describe('what an agent starts by itself (e2e)', () => {
     await oneIn('admitted');
   });
 
-  it('lets nothing else join what waits for a question, and shows where it is', async () => {
+  it('lets questions go beside other work and join nothing else, and shows where they are', async () => {
     const at = (question: string) => ({ kind: 'question', question }) as const;
 
     await wakeFor('working', { kind: 'main' });
@@ -701,9 +701,20 @@ describe('what an agent starts by itself (e2e)', () => {
       'waiting',
     );
 
+    // Each goes at once in its own place, and the main chat has one at a time.
+    await eventually(async () => (await inState('admitted')).length === 3);
     expect(
-      (await inState('waiting')).map((each) => each.placeKey).sort(),
-    ).toEqual(['main', 'question:task_1:3', 'question:task_1:7']);
+      (await inState('admitted')).map((each) => [each.placeKey, each.lane]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['main', 0],
+        ['question:task_1:3', 1],
+        ['question:task_1:7', 2],
+      ]),
+    );
+    expect((await inState('waiting')).map((each) => each.placeKey)).toEqual([
+      'main',
+    ]);
 
     const shown = bodyOf<
       { place: { kind: string }; causes: { subject: string }[] }[]

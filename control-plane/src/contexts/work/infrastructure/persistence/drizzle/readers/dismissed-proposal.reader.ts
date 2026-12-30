@@ -12,7 +12,7 @@ import {
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import { taskProposal } from '@work/infrastructure/persistence/drizzle/schemas/task-proposal.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, ne, sql } from 'drizzle-orm';
 
 const decidedInChat = sql<Date>`(${chatMessage.proposal}->>'decidedAt')::timestamptz`;
 
@@ -22,11 +22,12 @@ export class DrizzleDismissedProposalReader implements DismissedProposalReaderPo
 
   async ofTeam(
     teamId: TeamId,
+    before: Date | null,
     limit: number,
   ): Promise<readonly DismissedProposalReading[]> {
     const [inChats, onTasks] = await Promise.all([
-      this.inChats(teamId, limit),
-      this.onTasks(teamId, limit),
+      this.inChats(teamId, before, limit),
+      this.onTasks(teamId, before, limit),
     ]);
 
     return [...inChats, ...onTasks]
@@ -36,6 +37,7 @@ export class DrizzleDismissedProposalReader implements DismissedProposalReaderPo
 
   private inChats(
     teamId: TeamId,
+    before: Date | null,
     limit: number,
   ): Promise<DismissedProposalReading[]> {
     return this.db
@@ -56,6 +58,7 @@ export class DrizzleDismissedProposalReader implements DismissedProposalReaderPo
           eq(chat.teamId, teamId.value),
           ne(chat.scope, 'private'),
           eq(chatMessage.kind, 'proposed'),
+          before ? lt(chatMessage.at, before) : undefined,
           sql`${chatMessage.proposal}->>'state' = 'dismissed'`,
         ),
       )
@@ -65,6 +68,7 @@ export class DrizzleDismissedProposalReader implements DismissedProposalReaderPo
 
   private async onTasks(
     teamId: TeamId,
+    before: Date | null,
     limit: number,
   ): Promise<DismissedProposalReading[]> {
     const rows = await this.db
@@ -80,6 +84,7 @@ export class DrizzleDismissedProposalReader implements DismissedProposalReaderPo
         and(
           eq(workStation.teamId, teamId.value),
           eq(taskProposal.state, 'dismissed'),
+          before ? lt(taskProposal.proposedAt, before) : undefined,
         ),
       )
       .orderBy(desc(taskProposal.decidedAt))

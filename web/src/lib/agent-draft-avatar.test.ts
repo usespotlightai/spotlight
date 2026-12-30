@@ -27,19 +27,19 @@ describe('draftStage', () => {
 });
 
 describe('moveInto', () => {
-  it('hops for a new name, and not again when a creation failed', () => {
-    expect(moveInto('named', 'typing')).toBe('hop');
-    expect(moveInto('named', 'creating')).toBeNull();
-    expect(moveInto('named', 'named')).toBeNull();
+  it('hops for the first name only', () => {
+    expect(moveInto('named', 'typing', false)).toBe('hop');
+    expect(moveInto('named', 'typing', true)).toBeNull();
+    expect(moveInto('named', 'creating', false)).toBeNull();
   });
 
   it('hops once when it is created', () => {
-    expect(moveInto('creating', 'named')).toBe('hop');
-    expect(moveInto('creating', 'creating')).toBeNull();
+    expect(moveInto('creating', 'named', true)).toBe('hop');
+    expect(moveInto('creating', 'creating', true)).toBeNull();
   });
 
   it('refuses a name once', () => {
-    expect(moveInto('refused', 'typing')).toBe('refuse');
-    expect(moveInto('refused', 'refused')).toBeNull();
+    expect(moveInto('refused', 'typing', true)).toBe('refuse');
+    expect(moveInto('refused', 'refused', true)).toBeNull();
   });
 });

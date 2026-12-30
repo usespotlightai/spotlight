@@ -6,7 +6,8 @@ import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 
 const WHY_NOT: Record<UnattendedLimit, string> = {
-  'woken-from-outside': 'an event from outside the team started this run',
+  'woken-from-outside': 'this run follows text from outside the team',
+  'only-answers': 'text from outside the team led to this task',
   'only-looks-back': 'nobody asked for this run',
 };
 

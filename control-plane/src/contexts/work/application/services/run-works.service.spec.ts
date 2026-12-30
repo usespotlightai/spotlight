@@ -12,7 +12,9 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
+import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import {
   aChatDispatch,
   aTaskDispatch,
@@ -141,6 +143,8 @@ const works = (over: {
     partial<RepositorySettingsPort>({}),
     { now: () => NOW, sleep: async () => {} },
     namedAgentsOf(),
+    tracesOver(),
+    standInsAmong(),
   );
 
 describe('RunWorks, handing a runner the messages sent to its run', () => {

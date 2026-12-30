@@ -113,6 +113,7 @@ export const ChatHttpMapper = {
                     ),
                 ),
                 message.wakeUp.quiet,
+                message.wakeUp.tookTooLong,
               ),
             message.renewal &&
               new ChatRenewalResponseDto(

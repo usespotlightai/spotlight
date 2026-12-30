@@ -56,6 +56,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import { TaskQuestionTaken } from '@work/domain/events/task-question-taken.event';
 import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
@@ -4101,6 +4102,36 @@ export class Task extends EventRecorder {
     return asked;
   }
 
+  /** Whether this agent has that question now, before people do. */
+  isWith(agent: AgentId, question: NotePosition): boolean {
+    return (
+      this.awaitingReview &&
+      this.firstResponder?.is(agent) === true &&
+      this.openAsk?.position.equals(question) === true
+    );
+  }
+
+  // It may still wait for its turn to answer what `before` asked it.
+  private tellAgentWithoutQuestion(before: Task, isDeleted = false): void {
+    const agent = before.firstResponder?.agent.id;
+    const question = agent && before.openAsk?.position;
+
+    if (
+      question &&
+      before.isWith(agent, question) &&
+      (isDeleted || !this.isWith(agent, question))
+    ) {
+      this.record(
+        new TaskQuestionOverForAgent(
+          this.id,
+          this.workspaceId,
+          agent,
+          question,
+        ),
+      );
+    }
+  }
+
   // A person ended the question that `before` still had with its agent.
   private questionTakenFrom(before: Task, at: Date): Task {
     const ask = before.openAsk;
@@ -4163,6 +4194,24 @@ export class Task extends EventRecorder {
       : this;
   }
 
+  // Its run failed, and the question is still open and with this agent. People don't wait longer for a second try. One that
+  // was asked for already goes on, so that hearing of the failure again changes nothing.
+  allowsSecondTry(
+    agent: AgentId,
+    question: NotePosition,
+    now: Date,
+    { isAlreadyRequested }: { readonly isAlreadyRequested: boolean },
+  ): boolean {
+    const { firstResponder } = this;
+
+    return (
+      firstResponder !== null &&
+      firstResponder.is(agent) &&
+      (this.openAsk?.position.equals(question) ?? false) &&
+      (isAlreadyRequested || firstResponder.hasTimeForSecondTry(now))
+    );
+  }
+
   // Something new can take from the agent the question that it has.
   private leftWhereWithheld(at: Date, because: LeftBecause): Task {
     const { firstResponder } = this;
@@ -4181,6 +4230,20 @@ export class Task extends EventRecorder {
     return handed.awaitingReview && !handed.firstResponder?.is(agent.id)
       ? handed.askedAgentFirst(at)
       : handed;
+  }
+
+  // The question is still open, and this agent has not dealt with it. One that said something without having the question
+  // any more passed it on, or was too late: people have its words. One whose time is over has said nothing yet.
+  waitsForAgent(agent: AgentId, question: NotePosition): boolean {
+    return (
+      (this.pendingAsk?.position.equals(question) ?? false) &&
+      ((this.firstResponder?.is(agent) ?? false) ||
+        !this.notes.some(
+          (note) =>
+            note.voice.agent?.id.equals(agent) &&
+            !note.position.isAtOrBefore(question),
+        ))
+    );
   }
 
   // An agent that takes a task over on its own has the open question only as long as the one before it had. People don't wait longer.
@@ -4252,12 +4315,14 @@ export class Task extends EventRecorder {
 
   // The agent cannot answer, or should not. People get the question with what it found.
   // Also what it advises a person who asked, on anything the task waits for.
-  passedToPeople(newNote: NewNote): Task {
+  // A question leaves the agent only if it is that one, so words on an older one take nothing from anybody. Null for
+  // whatever it asks now.
+  passedToPeople(newNote: NewNote, question: NotePosition | null = null): Task {
     this.assertAsked(newNote.voice);
 
     return this.noted({ ...newNote, form: 'agent-talk' }, 'message')
       .toldBy(this, newNote.at)
-      .leftToPeople(null, newNote.at, 'passed-on');
+      .leftToPeople(question, newNote.at, 'passed-on');
   }
 
   // It goes first on every later question.
@@ -5147,6 +5212,8 @@ export class Task extends EventRecorder {
       next.record(new TaskReopened(this.id, this.workspaceId));
     }
 
+    next.tellAgentWithoutQuestion(this);
+
     if (next.firstResponder && !next.awaitingReview) {
       const ended = next.with({ firstResponder: null });
       const ending = NotePosition.lastIn(next.notes)?.noteIn(next.notes);
@@ -5447,6 +5514,7 @@ export class Task extends EventRecorder {
         this.completedOn(line),
       ),
     );
+    gone.tellAgentWithoutQuestion(this, true);
 
     if (!this.finished) {
       gone.reportEnding('deleted', at, { by });

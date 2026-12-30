@@ -37,7 +37,7 @@ type AvatarOptions = {
   readonly color: string;
   readonly eyeColor: string;
   readonly state: AvatarStateDefinition;
-  // One picture that does not move.
+  // One picture that does not move, but eases into another state.
   readonly still: boolean;
   // Looks at the cursor when it is close.
   readonly follows: boolean;
@@ -185,6 +185,7 @@ export const mountAvatar = (
   let size = 0;
   let visible = true;
   let stale = true;
+  let easing = false;
   let attending = false;
   let attention = NO_ATTENTION;
   let drawnAt: number | null = null;
@@ -252,7 +253,10 @@ export const mountAvatar = (
     const pixels = Math.ceil((size * window.devicePixelRatio * FULL) / VIEW);
     const resized = canvas.width !== pixels;
 
-    if (pixels === 0 || ((options.still || !visible) && !stale && !resized)) {
+    if (
+      pixels === 0 ||
+      ((options.still || !visible) && !stale && !resized && !easing)
+    ) {
       return false;
     }
 
@@ -293,8 +297,9 @@ export const mountAvatar = (
       now,
       state,
       target: null,
-      reducedMotion,
+      reducedMotion: prefersReducedMotion(),
     });
+    easing = visible && moving;
 
     const moment = {
       state,

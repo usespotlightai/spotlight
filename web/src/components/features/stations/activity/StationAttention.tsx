@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { AnswerReplay } from '@/components/features/stations/activity/AnswerReplay';
 import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
 import { LastCalibration } from '@/components/features/stations/activity/LastCalibration';
 import { StationFailureReasons } from '@/components/features/stations/activity/StationFailureReasons';
@@ -9,6 +10,7 @@ import { WorthImproving } from '@/components/features/stations/activity/WorthImp
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { TabSection } from '@/components/features/stations/TabSection';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
+import { useStationCalibration } from '@/hooks/api/useStationCalibration';
 import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
@@ -48,6 +50,7 @@ export function StationAttention({
   const [retrying, setRetrying] = useState(false);
   const maintenance = useLineMaintenance(at.teamId, line.id);
   const running = useStationRunningReplays(at.teamId, line.id, station.id);
+  const calibration = useStationCalibration(at.teamId, station.id);
   const searchability = useStationSearchability(at.teamId, station.id);
   const searchBlocked = failed(searchability)
     ? !notFound(searchability.error)
@@ -88,6 +91,7 @@ export function StationAttention({
         }}
       />
       <LastCalibration running={running.data} />
+      <AnswerReplay calibration={calibration} />
       <WorthImproving
         teamId={at.teamId}
         stationId={station.id}

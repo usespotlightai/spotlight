@@ -26,6 +26,7 @@ import type { ChatToolContext } from '@work/application/ports/integration-tools.
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChatPullRequestToolUse } from '@work/application/services/chat-pull-request.tool-use';
 import type { CreateTask } from '@work/application/services/create-task';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import type { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -181,6 +182,7 @@ const using = (
     partial<RepositorySettingsPort>({ defaultBranchNameOf }),
     { generate: () => `id_${++next}` },
     partial<ClockPort>({ now: () => NOW }),
+    standInsAmong(),
   );
   const context: ChatToolContext = {
     kind: 'chat',
@@ -249,6 +251,14 @@ describe('ChatPullRequestToolUse', () => {
     expect(current().pullRequests.map((each) => each.task.value)).toEqual([
       answer.task,
     ]);
+  });
+
+  it('says where the agent hears about the pull request', async () => {
+    const { tool, context } = using();
+
+    await expect(tool.call(context, INPUTS)).resolves.toMatchObject({
+      next: expect.stringContaining('you hear about it here:') as unknown,
+    });
   });
 
   it('asks the pull-request.opening hook about the new task before it opens the pull request', async () => {

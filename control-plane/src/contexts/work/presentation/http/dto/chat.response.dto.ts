@@ -355,12 +355,21 @@ export class ChatWakeUpResponseDto {
   })
   readonly quiet: string | null;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'Whether Spotlight ended it because the agent took too long to answer a question',
+  })
+  readonly tookTooLong: boolean;
+
   constructor(
     causes: readonly ChatWakeUpCauseResponseDto[],
     quiet: string | null,
+    tookTooLong: boolean,
   ) {
     this.causes = causes;
     this.quiet = quiet;
+    this.tookTooLong = tookTooLong;
   }
 }
 

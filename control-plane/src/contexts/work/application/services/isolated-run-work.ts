@@ -49,6 +49,8 @@ export class IsolatedRunWork implements RunWork {
     return null;
   }
 
+  async pushing(): Promise<void> {}
+
   async pushed(): Promise<void> {}
 
   async toolContext(tool: Tool): Promise<ToolContext> {

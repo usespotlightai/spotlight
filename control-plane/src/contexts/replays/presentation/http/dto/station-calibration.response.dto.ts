@@ -1,8 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
   CalibrationPassRuleDto,
   CalibrationReadingDto,
   StationCalibrationDto,
+  StationOracleDto,
 } from '@replays/application/dto/station-calibration.dto';
 import {
   CALIBRATION_STATUSES,
@@ -21,6 +23,7 @@ import {
   type SentBackMeasure,
 } from '@replays/domain/value-objects/sent-back-measure';
 import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
+import { OracleReadingResponseDto } from '@replays/presentation/http/dto/replays.response.dto';
 
 export class CalibrationClaimMissResponseDto {
   @ApiProperty({ description: 'A claim of the judge, as worded' })
@@ -289,6 +292,37 @@ export class CalibrationReadingResponseDto {
   }
 }
 
+export class StationOracleResponseDto extends OracleReadingResponseDto {
+  @ApiProperty({ format: 'date-time' })
+  readonly startedAt: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'date-time',
+    description: 'Null while it runs',
+  })
+  readonly endedAt: string | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'What it spent so far, or in all once it ended: its runs and judging them. The calibration’s own cost leaves it out',
+  })
+  readonly spent: MoneyResponseDto;
+
+  @ApiProperty({ type: MoneyResponseDto, description: 'The most it may spend' })
+  readonly ceiling: MoneyResponseDto;
+
+  constructor(oracle: StationOracleDto) {
+    super(oracle);
+    this.startedAt = oracle.startedAt;
+    this.endedAt = oracle.endedAt;
+    this.spent = new MoneyResponseDto(oracle.spent);
+    this.ceiling = new MoneyResponseDto(oracle.ceiling);
+  }
+}
+
 export class StationCalibrationResponseDto {
   @ApiProperty()
   readonly stationId: string;
@@ -349,6 +383,14 @@ export class StationCalibrationResponseDto {
   readonly measuringReplayId: string | null;
 
   @ApiProperty({
+    nullable: true,
+    type: StationOracleResponseDto,
+    description:
+      'The second replay Spotlight starts once a calibration finishes, of the live config handed each run’s answer: how much room to improve the set leaves. Kept whether or not the station was ever searched; null when none started for the live config',
+  })
+  readonly oracle: StationOracleResponseDto | null;
+
+  @ApiProperty({
     description:
       'Whether searches wait until replay tracks live, or only report it',
   })
@@ -386,6 +428,8 @@ export class StationCalibrationResponseDto {
       calibration.reading &&
       new CalibrationReadingResponseDto(calibration.reading);
     this.measuringReplayId = calibration.measuringReplayId;
+    this.oracle =
+      calibration.oracle && new StationOracleResponseDto(calibration.oracle);
     this.refuses = calibration.refuses;
     this.minSuccess = calibration.minSuccess;
     this.maxSentBackSuccess = calibration.maxSentBackSuccess;

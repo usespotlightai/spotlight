@@ -53,7 +53,13 @@ export function ChatMomentItem({
     case 'worked':
       return <StepsWork steps={moment.steps} live={live} />;
     case 'woke':
-      return <ChatWoke subject={moment.subject} />;
+      return (
+        <ChatWoke
+          subject={moment.subject}
+          count={moment.count}
+          tookTooLong={moment.tookTooLong}
+        />
+      );
     case 'checked':
       return (
         <ChatChecks teamId={teamId} chatId={chat.id} checks={moment.checks} />

@@ -13,6 +13,8 @@ export interface DismissedProposalReaderPort {
   // Newest first. Those of private chats stay there.
   ofTeam(
     teamId: TeamId,
+    // Only those proposed before this time. Null for all.
+    proposedBefore: Date | null,
     limit: number,
   ): Promise<readonly DismissedProposalReading[]>;
 }

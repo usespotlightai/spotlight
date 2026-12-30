@@ -4,7 +4,9 @@ import type { WakeUpRepository } from '@agents/domain/repositories/wake-up.repos
 import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
 import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import { OTHER_LANE } from '@agents/domain/value-objects/wake-up-lane';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
+import type { WakeUpState } from '@agents/domain/value-objects/wake-up-state';
 import {
   wakeUp,
   wakeUpCause,
@@ -30,12 +32,16 @@ import {
   inArray,
   isNull,
   lt,
+  notInArray,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 
 const IN_FLIGHT = ['admitted', 'started'] as const;
+
+const isInFlight = (state: WakeUpState): boolean =>
+  IN_FLIGHT.some((each) => each === state);
 
 const causeOf = (row: typeof wakeUpCause.$inferSelect): WakeUpCause =>
   WakeUpCause.of({
@@ -61,6 +67,7 @@ const rehydrated = (
     }),
     causes,
     state: row.state,
+    lane: isInFlight(row.state) ? row.lane : null,
     runId: row.runId === null ? null : RunId.of(row.runId),
     outcome: row.outcome,
     requestedAt: row.requestedAt,
@@ -124,8 +131,8 @@ export class DrizzleWakeUps implements WakeUpRepository {
     );
   }
 
-  inFlightOf(agentId: AgentId): Promise<WakeUp | null> {
-    return this.first(
+  inFlightOf(agentId: AgentId): Promise<readonly WakeUp[]> {
+    return this.oldestFirst(
       and(
         eq(wakeUp.agentId, agentId.value),
         inArray(wakeUp.state, [...IN_FLIGHT]),
@@ -185,6 +192,7 @@ export class DrizzleWakeUps implements WakeUpRepository {
   private async stored(saved: WakeUp): Promise<void> {
     const progress = {
       state: saved.state,
+      lane: saved.lane ?? OTHER_LANE,
       runId: saved.runId?.value ?? null,
       outcome: saved.outcome,
       movedAt: saved.movedAt,
@@ -233,9 +241,11 @@ export class DrizzleWakeUps implements WakeUpRepository {
       if (touched.length === 0) {
         throw new WakeUpVersionConflictError();
       }
+
+      await this.withoutClosedQuestions(saved);
     }
 
-    // Causes only join, so those stored before stay as they are.
+    // Those stored before stay as they are.
     await this.context.db
       .insert(wakeUpCause)
       .values(
@@ -255,6 +265,27 @@ export class DrizzleWakeUps implements WakeUpRepository {
       .onConflictDoNothing({
         target: [wakeUpCause.wakeUpId, wakeUpCause.position],
       });
+  }
+
+  // A question that is closed leaves its wake-up. The other causes are stored anew then, as their positions change.
+  private async withoutClosedQuestions(saved: WakeUp): Promise<void> {
+    const ofThis = eq(wakeUpCause.wakeUpId, saved.id.value);
+    const closed = await this.context.db
+      .delete(wakeUpCause)
+      .where(
+        and(
+          ofThis,
+          notInArray(
+            wakeUpCause.key,
+            saved.causes.map((each) => each.key),
+          ),
+        ),
+      )
+      .returning({ key: wakeUpCause.key });
+
+    if (closed.length > 0) {
+      await this.context.db.delete(wakeUpCause).where(ofThis);
+    }
   }
 
   private async first(where: SQL | undefined): Promise<WakeUp | null> {
@@ -295,11 +326,11 @@ export class DrizzleWakeUps implements WakeUpRepository {
       )
       .orderBy(asc(wakeUpCause.position));
 
-    return rows.map((row) =>
-      rehydrated(
-        row,
-        causes.filter((each) => each.wakeUpId === row.id).map(causeOf),
-      ),
-    );
+    // One without a cause was deleted between the two reads, as when the only question it was for was closed.
+    return rows.flatMap((row) => {
+      const its = causes.filter((each) => each.wakeUpId === row.id);
+
+      return its.length > 0 ? [rehydrated(row, its.map(causeOf))] : [];
+    });
   }
 }

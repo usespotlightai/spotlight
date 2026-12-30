@@ -73,6 +73,14 @@ export class InMemoryEffects implements EffectsPort {
     }
   }
 
+  async scopesUnder(scopePrefix: string): Promise<readonly string[]> {
+    const scopes = [...this.rows.keys()].map((key) => key.split('\n')[0] ?? '');
+
+    return [...new Set(scopes)].filter((scope) =>
+      scope.startsWith(scopePrefix),
+    );
+  }
+
   async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {
     for (const [key, row] of this.rows) {
       if (

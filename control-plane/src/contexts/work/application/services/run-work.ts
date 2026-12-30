@@ -47,10 +47,14 @@ export interface RunWork {
     service: GitService,
   ): Promise<Repository | null>;
   readonly limitsPushes: boolean;
+  // Null where the push may go. In a chat, the run then also has the branches until it ends, so ask only for a push that is
+  // about to go.
   pushRefusal(
     repository: Repository,
     updates: readonly RefUpdate[],
   ): Promise<string | null>;
+  // Before a push is carried.
+  pushing(): Promise<void>;
   pushed(repository: Repository, updates: readonly RefUpdate[]): Promise<void>;
   toolContext(tool: Tool): Promise<ToolContext>;
   clearFor(

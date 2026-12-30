@@ -15,6 +15,10 @@ import { HAPPENINGS } from '@agents/application/ports/happenings.port';
 import { NOTEBOOKS } from '@agents/application/ports/notebooks.port';
 import { PEOPLE, type PeoplePort } from '@agents/application/ports/people.port';
 import {
+  QUESTION_RUNS,
+  type QuestionRunsPort,
+} from '@agents/application/ports/question-runs.port';
+import {
   ROUTINE_WAKE_UPS,
   type RoutineWakeUpsPort,
 } from '@agents/application/ports/routine-wake-ups.port';
@@ -40,6 +44,7 @@ import { AgentWakeUps } from '@agents/application/services/agent-wake-ups.servic
 import { AgentsUpkeep } from '@agents/application/services/agents-upkeep.service';
 import { DeclaredRoutines } from '@agents/application/services/declared-routines.service';
 import { ForgetAgents } from '@agents/application/services/forget-agents.service';
+import { LateQuestions } from '@agents/application/services/late-questions.service';
 import { OutsideHappenings } from '@agents/application/services/outside-happenings.service';
 import { RequestWakeUps } from '@agents/application/services/request-wake-ups.service';
 import { RoutineTurns } from '@agents/application/services/routine-turns.service';
@@ -84,6 +89,7 @@ import {
   RUN_FACTS,
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import { RUNS, type RunsPort } from '@runs/application/ports/runs.port';
 import {
   CLOCK,
   type ClockPort,
@@ -244,6 +250,18 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: LateQuestions,
+    inject: [WAKE_UP_REPOSITORY, RUN_FACTS, RUNS, QUESTION_RUNS, TRANSACTION],
+    useFactory: (
+      wakeUps: WakeUpRepository,
+      facts: RunFactsPort,
+      runs: RunsPort,
+      questions: QuestionRunsPort,
+      transaction: TransactionPort,
+    ) => new LateQuestions(wakeUps, facts, runs, questions, transaction),
+  },
+
+  {
     provide: AgentsUpkeep,
     inject: [
       WAKE_UP_REPOSITORY,
@@ -252,6 +270,7 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       RunCharges,
       RUN_FACTS,
       CLOCK,
+      LateQuestions,
     ],
     useFactory: (
       wakeUps: WakeUpRepository,
@@ -260,7 +279,17 @@ export const AGENTS_WORK_PROVIDERS: readonly Provider[] = [
       charges: RunCharges,
       runs: RunFactsPort,
       clock: ClockPort,
-    ) => new AgentsUpkeep(wakeUps, spends, ceiling, charges, runs, clock),
+      questions: LateQuestions,
+    ) =>
+      new AgentsUpkeep(
+        wakeUps,
+        spends,
+        ceiling,
+        charges,
+        runs,
+        clock,
+        questions,
+      ),
   },
 
   {

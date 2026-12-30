@@ -310,6 +310,16 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   }),
 }));
 
+vi.mock('@/hooks/api/useStationCalibration', () => ({
+  useStationCalibration: () => ({
+    data: undefined,
+    isPending: false,
+    errorUpdateCount: 0,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+}));
+
 const searchReasons = vi.fn<
   () => {
     kind: string;
