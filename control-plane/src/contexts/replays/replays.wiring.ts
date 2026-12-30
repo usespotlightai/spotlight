@@ -1604,7 +1604,14 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(
     ReadStationCalibrationQuery,
     ReadStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations, JUDGES],
+    [
+      ReplaysAccess,
+      ReplayCalibrations,
+      JUDGES,
+      SetHealths,
+      DrizzleReplayRepository,
+      DrizzleReplayJudgeSpends,
+    ],
   ),
   ...bindQueryHandler(ReadCalibrationPlanQuery, ReadCalibrationPlanHandler, [
     ReplaysAccess,

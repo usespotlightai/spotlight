@@ -12730,6 +12730,57 @@ export type CalibrationReadingResponseDto = {
   passRule: CalibrationPassRuleResponseDto | null;
 };
 
+export type StationOracleResponseDto = {
+  /**
+   * The newest replay of the live config handed each run’s answer: the change people accepted, or the note they wrote when they sent it back
+   */
+  replayId: string;
+  candidateId: string;
+  repeats: number;
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused';
+  /**
+   * The replay of the live config it is compared with: the one whose finishing started it
+   */
+  referenceReplayId: string | null;
+  /**
+   * The state of the replay that it is compared with: finished once they can be compared; stopped, ceiling-reached or gone means they never will be
+   */
+  referenceState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | 'gone' | null;
+  /**
+   * Runs it replayed: those the live replay replayed whose original was accepted with a change, or sent back with a note from a person. Others have no answer to hand over
+   */
+  answered: number;
+  /**
+   * The live config’s success on those runs; null until compared
+   */
+  live: number | null;
+  /**
+   * Success on those runs with the answer; null until compared
+   */
+  withAnswer: number | null;
+  /**
+   * The gain the answer brings over the live config: the most a better harness could gain on these runs
+   */
+  gain: GainEstimateResponseDto | null;
+  /**
+   * The answer did clearly better; false means the set leaves no room a better config could show, so a search on it would find little; null until compared, or when fewer than 5 runs had an answer
+   */
+  roomToImprove: boolean | null;
+  startedAt: string;
+  /**
+   * Null while it runs
+   */
+  endedAt: string | null;
+  /**
+   * What it spent so far, or in all once it ended: its runs and judging them. The calibration’s own cost leaves it out
+   */
+  spent: MoneyResponseDto;
+  /**
+   * The most it may spend
+   */
+  ceiling: MoneyResponseDto;
+};
+
 export type JudgeStatusResponseDto = {
   /**
    * Who judges the team's readings; null while judging is held
@@ -12772,6 +12823,10 @@ export type StationCalibrationResponseDto = {
    * A replay of the live config still running that will measure it
    */
   measuringReplayId: string | null;
+  /**
+   * The second replay Spotlight starts once a calibration finishes, of the live config handed each run’s answer: how much room to improve the set leaves. Kept whether or not the station was ever searched; null when none started for the live config
+   */
+  oracle: StationOracleResponseDto | null;
   /**
    * Whether searches wait until replay tracks live, or only report it
    */

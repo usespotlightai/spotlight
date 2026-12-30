@@ -262,53 +262,55 @@ const liveRoomReading = (
       };
 };
 
-const roomReading = (
-  saturation: SetHealth['saturation'],
-  oracle: SetHealth['oracle'],
-): HealthReading => {
-  const base = {
-    key: 'saturation',
-    label: t('stations.replayWords.roomToImprove'),
-  } as const;
+type AnswerReading = Omit<HealthReading, 'key' | 'label'> & {
+  // The advice without the explanations that a tooltip has room for.
+  note: string;
+};
 
-  if (!oracle) {
-    return { ...base, ...liveRoomReading(saturation) };
-  }
+const explained = (note: string, explanation: string) => ({
+  note,
+  advice: t('stations.replayWords.noteExplained', { note, explanation }),
+});
+
+// What the replay with the answer says; null when it finished with nothing to compare.
+export const answerReadingOf = (
+  oracle: OracleReading,
+): AnswerReading | null => {
   if (oracle.state === 'queued' || oracle.state === 'running') {
     return {
-      ...base,
       text: t('stations.replayWords.measuringWithAnswer'),
       tone: 'pending',
-      advice: t('stations.replayWords.measuringWithAnswerHint', {
-        answerDefinition: ANSWER_DEFINITION,
-      }),
+      ...explained(
+        t('stations.replayWords.measuringWithAnswerHint'),
+        ANSWER_DEFINITION,
+      ),
     };
   }
   if (oracleLost(oracle)) {
     return {
-      ...base,
       text: t('stations.replayWords.answerMeasureError'),
       tone: 'unknown',
-      advice: t('stations.replayWords.answerMeasureErrorHint', {
-        measuredWithAnswer: MEASURED_WITH_ANSWER,
-      }),
+      ...explained(
+        t('stations.replayWords.answerMeasureErrorHint'),
+        MEASURED_WITH_ANSWER,
+      ),
     };
   }
   if (!oracle.gain || oracle.live === null || oracle.withAnswer === null) {
-    return { ...base, ...liveRoomReading(saturation) };
+    return null;
   }
 
   if (oracle.roomToImprove === null) {
     return {
-      ...base,
       text: t('stations.replayWords.tooFewAnswers', {
         count: oracle.answered,
         runs: oracle.answered.toLocaleString(),
       }),
       tone: 'unknown',
-      advice: t('stations.replayWords.tooFewAnswersHint', {
-        answerDefinition: ANSWER_DEFINITION,
-      }),
+      ...explained(
+        t('stations.replayWords.tooFewAnswersHint'),
+        ANSWER_DEFINITION,
+      ),
     };
   }
 
@@ -321,27 +323,43 @@ const roomReading = (
 
   return oracle.roomToImprove
     ? {
-        ...base,
         text: t('stations.replayWords.roomLarge', {
           gain: formatGain(oracle.gain),
         }),
         tone: 'good',
+        note: rates,
         advice: t('stations.replayWords.roomLargeHint', {
           rates,
           answerDefinition: ANSWER_DEFINITION,
         }),
       }
     : {
-        ...base,
         text: t('stations.replayWords.roomSmall', {
           gain: formatGain(oracle.gain),
         }),
         tone: 'bad',
+        note: rates,
         advice: t('stations.replayWords.roomSmallHint', {
           rates,
           answerDefinition: ANSWER_DEFINITION,
         }),
       };
+};
+
+const roomReading = (
+  saturation: SetHealth['saturation'],
+  oracle: SetHealth['oracle'],
+): HealthReading => {
+  const { text, tone, advice } =
+    (oracle && answerReadingOf(oracle)) ?? liveRoomReading(saturation);
+
+  return {
+    key: 'saturation',
+    label: t('stations.replayWords.roomToImprove'),
+    text,
+    tone,
+    advice,
+  };
 };
 
 const judgeReading = (judge: SetHealth['judge']): HealthReading => {

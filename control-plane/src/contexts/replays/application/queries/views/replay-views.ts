@@ -6,6 +6,7 @@ import type {
 import type {
   GainEstimateDto,
   MoneyDto,
+  OracleReadingDto,
   RateIntervalDto,
   SetHealthDto,
   SetNoiseDto,
@@ -20,6 +21,7 @@ import type {
 } from '@replays/domain/services/replay-results';
 import {
   JUDGE_UNSTABLE_BELOW,
+  type OracleReading,
   type SetHealth,
 } from '@replays/domain/services/set-health';
 import type { SetNoiseReading } from '@replays/domain/services/set-noise';
@@ -99,6 +101,20 @@ const noiseView = (noise: SetNoiseReading | null): SetNoiseDto | null =>
     noisyInOneRepeat: noise.noisyInOneRepeat,
   };
 
+export const oracleView = (oracle: OracleReading): OracleReadingDto => ({
+  replayId: oracle.replayId.value,
+  candidateId: oracle.candidateId.value,
+  repeats: oracle.repeats,
+  state: oracle.state,
+  referenceReplayId: oracle.referenceReplayId?.value ?? null,
+  referenceState: oracle.referenceState,
+  answered: oracle.answered,
+  live: oracle.live,
+  withAnswer: oracle.withAnswer,
+  gain: gainView(oracle.gain),
+  roomToImprove: oracle.roomToImprove,
+});
+
 export const healthView = (health: SetHealth): SetHealthDto => {
   const { saturation, judge, checks, oracle } = health;
 
@@ -133,18 +149,6 @@ export const healthView = (health: SetHealth): SetHealthDto => {
         recheck: each.recheck,
       })),
     },
-    oracle: oracle && {
-      replayId: oracle.replayId.value,
-      candidateId: oracle.candidateId.value,
-      repeats: oracle.repeats,
-      state: oracle.state,
-      referenceReplayId: oracle.referenceReplayId?.value ?? null,
-      referenceState: oracle.referenceState,
-      answered: oracle.answered,
-      live: oracle.live,
-      withAnswer: oracle.withAnswer,
-      gain: gainView(oracle.gain),
-      roomToImprove: oracle.roomToImprove,
-    },
+    oracle: oracle && oracleView(oracle),
   };
 };
