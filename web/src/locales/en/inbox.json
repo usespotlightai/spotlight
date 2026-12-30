@@ -363,7 +363,8 @@
     "answered": "<agent>{{name}}</agent> answered {{station}}",
     "toTeam": "<agent>{{name}}</agent> to the team",
     "working": "<agent>{{name}}</agent> is working on this",
-    "bodyLabel": "{{name}}’s message"
+    "bodyLabel": "{{name}}’s message",
+    "openThread": "Open {{name}}’s thread"
   },
   "correctAnswer": {
     "correct": "Correct",

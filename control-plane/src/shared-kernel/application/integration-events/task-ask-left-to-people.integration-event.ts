@@ -18,5 +18,6 @@ export type TaskAskLeftToPeopleIntegrationEvent = {
     | 'at-ceiling'
     | 'agent-gone'
     | 'stopped'
-    | 'needs-a-person';
+    | 'needs-a-person'
+    | 'may-not-answer';
 };

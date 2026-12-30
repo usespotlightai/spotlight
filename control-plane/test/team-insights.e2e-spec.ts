@@ -997,6 +997,7 @@ describe('the team’s insights (e2e)', () => {
         runFailed: 0,
         saidNothing: 0,
         atCeiling: 0,
+        mayNotAnswer: 0,
         paused: 0,
         agentGone: 0,
         stopped: 0,

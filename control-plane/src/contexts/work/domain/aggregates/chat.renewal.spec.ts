@@ -5,6 +5,8 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -19,11 +21,15 @@ import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat
 import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { QUIET_AFTER_MS } from '@work/domain/services/session-renewal';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import {
   PROPOSE_TASK,
   START_TASK,
 } from '@work/domain/value-objects/built-in-tools';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import {
@@ -33,11 +39,16 @@ import {
 } from '@work/domain/value-objects/chat-wake-up.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -957,5 +968,163 @@ describe('a run that only looks back at completed tasks', () => {
           SOON,
         ),
     ).toThrow(InvalidChatTransitionError);
+  });
+});
+
+describe('the thread of a question, after its run', () => {
+  const thread = (
+    question: TaskQuestion | null = TaskQuestion.of(
+      TaskId.of('task_1'),
+      NotePosition.of(0),
+    ),
+  ) =>
+    Chat.openThread({
+      id: ChatId.of('wake_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: AgentId.of('agent_juno'),
+      question,
+      title: ChatTitle.of('Which table?'),
+      now: NOW,
+    });
+  const about = (trust: WakeUpTrust, onlyAnswers = false) =>
+    ChatWakeUp.of({
+      reference: 'wake_1',
+      trust,
+      causes: wakeUp('wake_1', trust, 'task-asked').causes,
+      onlyAnswers,
+    });
+  const at = (chat: Chat, by: ChatWakeUp) =>
+    chat.woken(by, SOON).assignRun(run(2), SOON, setup);
+
+  it('was kept from answering only by the limit of the main chat', () => {
+    const limited = at(thread(), about('external'));
+
+    expect(limited.keptFromAnswering(run(2))).toBe(true);
+    expect(limited.keptFromAnswering(run(3))).toBe(false);
+    expect(
+      at(thread(), about('external', true)).keptFromAnswering(run(2)),
+    ).toBe(false);
+    expect(at(thread(), about('internal')).keptFromAnswering(run(2))).toBe(
+      false,
+    );
+    // A main chat says nothing about it, as before.
+    expect(at(idle(), about('external')).keptFromAnswering(run(2))).toBe(false);
+  });
+
+  it('is resolved, unless a person wrote there, something waits or it opened a pull request', () => {
+    const working = at(thread(), about('internal'));
+    const resolved = (chat: Chat) =>
+      chat.resolvedOnceItsQuestionIsOver(SOON).resolvedAt;
+
+    expect(resolved(working)).toBeNull();
+    expect(resolved(answered(working, run(2)))).toEqual(SOON);
+    const written = answered(said(working, 'Go on.'), run(2));
+
+    expect(resolved(written)).toBeNull();
+    expect(
+      resolved(answered(written.assignRun(run(3), SOON), run(3))),
+    ).toBeNull();
+    expect(
+      resolved(answered(working, run(2)).woken(wakeUp('wake_2'), SOON)),
+    ).toBeNull();
+
+    // Its pull request goes on from there.
+    const pushing = Chat.rehydrate({
+      ...working,
+      repositories: [Repository.of('acme/api')],
+    }).openedPullRequest({
+      runId: run(2),
+      title: 'Fix the login',
+      repository: Repository.of('acme/api'),
+      pullRequest: ChatPullRequest.of({
+        task: TaskId.of('task_1'),
+        url: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+      }),
+      at: SOON,
+    });
+
+    expect(resolved(answered(pushing, run(2)))).toBeNull();
+    // So do a main chat, and a thread for something outside.
+    expect(resolved(idle())).toBeNull();
+    expect(
+      resolved(answered(at(thread(null), about('internal')), run(2))),
+    ).toBeNull();
+  });
+
+  const proposing = (chat: Chat, title: string) =>
+    chat.propose({
+      runId: run(2),
+      placement: ProposalPlacement.of({
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+      }),
+      title: TaskTitle.of(title),
+      description: null,
+      base: null,
+      at: SOON,
+    });
+  const newest = (chat: Chat) => MessagePosition.of(chat.messages.length - 1);
+  const ends = (chat: Chat) =>
+    answered(chat, run(2)).resolvedOnceItsQuestionIsOver(SOON);
+
+  it('stays open while an approval waits, also once its proposals are decided', () => {
+    const one = proposing(at(thread(), about('internal')), 'Fix the table');
+    const both = proposing(one, 'Fix the view');
+    const waiting = ends(
+      both.clearFor({
+        subject: ApprovalSubject.toolCall(
+          ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({}), {}),
+        ),
+        needed: ApprovalNeeded.of('linear.comment', 'It posts publicly.'),
+        body: ChatMessageBody.of('I need your approval.'),
+        intent: null,
+        by: run(2),
+        at: SOON,
+      }).chat,
+    );
+    const decided = (chat: Chat) =>
+      chat
+        .dismiss(newest(one), ADA, SOON)
+        .accept(newest(both), ADA, SOON)
+        .proposalBecame(newest(both), TaskId.of('task_2'), SOON);
+
+    expect(waiting.resolvedAt).toBeNull();
+    expect(
+      waiting.dismiss(newest(one), ADA, SOON).dismiss(newest(both), ADA, SOON)
+        .resolvedAt,
+    ).toBeNull();
+    expect(decided(waiting).resolvedAt).toBeNull();
+    // Only the approval kept it open.
+    expect(decided(ends(both)).resolvedAt).toEqual(SOON);
+    expect(ends(at(thread(), about('internal'))).resolvedAt).toEqual(SOON);
+  });
+
+  it('stays open once a person reopened it, until a person closes it', () => {
+    const working = at(thread(), about('internal'));
+    const one = proposing(working, 'Fix the table');
+    const byHand = (chat: Chat) => chat.resolve(ADA, SOON).reopen(ADA, SOON);
+
+    expect(ends(byHand(working)).resolvedAt).toBeNull();
+    expect(
+      byHand(ends(one)).dismiss(newest(one), ADA, SOON).resolvedAt,
+    ).toBeNull();
+    expect(
+      byHand(ends(one))
+        .accept(newest(one), ADA, SOON)
+        .proposalBecame(newest(one), TaskId.of('task_2'), SOON).resolvedAt,
+    ).toBeNull();
+    // Then the end of the run does not keep it open.
+    expect(ends(byHand(working).resolve(ADA, SOON)).resolvedAt).toEqual(SOON);
+  });
+
+  it('closes again after a decision, when it opened only for that', () => {
+    const one = proposing(at(thread(), about('internal')), 'Fix the table');
+    const dismissed = ends(one).dismiss(newest(one), ADA, SOON);
+    const restored = dismissed.restoreProposal(newest(one), ADA, SOON);
+
+    expect(dismissed.resolvedAt).toEqual(SOON);
+    expect(restored.resolvedAt).toBeNull();
+    expect(restored.dismiss(newest(one), ADA, SOON).resolvedAt).toEqual(SOON);
   });
 });

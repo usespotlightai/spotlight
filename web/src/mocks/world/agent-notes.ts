@@ -9,8 +9,10 @@ export const ANSWERED_BY_AGENT_ID = 'task_rate_limits:0';
 
 const JUNO = { id: 'juno', name: 'Juno' };
 
-/** A question of a station that a person gave to Juno: answered, or still in Juno’s hands. */
-export const withAgentNotes = (answered = true): void => {
+export const JUNOS_THREAD_ID = 'chat_juno_rate_limits';
+
+/** A question that Juno had first, in a thread of its own, and that a person then gave to Juno: answered, or still in Juno’s hands. */
+export const withAgentNotes = (answered = true, isDeleted = false): void => {
   withAgents();
 
   for (const entry of inboxStore().entries) {
@@ -21,6 +23,14 @@ export const withAgentNotes = (answered = true): void => {
     const last = entry.notes.at(-1);
     if (!last) {
       continue;
+    }
+
+    const question = entry.notes.findLast((note) => note.kind === 'asked');
+    if (question) {
+      question.agentThread = {
+        chatId: JUNOS_THREAD_ID,
+        agentId: isDeleted ? 'deleted' : JUNO.id,
+      };
     }
 
     const said = (
@@ -37,6 +47,7 @@ export const withAgentNotes = (answered = true): void => {
       attachments: [],
       approval: null,
       connection: null,
+      agentThread: null,
       at: hoursAgo(1 - nth / 4),
       ...over,
     });

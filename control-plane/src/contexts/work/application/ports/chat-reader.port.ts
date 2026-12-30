@@ -192,7 +192,7 @@ export interface ChatReaderPort {
     agentId: AgentId,
   ): Promise<readonly ChatId[]>;
 
-  // The threads of the agent with its team, latest first.
+  // The threads of the agent with its team, latest first. The thread of a question is one of them once a person wrote there.
   threadsOf(
     teamId: TeamId,
     agentId: AgentId,

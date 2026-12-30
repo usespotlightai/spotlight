@@ -19,6 +19,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { WithPeople } from '@work/application/rendering/with-people';
+import type { AgentChats } from '@work/application/services/agent-chats.service';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
 import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -46,6 +47,7 @@ export class AgentWakeUps {
     private readonly standIns: Pick<MainChatStandIns, 'holderOf'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
+    private readonly mains: Pick<AgentChats, 'hasMain'>,
   ) {}
 
   async onAdmitted(event: WakeUpAdmittedIntegrationEvent): Promise<void> {
@@ -53,7 +55,7 @@ export class AgentWakeUps {
       const known = await this.placeOf(event);
       const chat = known ?? this.threadFor(event);
 
-      if (!chat) {
+      if (!chat || !(await this.hasWhatItStandsInFor(chat, event))) {
         return false;
       }
 
@@ -128,7 +130,7 @@ export class AgentWakeUps {
           : chat?.wakeUpOver(event.wakeUpId, now);
 
       if (left && left !== chat) {
-        await this.chats.save(left);
+        await this.chats.save(left.resolvedOnceItsQuestionIsOver(now));
       }
     });
   }
@@ -176,9 +178,9 @@ export class AgentWakeUps {
     });
   }
 
-  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it, or the
-  // wake-up was over before. What for is asked of Agents: the chat still names a question that was closed since, and the
-  // agent can have that again with another wake-up.
+  // Whose wake-up a run was, what for, whether it failed or took too long, and whether it could answer at all. Null where
+  // no wake-up started it, or the wake-up was over before. What for is asked of Agents: the chat still names a question
+  // that was closed since, and the agent can have that again with another wake-up.
   async wakeUpOf(
     chatId: ChatId,
     runId: RunId,
@@ -187,6 +189,7 @@ export class AgentWakeUps {
     readonly causes: StartedWakeUp['causes'];
     readonly failed: boolean;
     readonly tookTooLong: boolean;
+    readonly mayNotAnswer: boolean;
   } | null> {
     const chat = await this.chats.find(chatId);
     const wakeUp = chat?.wakeUpOf(runId);
@@ -199,6 +202,7 @@ export class AgentWakeUps {
           causes,
           failed: chat.hasFailed(runId),
           tookTooLong: wakeUp.tookTooLong,
+          mayNotAnswer: chat.keptFromAnswering(runId),
         }
       : null;
   }
@@ -229,6 +233,23 @@ export class AgentWakeUps {
     const main = await this.chats.find(await this.standIns.holderOf(chat));
 
     return main?.hasReadTextFromOutside ? 'external' : trust;
+  }
+
+  // A question's thread takes its limit from the main chat and shares its branches, and only the main chat hears of its
+  // tasks. So an agent without one gets it first. An agent that is gone gets no thread.
+  private async hasWhatItStandsInFor(
+    { scope, teamId }: Chat,
+    { workspaceId }: WakeUpAdmittedIntegrationEvent,
+  ): Promise<boolean> {
+    return (
+      !scope.standsInForMain ||
+      !scope.agent ||
+      this.mains.hasMain({
+        id: scope.agent,
+        workspaceId: WorkspaceId.of(workspaceId),
+        teamId,
+      })
+    );
   }
 
   private stored(chat: Chat, isNew: boolean): Promise<void> {

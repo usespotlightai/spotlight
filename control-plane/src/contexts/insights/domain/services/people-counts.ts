@@ -25,6 +25,7 @@ export const NEVER_LEFT: AgentAnswers['left'] = {
   'agent-gone': 0,
   stopped: 0,
   'needs-a-person': 0,
+  'may-not-answer': 0,
 };
 
 // How many of the questions that agents had first they handled themselves. Only a reason that is theirs to answer for

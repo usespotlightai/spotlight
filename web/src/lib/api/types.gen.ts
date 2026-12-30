@@ -3832,6 +3832,11 @@ export type NoteAgentResponseDto = {
   name: string;
 };
 
+export type NoteAgentThreadResponseDto = {
+  chatId: string;
+  agentId: string;
+};
+
 export type NoteResponseDto = {
   position: number;
   kind: 'asked' | 'passed' | 'answered' | 'message' | 'reopened';
@@ -3907,6 +3912,10 @@ export type NoteResponseDto = {
    * The named agents that a person tagged in it. Each writes a note below it, even if it can’t answer
    */
   tagged: Array<NoteAgentResponseDto>;
+  /**
+   * The thread in which a named agent looked at this question, the latest one if there are several. Only members of the team can open it. Null when there is none
+   */
+  agentThread: NoteAgentThreadResponseDto | null;
 };
 
 export type InboxItemResponseDto = {
@@ -6421,7 +6430,7 @@ export type WakeUpPlaceResponseDto = {
    */
   kind: 'main' | 'thread' | 'private' | 'outside' | 'question';
   /**
-   * The thread that somebody started, or the private chat
+   * The thread that somebody started, the private chat, or the thread for a question of a task once it has a run
    */
   chatId: string | null;
 };
@@ -9373,6 +9382,10 @@ export type QuestionsLeftResponseDto = {
    * Only a person could answer it by then, as after the same failure again. Does not count against the agent
    */
   needsAPerson: number;
+  /**
+   * Its team chat had read text from outside the team, so it could only read and propose tasks. Does not count against the agent
+   */
+  mayNotAnswer: number;
   /**
    * Nobody knows why, as for questions from before Spotlight noted it. Does not count against the agent
    */

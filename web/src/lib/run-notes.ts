@@ -126,6 +126,7 @@ const notesOnTheirWay = (
     author: me,
     agent: null,
     tagged: [],
+    agentThread: null,
     coAuthors: [],
     source: null,
     deferredTo: null,

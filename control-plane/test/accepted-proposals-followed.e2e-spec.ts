@@ -205,6 +205,7 @@ const questions = (
         new MainChatStandIns(new DrizzleMainChats(context), context),
         context,
         clock,
+        { hasMain: async () => true },
       ).onAdmitted({
         kind: WAKE_UP_ADMITTED,
         wakeUpId: randomUUID(),

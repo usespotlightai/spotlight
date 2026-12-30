@@ -221,7 +221,10 @@ import type { TaskRunDetached } from '@work/domain/events/task-run-detached.even
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
-import type { LeftBecause } from '@work/domain/value-objects/left-because';
+import {
+  leftAfterRun,
+  type LeftBecause,
+} from '@work/domain/value-objects/left-because';
 
 const newTeam = (event: TeamCreatedIntegrationEvent): NewTeam => ({
   teamId: TeamId.of(event.teamId),
@@ -256,22 +259,20 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
 // Why an agent no longer has the question that its run was for.
 const endedBecause = (
   event: ChatRunEnded | ChatRunNotStarted,
-  run: { readonly failed: boolean; readonly tookTooLong: boolean },
+  run: {
+    readonly failed: boolean;
+    readonly tookTooLong: boolean;
+    readonly mayNotAnswer: boolean;
+  },
 ): LeftBecause => {
-  // Spotlight stopped it, and not a person.
-  if (run.tookTooLong) {
-    return 'too-late';
-  }
+  const ended = event.kind === 'chat.run-ended' ? event : null;
 
-  if (event.kind === 'chat.run-not-started') {
-    return 'run-failed';
-  }
-
-  if (event.stopped) {
-    return 'stopped';
-  }
-
-  return event.keptSession && !run.failed ? 'said-nothing' : 'run-failed';
+  return leftAfterRun({
+    tookTooLong: run.tookTooLong,
+    mayNotAnswer: run.mayNotAnswer,
+    stopped: ended?.stopped === true,
+    failed: ended?.keptSession !== true || run.failed,
+  });
 };
 
 const CANCELLED: Record<

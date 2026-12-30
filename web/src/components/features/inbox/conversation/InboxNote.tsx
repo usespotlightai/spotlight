@@ -1,24 +1,18 @@
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode } from 'react';
 
-import { ApprovalCard } from '@/components/features/inbox/conversation/approval/ApprovalCard';
+import { AgentThreadLink } from '@/components/features/inbox/conversation/AgentThreadLink';
 import { ConnectionCard } from '@/components/features/inbox/conversation/connection/ConnectionCard';
 import type { Deciding } from '@/components/features/inbox/conversation/Conversation';
+import { InboxNoteBody } from '@/components/features/inbox/conversation/InboxNoteBody';
 import { InboxWork } from '@/components/features/inbox/conversation/InboxWork';
 import { MovedByPerson } from '@/components/features/inbox/conversation/MovedByPerson';
-import {
-  approvalDecisionId,
-  connectionDecisionId,
-} from '@/components/features/inbox/conversation/noteDecisions';
+import { connectionDecisionId } from '@/components/features/inbox/conversation/noteDecisions';
 import { PromptDisclosure } from '@/components/features/inbox/conversation/PromptDisclosure';
 import { StationTag } from '@/components/features/inbox/conversation/StationTag';
-import { SetupSteps } from '@/components/features/onboarding/SetupSteps';
 import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
-import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { useSession } from '@/hooks/api/useSession';
-import { useInAppLinks } from '@/hooks/useInAppLinks';
 import { useJournalSight } from '@/hooks/useJournalSight';
-import { t } from '@/lib/i18n';
 import {
   ARRIVING,
   type ConversationItem,
@@ -57,12 +51,9 @@ export function InboxNote({
 }: InboxNoteProps) {
   const { data: session } = useSession();
   const sight = useJournalSight();
-  const written = useRef<HTMLDivElement>(null);
   const arriving = arrived ? ARRIVING : undefined;
-  useInAppLinks(written);
 
   const shows = note.form === 'setup' && nonEmpty(teamId);
-  const approval = note.approval;
   const connection = note.connection;
 
   return (
@@ -84,46 +75,21 @@ export function InboxNote({
 
       {worked.length > 0 && <InboxWork journals={worked} />}
 
-      {approval ? (
-        <div className="mt-1.5">
-          <Dockable id={approvalDecisionId(note)}>
-            <ApprovalCard
-              approval={approval}
-              viewerId={session?.user.id ?? null}
-              pending={deciding?.pending ?? false}
-              outdated={outdated}
-              onDecide={
-                deciding
-                  ? (answer) =>
-                      deciding.onDecide({ ...answer, ask: note.position })
-                  : undefined
-              }
-            />
-          </Dockable>
-        </div>
-      ) : shows ? (
-        <SetupSteps
-          teamId={teamId}
-          body={note.body}
-          about={about}
-          resolved={Boolean(resolved)}
-        />
-      ) : (
-        <div ref={written}>
-          <MarkdownEditor
-            readOnly
-            keepLineBreaks
-            initialValue={note.body}
-            placeholder={''}
-            ariaLabel={t('inbox.inboxNote.bodyLabel', {
-              station: note.station,
-            })}
-            className="border-none bg-transparent p-0"
-          />
-        </div>
-      )}
+      <InboxNoteBody
+        note={note}
+        teamId={teamId}
+        about={about}
+        resolved={resolved}
+        deciding={deciding}
+        outdated={outdated}
+        viewerId={session?.user.id ?? null}
+      />
 
       <MovedByPerson note={note} />
+
+      {note.agentThread && (
+        <AgentThreadLink thread={note.agentThread} teamId={teamId} />
+      )}
 
       {connection && (
         <div className="mt-1.5">

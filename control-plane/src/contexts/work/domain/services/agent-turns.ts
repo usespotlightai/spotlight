@@ -13,6 +13,9 @@ export interface AgentTurn {
   readonly since: Date;
   // Whether the question was put to it, which wakes it. Not when it took the question from another agent.
   readonly isAskedFor: boolean;
+  // Whether its turn began as it took this question over, from people or from another agent. That run can still answer it.
+  // Other words of it on the task take nothing over.
+  readonly isTakenOver: boolean;
 }
 
 const isBy = (note: TaskNote, agent: AgentId): boolean =>
@@ -68,11 +71,14 @@ export const AgentTurns = {
     const wasAsked = wasAskedThen(onIt, ask, responder);
     const tookOver = tookOverAt(onIt, responder, !wasAsked);
 
+    const isAskedFor = wasAsked && tookOver === null;
+
     return {
       ask,
       responder,
       since: tookOver ?? responder.askedAt,
-      isAskedFor: wasAsked && tookOver === null,
+      isAskedFor,
+      isTakenOver: !isAskedFor || +responder.askedAt !== +ask.at,
     };
   },
 

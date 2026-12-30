@@ -843,6 +843,7 @@ describe('TeamInsights', () => {
         agentGone: 0,
         stopped: 0,
         needsAPerson: 0,
+        mayNotAnswer: 2,
         notKnown: 6,
       },
     },
@@ -889,7 +890,7 @@ describe('TeamInsights', () => {
     expect(
       screen.getByRole('img', {
         description:
-          'Share of questions from stations that agents answered or passed on to your team. Only late or missing answers, failed runs and a reached monthly ceiling lower it. Corrected by your team: 1. Too late: 2. Agent’s run failed: 1. Agent’s run ended without an answer: 1. At the monthly ceiling (raise it): 1. Agent paused (resume it): 4. Reason not known: 6.',
+          'Share of questions from stations that agents answered or passed on to your team. Only late or missing answers, failed runs and a reached monthly ceiling lower it. Corrected by your team: 1. Too late: 2. Agent’s run failed: 1. Agent’s run ended without an answer: 1. At the monthly ceiling (raise it): 1. Agent paused (resume it): 4. Agent had read text from outside your team: 2. Reason not known: 6.',
       }),
     ).toBeInTheDocument();
   });

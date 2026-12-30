@@ -11,6 +11,8 @@
 //   maya asks juno in a thread that something outside opened;
 //     juno starts the task                                          // → juno started it, and follows it, as today
 //   juno looks back at a completed task and proposes; maya accepts // → maya's task, and juno follows it
+//   juno wakes for a question while its chat with the team follows
+//     text from outside, and proposes; maya accepts                 // → maya's task, and nobody follows it
 //   the run of a task proposes; maya accepts                        // → maya's task, and nobody follows it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -51,9 +53,11 @@ import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -70,6 +74,8 @@ const PLACES = [
   "juno's chat with the team, where maya asked after such text",
   "juno's chat with the team, where juno works on after maya asked",
   'the run of a task',
+  'the thread for a question of a task',
+  'such a thread, while juno follows text from outside in its chat with the team',
 ] as const;
 
 type Place = (typeof PLACES)[number];
@@ -81,6 +87,7 @@ const HAD_TEXT_FROM_OUTSIDE: readonly Place[] = [
   "juno's chat with the team, where juno follows text from outside",
   "juno's chat with the team, where maya asked after such text",
   "juno's chat with the team, where juno works on after maya asked",
+  'such a thread, while juno follows text from outside in its chat with the team',
 ];
 
 // Where the run or the thread that proposed followed it.
@@ -88,6 +95,7 @@ const FOLLOWED_TEXT_FROM_OUTSIDE: readonly Place[] = [
   'a thread that something outside opened',
   'a thread that something outside opened, once maya asked in it',
   "juno's chat with the team, where juno follows text from outside",
+  'such a thread, while juno follows text from outside in its chat with the team',
 ];
 
 // What the chat hears between the proposal and its acceptance.
@@ -155,6 +163,7 @@ interface History {
 // Only juno starts tasks itself, while it is there, and never in a run that follows text from outside. It can in one
 // that works for a person again, also in a thread that such text opened.
 const STARTS_IN: readonly Place[] = [
+  'the thread for a question of a task',
   'a private chat with juno',
   "juno's chat with the team",
   "juno's chat with the team, where maya asked after such text",
@@ -442,6 +451,8 @@ const chatIn = (place: Place, earlier: History['earlier']): Chat => {
     case 'a thread that something outside opened':
     case "a private chat with the team's unnamed agent":
     case 'the run of a task':
+    case 'the thread for a question of a task':
+    case 'such a thread, while juno follows text from outside in its chat with the team':
       return earlier === 'nothing'
         ? opened(place)
         : read(opened(place), 'run_before', after(1), both);
@@ -497,6 +508,35 @@ const opened = (
               instruction: 'Look at it.',
               late: false,
               happened: { event: 'sentry.alert', facts: { title: 'Boom' } },
+            },
+          ],
+        }),
+        START,
+      );
+    case 'the thread for a question of a task':
+    case 'such a thread, while juno follows text from outside in its chat with the team':
+      return Chat.openThread({
+        ...TEAMS,
+        id: ChatId.of('chat_1'),
+        agent: JUNO,
+        question: TaskQuestion.of(TaskId.of('task_other'), NotePosition.of(0)),
+        title: ChatTitle.of('Which table?'),
+        now: START,
+      }).woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust:
+            place === 'the thread for a question of a task'
+              ? 'internal'
+              : 'external',
+          causes: [
+            {
+              key: 'task-asked:task_other:0',
+              kind: 'task-asked',
+              subject: 'Which table?',
+              instruction: null,
+              late: false,
+              happened: null,
             },
           ],
         }),
@@ -588,7 +628,7 @@ oracleProperty({
   id: 'work-accepted-proposals',
   law: {
     statement:
-      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, and also when the first try to create the task failed, before or midway, and a later one did not. Nobody looks after it when the run or the thread that proposed it followed text from outside at that time, whatever the chat heard since. A proposal that takes the place of an earlier one, also of a dismissed one, has the origin of that one too, whoever asked for it. Where the stored proposal does not say so, any such text before it counts. Nor does anybody when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own, and it looks after that one, also where it worked for a person in a thread that text from outside opened.',
+      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, and also when the first try to create the task failed, before or midway, and a later one did not. Nobody looks after it when the run or the thread that proposed it followed text from outside at that time, whatever the chat heard since. The thread for a question of a task counts as such a one when it opened while the main chat of its agent followed such text. A proposal that takes the place of an earlier one, also of a dismissed one, has the origin of that one too, whoever asked for it. Where the stored proposal does not say so, any such text before it counts. Nor does anybody when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own, and it looks after that one, also where it worked for a person in a thread that text from outside opened.',
     authority:
       "The owner's decision that an agent also looks after a task that it proposed and a person accepted. create-task-from-proposal.handler.spec.ts: 'has the agent that proposed the task follow it, though it stays the task of the person who accepted it'.",
     limits:
