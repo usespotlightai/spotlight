@@ -107,7 +107,6 @@
     }
   },
   "team": {
-    "chats": "Chats",
     "runs": "Runs",
     "insights": "Insights",
     "memory": "Memory"
@@ -122,8 +121,7 @@
     "error": "Couldn’t add member."
   },
   "useAgentChatTrail": {
-    "chat": "Chat",
-    "chats": "Chats"
+    "chat": "Chat"
   },
   "useAttachments": {
     "uploadError": "Upload failed",

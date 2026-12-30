@@ -5,7 +5,7 @@ import type { ButtonVariantProps } from '@/components/ui/button-variants';
 import type { TargetStation } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { teamSectionPath } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 
 type ImproveStationLinkProps = {
   slug: string;
@@ -28,7 +28,7 @@ export function ImproveStationLink({
 }: ImproveStationLinkProps) {
   return (
     <ButtonLink
-      to={teamSectionPath(slug, teamId, 'agent')}
+      to={firstAgentPath(slug, teamId)}
       state={{
         targetStation,
         ...(nonEmpty(prompt) ? { prompt } : {}),

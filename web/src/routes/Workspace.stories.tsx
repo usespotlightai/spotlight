@@ -7,6 +7,7 @@ import { askForStar } from '@/lib/github-star-prompt';
 import { inboxPath } from '@/lib/inbox';
 import { runnersPath } from '@/lib/runner';
 import { teamSectionPath } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 import { GROWTH_ID, PLATFORM_ID, SLUG, WORKSPACE } from '@/mocks/world';
 import { settingsWorld } from '@/mocks/world/settings';
 import {
@@ -32,8 +33,8 @@ const OPEN_TABS = {
     },
     {
       id: 'tab_agent',
-      path: teamSectionPath(SLUG, GROWTH_ID, 'agent'),
-      title: 'Chats',
+      path: firstAgentPath(SLUG, GROWTH_ID),
+      title: 'Agents',
     },
   ],
   activeId: 'tab_inbox',
@@ -187,7 +188,7 @@ export const OpenTabs: Story = {
       tabs.getByRole('button', { name: 'Inbox', current: 'page' }),
     ).toBeVisible();
     await expect(tabs.getByRole('button', { name: 'Runs' })).toBeVisible();
-    await expect(tabs.getByRole('button', { name: 'Chats' })).toBeVisible();
+    await expect(tabs.getByRole('button', { name: 'Agents' })).toBeVisible();
   },
 };
 

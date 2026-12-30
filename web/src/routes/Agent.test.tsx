@@ -18,15 +18,6 @@ vi.mock('@/hooks/api/useAgents', () => ({
   useAgents: vi.fn(),
   useTeamsWithAgents: (_slug: string, teams: unknown) => teams,
 }));
-const hasChats = vi.fn<() => boolean | undefined>();
-
-vi.mock('@/hooks/api/useHasChats', () => ({
-  useHasChats: () => ({
-    data: hasChats(),
-    isPending: hasChats() === undefined,
-    errorUpdateCount: hasChats() === undefined ? 1 : 0,
-  }),
-}));
 vi.mock('@/hooks/api/useAddAgent', () => ({
   useAddAgent: () => ({ isPending: false, error: null }),
 }));
@@ -35,9 +26,6 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
     data: { teams: [{ id: 'team_1', name: 'Platform' }] },
     isPending: false,
   }),
-}));
-vi.mock('@/components/features/agent/AgentChats', () => ({
-  AgentChats: () => <p>The team’s chats</p>,
 }));
 
 const teamHas = (names: readonly string[]) =>
@@ -75,31 +63,19 @@ const open = (state?: unknown) => render(page(state));
 describe('Agent', () => {
   beforeEach(() => {
     teamHas([]);
-    hasChats.mockReturnValue(false);
   });
 
   it('asks for an agent in a team without one', () => {
     open();
 
+    expect(
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Agents/);
     expect(screen.getByText('No agents yet')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Create agent' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText('The team’s chats')).not.toBeInTheDocument();
-  });
-
-  it('keeps the chats from before the team had an agent', () => {
-    hasChats.mockReturnValue(true);
-    open();
-
-    expect(
-      screen.getByRole('navigation', { name: 'Breadcrumb' }),
-    ).toHaveTextContent(/Platform\s*Chats/);
-    expect(screen.getByText('The team’s chats')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Create agent' }),
-    ).toBeInTheDocument();
   });
 
   it('asks for the agent’s name at once when another page asks about something', () => {
@@ -131,14 +107,6 @@ describe('Agent', () => {
     open({ prompt: 'Why did this fail?', declined: true });
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('says the chats could not be loaded', () => {
-    hasChats.mockReturnValue(undefined);
-    open();
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load chats.');
-    expect(screen.queryByText('No agents yet')).not.toBeInTheDocument();
   });
 
   it('says the agents could not be loaded, and asks for none', () => {

@@ -20,7 +20,7 @@ import { narrowedBy, type RunFilter, TRUNCATED_TRACES } from '@/lib/insights';
 import { failed, loading } from '@/lib/query';
 import { rangeOf } from '@/lib/range';
 import { taskTracePath } from '@/lib/task';
-import { teamSectionPath } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 import { useForwardTrail } from '@/lib/trail';
 
 const FIRST_ROWS = 40;
@@ -113,7 +113,7 @@ export function TraceList({
     );
 
   const discuss = () =>
-    void navigate(teamSectionPath(slug, teamId, 'agent'), {
+    void navigate(firstAgentPath(slug, teamId), {
       state: {
         trail,
         traces: worked

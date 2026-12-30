@@ -123,6 +123,10 @@ export const agentsIn = (teams: readonly Team[]): readonly AgentInTeam[] =>
 export const agentsPath = (slug: string): string =>
   `${workspacePath(slug)}/agents`;
 
+/** Leads to the first agent of a team, or to creating one. */
+export const firstAgentPath = (slug: string, teamId: string): string =>
+  `${teamPath(slug, teamId)}/agent`;
+
 export const agentPath = (
   slug: string,
   teamId: string,
