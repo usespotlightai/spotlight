@@ -225,7 +225,7 @@ oracleProperty({
           ids.flatMap((each) => recorded.get(each.value) ?? []),
         causeUnreadUntil: async () => undefined,
         causeUnknownUntil: async () => undefined,
-        causeRead: async () => undefined,
+        causeNotFound: async () => undefined,
       }),
       partial<PatternRepository>({}),
       partial<TaskGroupingRepository>({}),

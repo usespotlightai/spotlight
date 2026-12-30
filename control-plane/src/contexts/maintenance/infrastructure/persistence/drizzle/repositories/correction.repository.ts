@@ -624,11 +624,22 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       );
   }
 
-  async causeUnreadUntil(id: CorrectionId, at: Date): Promise<void> {
+  async causeUnreadUntil(
+    id: CorrectionId,
+    found: OutsideCause | null,
+    at: Date,
+  ): Promise<void> {
     await this.context.db
       .update(causeUnreadCorrection)
       .set({ dueAt: at })
-      .where(eq(causeUnreadCorrection.correctionId, id.value));
+      .where(
+        and(
+          eq(causeUnreadCorrection.correctionId, id.value),
+          found === null
+            ? isNull(causeUnreadCorrection.found)
+            : eq(causeUnreadCorrection.found, found),
+        ),
+      );
   }
 
   async readCauseLater(id: CorrectionId): Promise<void> {
@@ -646,6 +657,18 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
         target: causeUnreadCorrection.correctionId,
         set: { found: cause, dueAt: null, unknownReads: 0, unknownSince: null },
       });
+  }
+
+  async causeNotFound(id: CorrectionId): Promise<void> {
+    await this.context.db
+      .delete(causeUnreadCorrection)
+      // A cause found meanwhile, as a retraction, is kept to be recorded.
+      .where(
+        and(
+          eq(causeUnreadCorrection.correctionId, id.value),
+          isNull(causeUnreadCorrection.found),
+        ),
+      );
   }
 
   async causeRead(ids: readonly CorrectionId[]): Promise<void> {

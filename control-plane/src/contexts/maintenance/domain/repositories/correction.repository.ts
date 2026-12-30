@@ -63,8 +63,12 @@ export interface CorrectionRepository {
   // Of these corrections, those whose cause is being read, not put off until GitHub can say.
   causeBeingRead(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
   causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
-  // GitHub could not say: the cause stays unread, and is read again at `at`.
-  causeUnreadUntil(id: CorrectionId, at: Date): Promise<void>;
+  // Read again at `at`. Nothing changes when the cause is no longer the one `found` before, as once the correction was retracted meanwhile.
+  causeUnreadUntil(
+    id: CorrectionId,
+    found: OutsideCause | null,
+    at: Date,
+  ): Promise<void>;
   // GitHub could not say whether the base moved under its run: counted, and read again at `at`. Nothing changes when another pass counted since this one saw `readsBefore`, as both read at the same time.
   causeUnknownUntil(
     id: CorrectionId,
@@ -75,6 +79,8 @@ export interface CorrectionRepository {
   causeUnknown(id: CorrectionId, readsBefore: number, at: Date): Promise<void>;
   // Of these corrections, those whose cause Spotlight stopped asking GitHub for.
   causeUnknownOf(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
+  // No cause outside the run was found, so nothing is left to read. Nothing changes when one was found meanwhile, as a retraction.
+  causeNotFound(id: CorrectionId): Promise<void>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;
   readCauseLater(id: CorrectionId): Promise<void>;
   // Queues a cause already known, so the patterns holding the correction let it go once they may.
