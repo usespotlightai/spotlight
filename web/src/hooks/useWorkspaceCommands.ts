@@ -15,6 +15,7 @@ import {
   type TeamSectionId,
   teamSectionPath,
 } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 
 type WorkspaceCommands = {
   slug: string;
@@ -27,7 +28,6 @@ type WorkspaceCommands = {
 const LINES: PalettePick = { section: 'Lines' };
 
 const SECTION_KEYS = {
-  agent: 'go.agent',
   runs: 'go.runs',
   insights: 'go.insights',
   memory: 'go.memory',
@@ -55,12 +55,15 @@ export function useWorkspaceCommands({
     { id: 'shortcuts.show', run: onShortcuts },
     { id: 'go.inbox', ...go(inboxPath(slug)) },
     ...(team
-      ? Object.keys(SECTION_KEYS)
-          .filter(isSection)
-          .map((section) => ({
-            id: SECTION_KEYS[section],
-            ...go(teamSectionPath(slug, team.id, section)),
-          }))
+      ? [
+          { id: 'go.agent' as const, ...go(firstAgentPath(slug, team.id)) },
+          ...Object.keys(SECTION_KEYS)
+            .filter(isSection)
+            .map((section) => ({
+              id: SECTION_KEYS[section],
+              ...go(teamSectionPath(slug, team.id, section)),
+            })),
+        ]
       : []),
     ...(team && lines.length === 1 && firstLine
       ? [

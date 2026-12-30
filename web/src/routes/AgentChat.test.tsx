@@ -273,9 +273,9 @@ describe('AgentChat', () => {
     expect(
       screen.getByRole('heading', { name: 'Chat not found' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open chats' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open the team' })).toHaveAttribute(
       'href',
-      expect.stringMatching(/\/agent$/),
+      '/w/acme/team/team_1',
     );
   });
 

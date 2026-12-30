@@ -51,15 +51,17 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Chats: Story = {
+export const NoAgentYet: Story = {
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByRole('link', { name: 'Why do retries pile up?' }),
-    ).toBeVisible();
+    await expect(await canvas.findByText('No agents yet')).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Create agent' }),
     ).toBeVisible();
-    await expect(canvas.queryByRole('textbox')).toBeNull();
+    // The old chats of this team aren't listed anywhere.
+    await expect(
+      canvas.queryByRole('link', { name: 'Why do retries pile up?' }),
+    ).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Chats' })).toBeNull();
   },
 };
 
@@ -94,14 +96,6 @@ export const ImprovingAStation: Story = {
     await expect(
       await canvas.findByText('Implementation on Delivery'),
     ).toBeVisible();
-  },
-};
-
-export const NoAgentYet: Story = {
-  args: { state: 'empty' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No agents yet')).toBeVisible();
-    await expect(canvas.queryByRole('link', { name: 'Chats' })).toBeNull();
   },
 };
 

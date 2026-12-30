@@ -4,9 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TeamNav } from '@/components/shell/layout/TeamNav';
-import { teamAgentOf } from '@/lib/agent-response';
 import type { Team } from '@/lib/team';
-import { teamAgent } from '@/mocks/world/agents';
 import { htmlElement } from '@/test/elements';
 
 const lines = vi.fn<(...args: unknown[]) => unknown>();
@@ -24,15 +22,6 @@ vi.mock('@/hooks/api/useTasks', () => ({
   useTask: (_teamId: string, taskId: string) => ({
     data: tasks()?.find((each) => each.id === taskId),
     isPending: false,
-  }),
-}));
-
-const hasChats = vi.fn<() => boolean | undefined>();
-
-vi.mock('@/hooks/api/useHasChats', () => ({
-  useHasChats: () => ({
-    data: hasChats(),
-    errorUpdateCount: hasChats() === undefined ? 1 : 0,
   }),
 }));
 
@@ -63,7 +52,6 @@ beforeEach(() => {
   localStorage.clear();
   lines.mockReturnValue([{ id: 'line_1', name: 'Default', stations: [] }]);
   tasks.mockReturnValue([]);
-  hasChats.mockReturnValue(false);
 });
 
 describe('TeamNav', () => {
@@ -178,38 +166,6 @@ describe('TeamNav', () => {
     renderNav();
 
     expect(sectionsOf(0)).toEqual(['Default', 'Runs', 'Insights', 'Memory']);
-  });
-
-  it('keeps the chats of a team without an agent in reach', () => {
-    hasChats.mockReturnValue(true);
-    renderNav();
-
-    expect(sectionsOf(0)[0]).toBe('Chats');
-    expect(screen.getAllByRole('link', { name: 'Chats' })[0]).toHaveAttribute(
-      'href',
-      '/w/acme-inc/team/team_1/agent',
-    );
-  });
-
-  it('keeps the chats in reach when it can’t tell whether there are any', () => {
-    hasChats.mockReturnValue(undefined);
-    renderNav();
-
-    expect(sectionsOf(0)[0]).toBe('Chats');
-  });
-
-  it('leaves the chats out of a team with an agent, or while its agents load', () => {
-    hasChats.mockReturnValue(true);
-    renderNav('/w/acme-inc', [
-      {
-        id: 'team_1',
-        name: 'Platform',
-        agents: [teamAgentOf(teamAgent('Juno', { teamId: 'team_1' }))],
-      },
-      { id: 'team_2', name: 'Örebro Co' },
-    ]);
-
-    expect(screen.queryByRole('link', { name: 'Chats' })).toBeNull();
   });
 
   it('only opens and closes, leaving the page where it is', () => {

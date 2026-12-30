@@ -4,11 +4,6 @@
     "loading": "Loading chat",
     "placeholder": "Reply…"
   },
-  "agentChats": {
-    "loading": "Loading chats",
-    "loadErrorSubject": "Couldn’t load chats.",
-    "olderChats": "Couldn’t load older chats."
-  },
   "agentQueued": {
     "startsWhenRunnerFree": "Waiting for an available runner.",
     "queued": "Queued. {{why}}",
