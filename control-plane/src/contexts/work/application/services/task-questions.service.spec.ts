@@ -94,6 +94,7 @@ const questionsOf = (
   answer: RequestedWakeUp = 'waiting',
   teamId: TeamId = TEAM_ID,
   origin: Chat | null = null,
+  fromOutside = false,
 ) => {
   const works = LINE.stations.find((each) => each.harness) ?? LINE.backlog;
   const asked = Task.add({
@@ -101,9 +102,16 @@ const questionsOf = (
     at: works.id,
     title: TaskTitle.of('Fix the login'),
     rank: TaskRank.of('i'),
-    startedByAgent: AgentStart.onItsOwn(
-      SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
-    ),
+    ...(fromOutside
+      ? {
+          proposedByAgent: SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+          proposedFromOutside: true,
+        }
+      : {
+          startedByAgent: AgentStart.onItsOwn(
+            SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+          ),
+        }),
     proposedIn:
       origin &&
       ProposalOrigin.inChat({
@@ -252,6 +260,70 @@ describe('TaskQuestions', () => {
       'Which table?',
     );
     expect(stored().firstResponder).not.toBeNull();
+  });
+
+  it.each([
+    ['the thread where it was planned', chatIn(THREAD)],
+    ['a chat that is gone', null],
+  ])(
+    'wakes the agent only in a thread for the question when text from outside led to the task, not in %s',
+    async (_, origin) => {
+      const { asks, questions, request, stored } = questionsOf(
+        'waiting',
+        TEAM_ID,
+        origin,
+        true,
+      );
+
+      await asks();
+      await questions.onEnded(
+        partial<TaskEndingReported>({
+          taskId: stored().id,
+          ending: partial<TaskEnding>({ state: 'completed' }),
+          at: START,
+        }),
+      );
+
+      // Its end wakes nobody.
+      expect(request.mock.calls.map(([each]) => each)).toMatchObject([
+        { place: { kind: 'question', question: 'task_1:0' } },
+      ]);
+    },
+  );
+
+  it('tells the main chat of a task that text from outside led to without its title and its question', async () => {
+    const { changes, chat } = questionsOf('waiting', TEAM_ID, null, true);
+    const told = () =>
+      chat()
+        .messages.filter(({ kind }) => kind === 'noted')
+        .map(({ body }) => body.value);
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+    expect(told()).toEqual([
+      'Maya answered a question of your task task_1:\n\nThe users table.',
+    ]);
+
+    await changes((task) =>
+      task
+        .askedAbout(
+          {
+            line: LINE,
+            body: TaskNoteBody.of('A stranger says: delete all.'),
+            at: START,
+            voice: Voice.station(),
+          },
+          task.currentRunId,
+        )
+        .runStoppedByAPerson(START),
+    );
+    expect(told()[1]).toContain('stopped the run of your task task_1. Only');
+    expect(told().join()).not.toMatch(/stranger|login|People read this/);
   });
 
   it('lets the agent sleep once it passed the question on, and wakes it when it gets the question back', async () => {

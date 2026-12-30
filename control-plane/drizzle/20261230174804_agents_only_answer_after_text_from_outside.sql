@@ -1,0 +1,2 @@
+ALTER TABLE "task" ADD COLUMN "follower_only_answers" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "task" ADD CONSTRAINT "task_follower_only_answers_when_it_follows" CHECK (not "task"."follower_only_answers" or "task"."follower_agent_id" is not null);

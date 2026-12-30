@@ -132,6 +132,12 @@ interface ChatCleared {
   readonly check: ChatApprovalCheck;
 }
 
+/** The agent of a proposal, and whether text from outside led to that. */
+export interface Proposer {
+  readonly agent: AgentId;
+  readonly fromOutside: boolean;
+}
+
 export class Chat extends EventRecorder {
   private constructor(
     readonly id: ChatId,
@@ -2165,12 +2171,14 @@ export class Chat extends EventRecorder {
     return proposal;
   }
 
-  // The agent that can look after the task of a proposal. Nobody, when text from outside led to it: whoever accepts it
-  // approves the task, not that such text reaches the agent in a chat where it has all its tools.
-  proposerAt(position: MessagePosition): AgentId | null {
-    return this.isProposalFromOutside(this.proposalAt(position))
-      ? null
-      : this.scope.agent;
+  // The agent that can look after the task of a proposal. When text from outside led to it, the agent may only answer there:
+  // whoever accepts it approves the task, not that such text reaches the agent with all its tools. It answers in a thread
+  // that the team reads, so nobody looks after such a task that was planned in private.
+  proposerAt(position: MessagePosition): Proposer | null {
+    const { agent, isShared } = this.scope;
+    const fromOutside = this.isProposalFromOutside(this.proposalAt(position));
+
+    return agent && (isShared || !fromOutside) ? { agent, fromOutside } : null;
   }
 
   // Where the proposal does not say so, any text from outside before it counts.

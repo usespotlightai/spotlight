@@ -1,12 +1,3 @@
-// An agent wakes up. Which of its chats does it work in?
-//
-//   the main chat's wake-up goes    // → the main chat
-//   that of a routine for something outside goes    // → a new thread
-//   that of a question goes, and is heard of again    // → one new thread, which is for that question
-//   that of another question goes    // → a thread of its own
-//   that of a thread that a person started goes    // → that thread
-//   that of a chat that is gone goes    // → nowhere, so it is cancelled
-//   that of a question goes, and lapses before it has a run    // → its thread stays, and nothing waits in it
 import type { WakeUpPlaceView } from '@agents/application/contracts/wake-up.contract';
 import { AGENTS_EVENT_MAPPERS } from '@agents/application/integration-events/agents.event-mappers';
 import { WakeUpPlaceMapper } from '@agents/application/mappers/wake-up-place.mapper';
@@ -25,6 +16,16 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+// An agent wakes up. Which of its chats does it work in?
+//
+//   the main chat's wake-up goes    // → the main chat
+//   that of a routine for something outside goes    // → a new thread
+//   that of a question goes, and is heard of again    // → one new thread, which is for that question
+//   that of another question goes    // → a thread of its own
+//   that of a thread that a person started goes    // → that thread
+//   that of a chat that is gone goes    // → nowhere, so it is cancelled
+//   that of a question goes, and lapses before it has a run    // → its thread stays, and nothing waits in it
+import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -283,6 +284,7 @@ const lived = async (steps: readonly Step[]): Promise<World> => {
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
     { hasMain: async () => true },
+    tasksFollowedBy(JUNO.id),
   );
 
   for (const step of steps) {

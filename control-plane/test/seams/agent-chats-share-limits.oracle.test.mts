@@ -1,12 +1,3 @@
-// Something reaches an agent's main chat, and then a task asks it something in a thread of its own.
-// What may its run do there by itself?
-//
-//   the main chat was told text from outside, then the question    // → it reads and proposes, and people answer
-//   ... and a person wrote in the main chat before the question    // → all that it may do
-//   that text waits there, and no run read it yet                  // → all that it may do: it can't know the text
-//   the question, and then the text                                // → the thread goes on as it began
-//   the main chat reads such text later and speaks of it           // → a run of the thread doesn't find that
-//   a person writes in the thread                                  // → all that it may do, for that person
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -14,6 +5,7 @@ import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -23,6 +15,16 @@ import type { AgentToolContext } from '@work/application/services/agent-tools/ag
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+// Something reaches an agent's main chat, and then a task asks it something in a thread of its own.
+// What may its run do there by itself?
+//
+//   the main chat was told text from outside, then the question    // → it reads and proposes, and people answer
+//   ... and a person wrote in the main chat before the question    // → all that it may do
+//   that text waits there, and no run read it yet                  // → all that it may do: it can't know the text
+//   the question, and then the text                                // → the thread goes on as it began
+//   the main chat reads such text later and speaks of it           // → a run of the thread doesn't find that
+//   a person writes in the thread                                  // → all that it may do, for that person
+import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import {
   mainsAmong,
   standInsAmong,
@@ -350,6 +352,7 @@ const lived = async ({ place, before, later }: History) => {
     { inTransaction: (work) => work() },
     { now, sleep: async () => {} },
     { hasMain: async () => true },
+    tasksFollowedBy(AgentId.of('juno')),
   );
   const goes = () =>
     waking.onAdmitted({

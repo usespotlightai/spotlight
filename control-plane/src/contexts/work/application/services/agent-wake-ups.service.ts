@@ -24,6 +24,7 @@ import type { ChatDispatching } from '@work/application/services/dispatch-chat.s
 import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
@@ -35,6 +36,11 @@ import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 // What an agent reads later when it could not start for it.
 const NEWS: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
+
+interface Opening {
+  readonly trust: WakeUpTrust;
+  readonly onlyAnswers: boolean;
+}
 
 // Gives each wake-up of an agent a run in the chat it belongs to, and tells the agent how it went.
 export class AgentWakeUps {
@@ -48,6 +54,7 @@ export class AgentWakeUps {
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly mains: Pick<AgentChats, 'hasMain'>,
+    private readonly tasks: Pick<TaskRepository, 'find'>,
   ) {}
 
   async onAdmitted(event: WakeUpAdmittedIntegrationEvent): Promise<void> {
@@ -59,10 +66,18 @@ export class AgentWakeUps {
         return false;
       }
 
+      const opening = known
+        ? { trust: event.trust, onlyAnswers: false }
+        : await this.openingOf(chat, event.trust);
+
+      if (!opening) {
+        return false;
+      }
+
       const waking = chat.woken(
         ChatWakeUp.of({
           reference: event.wakeUpId,
-          trust: known ? event.trust : await this.trustIn(chat, event.trust),
+          ...opening,
           causes: event.causes,
         }),
         this.clock.now(),
@@ -223,16 +238,34 @@ export class AgentWakeUps {
   }
 
   // A question's thread stands in for the main chat, so its run may do by itself what the main chat may do. Otherwise text
-  // from outside that the agent read there could reach all its tools here, through a task that it proposed. This is decided
-  // once, when the thread opens.
-  private async trustIn(chat: Chat, trust: WakeUpTrust): Promise<WakeUpTrust> {
-    if (!chat.scope.standsInForMain) {
-      return trust;
+  // from outside that the agent read there could reach all its tools here, through a task that it proposed. For a task that
+  // such text led to it may only answer, and where both hold, the main chat's stricter limit does. This is decided once,
+  // when the thread opens. Null when the agent does not look after the task any more, so it has nothing to do there.
+  private async openingOf(
+    chat: Chat,
+    trust: WakeUpTrust,
+  ): Promise<Opening | null> {
+    const { agent, question } = chat.scope;
+
+    if (!question) {
+      return { trust, onlyAnswers: false };
+    }
+
+    const task = await this.tasks.find(question.task);
+
+    if (!task?.follower || !agent?.equals(task.follower.id)) {
+      return null;
     }
 
     const main = await this.chats.find(await this.standIns.holderOf(chat));
 
-    return main?.hasReadTextFromOutside ? 'external' : trust;
+    if (main?.hasReadTextFromOutside) {
+      return { trust: 'external', onlyAnswers: false };
+    }
+
+    return task.followerOnlyAnswers
+      ? { trust: 'external', onlyAnswers: true }
+      : { trust, onlyAnswers: false };
   }
 
   // A question's thread takes its limit from the main chat and shares its branches, and only the main chat hears of its

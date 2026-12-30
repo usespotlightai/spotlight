@@ -80,7 +80,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     );
 
     const base = await requestedBase(this.settings, line, event.base);
-    const proposedByAgent = await this.proposerOf(event.origin, line);
+    const proposer = await this.proposerOf(event.origin, line);
 
     try {
       await this.transaction.inTransaction(async () => {
@@ -108,7 +108,8 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
             ),
             createdBy: event.acceptedBy,
             startedByAgent: event.startedByAgent,
-            proposedByAgent,
+            proposedByAgent: proposer?.agent ?? null,
+            proposedFromOutside: proposer?.fromOutside ?? false,
             proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),
@@ -156,20 +157,25 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     }
   }
 
-  // Nobody, where text from outside led to the proposal, and where the agent is gone or could not answer a task of this
-  // line. The run of a task is no named agent.
+  // Nobody, where the agent is gone or could not answer a task of this line. The run of a task is no named agent.
   private async proposerOf(
     origin: ProposalOrigin,
     line: LineMap,
-  ): Promise<SpeakingAgent | null> {
+  ): Promise<{
+    readonly agent: SpeakingAgent;
+    readonly fromOutside: boolean;
+  } | null> {
     const proposer =
       origin.kind === 'chat'
         ? (await this.chats.find(origin.chatId))?.proposerAt(origin.position)
         : null;
-    const agent = proposer ? await this.agents.find(proposer) : null;
+    const agent = proposer ? await this.agents.find(proposer.agent) : null;
 
-    return agent?.teamId.equals(line.teamId)
-      ? SpeakingAgent.of({ id: agent.id.value, name: agent.name })
+    return proposer && agent?.teamId.equals(line.teamId)
+      ? {
+          agent: SpeakingAgent.of({ id: agent.id.value, name: agent.name }),
+          fromOutside: proposer.fromOutside,
+        }
       : null;
   }
 

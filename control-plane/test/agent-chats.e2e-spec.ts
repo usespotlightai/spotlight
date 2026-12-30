@@ -23,6 +23,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
@@ -890,6 +891,7 @@ describe('the chats of an agent', () => {
       const chats = new DrizzleChatRepository(context, {
         dispatch: async () => {},
       });
+      let asked: AgentId | null = null;
       const waking = new AgentWakeUps(
         chats,
         {
@@ -903,9 +905,12 @@ describe('the chats of an agent', () => {
         context,
         { now: () => NOW, sleep: async () => {} },
         { hasMain: async () => true },
+        { find: (id) => tasksFollowedBy(present(asked)).find(id) },
       );
       const limitOf = async (agent: AgentId) => {
         const wakeUpId = randomUUID();
+
+        asked = agent;
 
         await waking.onAdmitted({
           kind: WAKE_UP_ADMITTED,
