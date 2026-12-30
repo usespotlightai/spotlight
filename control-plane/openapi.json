@@ -17064,6 +17064,7 @@
     },
     "/teams/{teamId}/chats/main/{agentId}/threads": {
       "get": {
+        "description": "A thread that an agent has for a question of a task is in the list once a person wrote in it.",
         "operationId": "listThreads",
         "parameters": [
           {
@@ -41642,6 +41643,23 @@
           "name"
         ]
       },
+      "NoteAgentThreadResponseDto": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "example": "3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35"
+          },
+          "agentId": {
+            "type": "string",
+            "example": "agent_4f1c"
+          }
+        },
+        "required": [
+          "chatId",
+          "agentId"
+        ]
+      },
       "NoteResponseDto": {
         "type": "object",
         "properties": {
@@ -41823,6 +41841,16 @@
             "items": {
               "$ref": "#/components/schemas/NoteAgentResponseDto"
             }
+          },
+          "agentThread": {
+            "nullable": true,
+            "description": "The thread in which a named agent looked at this question, the latest one if there are several. Only members of the team can open it. Null when there is none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteAgentThreadResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -41848,7 +41876,8 @@
           "move",
           "suggestsClosing",
           "agent",
-          "tagged"
+          "tagged",
+          "agentThread"
         ]
       },
       "InboxItemResponseDto": {
@@ -47741,7 +47770,7 @@
             "type": "string",
             "nullable": true,
             "example": null,
-            "description": "The thread that somebody started, or the private chat"
+            "description": "The thread that somebody started, the private chat, or the thread for a question of a task once it has a run"
           }
         },
         "required": [
@@ -54724,6 +54753,11 @@
             "example": 1,
             "description": "Only a person could answer it by then, as after the same failure again. Does not count against the agent"
           },
+          "mayNotAnswer": {
+            "type": "number",
+            "example": 0,
+            "description": "Its team chat had read text from outside the team, so it could only read and propose tasks. Does not count against the agent"
+          },
           "notKnown": {
             "type": "number",
             "example": 0,
@@ -54739,6 +54773,7 @@
           "agentGone",
           "stopped",
           "needsAPerson",
+          "mayNotAnswer",
           "notKnown"
         ]
       },

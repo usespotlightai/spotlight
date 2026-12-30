@@ -170,7 +170,11 @@ const agentChats = () =>
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => context.inTransaction(work) },
     { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-    { exists: async () => true, isPaused: async () => false },
+    {
+      exists: async () => true,
+      nameOf: async () => 'Juno',
+      isPaused: async () => false,
+    },
     PEOPLE,
     partial<WakeUpsPort>({}),
   );
@@ -435,6 +439,17 @@ describe('the chats of an agent', () => {
     expect(limited.limit).toBe('woken-from-outside');
     expect(answering.limit).toBe('only-answers');
     expect(await reader.questionThreadsOf(TEAM, agent)).toEqual([limited.id]);
+
+    // However large it is, nobody goes on there, so it needs no summary.
+    await chats.save(
+      answered(answering).recordSessionSize(
+        present(answering.currentRunId),
+        SessionSize.of(180_000, 200_000),
+      ),
+    );
+    expect(await chats.quietSince(LAST, 1_000, null)).not.toContainEqual(
+      answering.id,
+    );
   });
 
   it('saves and loads a wake-up, a renewal and the size of a session', async () => {
@@ -767,6 +782,107 @@ describe('the chats of an agent', () => {
     ]);
   });
 
+  it('lists the thread of a question once a person wrote in it, and not for what waits there', async () => {
+    const agent = AgentId.of(randomUUID());
+    const run = RunId.of(randomUUID());
+    const opened = working(
+      Chat.openThread({
+        id: ChatId.of(randomUUID()),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        agent,
+        question: TaskQuestion.of(TaskId.of(randomUUID()), NotePosition.of(3)),
+        title: ChatTitle.of('Which region?'),
+        now: NOW,
+      }).woken(
+        ChatWakeUp.of({
+          reference: randomUUID(),
+          trust: 'internal',
+          causes: [
+            {
+              kind: 'task-asked',
+              subject: 'Which region?',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+        }),
+        NOW,
+      ),
+      run,
+    );
+    const listed = async (viewer = BEA) =>
+      (
+        await reader.threadsOf(TEAM, agent, viewer, { before: null, limit: 10 })
+      ).items.map(({ id, unread }) => ({ id, unread }));
+    const change = async (by: (chat: Chat) => Chat) =>
+      chats.save(by(present(await chats.find(opened.id))));
+
+    await chats.add(opened);
+    await change((chat) =>
+      chat.propose({
+        runId: run,
+        placement: ProposalPlacement.of({
+          lineId: LineId.of('line_1'),
+          stationId: StationId.of('station_1'),
+        }),
+        title: TaskTitle.of('Fix the region'),
+        description: null,
+        base: null,
+        at: NOW,
+      }),
+    );
+    await change(
+      (chat) =>
+        chat.clearFor({
+          subject: ApprovalSubject.toolCall(
+            ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({}), {}),
+          ),
+          needed: ApprovalNeeded.of('linear.comment', 'It posts publicly.'),
+          body: ChatMessageBody.of('I need your approval.'),
+          intent: null,
+          by: run,
+          at: NOW,
+        }).chat,
+    );
+    expect(await listed()).toEqual([]);
+
+    await change((chat) => answered(chat));
+    expect(await listed()).toEqual([]);
+
+    // Its decision is not a message, also with a reason.
+    await change((chat) =>
+      chat.decideApproval({
+        position: MessagePosition.of(chat.messages.length - 1),
+        decision: 'dismissed',
+        by: ADA,
+        reason: 'Not this week.',
+        edits: null,
+        told: ChatMessageBody.of('Ada dismissed your call.'),
+        at: LATER,
+      }),
+    );
+    expect(await listed()).toEqual([]);
+    // It opens by its address all the same.
+    expect(await reader.read(TEAM, opened.id, BEA)).toMatchObject({
+      title: 'Which region?',
+      unread: true,
+    });
+
+    await change((chat) =>
+      chat.addMessage({
+        by: ADA,
+        body: ChatMessageBody.of('Why there?'),
+        at: LAST,
+      }),
+    );
+    expect(await listed()).toEqual([{ id: opened.id.value, unread: true }]);
+
+    await readings.record(opened.id, BEA, LAST);
+    expect(await listed()).toEqual([{ id: opened.id.value, unread: false }]);
+  });
+
   it('keeps which question of which task a thread is for, and only for a thread', async () => {
     const agent = AgentId.of(randomUUID());
     const opened = (question: TaskQuestion | null) =>
@@ -831,6 +947,7 @@ describe('the chats of an agent', () => {
         new MainChatStandIns(new DrizzleMainChats(context), context),
         context,
         { now: () => NOW, sleep: async () => {} },
+        { hasMain: async () => true },
       );
       const limitOf = async (agent: AgentId) => {
         const wakeUpId = randomUUID();

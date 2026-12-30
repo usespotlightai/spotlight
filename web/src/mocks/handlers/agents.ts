@@ -18,7 +18,12 @@ import { answered, chatsOf, summaryOfChat } from '@/mocks/handlers/team';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { nextId } from '@/mocks/ids';
 import { pageOf } from '@/mocks/paging';
-import { agentPages, chatWith, settingsOf } from '@/mocks/world/agent-pages';
+import {
+  agentPages,
+  chatWith,
+  isListedThread,
+  settingsOf,
+} from '@/mocks/world/agent-pages';
 import { agentStore, teamAgent } from '@/mocks/world/agents';
 import { SAM } from '@/mocks/world/people';
 import { type ChatRecord, messageBy } from '@/mocks/world/team-chats';
@@ -269,11 +274,11 @@ const chatHandlers = [
     json(
       pageOf(
         chatsOf(String(params.teamId))
-          .map(({ chat }) => summaryOfChat(chat))
           .filter(
-            (chat) =>
-              chat.scope === 'thread' && chat.agentId === params.agentId,
+            ({ chat }) =>
+              isListedThread(chat) && chat.agentId === params.agentId,
           )
+          .map(({ chat }) => summaryOfChat(chat))
           .toSorted(
             (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
           ),

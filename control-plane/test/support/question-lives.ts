@@ -152,6 +152,7 @@ export const REASONS = [
   'agent-gone',
   'stopped',
   'needs-a-person',
+  'may-not-answer',
 ] as const;
 
 type Reason = (typeof REASONS)[number];

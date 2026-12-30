@@ -5921,6 +5921,11 @@
             "example": 1,
             "description": "Only a person could answer it by then, as after the same failure again. Does not count against the agent"
           },
+          "mayNotAnswer": {
+            "type": "number",
+            "example": 0,
+            "description": "Its team chat had read text from outside the team, so it could only read and propose tasks. Does not count against the agent"
+          },
           "notKnown": {
             "type": "number",
             "example": 0,
@@ -5936,6 +5941,7 @@
           "agentGone",
           "stopped",
           "needsAPerson",
+          "mayNotAnswer",
           "notKnown"
         ]
       },

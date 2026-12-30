@@ -66,6 +66,7 @@ const isRunOf = (second: Second): second is End =>
 const SECONDS: readonly Second[] = [...FAILS, ...ANSWERS, ...NO_TURN];
 
 interface History {
+  readonly place: (typeof PLACES)[number];
   readonly end: End;
   readonly did: Did;
   // Since the task asked.
@@ -74,6 +75,9 @@ interface History {
   readonly heard: (typeof HEARD)[number];
   readonly second: Second;
 }
+
+// Where the runs for the question are.
+const PLACES = ['in its main chat', 'in threads of their own'] as const;
 
 // Spotlight stops a run only after 10 minutes.
 const secondRunTakes = (second: Second): number =>
@@ -196,7 +200,7 @@ const TIMES = [0, LAST_CHANCE - 1, LAST_CHANCE, LAST_CHANCE + 1, OVER] as const;
 const canEndAt = (end: End, at: number): boolean =>
   end !== 'Spotlight stops it, as it takes too long' || at >= LAST_CHANCE;
 
-const FIRSTS: readonly Omit<History, 'second'>[] = [
+const FIRSTS: readonly Omit<History, 'second' | 'place'>[] = [
   ...FAILS,
   ...ANSWERS,
 ].flatMap((end) =>
@@ -212,11 +216,13 @@ const FIRSTS: readonly Omit<History, 'second'>[] = [
 );
 
 // Where nothing may follow, a second run would show, whatever it did.
-const HISTORIES: readonly History[] = FIRSTS.flatMap((first) =>
-  (isAskedAgain({ ...first, second: 'it answers' })
-    ? SECONDS
-    : (['it answers'] as const)
-  ).map((second) => ({ ...first, second })),
+const HISTORIES: readonly History[] = PLACES.flatMap((place) =>
+  FIRSTS.flatMap((first) =>
+    (isAskedAgain({ ...first, place, second: 'it answers' })
+      ? SECONDS
+      : (['it answers'] as const)
+    ).map((second) => ({ ...first, place, second })),
+  ),
 );
 
 // ---- Work and Agents ----
@@ -302,6 +308,8 @@ class Trying extends Questions {
 const RULE = 'one second try, and people get the question when none may follow';
 const TOLD = 'only the second run hears that the first one failed';
 
+const OPEN = 'no thread stays open for nothing';
+
 oracleProperty({
   id: 'work-second-tries',
   law: {
@@ -310,7 +318,7 @@ oracleProperty({
     authority:
       "The owner's plan for reliable agents, part 7, of 2026-12-29: if a run of a question fails, 5 minutes or more are left and the run left nothing behind, the agent is asked once more. Otherwise people get it at once.",
     limits:
-      'One question of one agent, in its team chat. What counts as left behind is in work-run-left-behind. A run that gives way to a person and gets another one is in work-questions-left; what the one before it did does not count. How Runs repeats a run by itself after a lost runner is in its own oracles. That the second try waits its turn like any other wake-up is in agent-wake-ups.',
+      'One question of one agent, whose runs are in its main chat or each in a thread of its own. What counts as left behind is in work-run-left-behind. A run that gives way to a person and gets another one is in work-questions-left; what the one before it did does not count. How Runs repeats a run by itself after a lost runner is in its own oracles. That the second try waits its turn like any other wake-up is in agent-wake-ups.',
   },
   owns: [
     'src/contexts/work/application/services/second-tries.service.ts#SecondTries.failedAt',
@@ -318,11 +326,11 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.allowsSecondTry',
   ],
   histories: HISTORIES,
-  label: ({ end, did, at, meanwhile, heard, second }) =>
-    `${end} after ${at} ms, did: ${did}; ${meanwhile}; heard ${heard}; then ${second}`,
+  label: ({ place, end, did, at, meanwhile, heard, second }) =>
+    `${place}: ${end} after ${at} ms, did: ${did}; ${meanwhile}; heard ${heard}; then ${second}`,
   model: expectedOf,
   driver: noting(async (history, observe) => {
-    const trying = new Trying();
+    const trying = new Trying(history.place === 'in threads of their own');
 
     await trying.goes(history);
 
@@ -333,11 +341,13 @@ oracleProperty({
       isWith: trying.isWith,
     });
     observe('told', trying.isAskedAgain);
+    observe('open', trying.openForNothing);
   }),
   check: (history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs('result', RULE, seen(observations, 'result'), expected) ??
     differs('told', TOLD, seen(observations, 'told'), isAskedAgain(history)) ??
+    differs('open', OPEN, seen(observations, 'open'), 0) ??
     pass,
   calibrations: [
     {

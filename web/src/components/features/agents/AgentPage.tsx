@@ -11,12 +11,12 @@ import { useOpenChat } from '@/hooks/api/useOpenChat';
 import { useReadEveryPage } from '@/hooks/api/usePagedList';
 import { useAgentPane } from '@/hooks/useAgentPane';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
+import { useThreadTitle } from '@/hooks/useThreadTitle';
 import {
   type AgentView,
   behind,
   DETAILS_VIEW,
   NEW_THREAD,
-  threadNamed,
 } from '@/lib/agent-view';
 import type { ArtifactResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
@@ -98,6 +98,11 @@ export function AgentPage({
   // A reply starts a thread only where there is none yet, so all of them must be known.
   useReadEveryPage(threadList, inTeamChat || inThread);
   const threads = threadList.data ?? [];
+  const threadTitle = useThreadTitle(
+    team.id,
+    inThread ? threadId : undefined,
+    threads,
+  );
   const { panelRef, toggleRef, ...pane } = useAgentPane(
     narrow,
     (view) => onTeam && (view.kind !== 'thread' || inTeamChat),
@@ -120,10 +125,7 @@ export function AgentPage({
     }
 
     if (inThread) {
-      return threadId === NEW_THREAD
-        ? t('agents.agentAside.newThread')
-        : (threadNamed(threads, threadId)?.title ??
-            t('agents.threadPane.title'));
+      return threadTitle;
     }
 
     return chatId === NEW_CHAT

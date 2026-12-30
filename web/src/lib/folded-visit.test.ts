@@ -17,6 +17,7 @@ const note = (over: Partial<Note>): Note => ({
   author: null,
   agent: null,
   tagged: [],
+  agentThread: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

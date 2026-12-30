@@ -59,6 +59,7 @@ const handledNote = (
       [t('insights.peopleTab.agentDeleted'), reasons.agentGone],
       [t('insights.peopleTab.runStopped'), reasons.stopped],
       [t('insights.peopleTab.neededAPerson'), reasons.needsAPerson],
+      [t('insights.peopleTab.mayNotAnswer'), reasons.mayNotAnswer],
       [t('insights.peopleTab.reasonNotKnown'), reasons.notKnown],
     ] as const
   ).flatMap(([label, count]) =>

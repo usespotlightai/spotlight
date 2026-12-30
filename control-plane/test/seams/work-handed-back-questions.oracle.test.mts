@@ -40,6 +40,7 @@ const BEFORE = [
   'its wake-up was refused while it waited',
   'people got it from milo',
   'milo had it',
+  // In a thread of its own, the run for it began at once.
   'milo had it since, and its own wake-up had not begun',
   'milo had it since, and the news of that comes after juno took it back',
 ] as const;
@@ -75,7 +76,11 @@ const RUN_ENDS = Object.keys(ENDS).filter(
     each in ENDS && each !== 'Spotlight stops it, as it takes too long',
 );
 
+const PLACES = ['its main chat', 'a thread of its own'] as const;
+
 interface History {
+  // Where a question of the task wakes juno. A tag always does so in the main chat.
+  readonly place: (typeof PLACES)[number];
   readonly before: (typeof BEFORE)[number];
   readonly tags: (typeof TAGS)[number];
   readonly does: (typeof DOES)[number];
@@ -97,26 +102,42 @@ const isNewTo = (before: History['before']): boolean =>
   before === 'it never had the question' ||
   before === 'people got it from milo';
 
-// Its own wake-up for the question still waits, as nobody heard in time that milo had it.
-const stillWaits = (before: History['before']): boolean =>
+// Its own wake-up for the question still waits, as nobody heard in time that milo had it. In a thread of its own it waits
+// for nothing, so its run began at once.
+const stillWaits = ({
+  place,
+  before,
+}: Pick<History, 'place' | 'before'>): boolean =>
+  place === 'its main chat' &&
   before ===
-  'milo had it since, and the news of that comes after juno took it back';
+    'milo had it since, and the news of that comes after juno took it back';
+
+// Its own run for the question works on beside the run of the tag, also while milo has the question.
+const stillWorks = ({
+  place,
+  before,
+}: Pick<History, 'place' | 'before'>): boolean =>
+  place === 'a thread of its own' && before.startsWith('milo had it since');
+
+// The runs of tags and of the question do not wait for each other there. So the first tag gets its run at once, and only
+// the second one waits, for that.
+const isOtherTagToCome = ({
+  place,
+  tags,
+}: Pick<History, 'place' | 'tags'>): boolean =>
+  tags === 'twice, the second time while it works' ||
+  (place === 'a thread of its own' &&
+    tags === 'twice, before its run for them');
 
 const isFromMilo = (before: History['before']): boolean =>
   before.startsWith('milo had it');
 
-const expectedOf = ({
-  before,
-  tags,
-  does,
-  end,
-  works,
-  heard,
-}: History): Expected => {
+const expectedOf = (history: History): Expected => {
+  const { before, does, end, works, heard } = history;
   const isNew = isNewTo(before);
   // It goes on with the 15 minutes that milo had, or it had itself.
   const over = isFromMilo(before) ? OVER - MINUTE : OVER;
-  const isStillToCome = isNew || stillWaits(before);
+  const isStillToCome = isNew || stillWaits(history);
   // One that is settled wakes nobody, and its wake-up is gone if it still waited.
   const woke = isStillToCome && does === 'takes the task over' ? 1 : 0;
   const leftAfter = (why: string, after: number, limit = over) => ({
@@ -143,7 +164,7 @@ const expectedOf = ({
     return { left: [], isWith: 'juno', woke };
   }
 
-  if (tags === 'twice, the second time while it works') {
+  if (isOtherTagToCome(history)) {
     // The other run ends a minute later, without a word. A new question is in it too.
     return {
       left: [leftAfter('said-nothing', works + MINUTE)],
@@ -152,7 +173,7 @@ const expectedOf = ({
     };
   }
 
-  if (isStillToCome) {
+  if (isStillToCome || stillWorks(history)) {
     return { left: [], isWith: 'juno', woke };
   }
 
@@ -187,7 +208,8 @@ const FIRST: Readonly<Record<(typeof BEFORE)[number], readonly End[]>> = {
 
 // ---- Every history ----
 
-const canBe = ({ before, tags, does, works, heard }: History): boolean => {
+const canBe = (history: History): boolean => {
+  const { before, tags, does, works, heard } = history;
   const isNew = isNewTo(before);
 
   // Only a run of juno makes tags wait for the next one.
@@ -215,18 +237,28 @@ const canBe = ({ before, tags, does, works, heard }: History): boolean => {
   return (
     heard !== 'again, after maya handed it back once more' ||
     (does === 'takes the task over' &&
-      tags !== TAGS[1] &&
+      !isOtherTagToCome(history) &&
       !isNew &&
       !isFromMilo(before))
   );
 };
 
-const HISTORIES: readonly History[] = BEFORE.flatMap((before) =>
-  TAGS.flatMap((tags) =>
-    DOES.flatMap((does) =>
-      RUN_ENDS.flatMap((end) =>
-        [MINUTE, OVER - 1, OVER].flatMap((works) =>
-          HEARD.map((heard) => ({ before, tags, does, end, works, heard })),
+const HISTORIES: readonly History[] = PLACES.flatMap((place) =>
+  BEFORE.flatMap((before) =>
+    TAGS.flatMap((tags) =>
+      DOES.flatMap((does) =>
+        RUN_ENDS.flatMap((end) =>
+          [MINUTE, OVER - 1, OVER].flatMap((works) =>
+            HEARD.map((heard) => ({
+              place,
+              before,
+              tags,
+              does,
+              end,
+              works,
+              heard,
+            })),
+          ),
         ),
       ),
     ),
@@ -241,17 +273,11 @@ class HandingBack extends Questions {
 
   woke = 0;
 
-  async goes({
-    before,
-    tags,
-    does,
-    end,
-    works,
-    heard,
-  }: History): Promise<void> {
+  async goes(history: History): Promise<void> {
+    const { before, tags, does, end, works, heard } = history;
     const isTaggedBefore = tags === 'twice, before its run for them';
 
-    await this.starts(before);
+    await this.starts(history);
 
     for (const [at, each] of FIRST[before].entries()) {
       this.passes(MINUTE);
@@ -264,7 +290,7 @@ class HandingBack extends Questions {
       await this.ends(each);
     }
 
-    const wokeBefore = stillWaits(before) ? 0 : this.questionWakeUps;
+    const wokeBefore = stillWaits(history) ? 0 : this.questionWakeUps;
 
     if (!isTaggedBefore && !isFromMilo(before)) {
       this.passes(MINUTE);
@@ -289,7 +315,7 @@ class HandingBack extends Questions {
     await this.catchesUp();
     this.counts();
 
-    if (tags === 'twice, the second time while it works') {
+    if (isOtherTagToCome(history)) {
       this.passes(MINUTE);
       await this.ends('it ends without a word');
       this.counts();
@@ -329,7 +355,9 @@ class HandingBack extends Questions {
     this.counted = this.left.length;
   }
 
-  private async starts(before: History['before']): Promise<void> {
+  private async starts(history: History): Promise<void> {
+    const { before } = history;
+
     switch (before) {
       case 'it never had the question':
         this.task = this.added(null).askedAbout(this.asking(), null);
@@ -351,12 +379,15 @@ class HandingBack extends Questions {
         await this.tagged(MILO);
         this.task = this.task.askedAbout(this.asking(), null);
 
-        if (stillWaits(before)) {
+        if (
+          before ===
+          'milo had it since, and the news of that comes after juno took it back'
+        ) {
           this.lateOver = [];
         }
 
         if (before !== 'milo had it') {
-          // Its wake-up for the question waits behind that run.
+          // Its wake-up for the question waits behind that run, or has one of its own beside it.
           await this.settles();
           this.passes(1);
           this.task = this.task.takenOver(
@@ -396,6 +427,7 @@ class HandingBack extends Questions {
       title: TaskTitle.of('Fix the login'),
       rank: RANK,
       startedByAgent: agent && AgentStart.onItsOwn(agent),
+      proposedIn: this.origin,
       now: this.now,
       newId: () => 'task_1',
     });
@@ -450,26 +482,28 @@ class HandingBack extends Questions {
 const RULE =
   'juno has a question only while a run for it is there or still to come';
 
+const OPEN = 'no thread stays open for nothing';
+
 oracleProperty({
   id: 'work-handed-back-questions',
   law: {
     statement:
-      'A question wakes an agent once. When a person tags the agent later and it takes the task over with the same question, no other run starts for it: the agent answers in the run of the tag. When that run ends and the agent still has the question, people get it at once, for the reason that the run ended, or because its time is over. The agent keeps it while another tag of it on the task still has a run to come. It also keeps a question that never woke it, because that one is about to: also when the end of the run is heard first. The same holds when the agent takes the question from another agent, which is no new question to it, and when its wake-up was refused before. News of an end that is older than the turn of the agent changes nothing.',
+      'A question wakes an agent once. When a person tags the agent later and it takes the task over with the same question, no other run starts for it: the agent answers in the run of the tag. When that run ends and the agent still has the question, people get it at once, for the reason that the run ended, or because its time is over. The agent keeps it while another tag of it on the task still has a run to come. It also keeps a question that never woke it, because that one is about to: also when the end of the run is heard first. And it keeps one that its own run still works on, beside the run of the tag. The same holds when the agent takes the question from another agent, which is no new question to it, and when its wake-up was refused before. News of an end that is older than the turn of the agent changes nothing.',
     authority:
       'The coordinator of the plan for reliable agents, 2026-12-29: when the run of a tag ends and the agent has the open question, with no wake-up of this question waiting or running, people get it at once, with the same reasons as after the run of a question. It spends nothing new.',
     limits:
-      'One question of one agent, in its team chat. An agent that takes a task over in another run than that of a tag is not covered: people get the question when its 15 minutes are over.',
+      'One question of one agent, in its main chat or a thread of its own. An agent that takes a task over in another run than that of a tag is not covered: people get the question when its 15 minutes are over.',
   },
   owns: [
     'src/contexts/work/domain/services/agent-turns.ts#AgentTurns.isLeftLying',
     'src/contexts/work/domain/services/agent-turns.ts#AgentTurns.isOldNews',
   ],
   histories: HISTORIES,
-  label: ({ before, tags, does, end, works, heard }) =>
-    `${before}; tagged ${tags}; ${does}; after ${works} ms: ${end}; heard ${heard}`,
+  label: ({ place, before, tags, does, end, works, heard }) =>
+    `in ${place}: ${before}; tagged ${tags}; ${does}; after ${works} ms: ${end}; heard ${heard}`,
   model: expectedOf,
   driver: noting(async (history, observe) => {
-    const handing = new HandingBack();
+    const handing = new HandingBack(history.place === 'a thread of its own');
 
     await handing.goes(history);
 
@@ -478,10 +512,12 @@ oracleProperty({
       isWith: handing.isWith,
       woke: handing.woke,
     });
+    observe('open', handing.openForNothing);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs('result', RULE, seen(observations, 'result'), expected) ??
+    differs('open', OPEN, seen(observations, 'open'), 0) ??
     pass,
   calibrations: [
     {

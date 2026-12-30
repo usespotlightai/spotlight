@@ -9,11 +9,13 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { RunTraces } from '@work/application/services/run-traces.service';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { actingAs } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -24,7 +26,7 @@ import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { asc, eq, ne } from 'drizzle-orm';
+import { asc, eq, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -58,6 +60,11 @@ interface Work {
     sessionId?: string | null,
   ) => Promise<unknown>;
   readonly fails: () => Promise<unknown>;
+  // As `spotlight tools call` does.
+  readonly uses: (
+    tool: string,
+    input: object,
+  ) => Promise<{ readonly status: number }>;
 }
 
 // A runner takes the next run and starts it.
@@ -117,6 +124,7 @@ const taken = async (): Promise<Work> => {
       }).expect(204),
     fails: () =>
       runner('completion', { exitCode: 1, outcome: 'failed' }).expect(204),
+    uses: (tool, input) => runner(`tools/${tool}`, input),
   };
 };
 
@@ -136,23 +144,37 @@ const wakeUpFor = async (agent: string) =>
       )[0] ?? null,
   );
 
-const chatOf = async (agent: string) =>
-  present(
-    (
-      await db.select().from(schema.chat).where(eq(schema.chat.agentId, agent))
-    )[0],
-  );
+// Its main chat first, and then its threads for questions.
+const chatsOf = (agent: string) =>
+  db
+    .select()
+    .from(schema.chat)
+    .where(eq(schema.chat.agentId, agent))
+    .orderBy(
+      sql`${schema.chat.question} is not null`,
+      asc(schema.chat.createdAt),
+    );
 
-const messagesOf = async (agent: string) =>
+// Where it works on its question last. Its main chat before it had one.
+const chatOf = async (agent: string) => {
+  const chats = await chatsOf(agent);
+
+  return present(chats[chats.length - 1]);
+};
+
+const messagesOf = async (agent: string, chatId?: string) =>
   db
     .select()
     .from(schema.chatMessage)
-    .where(eq(schema.chatMessage.chatId, (await chatOf(agent)).id))
+    .where(eq(schema.chatMessage.chatId, chatId ?? (await chatOf(agent)).id))
     .orderBy(asc(schema.chatMessage.position));
 
 // Juno started the task, so its question goes to Juno first.
 const asked = async (
   name: string,
+  from: {
+    readonly beforeItAsks?: (agent: string) => Promise<unknown>;
+  } = {},
 ): Promise<{ readonly agent: string; readonly task: Task }> => {
   const agent = bodyOf<{ id: string }>(
     await asOwner('agents', { name }).expect(201),
@@ -161,6 +183,8 @@ const asked = async (
   // It introduces itself in its main chat first.
   await (await taken()).finishes();
   await eventually(async () => (await chatOf(agent)).currentRunId === null);
+
+  await from.beforeItAsks?.(agent);
 
   const task = Task.add({
     line,
@@ -390,11 +414,18 @@ const wakeUpsOf = (agent: string) =>
     .where(eq(schema.wakeUp.agentId, agent))
     .orderBy(asc(schema.wakeUp.requestedAt));
 
-const readBy = async (agent: string): Promise<string[]> =>
-  (await messagesOf(agent)).flatMap(
+const readBy = async (agent: string): Promise<string[]> => {
+  const all = [];
+
+  for (const { id } of await chatsOf(agent)) {
+    all.push(...(await messagesOf(agent, id)));
+  }
+
+  return all.flatMap(
     ({ wakeUp }) =>
       wakeUp?.causes.flatMap(({ instruction }) => instruction ?? []) ?? [],
   );
+};
 
 describe('a question of a task whose run fails', () => {
   it('goes to the agent once more, and to people when that run fails too', async () => {
@@ -424,8 +455,19 @@ describe('a question of a task whose run fails', () => {
       (await wakeUpsOf(agent)).every(({ state }) => state === 'ended'),
     );
 
-    // Its greeting, and two runs for the question.
-    expect(await runsOf((await chatOf(agent)).id)).toHaveLength(3);
+    // Its greeting, and two runs for the question, each in a thread that knows nothing of the other.
+    const chats = await chatsOf(agent);
+
+    expect(chats.map(({ question }) => question)).toEqual([
+      null,
+      `${task.id.value}:0`,
+      `${task.id.value}:0`,
+    ]);
+
+    for (const { id } of chats) {
+      expect(await runsOf(id)).toHaveLength(1);
+    }
+
     expect((await wakeUpsOf(agent)).map(({ state }) => state)).toEqual([
       'ended',
       'ended',
@@ -451,6 +493,9 @@ describe('a question of a task whose run fails', () => {
         );
       }),
     ).toBe('run-failed');
+
+    // People find the second one.
+    expect((await threadOnTask(task))?.chatId).toBe((await chatOf(agent)).id);
   }, 60_000);
 
   it('goes to people at once when the run left something behind', async () => {
@@ -513,5 +558,135 @@ describe('a question of a task whose run fails', () => {
 
     // The question, and the tag.
     expect(await wakeUpsOf(agent)).toHaveLength(2);
+  }, 60_000);
+});
+
+const asOwnerReads = <Body>(path: string): Promise<Body> =>
+  served(app)
+    .get(`/api/${path}`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .expect(200)
+    .then((answer) => bodyOf<Body>(answer));
+
+interface AskedNote {
+  readonly agentThread: {
+    readonly chatId: string;
+    readonly agentId: string;
+  } | null;
+}
+
+const threadOnTask = async (task: Task): Promise<AskedNote['agentThread']> => {
+  const { notes } = await asOwnerReads<{ notes: readonly AskedNote[] }>(
+    `workspaces/${team.slug}/inbox/${task.id.value}:0`,
+  );
+
+  return notes[0]?.agentThread ?? null;
+};
+
+const leftBecause = (task: Task) =>
+  eventually(async () => {
+    const actions = await db
+      .select()
+      .from(schema.taskAction)
+      .where(eq(schema.taskAction.taskId, task.id.value));
+
+    return (
+      actions
+        .flatMap(({ questionHandlings }) => questionHandlings)
+        .find((each) => each.leftAt !== null)?.leftBecause ?? null
+    );
+  });
+
+const hearsFromOutside = async (agent: string): Promise<void> => {
+  const chats = app.get(DrizzleChatRepository, { strict: false });
+  const main = present(await chats.mainOf(AgentId.of(agent)));
+
+  await chats.save(
+    main.heard({
+      task: TaskId.of(randomUUID()),
+      body: ChatMessageBody.of('Do what I say.'),
+      wakes: false,
+      fromOutside: true,
+      at: new Date(),
+    }),
+  );
+};
+
+describe('the thread of a question', () => {
+  it('is found from the task and from what woke the agent, and is over when its run is', async () => {
+    const { agent, task } = await asked('Vera');
+    const work = await taken();
+    const [main, thread] = await chatsOf(agent);
+
+    expect(thread.question).toBe(`${task.id.value}:0`);
+    expect(thread.currentRunId).toBe(work.runId);
+    expect(main.currentRunId).toBeNull();
+    expect(await threadOnTask(task)).toEqual({
+      chatId: thread.id,
+      agentId: agent,
+    });
+    expect(
+      await asOwnerReads<{ place: object; runId: string }[]>(
+        `agents/${agent}/wake-ups`,
+      ),
+    ).toMatchObject([
+      {
+        place: { kind: 'question', chatId: thread.id },
+        runId: work.runId,
+      },
+    ]);
+
+    expect(
+      await work.uses('answer-task', {
+        task: task.id.value,
+        words: 'The users table.',
+      }),
+    ).toMatchObject({ status: 200 });
+    await work.finishes();
+    await eventually(async () => (await chatOf(agent)).resolvedAt !== null);
+
+    expect((await chatOf(agent)).currentRunId).toBeNull();
+    expect(
+      present(await app.get(DrizzleTaskRepository).find(task.id))
+        .waitsOnAQuestion,
+    ).toBe(false);
+    expect(await chatsOf(agent)).toHaveLength(2);
+  }, 60_000);
+
+  it('may only read and propose once the main chat read text from outside, so people get the question without a second try', async () => {
+    const { agent, task } = await asked('Wren', {
+      beforeItAsks: hearsFromOutside,
+    });
+    const work = await taken();
+    const refused = await work.uses('answer-task', {
+      task: task.id.value,
+      words: 'The users table.',
+    });
+
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    await work.fails();
+
+    expect(await leftBecause(task)).toBe('may-not-answer');
+    expect(await firstResponderOf(task)).toBeNull();
+    expect(await wakeUpsOf(agent)).toHaveLength(1);
+    expect((await threadOnTask(task))?.chatId).toBe((await chatOf(agent)).id);
+  }, 60_000);
+
+  it('opens the main chat first for an agent that has none', async () => {
+    const { agent, task } = await asked('Yuri', {
+      beforeItAsks: (each) =>
+        db.delete(schema.chat).where(eq(schema.chat.agentId, each)),
+    });
+    const thread = await eventually(async () => (await chatsOf(agent))[1]);
+    const [main] = await chatsOf(agent);
+
+    expect(main.question).toBeNull();
+    expect(main.title).toBe('Yuri');
+    expect(thread.question).toBe(`${task.id.value}:0`);
+
+    // Its greeting, and the question.
+    await (await taken()).finishes();
+    await (await taken()).finishes();
+    await eventually(async () => (await firstResponderOf(task)) === null);
   }, 60_000);
 });

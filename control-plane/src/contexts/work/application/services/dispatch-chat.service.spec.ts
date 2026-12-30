@@ -4,6 +4,7 @@ import type { RunOrderContract } from '@runs/application/contracts/run-order.con
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -16,6 +17,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -33,7 +35,10 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
@@ -44,6 +49,9 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { SessionSize } from '@work/domain/value-objects/session-size.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-09-23T09:00:00.000Z');
@@ -392,4 +400,65 @@ describe('DispatchChat', () => {
       ).toBe(offered);
     },
   );
+
+  it.each([
+    ['a thread for something outside', null, true],
+    [
+      'the thread of a question',
+      TaskQuestion.of(TaskId.of('task_1'), NotePosition.of(0)),
+      false,
+    ],
+  ])('summarizes a full session of %s: %s', async (_, question, summarizes) => {
+    const run = RunId.of('run_1');
+    const full = Chat.openThread({
+      id: ChatId.of('chat_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      agent: AgentId.of('agent_juno'),
+      question,
+      title: ChatTitle.of('Which table?'),
+      now: NOW,
+    })
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'internal',
+          causes: [
+            {
+              kind: 'task-asked',
+              subject: 'Fix the login',
+              instruction: null,
+              late: false,
+              happened: null,
+            },
+          ],
+        }),
+        NOW,
+      )
+      .assignRun(
+        run,
+        NOW,
+        ChatSetup.of({
+          harness: HarnessId.of('claude-code'),
+          model: null,
+          effort: null,
+          repositories: [],
+        }),
+      )
+      .runEnded(run, {
+        session: HarnessSession.of('session_1'),
+        claimedBy: null,
+        lastWordsAt: null,
+        endedAt: NOW,
+      })
+      .chat.recordSessionSize(run, SessionSize.of(190_000, 200_000));
+    const { dispatch } = dispatching();
+
+    expect((await dispatch.renewed(full)).purpose === 'summarizing').toBe(
+      summarizes,
+    );
+    expect(
+      (await dispatch.renewedUnlessQuiet(full)).purpose === 'summarizing',
+    ).toBe(summarizes);
+  });
 });

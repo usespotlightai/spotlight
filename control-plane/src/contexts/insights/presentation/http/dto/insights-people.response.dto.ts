@@ -266,6 +266,13 @@ export class QuestionsLeftResponseDto {
   @ApiProperty({
     example: 0,
     description:
+      'Its team chat had read text from outside the team, so it could only read and propose tasks. Does not count against the agent',
+  })
+  readonly mayNotAnswer: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
       'Nobody knows why, as for questions from before Spotlight noted it. Does not count against the agent',
   })
   readonly notKnown: number;
@@ -279,6 +286,7 @@ export class QuestionsLeftResponseDto {
     this.agentGone = left['agent-gone'];
     this.stopped = left.stopped;
     this.needsAPerson = left['needs-a-person'];
+    this.mayNotAnswer = left['may-not-answer'];
     this.notKnown = leftUnknown;
   }
 }

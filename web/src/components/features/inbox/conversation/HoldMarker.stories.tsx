@@ -19,6 +19,7 @@ const note: Note = {
   author: { id: 'user_sam', name: 'Sam Rivera', image: null },
   agent: null,
   tagged: [],
+  agentThread: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

@@ -14,7 +14,10 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import {
+  ChatMessage,
+  WRITTEN_BY_A_PERSON,
+} from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import { AgentWoken } from '@work/domain/events/agent-woken.event';
@@ -606,7 +609,14 @@ export class Chat extends EventRecorder {
       );
     }
 
-    return this.resolvedAt ? this : this.resolvedAs(at);
+    if (this.resolvedAt) {
+      return this;
+    }
+
+    // Whoever resolves the thread of a question no longer wants it kept open.
+    return (
+      this.scope.standsInForMain ? this.with({ reopenedAt: null }) : this
+    ).resolvedAs(at);
   }
 
   reopen(by: UserId, at: Date): Chat {
@@ -617,6 +627,14 @@ export class Chat extends EventRecorder {
     }
 
     return this.with({ reopenedAt: at }).notResolvedFrom(at);
+  }
+
+  // Not because somebody asked for the chat itself. The thread of a question keeps only when a person did, as it stays open
+  // from then on.
+  private openedAgain(at: Date): Chat {
+    return (
+      this.scope.standsInForMain ? this : this.with({ reopenedAt: at })
+    ).notResolvedFrom(at);
   }
 
   // The only way back from resolved, so none goes without its event.
@@ -1794,6 +1812,18 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whether the limit that a question's thread took from the main chat kept this run from answering. What a person writes
+  // meanwhile waits for a run of its own.
+  keptFromAnswering(runId: RunId): boolean {
+    const wakeUp = this.wakeUpOf(runId);
+
+    return (
+      this.scope.standsInForMain &&
+      wakeUp?.fromOutside === true &&
+      !wakeUp.onlyAnswers
+    );
+  }
+
   runEndedWithoutSession(runId: RunId, stopped = false): Chat {
     if (!this.hasCurrentRun(runId)) {
       return this;
@@ -1909,11 +1939,7 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    return this.resolvedAt
-      ? this.with({ reopenedAt: ending.endedAt }).notResolvedFrom(
-          ending.endedAt,
-        )
-      : this;
+    return this.resolvedAt ? this.openedAgain(ending.endedAt) : this;
   }
 
   private resolvedSince(lastWordsAt: Date | null): boolean {
@@ -1929,6 +1955,25 @@ export class Chat extends EventRecorder {
       !this.approvals.some(({ approval }) => approval.open) &&
       !this.waitsForRun
     );
+  }
+
+  // Nobody goes on in the thread of a question after its run, or when none began, so its working copy need not wait for
+  // anybody. News of the tasks proposed there, and what they ask, goes elsewhere. Not while something in it is open, nor
+  // once a person wrote there or reopened it: then people decide.
+  resolvedOnceItsQuestionIsOver(at: Date): Chat {
+    return this.scope.standsInForMain &&
+      this.resolvedAt === null &&
+      this.reopenedAt === null &&
+      !this.running &&
+      this.nothingWaits &&
+      !this.aPersonWrote &&
+      !this.messages.some(({ kind }) => kind === 'opened')
+      ? this.resolvedAs(at)
+      : this;
+  }
+
+  private get aPersonWrote(): boolean {
+    return this.messages.some(({ kind }) => kind === WRITTEN_BY_A_PERSON);
   }
 
   private resolvedOnceAnswered(at: Date): Chat {
@@ -2225,7 +2270,9 @@ export class Chat extends EventRecorder {
     const became = this.replaceProposal(
       this.proposalAt(position).createdAs(taskId, at),
     );
-    const resolved = became.resolvedOnceAnswered(at);
+    const resolved = became
+      .resolvedOnceAnswered(at)
+      .resolvedOnceItsQuestionIsOver(at);
 
     resolved.record(
       new ProposalBecameTask(
@@ -2248,9 +2295,7 @@ export class Chat extends EventRecorder {
     }
 
     const proposal = this.replaceProposal(accepted.reopen());
-    const reopened = proposal.resolvedAt
-      ? proposal.with({ reopenedAt: at }).notResolvedFrom(at)
-      : proposal;
+    const reopened = proposal.resolvedAt ? proposal.openedAgain(at) : proposal;
 
     reopened.record(
       new ProposalAcceptanceFailed(
@@ -2274,7 +2319,9 @@ export class Chat extends EventRecorder {
 
     const next = this.replaceProposal(
       this.proposalAt(position).dismiss(at, because),
-    ).resolvedOnceAnswered(at);
+    )
+      .resolvedOnceAnswered(at)
+      .resolvedOnceItsQuestionIsOver(at);
 
     next.record(
       new ProposalDismissed(this.id, this.workspaceId, this.reader, position),
@@ -2287,9 +2334,7 @@ export class Chat extends EventRecorder {
     this.assertTakesPart(by);
 
     const proposal = this.replaceProposal(this.proposalAt(position).restore());
-    const restored = proposal.resolvedAt
-      ? proposal.with({ reopenedAt: at }).notResolvedFrom(at)
-      : proposal;
+    const restored = proposal.resolvedAt ? proposal.openedAgain(at) : proposal;
 
     restored.record(
       new ProposalRestored(this.id, this.workspaceId, this.reader, position),
