@@ -452,6 +452,7 @@ let lines: FakeLines;
 let recording: RecordCorrections;
 let grouping: GroupCorrections;
 let corrections: CorrectionRepository;
+let readCauses: () => Promise<void>;
 let lineId: string;
 
 const gate = () => {
@@ -509,7 +510,7 @@ let readsCausesFirst = true;
 
 const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
   if (readsCausesFirst) {
-    await app.get(ReadOutsideCauses).processDue();
+    await readCauses();
   }
   for (const each of tasks) {
     await recording.decided(each);
@@ -715,6 +716,10 @@ beforeAll(async () => {
   recording = app.get(RecordCorrections);
   grouping = app.get(GroupCorrections);
   corrections = app.get(CORRECTIONS);
+  // Only the tests read causes: the background worker would take a correction off the queue between their steps.
+  const reading = app.get(ReadOutsideCauses);
+  readCauses = reading.processDue.bind(reading);
+  reading.processDue = async () => {};
 });
 
 afterAll(async () => {
@@ -2382,7 +2387,7 @@ describe('maintenance from corrections', () => {
       // The second reading, as that of the background worker, on a connection of its own.
       const second = isSecond.run(true, () =>
         transaction.inTransaction(async () => {
-          await app.get(ReadOutsideCauses).processDue();
+          await readCauses();
           isReadyToCommit = true;
           await commits.opened;
         }),
@@ -2390,7 +2395,7 @@ describe('maintenance from corrections', () => {
 
       try {
         await eventually(async () => isReading);
-        await app.get(ReadOutsideCauses).processDue();
+        await readCauses();
         await recording.decided(taskId);
         reads.open();
         await eventually(async () => isReadyToCommit);
@@ -2441,7 +2446,7 @@ describe('maintenance from corrections', () => {
       ];
 
       try {
-        await app.get(ReadOutsideCauses).processDue();
+        await readCauses();
         await grouped(taskId);
       } finally {
         pushes = [];
@@ -2526,7 +2531,7 @@ describe('maintenance from corrections', () => {
       pushes = null;
 
       try {
-        await app.get(ReadOutsideCauses).processDue();
+        await readCauses();
       } finally {
         pushes = [];
       }
