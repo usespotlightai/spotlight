@@ -12,9 +12,9 @@ import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { agentsPath } from '@/lib/team-agent';
 
-/** The page of one agent: its team chat, a private chat with it, or its settings. */
+/** The page of one agent: its team chat, a thread, a private chat with it, or its settings. */
 export function TeamAgent() {
-  const { slug, teamId, agentId, chatId } = useParams();
+  const { slug, teamId, agentId, chatId, threadId } = useParams();
   const inSettings =
     useMatch('/w/:slug/team/:teamId/agents/:agentId/settings') !== null;
   const { data: workspace } = useWorkspace(slug);
@@ -62,6 +62,7 @@ export function TeamAgent() {
       team={team}
       agent={agent}
       chatId={chatId}
+      threadId={threadId}
       inSettings={inSettings}
     />
   );

@@ -1,3 +1,5 @@
+import type { ChatSummaryResponseDto } from '@/lib/api';
+
 // What the panel of an agent's page can show.
 export type AgentView =
   | { readonly kind: 'details' }
@@ -88,4 +90,16 @@ export const startOfThread = (id: string): number | null => {
   const position = id.startsWith(FROM) ? id.slice(FROM.length) : '';
 
   return /^\d+$/.test(position) ? Number(position) : null;
+};
+
+/** The thread that an address names. Undefined while it is unknown or not started. */
+export const threadNamed = (
+  threads: readonly ChatSummaryResponseDto[],
+  id: string,
+): ChatSummaryResponseDto | undefined => {
+  const position = startOfThread(id);
+
+  return threads.find((each) =>
+    position === null ? each.id === id : each.startedFrom === position,
+  );
 };

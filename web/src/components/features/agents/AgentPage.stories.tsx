@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, waitFor, within } from 'storybook/test';
 
 import {
   agentPages,
@@ -21,6 +21,8 @@ const WHERE = {
   'juno/chats/gone': 'Deleted private chat',
   'juno?thread=chat_juno_thread': 'Thread',
   'juno?thread=new': 'New thread',
+  'juno/threads/chat_juno_thread': 'Thread on its own page',
+  'juno/threads/new': 'New thread on its own page',
   'juno?notebook': 'Notebook',
   gone: 'Deleted agent',
 };
@@ -262,6 +264,92 @@ export const NewThread: Story = {
 
 export const WritingANewThread: Story = {
   args: { where: 'juno?thread=new' },
+};
+
+const tabs = () => within(screen.getByRole('navigation', { name: 'Tabs' }));
+
+export const ThreadPage: Story = {
+  args: { where: 'juno/threads/chat_juno_thread' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('textbox', { name: 'Reply in the thread' }),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Thread' }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole('textbox', { name: 'Message Juno…' }),
+    ).toBeNull();
+  },
+};
+
+export const NewThreadPage: Story = {
+  args: { where: 'juno/threads/new' },
+  play: async ({ canvas, userEvent }) => {
+    const message = await canvas.findByRole('textbox', {
+      name: 'First message',
+    });
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.type(message, 'Why are deploys slow?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toHaveFocus(),
+    );
+    await waitFor(() =>
+      expect(
+        tabs().getByRole('button', { name: 'Why are deploys slow?' }),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const ThreadInANewTab: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await fireEvent.contextMenu(
+      await canvas.findByRole('link', { name: /^Release 2\.0/ }),
+      { clientX: 40, clientY: 60 },
+    );
+    (await screen.findByRole('menuitem', { name: 'Open in' })).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'New tab' })).toHaveFocus(),
+    );
+    await userEvent.keyboard('{Enter}');
+    await expect(
+      await tabs().findByRole('button', { name: 'Release 2.0' }),
+    ).toBeVisible();
+    await expect(tabs().getByRole('button', { name: 'Juno' })).toBeVisible();
+  },
+};
+
+export const ThreadDraggedToTheTabs: Story = {
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole('link', { name: /^Release 2\.0/ });
+    const strip = canvas
+      .getByRole('navigation', { name: 'Tabs' })
+      .getBoundingClientRect();
+    const from = link.getBoundingClientRect();
+    const start = { clientX: from.x + 20, clientY: from.y + 5 };
+    const end = { clientX: strip.x + 300, clientY: strip.y + 10 };
+
+    await fireEvent.pointerDown(link, { ...start, isPrimary: true, button: 0 });
+    await fireEvent.pointerMove(document, {
+      ...start,
+      clientY: start.clientY - 20,
+    });
+    await waitFor(async () => {
+      await fireEvent.pointerMove(document, end);
+      await expect(
+        document.querySelector('[data-slot="arriving-tab"]'),
+      ).not.toBeNull();
+    });
+    await fireEvent.pointerUp(document, end);
+    await expect(
+      await tabs().findByRole('button', { name: 'Release 2.0' }),
+    ).toBeVisible();
+  },
 };
 
 export const OlderThreads: Story = {

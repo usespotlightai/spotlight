@@ -1,18 +1,27 @@
-import type { SplitSide } from '@/lib/app-tabs';
+import type { SplitSide, TabLink } from '@/lib/app-tabs';
+
+// A tab, or a link that becomes one.
+export type Dragged = {
+  readonly id: string;
+  readonly link: TabLink | null;
+};
+
+// The strip takes only a link: a tab is there already.
+export type DropPlace = SplitSide | 'strip';
 
 export type TabDragging =
   | { readonly state: 'idle' }
   | {
       readonly state: 'dragging';
-      readonly tabId: string;
-      readonly over: SplitSide | null;
+      readonly dragged: Dragged;
+      readonly over: DropPlace | null;
     }
   | { readonly state: 'placed' };
 
 export type TabDragEvent =
-  | { readonly type: 'started'; readonly tabId: string }
-  | { readonly type: 'moved'; readonly over: SplitSide | null }
-  | { readonly type: 'dropped'; readonly on: SplitSide | null }
+  | { readonly type: 'started'; readonly dragged: Dragged }
+  | { readonly type: 'moved'; readonly over: DropPlace | null }
+  | { readonly type: 'dropped'; readonly on: DropPlace | null }
   | { readonly type: 'cancelled' };
 
 export const TAB_IDLE: TabDragging = { state: 'idle' };
@@ -27,7 +36,7 @@ export const tabDragging = (
     case 'started':
       return drag.state === 'dragging'
         ? drag
-        : { state: 'dragging', tabId: event.tabId, over: null };
+        : { state: 'dragging', dragged: event.dragged, over: null };
     case 'moved':
       return drag.state === 'dragging' && drag.over !== event.over
         ? { ...drag, over: event.over }
@@ -43,10 +52,10 @@ export const tabDragging = (
   }
 };
 
-export const draggedTabOf = (drag: TabDragging): string | null =>
-  drag.state === 'dragging' ? drag.tabId : null;
+export const draggedOf = (drag: TabDragging): Dragged | null =>
+  drag.state === 'dragging' ? drag.dragged : null;
 
-export const overSideOf = (drag: TabDragging): SplitSide | null =>
+export const overPlaceOf = (drag: TabDragging): DropPlace | null =>
   drag.state === 'dragging' ? drag.over : null;
 
 export const slidesBack = (drag: TabDragging): boolean =>

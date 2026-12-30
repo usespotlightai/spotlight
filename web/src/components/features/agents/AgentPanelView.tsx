@@ -1,5 +1,5 @@
 import { AgentAside } from '@/components/features/agents/AgentAside';
-import { AgentNewThread } from '@/components/features/agents/AgentNewThread';
+import { AgentNewThreadPane } from '@/components/features/agents/AgentNewThreadPane';
 import { AgentNotebook } from '@/components/features/agents/AgentNotebook';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThreadPane } from '@/components/features/agents/AgentThreadPane';
@@ -21,6 +21,8 @@ type AgentPanelViewProps = {
   threads: readonly ChatSummaryResponseDto[];
   artifacts: readonly ArtifactResponseDto[];
   chatId: string | null;
+  // The thread that fills the page, if any.
+  threadId: string | null;
   inSettings: boolean;
   // Whether the panel lies over the conversation.
   over: boolean;
@@ -38,6 +40,7 @@ export function AgentPanelView({
   threads,
   artifacts,
   chatId,
+  threadId,
   inSettings,
   over,
   backTo,
@@ -60,6 +63,7 @@ export function AgentPanelView({
             agent={agent}
             onTeam={onTeam}
             chatId={chatId}
+            threadId={threadId}
             inSettings={inSettings}
             over={over}
           />
@@ -87,7 +91,7 @@ export function AgentPanelView({
       );
     case 'thread':
       return view.id === NEW_THREAD ? (
-        <AgentNewThread
+        <AgentNewThreadPane
           slug={slug}
           teamId={teamId}
           agent={agent}

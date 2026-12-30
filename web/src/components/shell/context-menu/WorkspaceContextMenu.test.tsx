@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
 import { useMenuActions } from '@/hooks/useMenuActions';
+import { tabPathAttribute } from '@/lib/app-tabs';
 
 function Row({
   onResolve,
@@ -31,6 +32,12 @@ const renderMenu = () => {
   const page = (pending: boolean) => (
     <WorkspaceContextMenu slug="acme" onOpenTab={onOpenTab}>
       <a href="/w/acme/team/team_1/runs">Runs</a>
+      <a
+        href="/w/acme/juno?thread=chat_1"
+        {...tabPathAttribute('/w/acme/juno/threads/chat_1')}
+      >
+        Release 2.0
+      </a>
       <a href="https://github.com/acme/api/pull/1">The pull request</a>
       <a href="/w/acme/inbox/item_1/report.pdf" download>
         The report
@@ -75,6 +82,33 @@ describe('WorkspaceContextMenu', () => {
 
     expect(onOpenTab).toHaveBeenCalledExactlyOnceWith(
       '/w/acme/team/team_1/runs',
+    );
+  });
+
+  it('opens the page of its own that a link names, and copies its address', async () => {
+    const user = userEvent.setup();
+    const { onOpenTab } = renderMenu();
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue();
+
+    rightClick(screen.getByText('Release 2.0'));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Copy link' }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/w/acme/juno?thread=chat_1`,
+    );
+
+    rightClick(screen.getByText('Release 2.0'));
+    const openIn = await screen.findByRole('menuitem', { name: 'Open in' });
+    openIn.focus();
+    await user.keyboard('{ArrowRight}');
+    await screen.findByRole('menuitem', { name: 'New tab' });
+    await user.keyboard('{Enter}');
+
+    expect(onOpenTab).toHaveBeenCalledExactlyOnceWith(
+      '/w/acme/juno/threads/chat_1',
     );
   });
 

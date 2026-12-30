@@ -1,11 +1,13 @@
+import { useDroppable } from '@dnd-kit/core';
 import {
   horizontalListSortingStrategy,
   SortableContext,
 } from '@dnd-kit/sortable';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { type CSSProperties, use } from 'react';
 
 import { AppTabItem } from '@/components/shell/tabs/AppTabItem';
+import { STRIP_ID, TabDragContext } from '@/components/shell/tabs/tab-drag';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -50,10 +52,13 @@ export function AppTabStrip({
   onForward,
 }: AppTabStripProps) {
   const collapsed = useSidebarCollapsedSetting();
+  const { arriving } = use(TabDragContext);
+  const { setNodeRef } = useDroppable({ id: STRIP_ID });
   const hangs = framesWindow() && !collapsed;
 
   return (
     <nav
+      ref={setNodeRef}
       aria-label={t('shell.appTabStrip.label')}
       data-slot="app-tabs"
       style={STRIP_SPACING}
@@ -125,6 +130,14 @@ export function AppTabStrip({
               onClose={() => onClose(tab.id)}
             />
           ))}
+          {/* Where the dragged link would open. */}
+          {arriving && (
+            <li
+              aria-hidden
+              data-slot="arriving-tab"
+              className="h-7 w-56 min-w-0 shrink rounded-md bg-card/50 ring-1 ring-border ring-inset"
+            />
+          )}
         </ul>
       </SortableContext>
 

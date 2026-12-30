@@ -39,6 +39,9 @@ export type AppTab = {
   readonly forward: readonly Place[];
 };
 
+/** A page that a link can open in a tab. */
+export type TabLink = { readonly path: string; readonly title: string };
+
 export type SplitSide = 'left' | 'right';
 
 type Split = {
@@ -185,9 +188,13 @@ export const shownTitleOf = (tab: AppTab): Pick<AppTab, 'title' | 'within'> =>
     ? { title: tab.title, within: tab.within }
     : { title: null };
 
-export const opened = (tabs: AppTabs, id: string, path: string): AppTabs => ({
+const added = (tabs: AppTabs, id: string, path: string): AppTabs => ({
   ...tabs,
   tabs: [...tabs.tabs, { id, path, title: null, back: [], forward: [] }],
+});
+
+export const opened = (tabs: AppTabs, id: string, path: string): AppTabs => ({
+  ...added(tabs, id, path),
   activeId: id,
 });
 
@@ -255,6 +262,13 @@ export const placed = (tabs: AppTabs, id: string, side: SplitSide): AppTabs => {
     ? shownSideBySide(tabs.tabs, id, { id: stays, side: other })
     : tabs;
 };
+
+export const openedOn = (
+  tabs: AppTabs,
+  id: string,
+  path: string,
+  side: SplitSide,
+): AppTabs => placed(added(tabs, id, path), id, side);
 
 export const withoutPane = (tabs: AppTabs, side: SplitSide): AppTabs => {
   const kept = panesOf(tabs)[opposite(side)];
@@ -356,6 +370,31 @@ export const tabLinksOutside = (
   [TAB_LINKS_ATTRIBUTE]: path,
 });
 
+const TAB_PATH_ATTRIBUTE = 'data-tab-path';
+
+/** For a link that shows its page beside another one, and alone in a tab. */
+export const tabPathAttribute = (
+  path: string | undefined,
+): { [TAB_PATH_ATTRIBUTE]?: string } => ({ [TAB_PATH_ATTRIBUTE]: path });
+
+const LINK_DATA = 'tabLink';
+
+export const tabLinkData = (link: TabLink): Record<string, unknown> => ({
+  [LINK_DATA]: link,
+});
+
+/** The link that is dragged. Null for a tab. */
+export const tabLinkIn = (data: unknown): TabLink | null => {
+  const link = fieldOf(data, LINK_DATA);
+
+  return isRecord(link) &&
+    typeof link.path === 'string' &&
+    typeof link.title === 'string'
+    ? { path: link.path, title: link.title }
+    : null;
+};
+
+// `path` is what a tab opens, and `href` the address of the link.
 export type WorkspaceLink = { readonly href: string; readonly path: string };
 
 const LINK_ATTRIBUTE = 'data-link';
@@ -381,7 +420,10 @@ export const workspaceLinkAt = (
   if (!nonEmpty(href)) {
     return null;
   }
-  const path = tabPathOf(href, origin, slug);
+  const own = target
+    ?.closest(`[${TAB_PATH_ATTRIBUTE}]`)
+    ?.getAttribute(TAB_PATH_ATTRIBUTE);
+  const path = tabPathOf(nonEmpty(own) ? own : href, origin, slug);
 
   return nonEmpty(path) ? { href, path } : null;
 };

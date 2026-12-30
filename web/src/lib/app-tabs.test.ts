@@ -11,6 +11,7 @@ import {
   newTabPath,
   focused,
   opened,
+  openedOn,
   panesOf,
   placeAt,
   placed,
@@ -284,6 +285,16 @@ describe('opened', () => {
       back: [],
       forward: [],
     });
+  });
+});
+
+describe('openedOn', () => {
+  it('shows a new tab beside the one that was active', () => {
+    const next = openedOn(three, 'd', '/w/acme/team/team_1/agent', 'right');
+
+    expect(next.tabs.at(-1)?.path).toBe('/w/acme/team/team_1/agent');
+    expect(next.activeId).toBe('d');
+    expect(panesOf(next)).toEqual({ left: three.activeId, right: 'd' });
   });
 });
 

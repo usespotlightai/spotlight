@@ -16,6 +16,7 @@ import {
   behind,
   DETAILS_VIEW,
   NEW_THREAD,
+  threadNamed,
 } from '@/lib/agent-view';
 import type { ArtifactResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
@@ -55,6 +56,8 @@ type AgentPageProps = {
   agent: TeamAgent;
   // The private chat shown in place of the team chat.
   chatId?: string;
+  // The thread shown in place of the team chat.
+  threadId?: string;
   // Whether the settings show in place of a chat.
   inSettings: boolean;
 };
@@ -64,6 +67,7 @@ export function AgentPage({
   team,
   agent,
   chatId,
+  threadId,
   inSettings,
 }: AgentPageProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -71,11 +75,13 @@ export function AgentPage({
   const mainChat = useMainChat(team.id, agent.id);
   const onTeam = nonEmpty(mainChat.data);
   const inPrivate = nonEmpty(chatId);
-  const inTeamChat = !inPrivate && !inSettings;
+  const inThread = nonEmpty(threadId);
+  const inTeamChat = !inPrivate && !inThread && !inSettings;
   const main = useOpenChat(
-    slug,
+    // A thread shows only the message it is about, so the rest stays unread.
+    inThread ? undefined : slug,
     team.id,
-    inTeamChat ? (mainChat.data ?? undefined) : undefined,
+    inTeamChat || inThread ? (mainChat.data ?? undefined) : undefined,
   );
   const own = useOpenChat(
     slug,
@@ -87,7 +93,7 @@ export function AgentPage({
     agent: agent.id,
   });
   // A reply starts a thread only where there is none yet, so all of them must be known.
-  useReadEveryPage(threadList, inTeamChat);
+  useReadEveryPage(threadList, inTeamChat || inThread);
   const threads = threadList.data ?? [];
   const { panelRef, toggleRef, ...pane } = useAgentPane(
     narrow,
@@ -105,19 +111,30 @@ export function AgentPage({
       : t('agents.agentPanel.backTo', { name: agent.name });
   };
 
+  const placeName = (): string | undefined => {
+    if (inSettings) {
+      return t('agents.agentAside.settings');
+    }
+
+    if (inThread) {
+      return threadId === NEW_THREAD
+        ? t('agents.agentAside.newThread')
+        : (threadNamed(threads, threadId)?.title ??
+            t('agents.threadPane.title'));
+    }
+
+    return chatId === NEW_CHAT
+      ? t('agents.agentAside.newChat')
+      : own.chat?.title;
+  };
+
   return (
     <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
       <AgentPageHeader
         slug={slug}
         team={team}
         agent={agent}
-        within={
-          inSettings
-            ? t('agents.agentAside.settings')
-            : chatId === NEW_CHAT
-              ? t('agents.agentAside.newChat')
-              : own.chat?.title
-        }
+        within={placeName()}
         inPrivate={inPrivate}
         privateChatId={own.chat?.id}
         panelShown={pane.shown}
@@ -131,6 +148,7 @@ export function AgentPage({
           team={team}
           agent={agent}
           chatId={chatId}
+          threadId={threadId}
           inSettings={inSettings}
           mainChat={mainChat}
           main={main}
@@ -157,6 +175,7 @@ export function AgentPage({
               threads={threads}
               artifacts={artifacts}
               chatId={chatId ?? null}
+              threadId={threadId ?? null}
               inSettings={inSettings}
               over={narrow}
               backTo={backTo(view)}

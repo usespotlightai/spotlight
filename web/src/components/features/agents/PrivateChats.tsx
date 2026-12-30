@@ -32,6 +32,7 @@ export function PrivateChats({
         to: agentChatPath(slug, teamId, agentId, NEW_CHAT),
         label: t('agents.agentAside.newChat'),
         current: chatId === NEW_CHAT,
+        tab: agentChatPath(slug, teamId, agentId, NEW_CHAT),
       }}
       older={t('agents.agentAside.olderChats')}
       empty={t('agents.agentAside.noPrivateChats')}
@@ -41,6 +42,10 @@ export function PrivateChats({
         <AsideLink
           key={chat.id}
           to={agentChatPath(slug, teamId, agentId, chat.id)}
+          tab={{
+            path: agentChatPath(slug, teamId, agentId, chat.id),
+            title: chat.title,
+          }}
           current={chatId === chat.id}
           unread={chat.unread || chat.waitingForYou}
         >

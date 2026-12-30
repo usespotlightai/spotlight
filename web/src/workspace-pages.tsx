@@ -178,6 +178,7 @@ export const workspacePages = (
       <Route path="agent/:chatId" element={<AgentChat />} />
       <Route path="agents/:agentId" element={<TeamAgent />} />
       <Route path="agents/:agentId/chats/:chatId" element={<TeamAgent />} />
+      <Route path="agents/:agentId/threads/:threadId" element={<TeamAgent />} />
       <Route path="agents/:agentId/settings" element={<TeamAgent />} />
       <Route path="runs" element={<Runs />} />
       <Route path="runs/:runId" element={<Run />} />

@@ -12,6 +12,7 @@ import {
   newTabPath,
   focused,
   opened,
+  openedOn,
   panesOf,
   type Place,
   placeAt,
@@ -103,7 +104,7 @@ type AppTabsResult = {
   back: () => void;
   forward: () => void;
   open: () => void;
-  openAt: (path: string) => void;
+  openAt: (path: string, side?: SplitSide) => void;
 };
 
 export function useAppTabs(
@@ -200,6 +201,13 @@ export function useAppTabs(
           newTabPath(slug, teams, activeTabOf(tabs).path),
         ),
       ),
-    openAt: (path: string) => show(opened(tabs, crypto.randomUUID(), path)),
+    openAt: (path: string, side?: SplitSide) => {
+      const id = crypto.randomUUID();
+      show(
+        side === undefined
+          ? opened(tabs, id, path)
+          : openedOn(tabs, id, path, side),
+      );
+    },
   };
 }

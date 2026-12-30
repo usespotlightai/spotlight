@@ -41,7 +41,7 @@ export function AgentTurnEntries({
   children,
   ...shared
 }: AgentTurnEntriesProps) {
-  const { agent } = shared;
+  const { slug, teamId, agent } = shared;
 
   return (
     <section className={cn('flex flex-col gap-6', CLEAR_OF_TOP)}>
@@ -62,6 +62,8 @@ export function AgentTurnEntries({
             mood={entry === resting ? agent.mood : null}
           >
             <EntryThread
+              slug={slug}
+              teamId={teamId}
               agent={agent}
               entry={entry}
               threads={threads}

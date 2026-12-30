@@ -21,6 +21,8 @@ type AgentAsideProps = {
   // Only its team sees its chats, artifacts and notebook. Undefined until known.
   onTeam: boolean | undefined;
   chatId: string | null;
+  // The thread that fills the page, if any.
+  threadId: string | null;
   inSettings: boolean;
   // Whether it lies over the conversation, so what it opens leads back to it.
   over: boolean;
@@ -32,6 +34,7 @@ export function AgentAside({
   agent,
   onTeam,
   chatId,
+  threadId,
   inSettings,
   over,
 }: AgentAsideProps) {
@@ -67,7 +70,7 @@ export function AgentAside({
         <AsideLink
           to={agentPath(slug, teamId, agent.id)}
           icon={MessagesSquare}
-          current={chatId === null && !inSettings}
+          current={chatId === null && threadId === null && !inSettings}
           unread={agent.unread}
         >
           {t('agents.agentAside.teamConversation')}
@@ -95,6 +98,7 @@ export function AgentAside({
             slug={slug}
             teamId={teamId}
             agentId={agent.id}
+            threadId={threadId}
             over={over}
             enabled={onTeam === true}
           />

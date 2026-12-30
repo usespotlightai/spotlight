@@ -7,6 +7,7 @@ import { AgentConversation } from '@/components/features/agents/AgentConversatio
 import { AgentNewChat } from '@/components/features/agents/AgentNewChat';
 import { AgentPrivateChat } from '@/components/features/agents/AgentPrivateChat';
 import { AgentSettingsPane } from '@/components/features/agents/AgentSettingsPane';
+import { AgentThreadPage } from '@/components/features/agents/AgentThreadPage';
 import { OpenAgentChat } from '@/components/features/agents/OpenAgentChat';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -24,6 +25,7 @@ type AgentMainProps = {
   team: Team;
   agent: TeamAgent;
   chatId?: string;
+  threadId?: string;
   inSettings: boolean;
   mainChat: UseQueryResult<string | null>;
   main: OpenChat;
@@ -39,6 +41,7 @@ export function AgentMain({
   team,
   agent,
   chatId,
+  threadId,
   inSettings,
   mainChat,
   main,
@@ -85,6 +88,20 @@ export function AgentMain({
         teamId={team.id}
         agent={agent}
         open={own}
+        artifacts={artifacts}
+      />
+    );
+  }
+
+  if (nonEmpty(threadId)) {
+    return (
+      <AgentThreadPage
+        slug={slug}
+        teamId={team.id}
+        agent={agent}
+        id={threadId}
+        main={main}
+        threads={threads}
         artifacts={artifacts}
       />
     );

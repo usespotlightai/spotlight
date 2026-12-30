@@ -5,7 +5,7 @@ import { type AppTab, NEW_TAB_TITLE } from '@/lib/app-tabs';
 import { cn } from '@/lib/utils';
 
 type AppTabGhostProps = {
-  tab: AppTab;
+  tab: Pick<AppTab, 'title'>;
   icon: LucideIcon;
   active: boolean;
 };

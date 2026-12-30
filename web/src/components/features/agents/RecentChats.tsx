@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { PagedList } from '@/hooks/api/usePagedList';
+import { useTabLinkDrag } from '@/hooks/useTabLinkDrag';
 import type { ChatSummaryResponseDto } from '@/lib/api';
 
 const SHOWN_FIRST = 5;
@@ -18,8 +19,8 @@ type RecentChatsProps = Pick<
   'title' | 'icon' | 'what' | 'empty'
 > & {
   list: PagedList<ChatSummaryResponseDto>;
-  // Where a new one starts.
-  start: { to: string; label: string; current?: boolean };
+  // Where a new one starts, also in a tab.
+  start: { to: string; label: string; current?: boolean; tab: string };
   // Names what shows the rest.
   older: string;
   children: (chat: ChatSummaryResponseDto) => ReactNode;
@@ -33,6 +34,10 @@ export function RecentChats({
   children,
   ...section
 }: RecentChatsProps) {
+  const { holder, link } = useTabLinkDrag({
+    path: start.tab,
+    title: start.label,
+  });
   const [all, setAll] = useState(false);
   const chats = list.data ?? [];
   const shown = all ? chats : chats.slice(0, SHOWN_FIRST);
@@ -42,24 +47,27 @@ export function RecentChats({
     <AsideList
       {...section}
       action={
-        <Tooltip>
-          <TooltipTrigger
-            iconOnly
-            render={
-              <ButtonLink
-                to={start.to}
-                variant="ghost"
-                size="icon-md"
-                aria-label={start.label}
-                aria-current={start.current === true ? 'page' : undefined}
-                className="-mr-1.5 text-muted-foreground"
-              />
-            }
-          >
-            <Plus aria-hidden />
-          </TooltipTrigger>
-          <TooltipContent>{start.label}</TooltipContent>
-        </Tooltip>
+        <span {...holder}>
+          <Tooltip>
+            <TooltipTrigger
+              iconOnly
+              render={
+                <ButtonLink
+                  to={start.to}
+                  {...link}
+                  variant="ghost"
+                  size="icon-md"
+                  aria-label={start.label}
+                  aria-current={start.current === true ? 'page' : undefined}
+                  className="-mr-1.5 text-muted-foreground"
+                />
+              }
+            >
+              <Plus aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{start.label}</TooltipContent>
+          </Tooltip>
+        </span>
       }
       query={list}
       footer={

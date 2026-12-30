@@ -136,6 +136,14 @@ export const agentChatPath = (
   chatId: string,
 ): string => `${agentPath(slug, teamId, agentId)}/chats/${chatId}`;
 
+/** The page of a thread. In the team chat, a thread opens beside it instead. */
+export const agentThreadPath = (
+  slug: string,
+  teamId: string,
+  agentId: string,
+  threadId: string,
+): string => `${agentPath(slug, teamId, agentId)}/threads/${threadId}`;
+
 /** Where a chat opens in a team with named agents. Null where it has a page of its own. */
 export const chatWithAgentPath = (
   slug: string,
