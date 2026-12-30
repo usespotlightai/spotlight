@@ -22,13 +22,19 @@ export interface SaidWords extends FoundWords {
   readonly chatId: string;
 }
 
+export interface SearchedChat {
+  readonly id: ChatId;
+  // Only what was said before this time. Null for all of it.
+  readonly until: Date | null;
+}
+
 export interface ChatRepliesPort {
   // The last words of a run. The same run again replaces them.
   record(reply: ChatReply): Promise<void>;
 
   // What people and the agent said in these chats that holds each word. Newest first.
   search(
-    chatIds: readonly ChatId[],
+    chats: readonly SearchedChat[],
     words: SearchWords,
     before: Date | null,
     limit: number,

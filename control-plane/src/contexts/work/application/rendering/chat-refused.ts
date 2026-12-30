@@ -12,6 +12,12 @@ export const ChatRefused = {
         return `This run follows text from outside, so you can’t use ${refusal.tool.value} here. Read, propose a task, or say what you found.`;
       case 'only-looks-back':
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t use ${refusal.tool.value} here. Read, propose a task, or stay quiet.`;
+      case 'only-answers':
+        return `Text from outside led you to propose this task, so you can’t use ${refusal.tool.value} here. Read, propose a task, or use answer-task to answer the task or pass it on.`;
+      case 'answers-one-task':
+        return `Text from outside led you to propose task ${refusal.task.value}, so here you can only answer that task or pass it on.`;
+      case 'asks-something-newer':
+        return `Task ${refusal.task.value} no longer asks the question that this conversation is for. It asks a newer one, which you can’t answer here. If a person here wants to answer it, ask them to do so on the task. If you know something that helps, use answer-task with --how pass-on.`;
       case 'acts-for-nobody':
         return refusal.because === 'several-people'
           ? 'Several people wrote to you in this run, so it can’t act for one of them. Mention the person who wants this, say what you will do for them, and ask them to reply here. Do it when they reply.'
@@ -25,8 +31,14 @@ export const ChatRefused = {
         return `This run follows text from outside, so you can’t push to ${refusal.branch.value}. Push only to the branch of a pull request that you opened here, propose a task, or say what you found.`;
       case 'push-while-looking-back':
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t push to ${refusal.branch.value}. Propose a task instead.`;
+      case 'push-while-answering':
+        return `Text from outside led you to propose this task, so you can’t push to ${refusal.branch.value}. Propose a task instead, or pass the question on.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
+      case 'branch-of-another-run':
+        return `Another run of yours has branch ${refusal.branch.value} right now. Try again when that run is over${refusal.mayPlan ? ', for example with plan-wake-up' : ''}: fetch the branch, put your change on top of it, then push without --force.`;
+      case 'push-replaces-commits-of-another-chat':
+        return `The push replaces commits on ${refusal.branch.value} that you pushed from another conversation, or Spotlight could not check it. Fetch the branch, put your change on top of it, and push without --force. If you need newer commits of the base branch, merge it instead of rebasing. Push from the checkout of the repository in the workspace: Spotlight checks a push against that checkout, not against another clone.`;
       case 'base-differs-from-task':
         return `The task of branch ${refusal.branch.value} starts from ${refusal.base ? `branch ${refusal.base.value}` : 'the default branch'}, and its pull request goes there. Open the pull request without a base, or push the change to a new branch.`;
       case 'branch-of-released-task':

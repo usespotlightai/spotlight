@@ -9,6 +9,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { TellChatOfTaskEnding } from '@work/application/events/handlers/tell-chat-of-task-ending.handler';
 import { ChatBriefing } from '@work/application/rendering/chat-briefing';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -66,6 +67,7 @@ const using = (stored: Chat | null) => {
     partial<TransactionPort>({
       inTransaction: <T>(work: () => Promise<T>) => work(),
     }),
+    standInsAmong(),
   );
 
   return { handler, saved };

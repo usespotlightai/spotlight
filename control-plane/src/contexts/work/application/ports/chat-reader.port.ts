@@ -102,6 +102,8 @@ interface ChatWakeUpView {
   }[];
   // What it checked, when it found nothing worth saying.
   readonly quiet: string | null;
+  // Spotlight ended it, because the agent did not answer in time.
+  readonly tookTooLong: boolean;
 }
 
 interface ChatRenewalView {
@@ -182,6 +184,13 @@ export interface ChatReaderPort {
   ): Promise<Page<ChatSummary>>;
 
   mainOf(teamId: TeamId, agentId: AgentId): Promise<ChatId | null>;
+
+  // The threads in which the agent weighs a question of a task. Without those for a task that text from outside led to:
+  // what it says there can repeat that text, so no other chat finds it, as with a thread about something outside.
+  questionThreadsOf(
+    teamId: TeamId,
+    agentId: AgentId,
+  ): Promise<readonly ChatId[]>;
 
   // The threads of the agent with its team, latest first.
   threadsOf(

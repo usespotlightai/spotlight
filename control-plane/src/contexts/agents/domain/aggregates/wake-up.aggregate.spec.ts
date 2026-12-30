@@ -24,7 +24,7 @@ const waiting = () =>
     at: NOON,
   });
 
-const admitted = () => waiting().admit(minutesAfter(1));
+const admitted = () => waiting().admit(0, minutesAfter(1));
 
 const kinds = (wakeUp: WakeUp) => wakeUp.pullEvents().map((each) => each.kind);
 
@@ -62,6 +62,25 @@ describe('WakeUp', () => {
           .join(causeOf('again', 'task-asked'), NOON),
       ),
     ).toHaveLength(2);
+  });
+
+  it('asks to be looked at again when a question joins what a person asked for, as questions have lanes of their own', () => {
+    const tagged = waiting().join(causeOf('tag', 'task-tagged'), NOON);
+
+    expect(
+      kinds(tagged.join(causeOf('asked', 'task-asked'), NOON)),
+    ).toHaveLength(3);
+  });
+
+  it('takes the lane of a question only with one, and has none until it is let go', () => {
+    const asked = waiting().join(causeOf('asked', 'task-asked'), NOON);
+
+    expect(asked.lane).toBeNull();
+    expect(asked.admit(2, NOON).lane).toBe(2);
+    expect(admitted().lane).toBe(0);
+    expect(() => waiting().admit(1, NOON)).toThrow(
+      'cannot take the lane of a question without one',
+    );
   });
 
   it('never looks back in the same run as other work', () => {
@@ -149,6 +168,80 @@ describe('WakeUp', () => {
     for (const each of [waiting(), admitted(), admitted().start(FIRST, NOON)]) {
       expect(each.cancel('conversation-gone', NOON).state).toBe('cancelled');
     }
+  });
+
+  it('ended late only when it was to answer questions and was cancelled, with or without a run', () => {
+    const asked = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: causeOf('task-asked:task_1:3', 'task-asked'),
+      at: NOON,
+    }).admit(0, NOON);
+    const started = asked.start(FIRST, NOON);
+
+    expect(
+      [
+        asked.cancel('took-too-long', NOON),
+        started.cancel('took-too-long', NOON),
+        started,
+        started.end('failed', NOON),
+        asked.lapse({ began: false, at: NOON }),
+        admitted().cancel('conversation-gone', NOON),
+      ].map((each) => each.endedLate),
+    ).toEqual([true, true, false, false, false, false]);
+  });
+
+  it('loses a question that is closed, and goes with the last one', () => {
+    const question = causeOf('question', 'task-asked');
+    const joined = waiting().join(question, NOON);
+    const asked = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: question,
+      at: NOON,
+    });
+
+    expect(
+      joined.questionClosed('question', NOON).causes.map((each) => each.key),
+    ).toEqual(['a']);
+    expect(joined.questionClosed('a', NOON)).toBe(joined);
+    expect(joined.questionClosed('another', NOON)).toBe(joined);
+
+    for (const each of [asked, asked.admit(1, NOON)]) {
+      const gone = each.questionClosed('question', NOON);
+
+      expect(gone.isDeleted).toBe(true);
+      expect(lastOf(gone)).toMatchObject({
+        kind: 'wake-up.cancelled',
+        because: 'question-closed',
+      });
+    }
+
+    for (const each of [
+      asked.admit(1, NOON).start(FIRST, NOON),
+      asked.refuse('paused', NOON),
+    ]) {
+      expect(each.questionClosed('question', NOON)).toBe(each);
+    }
+  });
+
+  it('asks to be looked at again when its last question is closed, as other work has a lane of its own', () => {
+    const joined = waiting()
+      .join(causeOf('one', 'task-asked'), NOON)
+      .join(causeOf('two', 'task-asked'), NOON);
+    const news = (wakeUp: WakeUp) => {
+      wakeUp.pullEvents();
+
+      return kinds(wakeUp.questionClosed('two', NOON));
+    };
+
+    expect(news(joined)).toEqual([]);
+    expect(news(joined.questionClosed('one', NOON))).toEqual([
+      'wake-up.requested',
+    ]);
+    expect(news(joined.questionClosed('one', NOON).admit(1, NOON))).toEqual([]);
   });
 
   it('goes with its agent without telling anybody more', () => {

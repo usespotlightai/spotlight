@@ -2,6 +2,7 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -100,6 +101,7 @@ const publishing = (
 ) => {
   const artifacts = stored(over.existing ?? null);
   const takenIn = vi.fn(async () => {});
+  const mark = vi.fn(async () => {});
   const work = partial<RunWork>({
     artifactSource:
       over.inChat === false
@@ -126,9 +128,11 @@ const publishing = (
     { generate: () => 'artifact_2' },
     { now: () => PUBLISHED_AT, sleep: async () => {} },
     TRANSACTION,
+    { mark },
   );
 
   return {
+    mark,
     artifacts,
     takenIn,
     publish: (title: string | null = 'Release notes') =>
@@ -154,6 +158,17 @@ describe('PublishArtifactHandler', () => {
     });
     expect(artifacts.add).toHaveBeenCalledOnce();
     expect(takenIn).toHaveBeenCalledOnce();
+  });
+
+  it('marks the run before it stores anything', async () => {
+    const { publish, artifacts, mark } = publishing();
+
+    await publish();
+
+    expect(mark).toHaveBeenCalledWith(RunId.of('run_1'), 'artifact');
+    expect(mark.mock.invocationCallOrder[0]).toBeLessThan(
+      artifacts.add.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('publishes for the person from their private chat', async () => {

@@ -710,11 +710,19 @@ describe('the outcome of a station config change (e2e)', () => {
       throw new Error('no outcome is linked to a pull request yet');
     }
 
+    // The clock can still be ending the job of a comment that the test before saw.
+    await eventually(async () => {
+      await drained();
+      return (await commentJobs()).length === 0;
+    });
+
     const elsewhere = randomUUID();
+    // Due later, so that the clock of the app does not post and end them: only a deletion can take them.
     const job = (workspaceId: string, pullRequest: string) => ({
       workspaceId,
       pullRequest,
       requests: 1,
+      jobDueAt: new Date(Date.now() + 60 * MINUTE),
     });
     const orphaned = `https://github.com/acme/config/pull/${randomUUID().slice(0, 6)}`;
 
@@ -724,8 +732,7 @@ describe('the outcome of a station config change (e2e)', () => {
         job(linked.workspaceId, linkedPullRequest),
         job(linked.workspaceId, orphaned),
         job(elsewhere, orphaned),
-      ])
-      .onConflictDoNothing();
+      ]);
 
     await erased(
       DeletionScope.ofTeam(
@@ -747,6 +754,9 @@ describe('the outcome of a station config change (e2e)', () => {
         workspaceId: linked.workspaceId,
         pullRequest: orphaned,
       }),
+    );
+    expect(afterTeam).toContainEqual(
+      expect.objectContaining({ workspaceId: elsewhere }),
     );
 
     await erased(DeletionScope.ofWorkspace(WorkspaceId.of(elsewhere)));

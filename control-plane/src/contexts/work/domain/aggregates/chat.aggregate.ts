@@ -70,6 +70,7 @@ import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import {
+  ANSWER_TASK,
   PROPOSE_TASK,
   START_TASK,
 } from '@work/domain/value-objects/built-in-tools';
@@ -93,6 +94,7 @@ import type { DismissalReason } from '@work/domain/value-objects/dismissal-reaso
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
@@ -767,10 +769,23 @@ export class Chat extends EventRecorder {
   // Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for
   // each later run too, until a person asks for something: that run works for them, with their access.
   get followsTextFromOutside(): boolean {
-    return (
-      this.actsOnItsOwn &&
-      (this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson)
-    );
+    return this.actsOnItsOwn && this.hasReadTextFromOutside;
+  }
+
+  // Whether its agent has read text from outside here that still limits a run that nobody asked for, also while there is
+  // none. A note that waits doesn't count, as no run can know it. A wake-up from outside counts from the start.
+  get hasReadTextFromOutside(): boolean {
+    return this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson;
+  }
+
+  // Until when the run in progress finds what was said in the agent's other chats, and what was proposed to the team. Null
+  // when it finds all of it. A question's thread takes over the limit of the main chat when it opens. Later the main chat,
+  // or the thread of another question, can read text from outside, speak of it and propose tasks because of it. A run here
+  // that nobody asked for would find that without a limit.
+  get findsFromElsewhereUntil(): Date | null {
+    return this.scope.standsInForMain && this.actsOnItsOwn
+      ? this.createdAt
+      : null;
   }
 
   private get hasWokenFromOutside(): boolean {
@@ -779,14 +794,12 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Whether a run that starts here by itself would have only that text to go by. It would read what no run read yet.
+  // Whether a run that starts here by itself would have only such text to go by. It would also read what waits.
   get wouldFollowTextFromOutside(): boolean {
     return (
-      this.toldFromOutsideSinceAPerson ||
+      this.hasReadTextFromOutside ||
       this.messages.some(
-        (message) =>
-          message.wakeUp?.fromOutside ||
-          (message.tellsFromOutside && message.unacknowledged),
+        (message) => message.tellsFromOutside && message.unacknowledged,
       )
     );
   }
@@ -830,7 +843,56 @@ export class Chat extends EventRecorder {
 
     const limit = this.limit;
 
+    if (limit === 'only-answers' && declared.tool.equals(ANSWER_TASK)) {
+      return null;
+    }
+
     return limit ? { kind: limit, tool: declared.tool } : null;
+  }
+
+  // The agent looks after a task that it proposed because of text from outside. Its thread for a question of that task
+  // is limited like the chat that proposed it, but it may answer.
+  private get onlyAnswers(): boolean {
+    return (
+      this.scope.standsInForMain &&
+      this.messages.some((message) => message.wakeUp?.onlyAnswers === true)
+    );
+  }
+
+  // The question of that task that it speaks of here. Null where that is whatever the task asks now.
+  questionOf(task: TaskId): NotePosition | null {
+    const own = this.scope.question;
+
+    return own?.task.equals(task) ? own.ask : null;
+  }
+
+  // Why the run in progress may not do this to the task, which now asks that. Taking a task over would make it the
+  // agent's to answer with all its tools, and only a person decides that. An answer from a question's thread is for that
+  // question, so it must not land on a newer one of the same task.
+  answerRefusal(
+    task: TaskId,
+    how: 'answer' | 'pass-on' | 'take-over',
+    asked: NotePosition | null,
+  ): ChatRefusal | null {
+    const own = this.scope.question;
+
+    if (!own) {
+      return null;
+    }
+
+    if (
+      this.limit === 'only-answers' &&
+      (how === 'take-over' || !own.task.equals(task))
+    ) {
+      return { kind: 'answers-one-task', task: own.task };
+    }
+
+    return how === 'answer' &&
+      asked &&
+      own.task.equals(task) &&
+      !own.ask.equals(asked)
+      ? { kind: 'asks-something-newer', task }
+      : null;
   }
 
   // Whether the run in progress gets the tool. A person can still join a run that looks back, and then it needs its tools for them. Until
@@ -841,13 +903,20 @@ export class Chat extends EventRecorder {
     return refusal === null || refusal.kind === 'only-looks-back';
   }
 
-  // Why the run in progress may only read and propose.
+  // Why the run in progress may only read and propose. With 'only-answers' it may also answer the task that its thread is
+  // for, or pass it on.
   get limit(): UnattendedLimit | null {
     if (this.followsTextFromOutside) {
-      return 'woken-from-outside';
+      return this.onlyAnswers ? 'only-answers' : 'woken-from-outside';
     }
 
     return this.onlyLooksBack ? 'only-looks-back' : null;
+  }
+
+  // Which limit holds for a push. After text from outside a run may go on with its own pull request, but one that looks
+  // back may not, so that one comes first where both hold.
+  get pushLimit(): UnattendedLimit | null {
+    return this.onlyLooksBack ? 'only-looks-back' : this.limit;
   }
 
   // Who approved a call of the tool that it did not make yet. A run that acts for nobody makes that one call as them.
@@ -1335,6 +1404,13 @@ export class Chat extends EventRecorder {
       return this;
     }
 
+    if (wakeUp.onlyAnswers && !this.scope.question) {
+      throw new InconsistentStateError(
+        'chat',
+        'only answers a task, but is not for a question of one',
+      );
+    }
+
     const woken = this.with({
       messages: [
         ...this.messages,
@@ -1361,6 +1437,56 @@ export class Chat extends EventRecorder {
       : this;
   }
 
+  // The run did something here, such as asking for an approval, or took up what a person wrote.
+  wasTouchedBy(runId: RunId): boolean {
+    return this.messages.some(
+      (message) =>
+        (message.author !== null && message.wasAcknowledgedBy(runId)) ||
+        (message.kind !== 'failed' && (message.runId?.equals(runId) ?? false)),
+    );
+  }
+
+  // The agent did not answer in time, and people answer instead. Its next run reads that, and starts nothing by itself.
+  tookTooLong(reference: string, told: ChatMessageBody, at: Date): Chat {
+    const ends = this.messages.some(
+      ({ wakeUp }) => wakeUp?.reference === reference && !wakeUp.tookTooLong,
+    );
+
+    if (!ends) {
+      return this;
+    }
+
+    return this.with({
+      messages: this.messages.map((message) =>
+        message.wakeUp?.reference === reference
+          ? message.tookTooLong()
+          : message,
+      ),
+    })
+      .wakeUpOver(reference, at)
+      .noted(told, at);
+  }
+
+  // Asked before this run leaves. What it was for is over: it took too long, or its wake-up was gone before it began and it
+  // was withdrawn. Nobody sends again what came meanwhile, so that gets the next run. What another run took starts none
+  // again: a person decides about that. What this one took in its last seconds has no answer yet.
+  followsUpOnceOver(runId: RunId, isWithdrawn = false): boolean {
+    return (
+      this.hasCurrentRun(runId) &&
+      (this.waitsForRun ||
+        this.messages.some(
+          (message) =>
+            message.kind === 'message' && message.wasAcknowledgedBy(runId),
+        )) &&
+      this.messages.some(
+        (message) =>
+          message.wakeUp !== null &&
+          (isWithdrawn || message.wakeUp.tookTooLong) &&
+          message.wasAcknowledgedBy(runId),
+      )
+    );
+  }
+
   // The agent found nothing worth saying. It may not hide that it did something or was asked something.
   staysQuiet(runId: RunId, checked: string): Chat {
     const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
@@ -1371,13 +1497,7 @@ export class Chat extends EventRecorder {
       );
     }
 
-    const spokenFor = this.messages.some(
-      (message) =>
-        (message.author !== null && message.wasAcknowledgedBy(runId)) ||
-        (message.kind !== 'failed' && (message.runId?.equals(runId) ?? false)),
-    );
-
-    if (spokenFor) {
+    if (this.wasTouchedBy(runId)) {
       throw new InvalidChatTransitionError(
         'Something happened in this run, so do not stay quiet. Say in one or two sentences what you did.',
       );
@@ -1390,7 +1510,8 @@ export class Chat extends EventRecorder {
     });
   }
 
-  // The run that nobody waits for was cancelled in the queue. Its wake-up waits again, behind the person who wrote.
+  // The run that nobody waits for was cancelled in the queue. Its wake-up waits again, behind the person who wrote. One
+  // that took too long is over.
   yields(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId) || this.purpose === 'answering') {
       return this;
@@ -1399,7 +1520,9 @@ export class Chat extends EventRecorder {
     const yielded = this.with({
       currentRunId: null,
       messages: this.messages.map((message) =>
-        message.wasAcknowledgedBy(runId) ? message.unacknowledge() : message,
+        message.wasAcknowledgedBy(runId) && !message.wakeUp?.tookTooLong
+          ? message.unacknowledge()
+          : message,
       ),
     });
 
@@ -1691,7 +1814,7 @@ export class Chat extends EventRecorder {
     if (!ending.session) {
       return {
         chat: this.runEndedWithoutSession(runId, ending.stopped),
-        followsUp: false,
+        followsUp: this.followsUpOnceOver(runId),
       };
     }
 
@@ -1722,7 +1845,10 @@ export class Chat extends EventRecorder {
   private quietWithoutWords(lastWordsAt: Date | null): Chat {
     const wakeUp = this.currentWakeUp;
 
-    return wakeUp && !wakeUp.isQuiet && lastWordsAt === null
+    return wakeUp &&
+      !wakeUp.isQuiet &&
+      !wakeUp.tookTooLong &&
+      lastWordsAt === null
       ? this.with({
           messages: this.messages.map((message) =>
             message.wakeUp?.equals(wakeUp) ? message.staysQuiet('') : message,

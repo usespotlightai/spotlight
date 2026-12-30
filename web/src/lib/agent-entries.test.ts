@@ -79,6 +79,7 @@ describe('agentEntriesOf', () => {
       wakeUp: {
         causes: [{ kind: 'routine', subject: 'Read the builds', late: false }],
         quiet: 'All green.',
+        tookTooLong: false,
       },
     });
 
@@ -88,6 +89,37 @@ describe('agentEntriesOf', () => {
     expect(shown[0]).toMatchObject({
       kind: 'line',
       moment: { kind: 'checked', checks: [{}, {}] },
+    });
+  });
+
+  it('says that Spotlight stopped an answer that took too long', () => {
+    const [line] = entries(
+      [
+        {
+          ...messageBy(null, 0, '', AT),
+          kind: 'wake-up',
+          takenUpBy: 'run_1',
+          wakeUp: {
+            causes: [
+              { kind: 'task-asked', subject: 'Fix the build', late: false },
+            ],
+            quiet: null,
+            tookTooLong: true,
+          },
+        },
+      ],
+      [TURN],
+      true,
+    );
+
+    expect(line).toMatchObject({
+      kind: 'line',
+      moment: {
+        kind: 'woke',
+        subject: 'Fix the build',
+        count: 1,
+        tookTooLong: true,
+      },
     });
   });
 

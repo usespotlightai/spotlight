@@ -4,6 +4,7 @@ import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.even
 import type { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import type { WakeUpRefused } from '@agents/domain/events/wake-up-refused.event';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { firstOf, lastOf } from '@shared-kernel/domain/item-at';
 
 import { AgentWork, HOUR, JUNO, MINUTE } from './agent-work-in-memory';
 
@@ -19,6 +20,8 @@ const OCCURRENCES = {
   'a task from a thread asks it': { place: 'thread', by: 'a question' },
   'a task asks it aside': { place: 'question 1', by: 'a question' },
   'another task asks it aside': { place: 'question 2', by: 'a question' },
+  'a third task asks it aside': { place: 'question 3', by: 'a question' },
+  'a fourth task asks it aside': { place: 'question 4', by: 'a question' },
   'a person tags it': { place: 'main', by: 'a person' },
   'a person tags it in a private chat': { place: 'private', by: 'a person' },
 } as const;
@@ -30,12 +33,25 @@ const PLACES = {
   thread: { kind: 'thread', chatId: 'chat_2' },
   'question 1': { kind: 'question', question: '1' },
   'question 2': { kind: 'question', question: '2' },
+  'question 3': { kind: 'question', question: '3' },
+  'question 4': { kind: 'question', question: '4' },
 } as const;
 
 export type Occurrence = keyof typeof OCCURRENCES;
 
 export const isOccurrence = (step: TurnStep): step is Occurrence =>
   step in OCCURRENCES;
+
+/** The agent need not answer the question any more: it has its answer, or somebody else has it. */
+const CLOSINGS: Partial<Record<string, Occurrence>> = {
+  'the question of a task is closed': 'a task asks it',
+  'the question of a task from a private chat is closed':
+    'a task from a private chat asks it',
+  'the question that was asked aside is closed': 'a task asks it aside',
+};
+
+export const closedBy = (step: string): Occurrence | null =>
+  CLOSINGS[step] ?? null;
 
 export const TURN_STEPS = [
   'task 1 ends',
@@ -50,6 +66,9 @@ export const TURN_STEPS = [
   'another task asks it aside',
   'a person tags it',
   'a person tags it in a private chat',
+  'the question of a task is closed',
+  'the question of a task from a private chat is closed',
+  'the question that was asked aside is closed',
   'its run ends',
   'its run ends unheard, and hours pass',
   'its chat is gone',
@@ -59,20 +78,37 @@ export const TURN_STEPS = [
   'somebody deletes it',
 ] as const;
 
-export type TurnStep = (typeof TURN_STEPS)[number];
+/** A run ends that began after others which go on. The other steps mean the oldest one. */
+const NEWEST_ENDS = 'its newest run ends';
+
+export type TurnStep =
+  | (typeof TURN_STEPS)[number]
+  | Occurrence
+  | typeof NEWEST_ENDS;
 
 // ---- What must become of it ----
 
 interface Waking {
   readonly place: keyof typeof PLACES;
   readonly causes: readonly Occurrence[];
+  /** How many came before it. */
+  readonly since: number;
 }
+
+interface Working extends Waking {
+  /** Whether it is one of the three questions that go beside the other work. */
+  readonly beside: boolean;
+}
+
+export const CLOSED = 'cancelled as its question is closed';
 
 interface Juno {
   readonly paused: boolean;
   readonly gone: boolean;
   readonly waiting: readonly Waking[];
-  readonly working: Waking | null;
+  /** In the order in which they went. */
+  readonly working: readonly Working[];
+  readonly came: number;
   /** What it was woken for, and whether it was refused. */
   readonly known: Readonly<Partial<Record<Occurrence, 'taken' | 'refused'>>>;
   readonly answers: readonly string[];
@@ -83,7 +119,8 @@ export const ASLEEP: Juno = {
   paused: false,
   gone: false,
   waiting: [],
-  working: null,
+  working: [],
+  came: 0,
   known: {},
   answers: [],
   said: [],
@@ -118,28 +155,60 @@ const turnOf = ({ causes }: Waking): number =>
 const forAPerson = (waking: Waking): boolean =>
   turnOf(waking) === TURN_OF['a person'];
 
-// Those that wait are in the order in which they came.
-const nextIn = (waiting: readonly Waking[]): Waking | null =>
-  waiting.reduce<Waking | null>(
-    (first, each) => (first && turnOf(first) <= turnOf(each) ? first : each),
-    null,
+const isAsked = ({ causes }: Waking): boolean =>
+  causes.some((each) => OCCURRENCES[each].by === 'a question');
+
+const QUESTIONS_AT_ONCE = 3;
+
+// How it can go while these are at work. Null: not yet.
+const wayOf = (
+  waking: Waking,
+  working: readonly Working[],
+): Pick<Working, 'beside'> | null => {
+  const questions = working.filter((each) => each.beside).length;
+
+  if (isAsked(waking) && questions < QUESTIONS_AT_ONCE) {
+    return { beside: true };
+  }
+
+  return (forAPerson(waking) || !isAsked(waking)) &&
+    questions === working.length
+    ? { beside: false }
+    : null;
+};
+
+// Those that wait are in the order in which they came. In one place there is one at a time, in the order of their turns.
+const nextIn = ({ waiting, working }: Juno): Working | null => {
+  const inTurn = [0, 1, 2, 3].flatMap((turn) =>
+    waiting.filter((each) => turnOf(each) === turn),
   );
+  const next = inTurn.find(
+    (each, at) =>
+      wayOf(each, working) !== null &&
+      ![...working, ...inTurn.slice(0, at)].some(
+        ({ place }) => place === each.place,
+      ),
+  );
+  const way = next && wayOf(next, working);
+
+  return way ? { ...next, ...way } : null;
+};
 
 const looked = (juno: Juno): Juno => {
-  const next = nextIn(juno.waiting);
+  const next = nextIn(juno);
 
-  if (juno.working || !next) {
+  if (!next) {
     return juno;
   }
 
   const left = {
     ...juno,
-    waiting: juno.waiting.filter((each) => each !== next),
+    waiting: juno.waiting.filter((each) => each.since !== next.since),
   };
 
-  return juno.paused && !forAPerson(next)
-    ? looked(
-        saying(
+  return looked(
+    juno.paused && !forAPerson(next)
+      ? saying(
           {
             ...left,
             known: {
@@ -151,9 +220,9 @@ const looked = (juno: Juno): Juno => {
           },
           'refused as paused',
           [next],
-        ),
-      )
-    : saying({ ...left, working: next }, 'goes', [next]);
+        )
+      : saying({ ...left, working: [...left.working, next] }, 'goes', [next]),
+  );
 };
 
 const woken = (juno: Juno, by: Occurrence): Juno => {
@@ -195,23 +264,77 @@ const woken = (juno: Juno, by: Occurrence): Juno => {
       ? juno.waiting.map((each) =>
           each === there ? { ...each, causes: [...each.causes, by] } : each,
         )
-      : [...juno.waiting, { place, causes: [by] }],
+      : [...juno.waiting, { place, causes: [by], since: juno.came }],
+    came: juno.came + 1,
   });
 };
 
-const over = (juno: Juno, how: string): Juno =>
-  juno.working
-    ? looked(saying({ ...juno, working: null }, how, [juno.working]))
+const over = (juno: Juno, how: string, which = firstOf(juno.working)): Juno =>
+  which
+    ? looked(
+        saying(
+          { ...juno, working: juno.working.filter((each) => each !== which) },
+          how,
+          [which],
+        ),
+      )
     : juno;
+
+// It wakes the agent no more, unless the agent works on it already. What else waits there still does. The same question can
+// come again then.
+const closed = (juno: Juno, question: Occurrence): Juno => {
+  const waking = juno.waiting.find((each) => each.causes.includes(question));
+
+  if (!waking) {
+    return juno;
+  }
+
+  const causes = waking.causes.filter((each) => each !== question);
+  const known = { ...juno.known };
+
+  delete known[question];
+
+  return looked(
+    causes.length > 0
+      ? {
+          ...juno,
+          known,
+          waiting: juno.waiting.map((each) =>
+            each === waking ? { ...each, causes } : each,
+          ),
+        }
+      : saying(
+          {
+            ...juno,
+            known,
+            waiting: juno.waiting.filter((each) => each !== waking),
+          },
+          CLOSED,
+          [waking],
+        ),
+  );
+};
 
 export const afterTurn = (juno: Juno, step: TurnStep): Juno => {
   if (isOccurrence(step)) {
     return woken(juno, step);
   }
 
+  const question = closedBy(step);
+
+  if (question) {
+    return closed(juno, question);
+  }
+
   switch (step) {
+    case 'the question of a task is closed':
+    case 'the question of a task from a private chat is closed':
+    case 'the question that was asked aside is closed':
+      return juno;
     case 'its run ends':
       return over(juno, 'ended');
+    case NEWEST_ENDS:
+      return over(juno, 'ended', lastOf(juno.working));
     case 'its run ends unheard, and hours pass':
       return over(juno, 'lapsed');
     case 'its chat is gone':
@@ -227,11 +350,11 @@ export const afterTurn = (juno: Juno, step: TurnStep): Juno => {
         ...saying(
           juno,
           'cancelled as it is gone',
-          juno.working ? [juno.working, ...juno.waiting] : juno.waiting,
+          [...juno.working, ...juno.waiting].sort((a, b) => a.since - b.since),
         ),
         gone: true,
         waiting: [],
-        working: null,
+        working: [],
         known: {},
       };
   }
@@ -253,13 +376,12 @@ export const turnsOf = (steps: readonly TurnStep[]): Turns => {
   return {
     answers,
     said,
-    working: working !== null,
+    working: working.length > 0,
     waiting: waiting.length,
     reserved:
-      working &&
-      working.causes.some((each) => OCCURRENCES[each].by !== 'a person')
-        ? 50
-        : 0,
+      working.filter(({ causes }) =>
+        causes.some((each) => OCCURRENCES[each].by !== 'a person'),
+      ).length * 50,
   };
 };
 
@@ -287,7 +409,9 @@ const wordsOf = (work: AgentWork): readonly string[] =>
       event.kind === 'wake-up.cancelled'
         ? because === 'agent-gone'
           ? 'cancelled as it is gone'
-          : 'cancelled as its chat is gone'
+          : because === 'question-closed'
+            ? CLOSED
+            : 'cancelled as its chat is gone'
         : refused
           ? `refused as ${because}`
           : SAID[event.kind];
@@ -317,7 +441,8 @@ export class Turning {
 
   private readonly answers: string[] = [];
 
-  private runs = 0;
+  /** The run of each wake-up, in the order in which they began. */
+  private readonly runs = new Map<string, string>();
 
   private started = 0;
 
@@ -334,7 +459,8 @@ export class Turning {
   async happens(step: TurnStep): Promise<void> {
     const { work } = this;
     // Another server may start the next one before this one is done.
-    const run = this.run;
+    const working = this.working;
+    const run = firstOf(working) ?? this.lastRun;
 
     work.now = new Date(work.now.getTime() + MINUTE);
 
@@ -343,11 +469,25 @@ export class Turning {
       return;
     }
 
+    const question = closedBy(step);
+
+    if (question) {
+      await this.repeated(() => work.closes(question));
+      return;
+    }
+
     switch (step) {
       case 'its run ends':
         await this.repeated(() => work.ends(run));
         this.paid(run);
         return;
+      case NEWEST_ENDS: {
+        const newest = lastOf(working) ?? this.lastRun;
+
+        await this.repeated(() => work.ends(newest));
+        this.paid(newest);
+        return;
+      }
       case 'its run ends unheard, and hours pass':
         work.runIs(run, { started: true, ended: true });
         work.now = new Date(work.now.getTime() + 2 * HOUR + MINUTE);
@@ -358,7 +498,9 @@ export class Turning {
         this.paid(run);
         return;
       case 'its chat is gone': {
-        const inFlight = work.wakeUps.find((each) => each.state === 'started');
+        const inFlight = work.wakeUps.find(
+          (each) => each.state === 'started' && each.runId?.value === run,
+        );
 
         if (inFlight) {
           await this.repeated(() => work.drops(inFlight.id.value));
@@ -374,6 +516,10 @@ export class Turning {
         return;
       case 'somebody renames it':
         work.changes({ name: AgentName.of('Ada') });
+        return;
+      case 'the question of a task is closed':
+      case 'the question of a task from a private chat is closed':
+      case 'the question that was asked aside is closed':
         return;
       case 'somebody deletes it':
         work.isDeleted();
@@ -398,9 +544,11 @@ export class Turning {
         const { wakeUpId } = event as WakeUpAdmitted;
 
         this.started += 1;
-        this.runs += 1;
-        this.work.runIs(this.run, { started: true, ended: false });
-        await this.repeated(() => this.work.starts(wakeUpId.value, this.run));
+        const run = `run_${this.runs.size + 1}`;
+
+        this.runs.set(wakeUpId.value, run);
+        this.work.runIs(run, { started: true, ended: false });
+        await this.repeated(() => this.work.starts(wakeUpId.value, run));
       }
     }
   }
@@ -429,8 +577,21 @@ export class Turning {
     });
   }
 
-  private get run(): string {
-    return `run_${this.runs}`;
+  private get lastRun(): string {
+    return `run_${this.runs.size}`;
+  }
+
+  // The runs that go on, the oldest first.
+  private get working(): readonly string[] {
+    const started = new Set(
+      this.work.wakeUps
+        .filter((each) => each.state === 'started')
+        .map((each) => each.id.value),
+    );
+
+    return [...this.runs].flatMap(([wakeUp, run]) =>
+      started.has(wakeUp) ? [run] : [],
+    );
   }
 
   private wakes(step: Occurrence) {

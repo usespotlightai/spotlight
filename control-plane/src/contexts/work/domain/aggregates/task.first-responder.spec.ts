@@ -185,6 +185,32 @@ describe('Task with an agent that follows it', () => {
     ).toEqual(NotePosition.of(0));
   });
 
+  it('keeps its newer question when its agent passes on an older one', () => {
+    const older = asking(taskOf(JUNO));
+    const words = said('I would take the users table.', Voice.agent(JUNO));
+    const newer = asking(
+      older.answerAs(
+        actingAs(PEOPLE.maya),
+        openFrom(older),
+        said('Users.', Voice.person(PEOPLE.maya)),
+      ),
+    );
+
+    newer.pullEvents();
+
+    const told = newer.passedToPeople(words, NotePosition.of(0));
+
+    expect(told.firstResponder).toBe(newer.firstResponder);
+    expect(told.answerDenied(JUNO.id, START)).toBeNull();
+    expect(told.pullEvents().map(({ kind }) => kind)).toEqual([
+      'task.noted',
+      'task.agent-spoke',
+    ]);
+    expect(
+      newer.passedToPeople(words, newer.openAsk?.position).firstResponder,
+    ).toBeNull();
+  });
+
   describe('what it tells others about who had the question', () => {
     const LATER = new Date(+START + 60_000);
     const told = (task: Task) =>

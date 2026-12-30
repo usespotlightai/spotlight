@@ -2,6 +2,7 @@ import type { RequestHandler } from 'msw';
 
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { canariesOf, stopCanary } from '@/mocks/world/canaries';
+import { stationCalibrationOf } from '@/mocks/world/station-calibration';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
 import {
@@ -64,6 +65,10 @@ export const stationHandlers: RequestHandler[] = [
 
   api.get('/teams/:teamId/stations/:stationId/searchability', ({ params }) =>
     json(stationSearchabilityOf(param(params, 'stationId'))),
+  ),
+
+  api.get('/teams/:teamId/stations/:stationId/calibration', ({ params }) =>
+    json(stationCalibrationOf(param(params, 'stationId'))),
   ),
 
   api.get('/teams/:teamId/stations/:stationId/calibration/plan', ({ params }) =>

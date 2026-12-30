@@ -13,6 +13,7 @@ import { Agent } from '@agents/domain/aggregates/agent.aggregate';
 import type { WakeUp } from '@agents/domain/aggregates/wake-up.aggregate';
 import type { RestBegan } from '@agents/domain/events/rest-began.event';
 import type { WakeUpAdmitted } from '@agents/domain/events/wake-up-admitted.event';
+import { WakeUpCancelled } from '@agents/domain/events/wake-up-cancelled.event';
 import { AgentSpendVersionConflictError } from '@agents/domain/exceptions/agent-spend-version-conflict.error';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
@@ -73,12 +74,17 @@ const OCCURRENCES = [
   { key: 'question-1', place: 'main', person: false },
   { key: 'question-2', place: 'private', person: false },
   { key: 'look-1', place: 'main', person: false },
+  { key: 'question-3', place: 'aside', person: false },
+  { key: 'question-4', place: 'aside', person: false },
+  { key: 'question-5', place: 'aside', person: false },
+  { key: 'question-6', place: 'aside', person: false },
 ] as const;
 
 /** What the summaries cost that are open as the race begins, in cents. Together they pass the ceiling. */
 const SUMMARIES = [20, 40, 60, 140] as const;
 
-const CEILING = 2;
+/** What it may spend: nothing beside the open summaries, two wake-ups more, or as many as come. */
+const CEILINGS = [2, 3, 20] as const;
 
 /** Less than what the summaries cost, or have reserved. */
 const LOWERED = 1;
@@ -88,8 +94,13 @@ const FIRST_COSTS = 90;
 
 const SECOND_COSTS = 70;
 
+/** Where the questions of tasks are in the list. */
+const QUESTIONS = [5, 6] as const;
+
 type Action =
   | { readonly kind: 'wake'; readonly occurrence: number }
+  /** A question wakes it, and is closed at once. */
+  | { readonly kind: 'ask and close'; readonly question: 0 | 1 }
   | { readonly kind: 'settle'; readonly summary: number }
   | { readonly kind: 'summarize'; readonly summary: number }
   | { readonly kind: 'give up'; readonly summary: number }
@@ -103,6 +114,13 @@ const action: fc.Arbitrary<Action> = fc.oneof(
     arbitrary: fc.record({
       kind: fc.constant('wake' as const),
       occurrence: fc.integer({ min: 0, max: OCCURRENCES.length - 1 }),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant('ask and close' as const),
+      question: fc.constantFrom(0 as const, 1 as const),
     }),
   },
   {
@@ -139,6 +157,7 @@ const action: fc.Arbitrary<Action> = fc.oneof(
 );
 
 interface History {
+  readonly ceiling: (typeof CEILINGS)[number];
   /** Whether a wake-up works as the race begins. */
   readonly works: boolean;
   /** Whether one waits behind that one with a reservation of its own, as after a person went first, and the ceiling fell since. */
@@ -149,6 +168,7 @@ interface History {
 }
 
 const histories: fc.Arbitrary<History> = fc.record({
+  ceiling: fc.constantFrom(...CEILINGS),
   works: fc.boolean(),
   heldBack: fc.boolean(),
   givenUp: fc.boolean(),
@@ -262,7 +282,7 @@ const untilDone = async <Result,>(
   }
 };
 
-const junoOf = (tag: string): Agent => {
+const junoOf = (tag: string, ceiling = 2): Agent => {
   const workspaceId = WorkspaceId.of(`ws_${tag}`);
   const made = { at: NOW, by: ChangeActor.spotlight(workspaceId) };
 
@@ -277,7 +297,7 @@ const junoOf = (tag: string): Agent => {
     harnesses: [],
     roster: AgentRoster.of([]),
     standing: ADMIN,
-  }).change({ monthlyCeiling: MonthlyCeiling.of(CEILING) }, ADMIN, made);
+  }).change({ monthlyCeiling: MonthlyCeiling.of(ceiling) }, ADMIN, made);
 };
 
 interface Outcome {
@@ -324,7 +344,13 @@ const raced = async (history: History): Promise<Outcome> => {
           place:
             place === 'main'
               ? { kind: 'main' }
-              : { kind: 'private', chatId: `chat_${tag}`, personId: 'user_1' },
+              : place === 'aside'
+                ? { kind: 'question', question: key }
+                : {
+                    kind: 'private',
+                    chatId: `chat_${tag}`,
+                    personId: 'user_1',
+                  },
           cause: {
             kind: person
               ? 'task-tagged'
@@ -409,6 +435,16 @@ const raced = async (history: History): Promise<Outcome> => {
     switch (each.kind) {
       case 'wake':
         return wakes(server, OCCURRENCES[each.occurrence]);
+      case 'ask and close': {
+        const asked = OCCURRENCES[QUESTIONS[each.question]];
+
+        await wakes(server, asked);
+
+        return untilDone(
+          () => server.port.questionClosed({ agentId, key: asked.key }),
+          lost,
+        );
+      }
       case 'settle':
         return pays(server, summaries[each.summary], SUMMARIES[each.summary]);
       case 'summarize':
@@ -433,13 +469,13 @@ const raced = async (history: History): Promise<Outcome> => {
     }
   };
 
-  await one.agents.save(junoOf(tag));
+  await one.agents.save(junoOf(tag, history.ceiling));
 
   if (history.works) {
     await wakes(one, FIRST);
     await comesToRest();
 
-    const first = await one.wakeUps.inFlightOf(agentId);
+    const first = firstOf(await one.wakeUps.inFlightOf(agentId));
 
     if (!first) {
       throw new Error('The first wake-up did not go.');
@@ -520,6 +556,15 @@ const holding = (outcome: Outcome, key: string): readonly WakeUp[] =>
     each.causes.some((cause) => cause.key === key),
   );
 
+const closedIn = ({ history }: Outcome): ReadonlySet<string> =>
+  new Set(
+    history.race.flatMap((each) =>
+      each.kind === 'ask and close'
+        ? [OCCURRENCES[QUESTIONS[each.question]].key]
+        : [],
+    ),
+  );
+
 const ENDS = [
   'wake-up.ended',
   'wake-up.lapsed',
@@ -539,9 +584,14 @@ const toldOf = (
     .map((each) => each as WakeUpAdmitted)
     .filter((each) => each.wakeUpId.equals(wakeUp.id));
 
-const keysOf = ({ causes }: Pick<WakeUp, 'causes'>): string =>
+// But for the questions that were closed: those can leave it after it went.
+const keysOf = (
+  { causes }: Pick<WakeUp, 'causes'>,
+  closed: ReadonlySet<string>,
+): string =>
   causes
     .map((each) => each.key)
+    .filter((key) => !closed.has(key))
     .sort()
     .join();
 
@@ -572,8 +622,8 @@ const heldBackIn = (outcome: Outcome): WakeUp | null =>
       null)
     : null;
 
-const ceilingOf = ({ isLowered }: Outcome): number =>
-  isLowered ? LOWERED : CEILING;
+const ceilingOf = ({ history, isLowered }: Outcome): number =>
+  isLowered ? LOWERED : history.ceiling;
 
 /** In cents. A fifth is kept for questions of tasks, and $0.50 at least. */
 const roomOf = (dollars: number, isAsked: boolean): number =>
@@ -589,6 +639,7 @@ const spentOf = ({ charges }: Outcome): number =>
 const TWO_WAKE = {
   name: 'two servers wake it for one task, and for a person',
   history: {
+    ceiling: 2,
     works: false,
     heldBack: false,
     givenUp: false,
@@ -603,6 +654,7 @@ const TWO_WAKE = {
 const ALL_SETTLE = {
   name: 'all prices come at once',
   history: {
+    ceiling: 2,
     works: false,
     heldBack: false,
     givenUp: false,
@@ -616,6 +668,7 @@ const ALL_SETTLE = {
 const FULL = {
   name: 'one waits for the prices of open runs, and they leave no room',
   history: {
+    ceiling: 2,
     works: false,
     heldBack: false,
     givenUp: false,
@@ -630,6 +683,7 @@ const FULL = {
 const NEARLY = {
   name: 'prices leave room for a question, and for nothing else',
   history: {
+    ceiling: 2,
     works: false,
     heldBack: false,
     givenUp: false,
@@ -651,6 +705,7 @@ const ALL_LATE = {
 const FULL_MEANWHILE = {
   name: 'it reaches the ceiling while one waits behind another',
   history: {
+    ceiling: 2,
     works: true,
     heldBack: false,
     givenUp: false,
@@ -665,6 +720,7 @@ const FULL_MEANWHILE = {
 const JOINED_AS_IT_GOES = {
   name: 'a person and two tasks wake it at once, in one place',
   history: {
+    ceiling: 2,
     works: false,
     heldBack: false,
     givenUp: false,
@@ -678,6 +734,7 @@ const JOINED_AS_IT_GOES = {
 const TWO_END = {
   name: 'two servers hear at once that its run ended',
   history: {
+    ceiling: 2,
     works: true,
     heldBack: false,
     givenUp: false,
@@ -688,6 +745,7 @@ const TWO_END = {
 const OVERTAKEN_AS_PAID = {
   name: 'the price of a run comes while another takes its place',
   history: {
+    ceiling: 2,
     works: true,
     heldBack: false,
     givenUp: false,
@@ -698,6 +756,7 @@ const OVERTAKEN_AS_PAID = {
 const HELD_BACK = {
   name: 'the ceiling fell since it had its reservation, and two servers look',
   history: {
+    ceiling: 2,
     works: true,
     heldBack: true,
     givenUp: false,
@@ -705,7 +764,87 @@ const HELD_BACK = {
   },
 } as const;
 
+const CLOSED = {
+  name: 'questions are closed while other tasks join their wake-up',
+  history: {
+    ceiling: 2,
+    works: true,
+    heldBack: false,
+    givenUp: false,
+    race: [
+      { kind: 'ask and close', question: 0 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'wake', occurrence: 0 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'wake', occurrence: 1 },
+      { kind: 'ask and close', question: 0 },
+      { kind: 'ask and close', question: 1 },
+    ],
+  },
+} as const;
+
+/** What became of the wake-ups that a closed question took with it. */
+const goneIn = ({ told, wakeUps }: Outcome): readonly WakeUpCancelled[] =>
+  told
+    .filter((each) => each instanceof WakeUpCancelled)
+    .filter((each) => !wakeUps.some(({ id }) => id.equals(each.wakeUpId)));
+
+const FOUR_QUESTIONS = {
+  name: 'four questions, a person and two tasks wake it at once',
+  history: {
+    ceiling: 20,
+    works: false,
+    heldBack: false,
+    givenUp: false,
+    race: [8, 9, 10, 11, 4, 0, 1].map((occurrence) => ({
+      kind: 'wake' as const,
+      occurrence,
+    })),
+  },
+} as const;
+
+const ROOM_FOR_TWO = {
+  name: 'four questions wake it at once, and there is room for two',
+  history: {
+    ...FOUR_QUESTIONS.history,
+    ceiling: 3,
+    race: [8, 9, 10, 11].map((occurrence) => ({
+      kind: 'wake' as const,
+      occurrence,
+    })),
+  },
+} as const;
+
+const isAsked = ({ causes }: WakeUp): boolean =>
+  causes.some((cause) => cause.kind === 'task-asked');
+
+const placeOf = ({ place }: WakeUp): string => place.key;
+
+/** Three questions go at once, and one other beside them. One that a person waits for too can be either. */
+const canGoBeside = (all: readonly WakeUp[], one: WakeUp): boolean => {
+  const together = [...all, one];
+  const others = together.filter((each) => !isAsked(each)).length;
+  const questions = together.filter(
+    (each) => isAsked(each) && !each.isAnswer,
+  ).length;
+
+  return (
+    !all.some((each) => placeOf(each) === placeOf(one)) &&
+    others <= 1 &&
+    questions <= 3 &&
+    together.length <= 4
+  );
+};
+
+const goTogether = (all: readonly WakeUp[]): boolean =>
+  all.every((each, at) => canGoBeside(all.slice(0, at), each));
+
 const PREMISES = racedPremises<Outcome>({
+  'a question that is closed takes its wake-up with it': (outcome) =>
+    goneIn(outcome).length > 0,
+  'a question that is closed is gone, and other work still waits': (outcome) =>
+    [...closedIn(outcome)].some((key) => holding(outcome, key).length === 0) &&
+    outcome.wakeUps.some((each) => each.state === 'waiting'),
   'two servers wake it at once': ({ history }) =>
     history.race.filter((each) => each.kind === 'wake').length > 1,
   'causes join': ({ wakeUps }) =>
@@ -714,6 +853,14 @@ const PREMISES = racedPremises<Outcome>({
     outcome,
   ) => heldBackIn(outcome) !== null && inFlight(outcome).length === 0,
   'another run takes the place of the first': ({ isOvertaken }) => isOvertaken,
+  'three questions go at once, and one other beside them': (outcome) =>
+    inFlight(outcome).length === 4,
+  'open ones leave no room for one that waits': (outcome) =>
+    inFlight(outcome).length === 2 &&
+    outcome.wakeUps.some(
+      (each) =>
+        each.state === 'waiting' && canGoBeside(inFlight(outcome), each),
+    ),
   'one is refused': ({ wakeUps }) =>
     wakeUps.some((each) => each.state === 'refused'),
   'one waits behind another': (outcome) =>
@@ -731,11 +878,11 @@ oracleProperty({
   id: 'agent-wake-up-races',
   law: {
     statement:
-      'While two servers wake an agent, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, one wake-up at most is in flight. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, and none waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached, and once that the own work of the agent rests near it.',
+      'While two servers wake an agent, close its questions, let its wake-ups go, end one, start another run for it, settle prices and give up on them at the same moment, and deliver each event twice, three questions of tasks at most are in flight, one other beside them, and one in each place. What is reserved for all of them fits under the ceiling. Each goes once at most and with all that it was woken for, and its end is told once. Each occurrence that was taken is held by one wake-up, unless it was a question that was closed since, and a wake-up that was only for that one is gone with its reservation. None waits while nothing holds it back. One that had its $0.50 reserved before its ceiling fell goes only when they still fit. Each run is charged once and at its price, also when the price comes after $0.50 was charged in its place, and the team hears once that the ceiling is reached, and once that the own work of the agent rests near it.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up, wake-up cause and agent charge. The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.' CeilingReached and RestBegan: 'Told once for each ceiling.'",
     limits:
-      'One agent with a ceiling of $2 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it. That a server refuses one just as another reserves for it is forced in a test of its own below.',
+      'One agent with a ceiling of $2, $3 or $20 and four summaries, two to seven actions on two servers of one process. What follows from an action races with the other actions. Two servers may both end the same wake-up, and then the second one does it again. Postgres decides who comes first, so a history covers one order per run. A delivery that loses a race is delivered again, as the outbox does it. That a server refuses one just as another reserves for it is forced in a test of its own below.',
   },
   owns: [
     'src/contexts/agents/application/services/admit-wake-ups.service.ts#AdmitWakeUps.next',
@@ -744,6 +891,7 @@ oracleProperty({
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.overtake',
     'src/contexts/agents/application/services/run-charges.service.ts#RunCharges.settleForgotten',
     'src/contexts/agents/application/services/agent-wake-ups.service.ts#AgentWakeUps.start',
+    'src/contexts/agents/application/services/agent-wake-ups.service.ts#AgentWakeUps.questionClosed',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/wake-up.repository.ts#DrizzleWakeUps.save',
     'src/contexts/agents/infrastructure/persistence/drizzle/repositories/agent-spend.repository.ts#DrizzleAgentSpends.save',
   ],
@@ -762,18 +910,48 @@ oracleProperty({
       FULL_MEANWHILE,
       OVERTAKEN_AS_PAID,
       HELD_BACK,
+      CLOSED,
+      FOUR_QUESTIONS,
+      ROOM_FOR_TWO,
     ],
   },
   timeout: 180_000,
   ...judgedBy<History, Outcome>(PREMISES.counted(raced), [
     {
-      law: 'one wake-up at most is in flight',
-      holds: (outcome) => inFlight(outcome).length <= 1,
+      law: 'three questions and one other at most are in flight, and one in each place',
+      holds: (outcome) => goTogether(inFlight(outcome)),
       broken: {
         history: { fixed: TWO_WAKE.name },
         shows: (outcome) => ({
           ...outcome,
           wakeUps: [...inFlight(outcome), ...inFlight(outcome)],
+        }),
+      },
+    },
+    {
+      law: 'what is reserved for all in flight fits under the ceiling',
+      holds: (outcome) => {
+        const { history, charges, wakeUps } = outcome;
+        const mayPass =
+          history.works ||
+          // These cost more than what was reserved for them.
+          [2, 3].some((at) => summariesOf(outcome, 'settle').has(at)) ||
+          // Nothing holds back what a person asked for.
+          wakeUps.some((each) => each.isAnswer && each.isCharged);
+
+        return (
+          mayPass ||
+          Math.round(
+            charges.reduce((sum, { dollars }) => sum + dollars, 0) * 100,
+          ) <=
+            history.ceiling * 100
+        );
+      },
+      broken: {
+        history: { fixed: ROOM_FOR_TWO.name },
+        shows: (outcome) => ({
+          ...outcome,
+          charges: [...outcome.charges, ...outcome.charges],
         }),
       },
     },
@@ -785,7 +963,9 @@ oracleProperty({
 
           return (
             held.length <= 1 &&
-            (held.length === 1 || answers.every((each) => each === 'refused'))
+            (held.length === 1 ||
+              closedIn(outcome).has(key) ||
+              answers.every((each) => each === 'refused'))
           );
         }),
       broken: {
@@ -804,7 +984,11 @@ oracleProperty({
           return (
             went.length === (isWaiting || each.state === 'refused' ? 0 : 1) &&
             ends.length === (each.isClosed ? 1 : 0) &&
-            [...went, ...ends].every((told) => keysOf(told) === keysOf(each))
+            [...went, ...ends].every(
+              (told) =>
+                keysOf(told, closedIn(outcome)) ===
+                keysOf(each, closedIn(outcome)),
+            )
           );
         }),
       broken: {
@@ -812,6 +996,39 @@ oracleProperty({
         shows: (outcome) => ({
           ...outcome,
           told: [...outcome.told, ...outcome.told],
+        }),
+      },
+    },
+    {
+      law: 'one that a closed question took with it told of its end once, and has nothing reserved',
+      holds: (outcome) => {
+        const gone = goneIn(outcome).map((each) => each.wakeUpId.value);
+
+        return (
+          new Set(gone).size === gone.length &&
+          goneIn(outcome).every((each) => each.because === 'question-closed') &&
+          outcome.charges.every((each) => !gone.includes(each.key))
+        );
+      },
+      broken: {
+        history: { fixed: CLOSED.name },
+        shows: (outcome) => ({
+          ...outcome,
+          wakeUps: [],
+          told: [
+            ...outcome.told,
+            ...outcome.wakeUps.map(
+              (each) =>
+                new WakeUpCancelled(
+                  each.id,
+                  each.agent,
+                  each.place,
+                  each.causes,
+                  'conversation-gone',
+                  NOW,
+                ),
+            ),
+          ],
         }),
       },
     },
@@ -842,12 +1059,20 @@ oracleProperty({
       },
     },
     {
-      law: 'none waits while nothing is in flight, but for the price of an open run',
+      law: 'none waits that may go beside those in flight, but for the price of an open run',
       holds: (outcome) =>
-        inFlight(outcome).length === 1 ||
         outcome.wakeUps.every(
           (each) =>
             each.state !== 'waiting' ||
+            !canGoBeside(inFlight(outcome), each) ||
+            // It goes before in the same place.
+            (each.isLookBack &&
+              outcome.wakeUps.some(
+                (other) =>
+                  other.state === 'waiting' &&
+                  !other.isLookBack &&
+                  placeOf(other) === placeOf(each),
+              )) ||
             (!each.isAnswer &&
               outcome.charges.some((charge) => charge.state === 'reserved') &&
               Math.round(
@@ -857,10 +1082,7 @@ oracleProperty({
                 ),
               ) +
                 50 >
-                roomOf(
-                  ceilingOf(outcome),
-                  each.causes.some((cause) => cause.kind === 'task-asked'),
-                )),
+                roomOf(ceilingOf(outcome), isAsked(each))),
         ),
       broken: {
         history: { fixed: TWO_WAKE.name },
@@ -971,7 +1193,7 @@ oracleProperty({
           (each) => each.kind === 'agent-spend.ceiling-reached',
         ).length ===
         (outcome.history.givenUp || !outcome.isLowered
-          ? Number(spentOf(outcome) + 50 > CEILING * 100)
+          ? Number(spentOf(outcome) + 50 > outcome.history.ceiling * 100)
           : 0) +
           (outcome.isLowered
             ? Number(spentOf(outcome) + 50 > LOWERED * 100)

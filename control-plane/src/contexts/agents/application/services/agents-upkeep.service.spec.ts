@@ -8,6 +8,7 @@ import {
   WakeUpsInMemory,
 } from '@agents/application/services/agents-in-memory.fake-spec';
 import { AgentsUpkeep } from '@agents/application/services/agents-upkeep.service';
+import type { LateQuestions } from '@agents/application/services/late-questions.service';
 import { RunCharges } from '@agents/application/services/run-charges.service';
 import { AgentSpend } from '@agents/domain/aggregates/agent-spend.aggregate';
 import { WakeUpVersionConflictError } from '@agents/domain/exceptions/wake-up-version-conflict.error';
@@ -16,6 +17,7 @@ import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
 import { JUNO, minutesAfter, NOON } from '@agents/domain/woken-agent.fake-spec';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -40,9 +42,10 @@ const begun = (now: Date, facts: readonly RunFacts[] = [], agent = juno()) => {
     new RunCharges(agents, spends.port, wakeUps.port, runs, AT_ONCE, clock),
     runs,
     clock,
+    partial<LateQuestions>({ giveUp: async () => {} }),
   );
   const admitted = async (id: string, run?: string) => {
-    const wakeUp = (await wakeUps.waiting(id)).admit(NOON);
+    const wakeUp = (await wakeUps.waiting(id)).admit(0, NOON);
 
     await wakeUps.port.save(
       run === undefined ? wakeUp : wakeUp.start(RunId.of(run), NOON),

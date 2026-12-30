@@ -7,6 +7,7 @@ import type {
   WakeUpsPort,
 } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
+import { DrizzleEffects } from '@platform/effects/drizzle-effects';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import { WAKE_UP_ADMITTED } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
@@ -26,13 +27,17 @@ import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service'
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
+import { RunTraces } from '@work/application/services/run-traces.service';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
+import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -45,9 +50,13 @@ import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
+import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -172,7 +181,11 @@ const acceptances = () =>
     juno(),
   );
 
-const questions = (answer: RequestedWakeUp = 'waiting') => {
+const questions = (
+  answer: RequestedWakeUp = 'waiting',
+  traces: Pick<RunTraces, 'markReply'> = { markReply: async () => undefined },
+  within: DrizzleContext = context,
+) => {
   const wakeUps = partial<WakeUpsPort>({
     request: async ({ agentId, place, cause }) => {
       if (answer !== 'waiting') {
@@ -185,6 +198,7 @@ const questions = (answer: RequestedWakeUp = 'waiting') => {
         wakeUps,
         partial<AgentSpendingPort>({}),
         partial<RunsPort>({}),
+        new MainChatStandIns(new DrizzleMainChats(context), context),
         context,
         clock,
       ).onAdmitted({
@@ -203,20 +217,30 @@ const questions = (answer: RequestedWakeUp = 'waiting') => {
 
       return answer;
     },
+    questionClosed: async () => {},
+    // No question woke anybody before.
+    closingOf: async () => null,
   });
 
   return new TaskQuestions(
-    tasks,
+    new DrizzleTaskRepository(within, recording),
     chats,
     lines(),
     juno(),
     wakeUps,
     dispatch,
-    context,
+    within,
     clock,
     partial<PersonReaderPort>({ find: async () => null }),
+    traces,
+    { mayFollow: async () => false },
   );
 };
+
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
 
 const proposedIn = (chat: Chat) => {
   const run = RunId.of(randomUUID());
@@ -374,5 +398,87 @@ describe('a task that an agent proposed and a person accepted', () => {
 
     expect(nobodys.follower).toBeNull();
     expect(nobodys.firstResponder).toBeNull();
+  });
+});
+
+describe('what an agent says on a task', () => {
+  const followed = async (): Promise<Task> => {
+    committed.length = 0;
+
+    return asks(await acceptedIn(privateChat(JUNO)));
+  };
+  const tracesIn = (within: DrizzleContext): RunTraces =>
+    new RunTraces(
+      new DrizzleEffects(database.db),
+      partial<DispatchRepository>({}),
+      chats,
+      new DrizzleRunMarks(within),
+    );
+  const saidOn = async (task: Task): Promise<readonly string[]> =>
+    present(await tasks.find(task.id)).notes.flatMap(({ voice, body }) =>
+      voice.agent ? [body.value] : [],
+    );
+  const marked = async (runId: RunId): Promise<readonly string[]> =>
+    new DrizzleEffects(database.db).scopesUnder(RunEffectScopes.ofRun(runId));
+
+  it('is marked on the connection that saves it, also with more at once than the pool has connections', async () => {
+    const all = [await followed(), await followed(), await followed()];
+    const pool = new Pool({
+      connectionString: database.url,
+      max: 1,
+      connectionTimeoutMillis: 5_000,
+    });
+
+    try {
+      const few = new DrizzleContext(drizzle({ client: pool }));
+      const runs = all.map(() => RunId.of(randomUUID()));
+
+      await Promise.all(
+        all.map((task, at) =>
+          questions('waiting', tracesIn(few), few).answer(
+            JUNO,
+            task.id,
+            'Ask Maya.',
+            'pass-on',
+            present(runs[at]),
+            HERE,
+          ),
+        ),
+      );
+
+      for (const [at, task] of all.entries()) {
+        const runId = present(runs[at]);
+
+        expect(await marked(runId)).toEqual([
+          RunEffectScopes.ofAct(runId, 'reply'),
+        ]);
+        expect(await saidOn(task)).toEqual(['Ask Maya.']);
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('leaves no mark when it is not saved', async () => {
+    const task = await followed();
+    const runId = RunId.of(randomUUID());
+
+    await expect(
+      context.inTransaction(async () => {
+        await questions('waiting', tracesIn(context)).answer(
+          JUNO,
+          task.id,
+          'Ask Maya.',
+          'pass-on',
+          runId,
+          HERE,
+        );
+
+        throw new Error('The connection is lost');
+      }),
+    ).rejects.toThrow('The connection is lost');
+
+    expect(await marked(runId)).toEqual([]);
+    expect(await saidOn(task)).toEqual([]);
   });
 });

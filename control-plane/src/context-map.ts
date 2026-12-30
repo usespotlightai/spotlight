@@ -234,6 +234,24 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: ['WakeUp', 'WakeUpCause', 'WakeUpPlace'],
     rederivedIn: [],
   },
+  'run-traces': {
+    question:
+      'Did the run of a chat leave anything behind, besides its answer to a task?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/application/services/run-traces.service.ts',
+      symbol: 'RunTraces',
+    },
+    publishedAs: [
+      {
+        kind: 'inverted-port',
+        at: 'contexts/agents/application/ports/question-runs.port.ts',
+      },
+    ],
+    consumers: ['agents'],
+    names: ['RunTraces'],
+    rederivedIn: [],
+  },
   'agent-routine': {
     question: 'What does an agent do by itself, and when is its next turn?',
     owner: 'agents',

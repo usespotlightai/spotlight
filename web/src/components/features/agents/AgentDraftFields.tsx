@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 export const FIELD_LABEL = 'font-medium text-foreground text-xs';
 
 // How long nobody types before the agent has its name.
-const NAME_SETTLES_MS = 600;
+const NAME_SETTLES_MS = 1000;
 
 type AgentDraftFieldsProps = {
   draft: AgentDraft;

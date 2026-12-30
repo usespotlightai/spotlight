@@ -82,6 +82,34 @@ describe('the effects ledger', () => {
     ).resolves.toEqual({ state: 'none' });
   });
 
+  it('names the scopes under a prefix that hold an effect, each once', async () => {
+    const own = `run:${next}_scopes:`;
+    const push = { scope: `${own}push`, key: 'marked', request: null };
+    const comment = {
+      scope: `${own}tool:linear.comment`,
+      key: 'a',
+      request: 1,
+    };
+
+    await effects.claim(push);
+    await effects.claim(comment);
+    await effects.claim({ ...comment, key: 'b' });
+    await effects.settle(comment, 'done');
+    await effects.claim({
+      ...push,
+      scope: `run:${next}_scopes_of_another:push`,
+    });
+    const released = { ...push, scope: `${own}artifact` };
+    await effects.claim(released);
+    await effects.release(released);
+
+    expect([...(await effects.scopesUnder(own))].sort()).toEqual([
+      push.scope,
+      comment.scope,
+    ]);
+    expect(await effects.scopesUnder(`${own}none`)).toEqual([]);
+  });
+
   it('frees a released claim, and never a settled one', async () => {
     const released = anEffect();
     await effects.claim(released);

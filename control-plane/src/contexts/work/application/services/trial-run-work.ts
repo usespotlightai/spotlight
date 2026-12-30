@@ -75,6 +75,8 @@ export class TrialRunWork implements RunWork {
     return null;
   }
 
+  async pushing(): Promise<void> {}
+
   async pushed(): Promise<void> {}
 
   async toolContext(): Promise<TaskToolContext> {

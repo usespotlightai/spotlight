@@ -114,7 +114,7 @@ interface CheckConsistency {
   readonly flaky: readonly FlakyCheck[];
 }
 
-interface OracleReading {
+export interface OracleReading {
   readonly replayId: ReplayId;
   readonly candidateId: CandidateId;
   readonly repeats: number;

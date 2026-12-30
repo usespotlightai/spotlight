@@ -3,6 +3,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const PROPOSALS_PER_COMPLETED_TASK = 2;
 
+// 'external' for a run that has text from outside the team to go by: text that woke it, or text that the main chat had read
+// when the thread of a question opened, so its session does not hold that text itself. Both limit the run alike.
 export type WakeUpTrust = 'internal' | 'external';
 
 type WakeUpCauseKind =
@@ -38,6 +40,10 @@ export class ChatWakeUp {
     readonly causes: readonly WakeUpCause[],
     // What it checked, when it had nothing to report. Empty when it did not say. Null when it spoke, or still works.
     readonly quiet: string | null,
+    // Spotlight ended it, because the agent did not answer in time.
+    readonly tookTooLong: boolean,
+    // The task that asks was proposed because of text from outside. So its thread is limited, but may answer that task.
+    readonly onlyAnswers: boolean,
   ) {}
 
   static of(input: {
@@ -45,17 +51,38 @@ export class ChatWakeUp {
     trust: WakeUpTrust;
     causes: readonly WakeUpCause[];
     quiet?: string | null;
+    // Absent on messages stored before it was kept.
+    tookTooLong?: boolean;
+    onlyAnswers?: boolean;
   }): ChatWakeUp {
     if (!nonEmpty(input.reference) || input.causes.length === 0) {
       throw new InconsistentStateError('chat wake-up', 'has no cause');
     }
 
-    return new ChatWakeUp(
+    const wakeUp = new ChatWakeUp(
       input.reference,
       input.trust,
       input.causes,
       input.quiet ?? null,
+      input.tookTooLong ?? false,
+      input.onlyAnswers ?? false,
     );
+
+    if (
+      wakeUp.onlyAnswers &&
+      !(
+        wakeUp.fromOutside &&
+        wakeUp.answersAQuestion &&
+        wakeUp.causes.length === 1
+      )
+    ) {
+      throw new InconsistentStateError(
+        'chat wake-up',
+        'only answers, but it is not for one question that text from outside led to',
+      );
+    }
+
+    return wakeUp;
   }
 
   get subject(): string {
@@ -120,6 +147,19 @@ export class ChatWakeUp {
       this.trust,
       this.causes,
       checked.trim(),
+      this.tookTooLong,
+      this.onlyAnswers,
+    );
+  }
+
+  endedLate(): ChatWakeUp {
+    return new ChatWakeUp(
+      this.reference,
+      this.trust,
+      this.causes,
+      null,
+      true,
+      this.onlyAnswers,
     );
   }
 

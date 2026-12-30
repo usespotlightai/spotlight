@@ -9,7 +9,9 @@ import type { ConnectionMissingDto } from '@work/application/ports/integration-t
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import { ApprovalAsked } from '@work/application/rendering/approval-asked';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { rereadingChatOnConflict } from '@work/application/services/rereading-chat-on-conflict';
+import type { RunTraces } from '@work/application/services/run-traces.service';
 import type {
   ArtifactSource,
   Cleared,
@@ -39,6 +41,8 @@ export class ChatRunWork implements RunWork {
     private readonly tasks: TaskRepository,
     private readonly settings: RepositorySettingsPort,
     private readonly clock: ClockPort,
+    private readonly traces: Pick<RunTraces, 'mark'>,
+    private readonly standIns: MainChatStandIns,
   ) {}
 
   get workspaceId(): WorkspaceId {
@@ -95,19 +99,24 @@ export class ChatRunWork implements RunWork {
     }
 
     const defaultBranch = Branch.of(named);
+    const holder = await this.standIns.holderOf(this.chat);
 
     for (const update of updates) {
       const branch = update.branch;
       const refusal = ChatPush.refusal({
-        chat: this.chat.id,
+        chat: holder,
         update,
         defaultBranch,
         owner: branch
           ? await this.tasks.onBranch(this.chat.workspaceId, branch)
           : null,
         repository,
-        followsTextFromOutside: this.chat.followsTextFromOutside,
-        onlyLooksBack: this.chat.onlyLooksBack,
+        limit: this.chat.pushLimit,
+        replacedFrom: await this.standIns.replacedFrom(
+          this.chat,
+          repository,
+          update,
+        ),
       });
 
       if (refusal) {
@@ -115,7 +124,25 @@ export class ChatRunWork implements RunWork {
       }
     }
 
-    return null;
+    const taken = await this.standIns.takenBranch(
+      this.chat,
+      this.run.runId,
+      repository,
+      updates,
+    );
+
+    return (
+      taken &&
+      ChatRefused.text({
+        kind: 'branch-of-another-run',
+        branch: taken,
+        mayPlan: this.chat.limit === null,
+      })
+    );
+  }
+
+  pushing(): Promise<void> {
+    return this.traces.mark(this.run.runId, 'push');
   }
 
   async pushed(): Promise<void> {}

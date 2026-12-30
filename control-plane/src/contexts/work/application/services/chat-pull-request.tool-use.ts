@@ -15,6 +15,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
 import type { CreateTask } from '@work/application/services/create-task';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import type { PullRequestOpeningHook } from '@work/application/services/pull-request-opening-hook';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -38,8 +39,8 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 
-const NEXT =
-  'The pull request is open. When a check fails or someone reviews it, you hear about it here: fix it and push to the same branch. The person can hand the task to the line at any time.';
+const nextIn = (place: string): string =>
+  `The pull request is open. When a check fails or someone reviews it, you hear about it ${place}: fix it and push to the same branch. The person can hand the task to the line at any time.`;
 
 const baseOf = (named: string | null | undefined): Branch | null => {
   const trimmed = named?.trim();
@@ -49,6 +50,8 @@ const baseOf = (named: string | null | undefined): Branch | null => {
 
 interface Opening {
   readonly chat: Chat;
+  // The chat that its task is on hold for.
+  readonly holder: ChatId;
   readonly runId: RunId;
   // Who approved it, where the run acts for nobody.
   readonly approver: UserId | null;
@@ -76,6 +79,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     private readonly settings: RepositorySettingsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
+    private readonly standIns: Pick<MainChatStandIns, 'holderOf'>,
   ) {}
 
   async call(
@@ -93,6 +97,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     const base = baseOf(inputs.text('base'));
     const opening: Opening = {
       chat,
+      holder: await this.standIns.holderOf(chat),
       runId,
       approver,
       repository,
@@ -123,7 +128,13 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       );
     });
 
-    return { url: url.value, task: task.id.value, next: NEXT };
+    return {
+      url: url.value,
+      task: task.id.value,
+      next: nextIn(
+        opening.holder.equals(chat.id) ? 'here' : 'in your main conversation',
+      ),
+    };
   }
 
   private async onTaskOf(
@@ -132,7 +143,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     task: Task,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
     const step = task.chatPullRequestStep(
-      opening.chat.id,
+      opening.holder,
       opening.repository,
       lines.find((each) => each.stationAt(task.stationId)) ?? null,
       { base: opening.base, defaultBranch: opening.defaultBranch },
@@ -159,7 +170,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       await this.transaction.inTransaction(async () => {
         await this.tasks.save(
           (await this.taskFound(task.id)).recordChatPullRequest(
-            opening.chat.id,
+            opening.holder,
             url,
             this.clock.now(),
             step.line,
@@ -178,7 +189,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
     lines: readonly LineMap[],
     inputs: ToolInputs,
   ): Promise<{ task: Task; url: PullRequestUrl }> {
-    const { chat, branch, repository } = opening;
+    const { chat, holder, branch, repository } = opening;
     const by = chat.requester ?? opening.approver;
 
     if (!by) {
@@ -229,7 +240,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       ),
       by,
       members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
-      chat: chat.id,
+      chat: holder,
       hold: HoldId.of(this.ids.generate()),
       now: this.clock.now(),
       newId: () => this.ids.generate(),
@@ -248,7 +259,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
         return {
           task: await this.createTask.create({
             task: draft.recordChatPullRequest(
-              chat.id,
+              holder,
               url,
               this.clock.now(),
               line,

@@ -265,6 +265,8 @@ export class TaskRunWork implements RunWork {
     return null;
   }
 
+  async pushing(): Promise<void> {}
+
   async pushed(
     repository: Repository,
     updates: readonly RefUpdate[],

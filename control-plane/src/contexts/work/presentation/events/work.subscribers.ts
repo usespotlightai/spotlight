@@ -208,6 +208,7 @@ import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.e
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
+import type { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -249,8 +250,13 @@ const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
 // Why an agent no longer has the question that its run was for.
 const endedBecause = (
   event: ChatRunEnded | ChatRunNotStarted,
-  failed: boolean,
+  run: { readonly failed: boolean; readonly tookTooLong: boolean },
 ): LeftBecause => {
+  // Spotlight stopped it, and not a person.
+  if (run.tookTooLong) {
+    return 'too-late';
+  }
+
   if (event.kind === 'chat.run-not-started') {
     return 'run-failed';
   }
@@ -259,10 +265,21 @@ const endedBecause = (
     return 'stopped';
   }
 
-  return event.keptSession && !failed ? 'said-nothing' : 'run-failed';
+  return event.keptSession && !run.failed ? 'said-nothing' : 'run-failed';
 };
 
-// Why the agent of a wake-up that got no run no longer has the question it was for.
+const CANCELLED: Record<
+  NonNullable<WakeUpCancelledIntegrationEvent['because']>,
+  LeftBecause | null
+> = {
+  'agent-gone': 'agent-gone',
+  'conversation-gone': 'run-failed',
+  // Nobody asks for a reason then: the agent has nothing left to answer.
+  'question-closed': null,
+  'took-too-long': 'too-late',
+};
+
+// Why the agent of a wake-up that is over without an answer no longer has the question it was for.
 const lostBecause = (
   event:
     | WakeUpRefusedIntegrationEvent
@@ -275,11 +292,14 @@ const lostBecause = (
     case WAKE_UP_LAPSED:
       return 'run-failed';
     case WAKE_UP_CANCELLED:
-      return event.because === 'conversation-gone'
-        ? 'run-failed'
-        : (event.because ?? null);
+      return event.because ? CANCELLED[event.because] : null;
   }
 };
+
+const isForClosedQuestion = (
+  event: Parameters<typeof lostBecause>[0],
+): boolean =>
+  event.kind === WAKE_UP_CANCELLED && event.because === 'question-closed';
 
 export const workSubscribers = (reactions: {
   handOver: RunEndingReactions;
@@ -431,6 +451,12 @@ export const workSubscribers = (reactions: {
     (event) => reactions.taskQuestions.onAsked(event),
     { callsOut: true },
   ),
+  subscribing<TaskQuestionOverForAgent>(
+    'work.let-agent-sleep-for-closed-question',
+    ['task.question-over-for-agent'],
+    (event) => reactions.taskQuestions.onOver(event),
+    { callsOut: true },
+  ),
   subscribing<TaskAgentsTagged>(
     'work.wake-tagged-agents',
     ['task.agents-tagged'],
@@ -455,12 +481,16 @@ export const workSubscribers = (reactions: {
   >(
     'work.leave-question-of-lost-wake-up',
     [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
-    (event) =>
-      reactions.taskQuestions.wakeUpOver(
-        AgentId.of(event.agentId),
-        event.causes,
-        lostBecause(event),
-      ),
+    async (event) => {
+      // The task closed it. Its agent can have it again by now.
+      if (!isForClosedQuestion(event)) {
+        await reactions.taskQuestions.wakeUpOver(
+          AgentId.of(event.agentId),
+          event.causes,
+          lostBecause(event),
+        );
+      }
+    },
     { callsOut: true },
   ),
   subscribing<WakeUpRefusedIntegrationEvent>(
@@ -491,7 +521,8 @@ export const workSubscribers = (reactions: {
         await reactions.taskQuestions.wakeUpOver(
           wakeUp.agent,
           wakeUp.causes,
-          endedBecause(event, wakeUp.failed),
+          endedBecause(event, wakeUp),
+          event.runId,
         );
       }
     },

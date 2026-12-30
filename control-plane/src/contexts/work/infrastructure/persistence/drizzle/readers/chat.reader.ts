@@ -21,7 +21,7 @@ import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -73,7 +73,18 @@ import {
   task,
   taskHold,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 
@@ -236,6 +247,35 @@ export class DrizzleChatReader implements ChatReaderPort {
     return row ? ChatId.of(row.id) : null;
   }
 
+  async questionThreadsOf(
+    teamId: TeamId,
+    agentId: AgentId,
+  ): Promise<readonly ChatId[]> {
+    const rows = await this.db
+      .select({ id: chat.id })
+      .from(chat)
+      .where(
+        and(
+          eq(chat.teamId, teamId.value),
+          eq(chat.agentId, agentId.value),
+          isNotNull(chat.question),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(chatMessage)
+              .where(
+                and(
+                  eq(chatMessage.chatId, chat.id),
+                  sql`${chatMessage.wakeUp}->>'onlyAnswers' = 'true'`,
+                ),
+              ),
+          ),
+        ),
+      );
+
+    return rows.map((row) => ChatId.of(row.id));
+  }
+
   async threadsOf(
     teamId: TeamId,
     agentId: AgentId,
@@ -390,6 +430,11 @@ export class DrizzleChatReader implements ChatReaderPort {
     const tasksOpened = messages.flatMap((each) =>
       each.pullRequest ? [each.pullRequest.taskId] : [],
     );
+    // The main chat holds what a thread that stands in for it opened.
+    const holder =
+      nonEmpty(row.question) && nonEmpty(row.agentId)
+        ? await this.mainOf(TeamId.of(row.teamId), AgentId.of(row.agentId))
+        : null;
     const [openedTasks, heldForChat] =
       tasksOpened.length > 0
         ? await Promise.all([
@@ -406,7 +451,7 @@ export class DrizzleChatReader implements ChatReaderPort {
               .from(taskHold)
               .where(
                 and(
-                  eq(taskHold.chatId, row.id),
+                  eq(taskHold.chatId, holder?.value ?? row.id),
                   inArray(taskHold.taskId, tasksOpened),
                   isNull(taskHold.endedAt),
                 ),
@@ -518,6 +563,7 @@ export class DrizzleChatReader implements ChatReaderPort {
               late,
             })),
             quiet: message.wakeUp.quiet,
+            tookTooLong: message.wakeUp.tookTooLong ?? false,
           },
           renewal: message.renewal && {
             reason: message.renewal.reason,

@@ -16,4 +16,8 @@ export type WakeUpResult = (typeof WAKE_UP_RESULTS)[number];
 
 export type WakeUpRefusal = 'paused' | 'at-ceiling';
 
-export type WakeUpCancellation = 'agent-gone' | 'conversation-gone';
+export type WakeUpCancellation =
+  | 'agent-gone'
+  | 'conversation-gone'
+  | 'question-closed'
+  | 'took-too-long';

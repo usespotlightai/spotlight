@@ -11,6 +11,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -98,6 +99,7 @@ const wakeUpsOf = (initial: Chat | null) => {
     start: vi.fn(async (): Promise<'started' | 'over'> => 'started'),
     ended: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
+    causesFor: vi.fn<WakeUpsPort['causesFor']>(async () => null),
   };
   const charge = vi.fn(async () => undefined);
   const cancelIfQueued = vi.fn(async () => ({ outcome: 'claimed' as const }));
@@ -117,6 +119,7 @@ const wakeUpsOf = (initial: Chat | null) => {
     partial<WakeUpsPort>(wakeUps),
     partial<AgentSpendingPort>({ charge }),
     partial<RunsPort>({ cancelIfQueued }),
+    standInsAmong(() => (stored ? [stored] : [])),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );
@@ -181,6 +184,86 @@ describe('AgentWakeUps', () => {
     });
 
     expect(stored()?.wantsFollowUp).toBe(false);
+  });
+
+  it('starts nothing for what waits in the chat when a wake-up lapses, late or not', async () => {
+    const event = admitted({ kind: 'main', reference: null });
+    // A stopped run gave back what a person had asked.
+    const behind = idle()
+      .addMessage({
+        by: UserId.of('user_ada'),
+        body: ChatMessageBody.of('Delete the old logs.'),
+        at: NOW,
+      })
+      .assignRun(RUN, NOW, setup)
+      .woken(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: 'internal',
+          causes: event.causes,
+        }),
+        NOW,
+      )
+      .runEndedWithoutSession(RUN);
+
+    for (const over of [
+      { ...event, kind: 'agents.wake-up-lapsed.v1' as const },
+      { ...event, kind: 'agents.wake-up-cancelled.v1' as const },
+      {
+        ...event,
+        kind: 'agents.wake-up-cancelled.v1' as const,
+        because: 'took-too-long' as const,
+      },
+    ]) {
+      const { waking, chat } = wakeUpsOf(behind);
+
+      await waking.over(over);
+
+      expect(chat()?.running).toBe(false);
+      expect(chat()?.unacknowledged.map(({ kind }) => kind)).toContain(
+        'message',
+      );
+    }
+  });
+
+  it('says in the chat that a wake-up took too long, and tells the next run, once', async () => {
+    const causes = [
+      {
+        kind: 'task-asked' as const,
+        key: 'task-asked:task_1:3',
+        subject: 'Fix the build',
+        instruction: null,
+        late: false,
+        happened: null,
+      },
+    ];
+    const chat = idle().woken(
+      ChatWakeUp.of({ reference: 'wake_1', trust: 'internal', causes }),
+      NOW,
+    );
+    const { waking, chat: stored } = wakeUpsOf(chat);
+    const event = {
+      ...admitted({ kind: 'main', reference: null }),
+      kind: 'agents.wake-up-cancelled.v1' as const,
+      causes,
+      because: 'took-too-long' as const,
+    };
+
+    await waking.over(event);
+    const told = stored();
+    await waking.over(event);
+
+    expect(stored()).toBe(told);
+    expect(told?.wantsFollowUp).toBe(false);
+    expect(
+      told?.messages.flatMap(({ wakeUp }) => wakeUp?.tookTooLong ?? []),
+    ).toEqual([true]);
+
+    const notes = told?.messages.filter(({ kind }) => kind === 'noted') ?? [];
+
+    expect(notes.map(({ body }) => body.value)).toEqual([
+      'Spotlight ended your work on the question of this task, because it took too long: task_1.\n\nWhat is still open there is with people now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on.',
+    ]);
   });
 
   it('starts no run for a wake-up that is over', async () => {
@@ -257,13 +340,24 @@ describe('AgentWakeUps', () => {
         NOW,
       )
       .assignRun(RUN, NOW, setup);
-    const { waking } = wakeUpsOf(chat);
+    const { waking, wakeUps } = wakeUpsOf(chat);
+
+    wakeUps.causesFor.mockResolvedValue(causes);
 
     expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({
       agent: AgentId.of('agent_juno'),
       causes: [{ kind: 'routine', key: 'routine:routine_1:1' }],
+      tookTooLong: false,
     });
     expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
+
+    // The chat still names a question that was closed since. What the wake-up is for now counts.
+    wakeUps.causesFor.mockResolvedValue([]);
+    expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({ causes: [] });
+
+    // Its wake-up was over before the run began.
+    wakeUps.causesFor.mockResolvedValue(null);
+    expect(await waking.wakeUpOf(chat.id, RUN)).toBeNull();
   });
 
   it('counts a summary against the ceiling of the agent', async () => {
