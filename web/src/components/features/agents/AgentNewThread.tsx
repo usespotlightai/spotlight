@@ -1,5 +1,6 @@
 import { AgentComposer } from '@/components/features/agents/AgentComposer';
-import { THREAD_GUTTER } from '@/components/shared/thread-column';
+import { ComposerFooter } from '@/components/shared/ComposerFooter';
+import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { useStartThread } from '@/hooks/api/useStartThread';
 import { t } from '@/lib/i18n';
 import type { TeamAgent } from '@/lib/team-agent';
@@ -22,16 +23,14 @@ export function AgentNewThread({
   const starting = useStartThread();
 
   return (
-    <div
-      className={cn(
-        'mx-auto flex w-full max-w-3xl flex-col gap-3 py-3',
-        THREAD_GUTTER,
-      )}
-    >
-      <p className="text-muted-foreground text-sm">
-        {t('agents.newThread.description')}
-      </p>
-      <div className="-mx-3">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={cn(THREAD_COLUMN, 'min-h-0 flex-1 overflow-y-auto')}>
+        <p className="text-muted-foreground text-sm">
+          {t('agents.newThread.description')}
+        </p>
+      </div>
+
+      <ComposerFooter>
         <AgentComposer
           slug={slug}
           teamId={teamId}
@@ -52,7 +51,7 @@ export function AgentNewThread({
             )
           }
         />
-      </div>
+      </ComposerFooter>
     </div>
   );
 }

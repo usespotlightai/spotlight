@@ -29,19 +29,17 @@ export function AgentThreadPage({
 
   if (id === NEW_THREAD) {
     return (
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto pt-3 @xl/pane:pt-5">
-        <AgentNewThread
-          slug={slug}
-          teamId={teamId}
-          agent={agent}
-          onStarted={(threadId) =>
-            void navigate(agentThreadPath(slug, teamId, agent.id, threadId), {
-              replace: true,
-              state: { [STARTED_THREAD]: threadId },
-            })
-          }
-        />
-      </div>
+      <AgentNewThread
+        slug={slug}
+        teamId={teamId}
+        agent={agent}
+        onStarted={(threadId) =>
+          void navigate(agentThreadPath(slug, teamId, agent.id, threadId), {
+            replace: true,
+            state: { [STARTED_THREAD]: threadId },
+          })
+        }
+      />
     );
   }
 

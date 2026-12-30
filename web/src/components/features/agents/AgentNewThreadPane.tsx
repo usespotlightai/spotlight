@@ -29,7 +29,7 @@ export function AgentNewThreadPane({
         backTo={backTo}
         onLeave={onLeave}
       />
-      <div className="@container/pane flex min-h-0 flex-1 flex-col overflow-y-auto [--color-surface:var(--card)] [--surface:var(--card)]">
+      <div className="@container/pane flex min-h-0 flex-1 flex-col [--color-surface:var(--card)] [--surface:var(--card)]">
         <AgentNewThread
           {...props}
           onStarted={(threadId) =>
