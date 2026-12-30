@@ -241,7 +241,9 @@ export const NewThread: Story = {
         within(thread).getByRole('heading', { name: 'Why are deploys slow?' }),
       ).toBeVisible(),
     );
-    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Back to Juno' }),
+    );
     await expect(
       await canvas.findByRole('link', { name: /^Why are deploys slow/ }),
     ).toBeVisible();
