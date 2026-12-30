@@ -12,6 +12,10 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  PUSHES_ON_BASE,
+  type PushesOnBasePort,
+} from '@maintenance/application/ports/pushes-on-base.port';
+import {
   type AwaitedHandBack,
   type CompletedTask,
   type CorrectedTask,
@@ -23,12 +27,22 @@ import {
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
 import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryPushes } from '@maintenance/domain/services/outside-cause';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -186,11 +200,34 @@ class FakeLines implements LinesPort {
   }
 }
 
+// Whether the base moved, as GitHub answers it: it cannot say, unless a test answers for the pull request.
+class FakePushesOnBase implements PushesOnBasePort {
+  readonly answers = new Map<string, () => Promise<RepositoryPushes>>();
+
+  async of(
+    _workspaceId: unknown,
+    pullRequests: readonly string[],
+  ): Promise<readonly RepositoryPushes[]> {
+    const answer = this.answers.get(pullRequests[0] ?? '');
+
+    return [
+      answer
+        ? await answer()
+        : { kind: 'unknown', repository: Repository.of(repository) },
+    ];
+  }
+
+  async onBranch(): Promise<readonly RepositoryPushes[]> {
+    return [];
+  }
+}
+
 let app: INestApplication;
 let db: DrizzleDatabase;
 let team: CreatedTeam;
 let work: FakeWork;
 let lines: FakeLines;
+let pushesOnBase: FakePushesOnBase;
 let repository: string;
 let installation: number;
 
@@ -280,12 +317,15 @@ const codeReview = StationId.of(randomUUID());
 beforeAll(async () => {
   work = new FakeWork();
   lines = new FakeLines();
+  pushesOnBase = new FakePushesOnBase();
   app = await openApp((module) =>
     module
       .overrideProvider(WORK)
       .useValue(work)
       .overrideProvider(LINES)
-      .useValue(lines),
+      .useValue(lines)
+      .overrideProvider(PUSHES_ON_BASE)
+      .useValue(pushesOnBase),
   );
   db = app.get(DRIZZLE);
 });
@@ -408,6 +448,37 @@ const recordedFor = async (reviewId: number) => {
   return drained(async () =>
     itemAt(await correctionsOf(`review:${reviewId}`), 0),
   );
+};
+
+// A pattern of the correction and another one, which keeps it alive.
+const inPattern = async (
+  recorded: typeof schema.correction.$inferSelect,
+): Promise<{ id: PatternId; other: CorrectionId }> => {
+  const id = PatternId.of(randomUUID());
+  const other = CorrectionId.of(randomUUID());
+  const memberOf = (correctionId: CorrectionId) => ({
+    correctionId,
+    taskId: TaskId.of(recorded.taskId),
+    stationId: build,
+    at: recorded.at,
+    by: 'person' as const,
+    revert: false,
+  });
+  await app.get<PatternRepository>(PATTERNS).add(
+    Pattern.ofCorrection({
+      id,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: team.line.id,
+      key: 'change-without-test',
+      summary: 'Changes are handed over without a test.',
+      type: 'station',
+      member: memberOf(CorrectionId.of(recorded.id)),
+      surfaces: false,
+    }).joined(memberOf(other), false),
+  );
+
+  return { id, other };
 };
 
 // The migrations that replay the dismissals stored before R11-P3-23, in their order.
@@ -548,6 +619,71 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
         // The other writer’s, and the person’s one.
         version: before.version + 2,
       });
+    },
+  );
+
+  it.each<[string, (repository: Repository) => RepositoryPushes]>([
+    [
+      'that the base did not move',
+      (of) => ({
+        kind: 'read',
+        repository: of,
+        pushes: [{ head: '7c9f74bc', baseMoved: false }],
+      }),
+    ],
+    [
+      'that the base moved',
+      (of) => ({
+        kind: 'read',
+        repository: of,
+        pushes: [{ head: '7c9f74bc', baseMoved: true }],
+      }),
+    ],
+    [
+      'that Spotlight may not read the repository',
+      (of) => ({ kind: 'refused', repository: of }),
+    ],
+    ['that it cannot say', (of) => ({ kind: 'unknown', repository: of })],
+  ])(
+    'leaves its pattern when it is retracted before GitHub answers %s',
+    async (_, answer) => {
+      const patterns = app.get<PatternRepository>(PATTERNS);
+      let isAsked = false;
+      let release = (): void => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const asked = Repository.of(repository);
+      pushesOnBase.answers.set(urlOf(PULL_REQUEST_NUMBER), async () => {
+        isAsked = true;
+        await released;
+        return answer(asked);
+      });
+
+      try {
+        const recorded = await recordedFor(randomInt(1, 1_000_000_000));
+        const { id, other } = await inPattern(recorded);
+
+        await eventually(async () => isAsked);
+        await retraction('put', recorded.id).expect(200);
+        release();
+
+        await eventually(
+          async () => (await queuedFor(recorded.id)).length === 0,
+        );
+        expect(
+          present(await patterns.find(id)).members.map(
+            (each) => each.correctionId,
+          ),
+        ).toEqual([other]);
+        expect(itemAt(await correctionsOf(recorded.key), 0)).toMatchObject({
+          outsideCause: 'retracted',
+          retractedBy: team.owner.value,
+        });
+      } finally {
+        release();
+        pushesOnBase.answers.clear();
+      }
     },
   );
 
