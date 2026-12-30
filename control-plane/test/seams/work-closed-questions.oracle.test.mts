@@ -23,6 +23,7 @@ import { DropUnorderedRun } from '@work/application/events/handlers/drop-unorder
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -373,6 +374,7 @@ class Working {
     this.wakeUps,
     partial({}),
     partial({}),
+    standInsAmong(() => [this.chat]),
     { inTransaction: (work) => work() },
     { now: () => this.agents.now, sleep: async () => {} },
   );
