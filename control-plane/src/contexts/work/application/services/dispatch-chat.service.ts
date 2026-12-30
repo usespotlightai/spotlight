@@ -87,6 +87,11 @@ export class DispatchChat implements ChatDispatching {
 
   // Renews the session of an idle chat, where one is due.
   async renewed(chat: Chat, quietToo = true): Promise<Chat> {
+    // Nobody goes on in the thread of a question, unless a person writes there. A summary would cost a run for nothing.
+    if (chat.scope.standsInForMain) {
+      return chat;
+    }
+
     const setup = await this.agents.setupFor(chat);
     const due = setup && chat.renewalDue(setup.harness, this.clock.now());
 

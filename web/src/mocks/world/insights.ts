@@ -675,6 +675,7 @@ const agentAnswersOf = (runs: readonly HistoryRun[]) => {
     agentGone: 0,
     stopped: Math.floor(answered / 20),
     needsAPerson: 0,
+    mayNotAnswer: Math.floor(answered / 16),
     notKnown: 0,
   };
   const handled = answered + passedOn;

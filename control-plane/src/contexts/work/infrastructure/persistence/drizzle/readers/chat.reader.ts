@@ -38,6 +38,7 @@ import type {
 import { agentWaitsFor } from '@work/application/read-models/agent-waits-for';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
+import { WRITTEN_BY_A_PERSON } from '@work/domain/entities/chat-message.entity';
 import { proposalBlocks } from '@work/domain/entities/task-proposal.entity';
 import {
   chatInboxStanding,
@@ -80,9 +81,11 @@ import {
   eq,
   inArray,
   isNotNull,
+  exists,
   isNull,
   notExists,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 
@@ -304,6 +307,9 @@ export class DrizzleChatReader implements ChatReaderPort {
           eq(chat.teamId, teamId.value),
           eq(chat.agentId, agentId.value),
           eq(chat.scope, 'thread'),
+          // The thread of a question is for its agent, until a person writes there. What waits there for a person is in the
+          // inbox.
+          or(isNull(chat.question), this.aPersonWrote),
           before ? olderThan(chat.updatedAt, chat.id, before) : undefined,
         ),
       )
@@ -321,6 +327,20 @@ export class DrizzleChatReader implements ChatReaderPort {
       })),
       (row) =>
         summaryOf({ ...row.chat, readAt: row.readAt }, row, currentRunOf),
+    );
+  }
+
+  private get aPersonWrote(): SQL {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(chatMessage)
+        .where(
+          and(
+            eq(chatMessage.chatId, chat.id),
+            eq(chatMessage.kind, WRITTEN_BY_A_PERSON),
+          ),
+        ),
     );
   }
 

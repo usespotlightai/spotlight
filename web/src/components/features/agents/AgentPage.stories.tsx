@@ -22,6 +22,8 @@ const WHERE = {
   'juno/chats/gone': 'Deleted private chat',
   'juno?thread=chat_juno_thread': 'Thread',
   'juno/chats/chat_juno_thread': 'Thread, by its old address',
+  'juno?thread=chat_juno_question': 'Thread of a question',
+  'juno/chats/chat_juno_question': 'Thread of a question, by its old address',
   'juno?notebook': 'Notebook',
   'juno?goal=goal_rate_limits': 'Goal',
   gone: 'Deleted agent',
@@ -214,6 +216,65 @@ export const ThreadByItsOldAddress: Story = {
       canvas.getByRole('textbox', { name: 'Message Juno…' }),
     ).toBeVisible();
     await expect(canvas.queryByRole('img', { name: 'Private' })).toBeNull();
+  },
+};
+
+const QUESTION = 'Which region should the backup use?';
+
+export const ThreadOfAQuestion: Story = {
+  args: { where: 'juno?thread=chat_juno_question' },
+  play: async ({ canvas, userEvent }) => {
+    const heading = await canvas.findByRole('heading', { name: QUESTION });
+    await waitFor(() => expect(heading).toBeVisible());
+    await expect(
+      await canvas.findByText(/^I passed this on to your team/),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    const about = within(
+      await canvas.findByRole('complementary', { name: 'About Juno' }),
+    );
+    await waitFor(() =>
+      expect(
+        about.getByRole('link', { name: /^Which flaky test is next/ }),
+      ).toBeVisible(),
+    );
+    // It is not in the list, as nobody wrote there yet.
+    await expect(
+      about.queryByRole('link', { name: /^Which region/ }),
+    ).toBeNull();
+  },
+};
+
+// Notices from before led there for a proposal or an approval.
+export const ThreadOfAQuestionByItsOwnAddress: Story = {
+  args: { where: 'juno/chats/chat_juno_question' },
+  play: async ({ canvas }) => {
+    const heading = await canvas.findByRole('heading', { name: QUESTION });
+    await waitFor(() => expect(heading).toBeVisible());
+    await expect(
+      await canvas.findByText(/^I passed this on to your team/),
+    ).toBeVisible();
+  },
+};
+
+export const WritingInTheThreadOfAQuestion: Story = {
+  args: { where: 'juno?thread=chat_juno_question' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(
+      await canvas.findByRole('textbox', { name: 'Reply in the thread' }),
+      'Take the one in Frankfurt',
+    );
+    await userEvent.keyboard('{Enter}');
+    await expect(
+      await canvas.findByText('Take the one in Frankfurt'),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    const about = within(
+      await canvas.findByRole('complementary', { name: 'About Juno' }),
+    );
+    await waitFor(() =>
+      expect(about.getByRole('link', { name: /^Which region/ })).toBeVisible(),
+    );
   },
 };
 

@@ -349,6 +349,7 @@ const lived = async ({ place, before, later }: History) => {
     standInsAmong(() => chats.values()),
     { inTransaction: (work) => work() },
     { now, sleep: async () => {} },
+    { hasMain: async () => true },
   );
   const goes = () =>
     waking.onAdmitted({

@@ -42,7 +42,10 @@ export class AgentChats {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-    private readonly agents: Pick<NamedAgents, 'exists' | 'isPaused'>,
+    private readonly agents: Pick<
+      NamedAgents,
+      'exists' | 'isPaused' | 'nameOf'
+    >,
     private readonly people: PersonReaderPort,
     private readonly wakeUps: WakeUpsPort,
   ) {}
@@ -76,6 +79,23 @@ export class AgentChats {
         await this.chats.save(taken);
       }
     });
+  }
+
+  // Work can reach an agent before its main chat was opened, and then opens it. False when the agent is gone.
+  async hasMain(agent: Omit<OwnedAgent, 'name'>): Promise<boolean> {
+    if (await this.chats.mainOf(agent.id)) {
+      return true;
+    }
+
+    const name = await this.agents.nameOf(agent.id);
+
+    if (name === null) {
+      return false;
+    }
+
+    await this.follow({ ...agent, name });
+
+    return true;
   }
 
   // A paused agent says hello once it starts again. Another harness goes on from a summary, so that nobody waits for it.

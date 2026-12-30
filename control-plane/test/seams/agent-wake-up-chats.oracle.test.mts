@@ -282,6 +282,7 @@ const lived = async (steps: readonly Step[]): Promise<World> => {
     standInsAmong(() => chats.values()),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
+    { hasMain: async () => true },
   );
 
   for (const step of steps) {

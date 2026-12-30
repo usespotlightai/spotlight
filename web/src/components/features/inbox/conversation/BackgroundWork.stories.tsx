@@ -99,6 +99,7 @@ const note = (body: string, seconds: number): Note => ({
   author: null,
   agent: null,
   tagged: [],
+  agentThread: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

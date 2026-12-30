@@ -8,6 +8,7 @@ import { useHandlers } from '@/mocks/overrides';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
   ANSWERED_BY_AGENT_ID,
+  JUNOS_THREAD_ID,
   withAgentNotes,
 } from '@/mocks/world/agent-notes';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
@@ -17,6 +18,7 @@ type Place = 'inbox' | 'task';
 type AgentNoteArgs = {
   readonly place: Place;
   readonly answered: boolean;
+  readonly deleted: boolean;
 };
 
 const PATHS: Record<Place, string> = {
@@ -29,12 +31,13 @@ const meta = {
   ...pageStory<AgentNoteArgs>({
     states: ['data'],
     at: ({ place }) => PATHS[place],
-    args: { place: 'inbox', answered: true },
+    args: { place: 'inbox', answered: true, deleted: false },
     argTypes: {
       place: choice<Place>('Page', { inbox: 'Inbox', task: 'Task' }),
       answered: { name: 'Answered', control: 'boolean' },
+      deleted: { name: 'First agent deleted', control: 'boolean' },
     },
-    world: ({ answered }) => withAgentNotes(answered),
+    world: ({ answered, deleted }) => withAgentNotes(answered, deleted),
   }),
 } satisfies Meta<PageArgs & AgentNoteArgs>;
 
@@ -63,6 +66,25 @@ export const InTheInbox: Story = {
     await expect(
       await canvas.findAllByRole('button', { name: 'Correct' }),
     ).toHaveLength(1);
+    // Only the question says where Juno looked at it first.
+    await expect(
+      await canvas.findByRole('link', { name: 'Open Juno’s thread' }),
+    ).toHaveAttribute(
+      'href',
+      `/w/${SLUG}/team/${PLATFORM_ID}/agents/juno?thread=${JUNOS_THREAD_ID}`,
+    );
+  },
+};
+
+export const FirstAgentDeleted: Story = {
+  args: { deleted: true },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Keep the limit per API key/),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('link', { name: /thread$/ }),
+    ).not.toBeInTheDocument();
   },
 };
 

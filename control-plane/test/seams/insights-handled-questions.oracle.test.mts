@@ -37,6 +37,7 @@ const SHOWN: Readonly<
   'agent-gone': ['agentGone', 'not at all'],
   stopped: ['stopped', 'not at all'],
   'needs-a-person': ['needsAPerson', 'not at all'],
+  'may-not-answer': ['mayNotAnswer', 'not at all'],
   'not known': ['notKnown', 'not at all'],
 };
 
@@ -78,7 +79,7 @@ oracleProperty({
   id: 'insights-handled-questions',
   law: {
     statement:
-      'The People page counts each question that an agent had first once, under what became of it, and these counts add up to all of them. The share that agents handled is those that they answered or passed on, of these and those for which they were too late, their run failed, they said nothing or they were at their ceiling. A question that people got because the agent was paused or deleted, a person stopped the run, or only a person could answer it, is shown and never moves the share. Neither does one of which nobody knows why. Where nothing counts there is no share, which is not 0%.',
+      'The People page counts each question that an agent had first once, under what became of it, and these counts add up to all of them. The share that agents handled is those that they answered or passed on, of these and those for which they were too late, their run failed, they said nothing or they were at their ceiling. A question that people got because the agent was paused or deleted, a person stopped the run, only a person could answer it, or it could only read and propose, is shown and never moves the share. Neither does one of which nobody knows why. Where nothing counts there is no share, which is not 0%.',
     authority:
       "The owner's plan for reliable agents, part 9, and the decision of 2026-12-29 on what counts against an agent: not what a person or a rule took from it, but the ceiling does.",
     limits:
@@ -133,6 +134,7 @@ oracleProperty({
               'agent-gone': times('agent-gone'),
               stopped: times('stopped'),
               'needs-a-person': times('needs-a-person'),
+              'may-not-answer': times('may-not-answer'),
             },
             leftUnknown: times('not known'),
             corrected: 0,

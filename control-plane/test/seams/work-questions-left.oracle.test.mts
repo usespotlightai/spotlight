@@ -338,6 +338,7 @@ class Working {
     standInsAmong(() => [this.chat]),
     { inTransaction: (work) => work() },
     { now: () => this.now, sleep: async () => {} },
+    { hasMain: async () => true },
   );
 
   private readonly questions = new TaskQuestions(

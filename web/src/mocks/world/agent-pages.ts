@@ -281,6 +281,53 @@ const junoThread = (): ChatRecord =>
     ],
   );
 
+export const QUESTION_THREAD_ID = 'chat_juno_question';
+
+// Juno had a question of a task there, and nobody wrote in it yet.
+const questionThread = (): ChatRecord =>
+  chatWith(
+    'juno',
+    {
+      id: QUESTION_THREAD_ID,
+      title: 'Which region should the backup use?',
+      scope: 'thread',
+      unread: true,
+      messages: [
+        event(0, 1, {
+          kind: 'wake-up',
+          takenUpBy: 'run_question_1',
+          wakeUp: {
+            causes: [
+              {
+                kind: 'task-asked',
+                subject: 'Which region should the backup use?',
+                late: false,
+              },
+            ],
+            quiet: null,
+            tookTooLong: false,
+          },
+        }),
+      ],
+    },
+    [
+      chatTurn('run_question_1', hoursAgo(1), [
+        {
+          kind: 'message',
+          text: 'I passed this on to your team. The two regions cost the same, but only one is close to your customers.',
+        },
+      ]),
+    ],
+  );
+
+/** As the server lists them: the thread of a question is there once a person wrote in it. */
+export const isListedThread = ({ scope, messages }: ChatResponseDto): boolean =>
+  scope === 'thread' &&
+  (messages.some(({ kind }) => kind === 'message') ||
+    !messages.some(({ wakeUp }) =>
+      wakeUp?.causes.some(({ kind }) => kind === 'task-asked'),
+    ));
+
 const privateChat = (
   id: string,
   title: string,
@@ -462,6 +509,7 @@ export const withAgentPages = (): void => {
     ...(chats[PLATFORM_ID] ?? []),
     junoChat(),
     junoThread(),
+    questionThread(),
     privateChat(
       'chat_cache',
       'Explain our build cache',

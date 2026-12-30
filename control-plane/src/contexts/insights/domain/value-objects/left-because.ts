@@ -9,6 +9,7 @@ export const LEFT_BECAUSE = [
   'agent-gone',
   'stopped',
   'needs-a-person',
+  'may-not-answer',
 ] as const;
 
 export type LeftBecause = (typeof LEFT_BECAUSE)[number];

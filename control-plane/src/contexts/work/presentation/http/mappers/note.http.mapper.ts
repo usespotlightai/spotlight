@@ -6,6 +6,7 @@ import {
   InboxConnectionResponseDto,
   InboxFailureResponseDto,
   NoteAgentResponseDto,
+  NoteAgentThreadResponseDto,
   NoteMoveResponseDto,
   NoteResumptionResponseDto,
   NoteResponseDto,
@@ -39,6 +40,11 @@ export const NoteHttpMapper = {
       ),
       note.agent && new NoteAgentResponseDto(note.agent.id, note.agent.name),
       note.tagged.map(({ id, name }) => new NoteAgentResponseDto(id, name)),
+      note.agentThread &&
+        new NoteAgentThreadResponseDto(
+          note.agentThread.chatId,
+          note.agentThread.agentId,
+        ),
       note.source,
       note.deferredTo,
       note.approval ? new InboxApprovalResponseDto(note.approval) : null,

@@ -16,12 +16,15 @@ import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-su
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import type { Effect } from '@shared-kernel/application/ports/effects.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { ChatOutcomes } from '@work/application/events/handlers/chat-outcomes.handler';
+import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import {
@@ -56,15 +59,18 @@ import {
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { type NewNote, Task } from '@work/domain/aggregates/task.aggregate';
+import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -186,6 +192,11 @@ const FAILURES: Readonly<
 const isForAgents = ({ name }: { readonly name: string }): boolean =>
   name === 'work.tell-agent-how-wake-up-ended';
 
+const MAIN = 'chat_1';
+
+const numberOf = ({ currentRunId }: Chat): number =>
+  Number(currentRunId?.value.slice('run_'.length));
+
 export class Questions {
   readonly left: { readonly why: string; readonly at: number }[] = [];
 
@@ -222,7 +233,8 @@ export class Questions {
 
   protected readonly agents = new AgentWork(START, 20);
 
-  protected chat = this.greeted();
+  // By their ids, with the main chat first.
+  protected readonly places = new Map<string, Chat>();
 
   protected task = Task.add({
     line: LINE,
@@ -230,13 +242,21 @@ export class Questions {
     title: TaskTitle.of('Fix the login'),
     rank: RANK,
     startedByAgent: AgentStart.onItsOwn(JUNO),
+    proposedIn: this.origin,
     now: START,
     newId: () => 'task_1',
   }).askedAbout(this.said('Which table?', Voice.station()), null);
 
   protected readonly chats = partial<ChatRepository>({
-    find: async () => this.chat,
-    mainOf: async () => this.chat,
+    find: async (id) => this.places.get(id.value) ?? null,
+    mainOf: async () => this.places.get(MAIN) ?? null,
+    add: async (chat: Chat) => {
+      if (this.places.has(chat.id.value)) {
+        throw new Error('It has this chat already');
+      }
+
+      this.chat = chat;
+    },
     save: async (chat: Chat) => {
       this.chat = chat;
     },
@@ -286,8 +306,8 @@ export class Questions {
 
   protected readonly traces = tracesOver(
     this.effects,
-    { find: async (id) => aChatDispatch(id, this.chat.id) },
-    { find: async () => this.chat },
+    { find: async (id) => aChatDispatch(id, this.chatOf(id).id) },
+    { find: async (id) => this.places.get(id.value) ?? null },
   );
 
   protected readonly agentWakeUps = new AgentWakeUps(
@@ -296,9 +316,10 @@ export class Questions {
     this.wakeUps,
     partial({}),
     partial({}),
-    standInsAmong(() => [this.chat]),
+    standInsAmong(() => this.places.values()),
     { inTransaction: (work) => work() },
     this.clock,
+    { hasMain: async () => true },
   );
 
   protected readonly questions = new TaskQuestions(
@@ -334,12 +355,51 @@ export class Questions {
     this.agentWakeUps,
   );
 
+  protected readonly unordered = new DropUnorderedRun(
+    this.tasks,
+    this.chats,
+    { takenUp: (chat) => this.taken(chat) },
+    this.agentWakeUps,
+    this.clock,
+  );
+
   protected readonly subscribers = workSubscribers(
     partial<Parameters<typeof workSubscribers>[0]>({
       taskQuestions: this.questions,
       agentWakeUps: this.agentWakeUps,
     }),
   ).filter(({ name }) => REACTIONS.includes(name));
+
+  constructor(
+    // Else they are all in its main chat, as somebody planned the task in private with somebody else.
+    protected readonly isInThreads: boolean,
+  ) {
+    this.chat = this.greeted();
+  }
+
+  // The one whose run began first of those that work. Else its main chat.
+  protected get chat(): Chat {
+    const working = [...this.places.values()]
+      .filter(({ running }) => running)
+      .sort((one, other) => numberOf(one) - numberOf(other));
+
+    return firstOf(working) ?? present(this.places.get(MAIN));
+  }
+
+  protected set chat(chat: Chat) {
+    this.places.set(chat.id.value, chat);
+  }
+
+  // Where the run is or was.
+  protected chatOf(run: RunId): Chat {
+    return present(
+      [...this.places.values()].find(
+        (each) =>
+          each.hasCurrentRun(run) ||
+          each.messages.some((message) => message.wasAcknowledgedBy(run)),
+      ),
+    );
+  }
 
   get asked(): number {
     return this.agents.told.filter(({ kind }) => kind === 'wake-up.requested')
@@ -356,10 +416,30 @@ export class Questions {
         : 'milo';
   }
 
+  /** Threads that nobody wrote in, and that are still open though no run is there. */
+  get openForNothing(): number {
+    return [...this.places.values()].filter(
+      ({ scope, currentRunId, resolvedAt, messages }) =>
+        scope.question &&
+        !currentRunId &&
+        !resolvedAt &&
+        messages.every(({ author }) => author === null),
+    ).length;
+  }
+
   get isAskedAgain(): boolean {
     return this.instructions.some(
       (each) => each?.startsWith('This is your second run') ?? false,
     );
+  }
+
+  protected get origin(): ProposalOrigin | null {
+    return this.isInThreads
+      ? null
+      : ProposalOrigin.inChat({
+          chatId: ChatId.of('chat_gone'),
+          position: MessagePosition.of(0),
+        });
   }
 
   protected get isTryingAgain(): boolean {
@@ -420,7 +500,7 @@ export class Questions {
       agent: JUNO.id,
       title: ChatTitle.of('Juno'),
       now: START,
-      newId: () => 'chat_1',
+      newId: () => MAIN,
     })
       .assignRun(run, START, SETUP)
       .runEnded(run, {
@@ -564,6 +644,7 @@ export class Questions {
     beforeItsTurn: () => Promise<void> = async () => {},
   ): Promise<void> {
     const run = this.run;
+    const { id } = this.chat;
 
     this.lastWordsAt = null;
 
@@ -610,7 +691,9 @@ export class Questions {
     await meanwhile();
 
     if (end === 'its order is refused') {
-      this.chat = this.chat.runNotStarted(run);
+      await this.unordered.ofChat(
+        new DispatchRefused(run, LINE.workspaceId, null, id, 'order-refused'),
+      );
     } else {
       await this.outcomes.onRunEnded({
         ...(failed?.event ??
@@ -623,12 +706,12 @@ export class Questions {
                 ? runExhausted()
                 : runEnded({ session: 'session_1' }))),
         runId: run.value,
-        requester: requestedBy.chat(this.chat.id.value, TEAM_ID.value),
+        requester: requestedBy.chat(id.value, TEAM_ID.value),
         endedAt,
       });
     }
 
-    const news = this.chat.pullEvents();
+    const news = this.newsOfChats();
 
     this.ended.push(...news);
 
@@ -670,6 +753,10 @@ export class Questions {
     for (const event of this.task.pullEvents()) {
       await this.hears(event);
     }
+  }
+
+  private newsOfChats(): readonly DomainEvent[] {
+    return [...this.places.values()].flatMap((each) => [...each.pullEvents()]);
   }
 
   // Delivers all that is due in Work and in Agents, and what follows from it.
@@ -719,7 +806,7 @@ export class Questions {
         }
       }
 
-      const later = this.chat.pullEvents();
+      const later = this.newsOfChats();
 
       for (const event of later) {
         await this.hears(event);

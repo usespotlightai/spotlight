@@ -138,6 +138,7 @@ describe('DropUnorderedRun', () => {
       partial<ChatRepository>({}),
       partial<ChatDispatching>({}),
       { toldOfLate: async (each) => each },
+      { now: () => new Date(0), sleep: async () => {} },
     );
     const refused = new DispatchRefused(RUN, WORKSPACE, TASK, null, 'no-order');
 

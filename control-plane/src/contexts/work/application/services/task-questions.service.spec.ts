@@ -235,16 +235,19 @@ const chatIn = (scope: ChatScope): Chat =>
 const THREAD = ChatScope.thread(JUNO, MessagePosition.of(3));
 
 describe('TaskQuestions', () => {
-  it('wakes the agent in its team chat with the question', async () => {
+  it('wakes the agent in a thread for the question alone', async () => {
     const { asks, request, stored } = questionsOf();
 
     await asks();
 
     expect(request.mock.calls[0]?.[0]).toMatchObject({
       agentId: JUNO,
-      place: { kind: 'main' },
+      place: { kind: 'question', question: 'task_1:0' },
       cause: { kind: 'task-asked', key: 'task-asked:task_1:0' },
     });
+    expect(request.mock.calls[0]?.[0].cause.instruction).toContain(
+      'Look in your main chat',
+    );
     expect(request.mock.calls[0]?.[0].cause.instruction).toContain(
       'Which table?',
     );
@@ -373,25 +376,39 @@ describe('TaskQuestions', () => {
   });
 
   it.each([
-    ['the thread', THREAD, { kind: 'thread', chatId: 'chat_2' }],
+    [
+      'the thread',
+      THREAD,
+      { kind: 'thread', chatId: 'chat_2' },
+      { kind: 'thread', chatId: 'chat_2' },
+    ],
     [
       'the private chat',
       ChatScope.private(JUNO),
       { kind: 'private', chatId: 'chat_2', personId: PEOPLE.maya.value },
+      { kind: 'private', chatId: 'chat_2', personId: PEOPLE.maya.value },
     ],
     [
-      'the team chat, not a thread of another service',
+      'a thread of its own and the team chat, not a thread of another service',
       ChatScope.thread(JUNO),
+      { kind: 'question', question: 'task_1:0' },
       { kind: 'main' },
     ],
     [
-      'the team chat, not the thread of another agent',
+      'a thread of its own and the team chat, not the thread of another agent',
       ChatScope.thread(MILO.id, MessagePosition.of(3)),
+      { kind: 'question', question: 'task_1:0' },
+      { kind: 'main' },
+    ],
+    [
+      'the team chat, not a team thread, as it is the private chat of another agent',
+      ChatScope.private(MILO.id),
+      { kind: 'main' },
       { kind: 'main' },
     ],
   ])(
-    'asks and tells the agent of its end in %s that the task came from',
-    async (_, scope, place) => {
+    'asks and tells the agent of the end of its task in %s',
+    async (_, scope, asked, ends) => {
       const { asks, questions, request, stored } = questionsOf(
         'waiting',
         TEAM_ID,
@@ -408,8 +425,8 @@ describe('TaskQuestions', () => {
       );
 
       expect(request.mock.calls.map(([each]) => each)).toMatchObject([
-        { place, cause: { kind: 'task-asked' } },
-        { place, cause: { kind: 'task-ended' } },
+        { place: asked, cause: { kind: 'task-asked' } },
+        { place: ends, cause: { kind: 'task-ended' } },
       ]);
     },
   );
@@ -482,7 +499,7 @@ describe('TaskQuestions', () => {
     // Its next run would read it.
     ['still has to read', true],
   ])(
-    'asks in the team chat, not in a thread that %s only text from outside, so that the agent can answer',
+    'asks in a thread of its own and tags in the team chat, not in a thread that %s only text from outside, so that the agent can answer',
     async (_, wakes) => {
       const { asks, changes, request } = questionsOf(
         'waiting',
@@ -502,7 +519,7 @@ describe('TaskQuestions', () => {
       );
 
       expect(request.mock.calls.map(([each]) => each.place)).toEqual([
-        { kind: 'main' },
+        { kind: 'question', question: 'task_1:0' },
         { kind: 'main' },
       ]);
     },

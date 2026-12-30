@@ -66,7 +66,11 @@ const chatsOf = (paused = false, others: readonly Chat[] = []) => {
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    { exists: async () => exists, isPaused: async () => stopped },
+    {
+      exists: async () => exists,
+      nameOf: async () => (exists ? 'Juno' : null),
+      isPaused: async () => stopped,
+    },
     partial<PersonReaderPort>({
       find: async (id) => ({ id, name: 'Ada', image: null }),
     }),
@@ -122,6 +126,36 @@ const cancelled = (kind: 'agent' | 'person') =>
   });
 
 describe('AgentChats', () => {
+  it('opens the main chat that work needs, once, and none for an agent that is gone', async () => {
+    const { chats, main } = chatsOf();
+    const { id, workspaceId, teamId } = JUNO;
+
+    expect(await chats.hasMain({ id, workspaceId, teamId })).toBe(true);
+
+    const opened = main();
+
+    expect(opened?.title.value).toBe('Juno');
+    expect(await chats.hasMain({ id, workspaceId, teamId })).toBe(true);
+    expect(main()).toBe(opened);
+
+    const gone = chatsOf();
+
+    gone.remove();
+    expect(await gone.chats.hasMain({ id, workspaceId, teamId })).toBe(false);
+    expect(gone.main()).toBeNull();
+  });
+
+  it('starts nothing in a main chat that is there when work needs it', async () => {
+    const { chats, main, resume } = chatsOf(true);
+
+    await chats.follow(JUNO);
+    resume();
+    expect(await chats.hasMain(JUNO)).toBe(true);
+
+    expect(main()?.wantsFollowUp).toBe(true);
+    expect(main()?.running).toBe(false);
+  });
+
   it('opens nothing for an agent that is gone', async () => {
     const { chats, main, remove } = chatsOf();
 

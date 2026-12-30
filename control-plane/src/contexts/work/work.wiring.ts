@@ -3228,6 +3228,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       MainChatStandIns,
       TRANSACTION,
       CLOCK,
+      AgentChats,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -3238,6 +3239,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       standIns: MainChatStandIns,
       transaction: TransactionPort,
       clock: ClockPort,
+      agentChats: AgentChats,
     ) =>
       new AgentWakeUps(
         chats,
@@ -3248,6 +3250,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         standIns,
         transaction,
         clock,
+        agentChats,
       ),
   },
 
@@ -3563,6 +3566,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             chats,
             chatDispatch,
             agentWakeUps,
+            clock,
           ),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),
           setup,

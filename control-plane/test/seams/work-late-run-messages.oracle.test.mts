@@ -282,6 +282,7 @@ const becomes = async (
     standInsAmong(() => [chat]),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
+    { hasMain: async () => true },
   );
   const outcomes = new ChatOutcomes(
     chats,
@@ -295,6 +296,7 @@ const becomes = async (
     chats,
     { takenUp },
     wakeUps,
+    { now: () => NOW, sleep: async () => {} },
   );
   // The newest run, whether or not it still works.
   const ending = () => ({

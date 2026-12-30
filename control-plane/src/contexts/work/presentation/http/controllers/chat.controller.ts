@@ -260,6 +260,8 @@ export class ChatController {
   @ApiOperation({
     operationId: 'listThreads',
     summary: 'The threads of an agent with its team, latest first',
+    description:
+      'A thread that an agent has for a question of a task is in the list once a person wrote in it.',
   })
   @ApiParam({ name: 'agentId', type: String })
   @ApiPageQuery()

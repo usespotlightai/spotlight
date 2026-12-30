@@ -27,14 +27,20 @@ export class WakeUpPlaceResponseDto {
     type: String,
     nullable: true,
     example: null,
-    description: 'The thread that somebody started, or the private chat',
+    description:
+      'The thread that somebody started, the private chat, or the thread for a question of a task once it has a run',
   })
   readonly chatId: string | null;
 
-  constructor(place: WakeUpPlaceView) {
+  constructor({ id, place, runId }: Pick<WakeUpDto, 'id' | 'place' | 'runId'>) {
     this.kind = place.kind;
     this.chatId =
-      place.kind === 'thread' || place.kind === 'private' ? place.chatId : null;
+      place.kind === 'thread' || place.kind === 'private'
+        ? place.chatId
+        : // The thread for a question has the id of the wake-up that opened it.
+          place.kind === 'question' && runId !== null
+          ? id
+          : null;
   }
 }
 
@@ -108,7 +114,7 @@ export class WakeUpResponseDto {
 
   constructor(wakeUp: WakeUpDto) {
     this.id = wakeUp.id;
-    this.place = new WakeUpPlaceResponseDto(wakeUp.place);
+    this.place = new WakeUpPlaceResponseDto(wakeUp);
     this.causes = wakeUp.causes.map((each) => new WakeUpCauseResponseDto(each));
     this.state = wakeUp.state;
     this.outcome = wakeUp.outcome;
