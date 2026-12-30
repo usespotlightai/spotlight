@@ -5,6 +5,8 @@ import type {
 } from '@runs/application/ports/harness-launch.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StartThreadCommand } from '@work/application/commands/chat.commands';
@@ -19,11 +21,21 @@ import { TeamThreads } from '@work/application/services/team-threads.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-30T09:00:00.000Z');
+const RUN = RunId.of('run_1');
+const SETUP = ChatSetup.of({
+  harness: HarnessId.of('claude-code'),
+  model: null,
+  effort: null,
+  repositories: [],
+});
+const LOG = Attachment.of({ id: 'file_log', name: 'build.log', size: 12 });
 const JUNO = partial<TeamAgent>({
   id: AgentId.of('agent_juno'),
   workspaceId: WorkspaceId.of('ws_1'),
@@ -45,6 +57,8 @@ const starting = ({ member = true, gone = false } = {}) => {
     newId: () => 'chat_main',
   });
   const threads: Chat[] = [];
+  const takenIn = vi.fn(async () => undefined);
+  const takenUp = vi.fn(async (chat: Chat) => chat.assignRun(RUN, NOW, SETUP));
   const handler = new StartThreadHandler(
     new TeamThreads(
       partial<WorkAccess>({ opensChat: async () => member }),
@@ -65,19 +79,28 @@ const starting = ({ member = true, gone = false } = {}) => {
       },
     }),
     partial<FilesLoader>({
-      handedOver: async () => [],
-      takenIn: async () => undefined,
+      handedOver: async (_workspace, ids) =>
+        ids.includes(LOG.id.value) ? [LOG] : [],
+      takenIn,
     }),
-    { takenUp: async (chat) => chat },
+    { takenUp },
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
   );
 
   return {
     threads,
+    takenIn,
     start: (body = 'What is still open?') =>
       handler.execute(
-        new StartThreadCommand('team_1', 'agent_juno', 'user_ada', body),
+        new StartThreadCommand(
+          'team_1',
+          'agent_juno',
+          'user_ada',
+          body,
+          [LOG.id.value],
+          'Europe/Luxembourg',
+        ),
       ),
   };
 };
@@ -93,6 +116,17 @@ describe('StartThreadHandler', () => {
     expect(threads[0]?.messages.map(({ body }) => body.value)).toEqual([
       'What is still open?',
     ]);
+  });
+
+  it('hands on the files and the time zone, and has the agent answer', async () => {
+    const { start, threads, takenIn } = starting();
+
+    await start();
+
+    expect(threads[0]?.messages[0]?.attachments).toEqual([LOG]);
+    expect(threads[0]?.timeZone).toBe('Europe/Luxembourg');
+    expect(threads[0]?.currentRunId).toEqual(RUN);
+    expect(takenIn).toHaveBeenCalledExactlyOnceWith(JUNO.workspaceId, [LOG]);
   });
 
   it('starts another one each time', async () => {

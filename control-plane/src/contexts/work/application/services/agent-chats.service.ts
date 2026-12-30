@@ -205,6 +205,15 @@ export class AgentChats {
 
   // The team's chats go with the agent. Each private chat stays with its person.
   async letGo(agentId: AgentId): Promise<void> {
+    // First, as whoever starts a thread keeps the main chat: a thread that starts now is there afterwards, and none starts later.
+    await this.transaction.inTransaction(async () => {
+      const main = await this.chats.mainOf(agentId);
+
+      if (main) {
+        await this.letGoOf(main.id);
+      }
+    });
+
     for (const id of await this.chats.idsOfAgent(agentId)) {
       await this.transaction.inTransaction(() => this.letGoOf(id));
     }

@@ -297,7 +297,7 @@ export class AgentWakeUps {
       teamId: TeamId.of(event.teamId),
       agent: AgentId.of(event.agentId),
       question,
-      title: ChatTitle.openedWith(
+      title: ChatTitle.fromMarkdown(
         event.causes[0]?.subject ?? 'Something happened',
       ),
       now: this.clock.now(),

@@ -10,7 +10,7 @@ type TabLinkDrag = {
     'onPointerDown'
   >;
   // For the link itself.
-  link: { draggable: false } & ReturnType<typeof tabPathAttribute>;
+  link: { draggable?: false } & ReturnType<typeof tabPathAttribute>;
 };
 
 /** Lets a link be dragged to the tabs, or beside what is open. Without a tab, it stays a plain link. */
@@ -23,6 +23,7 @@ export function useTabLinkDrag(tab: TabLink | undefined): TabLinkDrag {
 
   return {
     holder: { ref: setNodeRef, ...listeners },
-    link: { draggable: false, ...tabPathAttribute(tab?.path) },
+    // The browser would drag its address instead.
+    link: tab ? { draggable: false, ...tabPathAttribute(tab.path) } : {},
   };
 }

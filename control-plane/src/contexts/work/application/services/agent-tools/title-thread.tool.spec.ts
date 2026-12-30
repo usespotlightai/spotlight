@@ -63,7 +63,7 @@ describe('TitleThreadTool', () => {
     const { tool, chat } = titling();
 
     expect((await tool.offerFor(CONTEXT)).briefing).toContain('title-thread');
-    await tool.call(CONTEXT, { title: ' Slow deploys ' });
+    await tool.call(CONTEXT, { title: ' **Slow deploys**\n' });
 
     expect(chat().title.value).toBe('Slow deploys');
     expect(chat().pullEvents()).toEqual([

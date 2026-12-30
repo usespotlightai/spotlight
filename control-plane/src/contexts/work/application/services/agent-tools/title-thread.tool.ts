@@ -63,7 +63,7 @@ export class TitleThreadTool extends AgentTool {
     context: AgentToolContext,
     inputs: AgentToolInputs,
   ): Promise<JsonValue> {
-    const title = ChatTitle.of(this.required(inputs, 'title'));
+    const title = ChatTitle.fromMarkdown(this.required(inputs, 'title'));
 
     await rereadingChatOnConflict(() =>
       this.transaction.inTransaction(async () => {

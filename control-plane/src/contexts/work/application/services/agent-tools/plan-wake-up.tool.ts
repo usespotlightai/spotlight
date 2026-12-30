@@ -47,7 +47,7 @@ export class PlanWakeUpTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'plan-wake-up',
     description:
-      'Plan when you wake up by yourself, once or again and again, or change or cancel such a plan. You wake up in this conversation with your instruction.',
+      'Plan when you wake up by yourself, once or again and again, or change or cancel such a plan. You wake up with your instruction in this conversation if it is private, and in your main chat otherwise.',
     inputs: [
       textInput('title', 'What it is about, in a few words. People see it'),
       textInput(

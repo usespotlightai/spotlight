@@ -195,7 +195,7 @@ export class Chat extends EventRecorder {
     return Chat.begun(ChatScope.private(input.agent ?? null), input);
   }
 
-  // A thread that a person of the team starts by itself. Its first message names it until the agent gives it a title.
+  // A thread that a person starts in the team, from no message. Its first message names it until the agent gives it a title.
   static startThreadInTeam(
     input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
       agent: AgentId;
@@ -255,7 +255,7 @@ export class Chat extends EventRecorder {
       input.teamId,
       input.startedBy,
       scope,
-      ChatTitle.openedWith(about ?? opening.body.words),
+      ChatTitle.fromMarkdown(about ?? opening.body.words),
       input.harness,
       input.model ?? null,
       input.effort ?? null,
@@ -442,6 +442,10 @@ export class Chat extends EventRecorder {
       input.messages.some((message, place) => message.position.value !== place)
     ) {
       throw new InconsistentStateError('chat', 'has a gap in its messages');
+    }
+
+    if (input.awaitsTitle === true && !scope.startedInTeam) {
+      throw new InconsistentStateError('chat', 'awaits a title that it has');
     }
 
     if (input.version < 0) {

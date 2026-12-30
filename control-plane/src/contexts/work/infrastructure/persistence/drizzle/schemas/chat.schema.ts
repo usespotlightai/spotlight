@@ -122,7 +122,7 @@ export const chat = pgTable(
     startedFrom: integer('started_from'),
     // The question of a task that the thread is for: the task and the position of the note.
     question: text('question'),
-    // Whether a person of the team started the thread by itself.
+    // Whether a person started the thread in the team, from no message.
     startedInTeam: boolean('started_in_team').notNull().default(false),
     title: text('title').notNull(),
     // Whether its first message still names it.

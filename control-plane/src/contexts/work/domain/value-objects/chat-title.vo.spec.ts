@@ -71,7 +71,7 @@ describe('ChatTitle', () => {
 
   it('takes the first line of what opened the chat', () => {
     expect(
-      ChatTitle.openedWith('\n\nWhy do retries pile up?\nMore.').value,
+      ChatTitle.fromMarkdown('\n\nWhy do retries pile up?\nMore.').value,
     ).toBe('Why do retries pile up?');
   });
 
@@ -80,11 +80,12 @@ describe('ChatTitle', () => {
   });
 
   it('reads the Markdown of a first line as plain text', () => {
-    const titled = (body: string) => ChatTitle.openedWith(body).value;
+    const titled = (body: string) => ChatTitle.fromMarkdown(body).value;
 
     expect(titled('\n## **Builds** this week\nAll green.')).toBe(
       'Builds this week',
     );
+    expect(titled('**Slow deploys**\nSince Monday')).toBe('Slow deploys');
     expect(titled('- See [the log](https://ci.example.test/1) of `main`')).toBe(
       'See the log of main',
     );
@@ -96,7 +97,7 @@ describe('ChatTitle', () => {
     expect(titled('Is 3 * 4 in snake_case_name?')).toBe(
       'Is 3 * 4 in snake_case_name?',
     );
-    expect(() => ChatTitle.openedWith('  ')).toThrow(InvalidChatMessageError);
+    expect(() => ChatTitle.fromMarkdown('  ')).toThrow(InvalidChatMessageError);
     expect(titled('**')).toBe('**');
   });
 });

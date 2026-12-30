@@ -262,7 +262,7 @@ describe('ChatBriefing', () => {
     expect(followed).not.toContain('## Reading a trace');
   });
 
-  it('says that a thread is apart from the main conversation where a person started it by itself', () => {
+  it('says that a thread is apart from the main conversation where a person started it in the team', () => {
     const thread = Chat.startThreadInTeam({
       agent: AgentId.of('juno'),
       workspaceId: WorkspaceId.of('ws_1'),

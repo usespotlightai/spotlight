@@ -49,7 +49,7 @@ describe('ChatScope', () => {
       false,
     ],
     [
-      'a thread that a person started by itself',
+      'a thread that a person started in the team',
       ChatScope.threadInTeam(JUNO),
       false,
       true,
@@ -97,7 +97,7 @@ describe('ChatScope', () => {
       true,
     ],
     [
-      'a thread that a person started by itself',
+      'a thread that a person started in the team',
       ChatScope.threadInTeam(JUNO),
       true,
     ],
@@ -135,11 +135,11 @@ describe('ChatScope', () => {
     ['thread', MessagePosition.of(1), null],
     ['thread', null, questionAt(1)],
   ] as const)(
-    'refuses that a person started it by itself where it is a %s about something else',
+    'refuses that a person started it in the team where it is a %s about something else',
     (kind, from, question) => {
       expect(() =>
         ChatScope.rehydrate(kind, JUNO, from, question, true),
-      ).toThrow('was started by itself but is no thread of its own');
+      ).toThrow('was started in the team but is about something else');
     },
   );
 });

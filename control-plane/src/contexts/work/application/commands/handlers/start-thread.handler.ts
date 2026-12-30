@@ -36,7 +36,7 @@ export class StartThreadHandler implements CommandHandlerPort<
       const body = ChatMessageBody.fromInput(command.body, attachments);
 
       return await this.transaction.inTransaction(async () => {
-        // Keeps the main chat, so that no thread is left behind when the agent is deleted meanwhile.
+        // Keeps the main chat, which goes first when the agent is deleted. So no thread is left behind.
         const main = await this.chats.mainOf(agent.id);
 
         if (!main) {

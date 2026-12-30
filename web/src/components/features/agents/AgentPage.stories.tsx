@@ -803,6 +803,33 @@ export const ThreadAndBack: Story = {
   },
 };
 
+// The new thread that was open before has nothing to do with it.
+export const ThreadOpenedInPlaceOfANewOne: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'New thread' }),
+    );
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('textbox', { name: 'First message' }),
+      ).toHaveFocus(),
+    );
+    const replies = await canvas.findByRole('link', {
+      name: /^Open thread: Which flaky test is next/,
+    });
+    await userEvent.click(replies);
+    await canvas.findByRole('textbox', { name: 'Reply in the thread' });
+    // The new one leaves the panel a moment later.
+    await waitFor(() =>
+      expect(
+        canvas.getAllByRole('button', { name: 'Back to Juno' }),
+      ).toHaveLength(1),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    await waitFor(() => expect(replies).toHaveFocus());
+  },
+};
+
 export const BackFromAnUnsentReply: Story = {
   play: async ({ canvas, userEvent }) => {
     const details = await canvas.findByRole('complementary', {

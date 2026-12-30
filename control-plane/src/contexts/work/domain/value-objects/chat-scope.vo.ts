@@ -17,7 +17,7 @@ export class ChatScope {
     readonly startedFrom: MessagePosition | null = null,
     // The question of a task that the agent weighs in the thread.
     readonly question: TaskQuestion | null = null,
-    // Whether a person of the team started the thread by itself. A thread with none of these is about something outside.
+    // Whether a person started the thread in the team, from no message. A thread with none of these is about something outside.
     readonly startedInTeam: boolean = false,
   ) {}
 
@@ -75,7 +75,7 @@ export class ChatScope {
     ) {
       throw new InconsistentStateError(
         'chat scope',
-        'was started by itself but is no thread of its own',
+        'was started in the team but is about something else',
       );
     }
 
@@ -95,7 +95,7 @@ export class ChatScope {
     return this.startedFrom !== null;
   }
 
-  // A person of the team started the thread, from a message of the main chat or by itself, and goes on there with the agent.
+  // A person of the team started the thread, from a message of the main chat or from none, and goes on there with the agent.
   get isOfPeople(): boolean {
     return this.continuesMain || this.startedInTeam;
   }
