@@ -42,6 +42,8 @@ export class ChatWakeUp {
     readonly quiet: string | null,
     // Spotlight ended it, because the agent did not answer in time.
     readonly tookTooLong: boolean,
+    // The task that asks was proposed because of text from outside. So its thread is limited, but may answer that task.
+    readonly onlyAnswers: boolean,
   ) {}
 
   static of(input: {
@@ -51,18 +53,36 @@ export class ChatWakeUp {
     quiet?: string | null;
     // Absent on messages stored before it was kept.
     tookTooLong?: boolean;
+    onlyAnswers?: boolean;
   }): ChatWakeUp {
     if (!nonEmpty(input.reference) || input.causes.length === 0) {
       throw new InconsistentStateError('chat wake-up', 'has no cause');
     }
 
-    return new ChatWakeUp(
+    const wakeUp = new ChatWakeUp(
       input.reference,
       input.trust,
       input.causes,
       input.quiet ?? null,
       input.tookTooLong ?? false,
+      input.onlyAnswers ?? false,
     );
+
+    if (
+      wakeUp.onlyAnswers &&
+      !(
+        wakeUp.fromOutside &&
+        wakeUp.answersAQuestion &&
+        wakeUp.causes.length === 1
+      )
+    ) {
+      throw new InconsistentStateError(
+        'chat wake-up',
+        'only answers, but it is not for one question that text from outside led to',
+      );
+    }
+
+    return wakeUp;
   }
 
   get subject(): string {
@@ -128,11 +148,19 @@ export class ChatWakeUp {
       this.causes,
       checked.trim(),
       this.tookTooLong,
+      this.onlyAnswers,
     );
   }
 
   endedLate(): ChatWakeUp {
-    return new ChatWakeUp(this.reference, this.trust, this.causes, null, true);
+    return new ChatWakeUp(
+      this.reference,
+      this.trust,
+      this.causes,
+      null,
+      true,
+      this.onlyAnswers,
+    );
   }
 
   equals(other: ChatWakeUp): boolean {

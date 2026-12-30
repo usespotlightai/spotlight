@@ -25,6 +25,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -120,9 +121,8 @@ const refusal = (
   ref: string,
   owner: Task | null = null,
   to: string = PUSHED,
-  followsTextFromOutside = false,
+  limit: UnattendedLimit | null = null,
   repository = Repository.of('acme/web'),
-  onlyLooksBack = false,
 ) =>
   ChatPush.refusal({
     chat: CHAT,
@@ -130,8 +130,7 @@ const refusal = (
     defaultBranch: MAIN,
     owner,
     repository,
-    followsTextFromOutside,
-    onlyLooksBack,
+    limit,
     replacedFrom: null,
   });
 
@@ -153,9 +152,16 @@ describe('ChatPush, which branches a chat may push', () => {
     );
 
     expect(
-      refusal(`refs/heads/${BRANCH.value}`, opened, PUSHED, true),
+      refusal(
+        `refs/heads/${BRANCH.value}`,
+        opened,
+        PUSHED,
+        'woken-from-outside',
+      ),
     ).toBeNull();
-    expect(refusal('refs/heads/fix/icons', null, PUSHED, true)).toEqual({
+    expect(
+      refusal('refs/heads/fix/icons', null, PUSHED, 'woken-from-outside'),
+    ).toEqual({
       kind: 'push-after-text-from-outside',
       branch: Branch.of('fix/icons'),
     });
@@ -165,10 +171,30 @@ describe('ChatPush, which branches a chat may push', () => {
         `refs/heads/${BRANCH.value}`,
         opened,
         PUSHED,
-        true,
+        'woken-from-outside',
         Repository.of('acme/api'),
       ),
     ).toEqual({ kind: 'push-after-text-from-outside', branch: BRANCH });
+  });
+
+  it('pushes nothing while it may only answer a task, also not to its own pull request', () => {
+    const opened = heldBy(CHAT).recordChatPullRequest(
+      CHAT,
+      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+      NOW,
+      line,
+    );
+    const answering = (branch: Branch, owner: Task | null) =>
+      refusal(`refs/heads/${branch.value}`, owner, PUSHED, 'only-answers');
+
+    expect(answering(BRANCH, opened)).toEqual({
+      kind: 'push-while-answering',
+      branch: BRANCH,
+    });
+    expect(answering(Branch.of('fix/icons'), null)).toEqual({
+      kind: 'push-while-answering',
+      branch: Branch.of('fix/icons'),
+    });
   });
 
   it('replaces no commit that another chat of its agent pushed', () => {
@@ -188,8 +214,7 @@ describe('ChatPush, which branches a chat may push', () => {
         defaultBranch: MAIN,
         owner,
         repository: Repository.of('acme/web'),
-        followsTextFromOutside: false,
-        onlyLooksBack: false,
+        limit: null,
         replacedFrom,
       });
     const refused = {
@@ -254,17 +279,17 @@ describe('ChatPush, which branches a chat may push', () => {
     });
   });
 
-  it('lets a run that only looks back push nothing, also not to a branch of its chat', () => {
-    for (const owner of [null, heldBy(CHAT)]) {
+  it('lets a run that only looks back push nothing, also not to its own pull request', () => {
+    const opened = heldBy(CHAT).recordChatPullRequest(
+      CHAT,
+      PullRequestUrl.of('https://github.com/acme/web/pull/7'),
+      NOW,
+      line,
+    );
+
+    for (const owner of [null, heldBy(CHAT), opened]) {
       expect(
-        refusal(
-          `refs/heads/${BRANCH.value}`,
-          owner,
-          PUSHED,
-          false,
-          Repository.of('acme/web'),
-          true,
-        ),
+        refusal(`refs/heads/${BRANCH.value}`, owner, PUSHED, 'only-looks-back'),
       ).toEqual({ kind: 'push-while-looking-back', branch: BRANCH });
     }
   });

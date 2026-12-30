@@ -9,6 +9,7 @@ import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { ChatRefused } from '@work/application/rendering/chat-refused';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
@@ -22,9 +23,11 @@ import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event'
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import type { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
+import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { ANSWER_TASK } from '@work/domain/value-objects/built-in-tools';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -335,6 +338,8 @@ export class TaskQuestions {
     words: string,
     how: AnswerWay,
     runId: RunId,
+    // Where the agent says it.
+    from: Pick<Chat, 'answerRefusal' | 'questionOf'>,
   ): Promise<AnswerWay | 'late'> {
     const agent = await this.agents.find(agentId);
 
@@ -344,6 +349,20 @@ export class TaskQuestions {
 
     return this.transaction.inTransaction(async () => {
       const task = await this.tasks.find(taskId);
+      // With the task as it is stored now, as it can have asked something newer since the run began.
+      const refusal = from.answerRefusal(
+        taskId,
+        how,
+        task?.pendingAsk?.position ?? null,
+      );
+
+      if (refusal) {
+        throw new InvalidToolInputError(
+          ANSWER_TASK.value,
+          ChatRefused.text(refusal),
+        );
+      }
+
       const line = task ? await this.lines.findByStation(task.stationId) : null;
 
       if (!task || !line?.teamId.equals(agent.teamId)) {
@@ -368,7 +387,7 @@ export class TaskQuestions {
         how === 'take-over'
           ? task.takenOver(note)
           : how === 'pass-on' || isLate
-            ? task.passedToPeople(note)
+            ? task.passedToPeople(note, from.questionOf(taskId))
             : task.answeredByAgent(note);
 
       // Only now, as one that the task refuses leaves nothing.

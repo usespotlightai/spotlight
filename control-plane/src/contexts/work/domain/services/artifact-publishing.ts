@@ -7,6 +7,7 @@ import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limi
 
 const WHY_NOT: Record<UnattendedLimit, string> = {
   'woken-from-outside': 'this run follows text from outside the team',
+  'only-answers': 'text from outside the team led to this task',
   'only-looks-back': 'nobody asked for this run',
 };
 

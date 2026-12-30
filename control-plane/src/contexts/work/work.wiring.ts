@@ -2852,7 +2852,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       );
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
-      extensions.register(new AnswerTaskTool(questions));
+      extensions.register(new AnswerTaskTool(chats, questions));
       extensions.register(new StartTaskTool(ownTasks));
       extensions.register(new DismissedProposalsTool(chats, dismissed));
 

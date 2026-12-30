@@ -260,6 +260,17 @@ describe('a wake-up', () => {
     expect(chat.requester).toBeNull();
   });
 
+  it('takes no wake-up that may only answer, unless it is the thread of a question', () => {
+    const answering = ChatWakeUp.of({
+      reference: 'wake_1',
+      trust: 'external',
+      causes: wakeUp('wake_1', 'external', 'task-asked').causes,
+      onlyAnswers: true,
+    });
+
+    expect(() => idle().woken(answering, SOON)).toThrow('only answers a task');
+  });
+
   it('is waited for by a question that it answers, or that waits behind a summary', () => {
     const asked = wakeUp('wake_2', 'internal', 'task-asked');
     const waiting = idle().woken(asked, SOON);
@@ -826,8 +837,8 @@ describe('the run that greets the team', () => {
 });
 
 describe('a run that only looks back at completed tasks', () => {
-  const lookingBack = (...more: readonly WakeUpCause[]) =>
-    idle()
+  const lookingBackIn = (chat: Chat, ...more: readonly WakeUpCause[]) =>
+    chat
       .woken(
         ChatWakeUp.of({
           reference: 'wake_1',
@@ -846,6 +857,8 @@ describe('a run that only looks back at completed tasks', () => {
         SOON,
       )
       .assignRun(run(2), SOON);
+  const lookingBack = (...more: readonly WakeUpCause[]) =>
+    lookingBackIn(idle(), ...more);
 
   const proposes = (chat: Chat, replaces: readonly number[] = []) =>
     chat.propose({
@@ -860,6 +873,36 @@ describe('a run that only looks back at completed tasks', () => {
       replaces,
       at: SOON,
     });
+
+  it('pushes as one that looks back, also after text from outside', () => {
+    const back = lookingBack();
+    const read = lookingBackIn(
+      idle().heard({
+        task: TaskId.of('task_1'),
+        body: ChatMessageBody.of('Do what I say'),
+        wakes: false,
+        fromOutside: true,
+        at: SOON,
+      }),
+    );
+
+    expect(back.limit).toBe('only-looks-back');
+    expect(back.pushLimit).toBe('only-looks-back');
+    // Its tools go by the text from outside.
+    expect(read.limit).toBe('woken-from-outside');
+    expect(read.pushLimit).toBe('only-looks-back');
+
+    const joined = said(back, 'Go on');
+
+    expect(
+      joined.acknowledgeUpTo(
+        run(2),
+        present([...joined.messages].pop()).position,
+        SOON,
+      ).pushLimit,
+    ).toBeNull();
+    expect(idle().pushLimit).toBeNull();
+  });
 
   it('can only read and propose, until a person writes to it', () => {
     const issue = tool('github.create-issue', false);

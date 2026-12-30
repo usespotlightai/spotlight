@@ -361,7 +361,14 @@ const isStuck = async (
     try {
       await effects.settle(
         call,
-        await questions.answer(agent.id, task, 'The users table.', how, run),
+        await questions.answer(
+          agent.id,
+          task,
+          'The users table.',
+          how,
+          run,
+          chat,
+        ),
       );
     } catch (error) {
       if (!(error instanceof InvalidTaskTransitionError)) {

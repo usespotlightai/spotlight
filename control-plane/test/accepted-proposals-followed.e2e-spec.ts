@@ -234,6 +234,11 @@ const questions = (
   );
 };
 
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
+
 const proposedIn = (chat: Chat) => {
   const run = RunId.of(randomUUID());
   const proposed = chat.assignRun(run, NOW, SETUP).propose({
@@ -433,6 +438,7 @@ describe('what an agent says on a task', () => {
             'Ask Maya.',
             'pass-on',
             present(runs[at]),
+            HERE,
           ),
         ),
       );
@@ -462,6 +468,7 @@ describe('what an agent says on a task', () => {
           'Ask Maya.',
           'pass-on',
           runId,
+          HERE,
         );
 
         throw new Error('The connection is lost');

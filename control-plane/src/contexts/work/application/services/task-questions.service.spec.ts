@@ -6,6 +6,7 @@ import type {
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -14,7 +15,10 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import type { RunTraces } from '@work/application/services/run-traces.service';
-import { TaskQuestions } from '@work/application/services/task-questions.service';
+import {
+  type AnswerWay,
+  TaskQuestions,
+} from '@work/application/services/task-questions.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   actingAs,
@@ -25,6 +29,7 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
+import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people.event';
 import { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
 import { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
@@ -32,6 +37,7 @@ import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
@@ -42,6 +48,7 @@ import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import type { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
@@ -74,6 +81,12 @@ const tagging =
     );
 
 const RUN = RunId.of('run_1');
+
+// Any chat but a question's thread.
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
 
 const questionsOf = (
   answer: RequestedWakeUp = 'waiting',
@@ -486,6 +499,7 @@ describe('TaskQuestions', () => {
       'The users table.',
       'answer',
       RUN,
+      HERE,
     );
 
     expect(stored().currentRunId).toEqual(RunId.of('run_2'));
@@ -516,16 +530,82 @@ describe('TaskQuestions', () => {
     markReply.mockImplementation(async () => {
       expect(stored()).toBe(asked);
     });
-    await questions.answer(JUNO, asked.id, 'I take it.', 'take-over', RUN);
+    await questions.answer(
+      JUNO,
+      asked.id,
+      'I take it.',
+      'take-over',
+      RUN,
+      HERE,
+    );
 
     expect(markReply.mock.calls).toEqual([[RUN, asked, 'take-over']]);
     expect(stored()).not.toBe(asked);
   });
 
+  it('takes no answer from the thread of a question once the task asks a newer one', async () => {
+    const { changes, markReply, questions, stored } = questionsOf();
+    const threadFor = (ask: NotePosition) =>
+      Chat.openThread({
+        id: ChatId.of('thread_1'),
+        workspaceId: LINE.workspaceId,
+        teamId: TEAM_ID,
+        agent: JUNO,
+        question: TaskQuestion.of(stored().id, ask),
+        title: ChatTitle.of('Which table?'),
+        now: START,
+      });
+    const older = present(stored().pendingAsk).position;
+    const says = (from: Chat, how: AnswerWay) =>
+      questions.answer(JUNO, stored().id, 'Users.', how, RUN, from);
+
+    // Maya answers, and the station asks something else.
+    await changes((task) =>
+      task.answerAs(actingAs(PEOPLE.maya), older, by('Users.')).askedAbout(
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Which column?'),
+          at: START,
+          voice: Voice.station(),
+        },
+        null,
+      ),
+    );
+
+    const newer = present(stored().pendingAsk).position;
+    const before = stored();
+
+    expect(newer.equals(older)).toBe(false);
+    await expect(says(threadFor(older), 'answer')).rejects.toThrow(
+      'no longer asks the question that this conversation is for',
+    );
+    expect(stored()).toBe(before);
+    expect(markReply).not.toHaveBeenCalled();
+
+    // What it says there on the older one is a note, and Juno keeps the newer one.
+    expect(await says(threadFor(older), 'pass-on')).toBe('pass-on');
+    expect(stored().notes).toHaveLength(before.notes.length + 1);
+    expect(stored().firstResponder).toBe(before.firstResponder);
+    expect(
+      stored()
+        .pullEvents()
+        .filter((event) => event instanceof TaskAskLeftToPeople),
+    ).toEqual([]);
+
+    expect(await says(threadFor(newer), 'answer')).toBe('answer');
+  });
+
   it('wakes nobody whom an agent names in its reply', async () => {
     const { questions, request, changes, stored } = questionsOf();
 
-    await questions.answer(JUNO, stored().id, 'Ask @Milo.', 'pass-on', RUN);
+    await questions.answer(
+      JUNO,
+      stored().id,
+      'Ask @Milo.',
+      'pass-on',
+      RUN,
+      HERE,
+    );
     await changes((task) => task);
 
     expect(lastOf(stored().notes)?.body.value).toBe('Ask @Milo.');
@@ -576,7 +656,14 @@ describe('TaskQuestions', () => {
     );
     expect(request).not.toHaveBeenCalled();
     await expect(
-      questions.answer(JUNO, stored().id, 'The users table.', 'answer', RUN),
+      questions.answer(
+        JUNO,
+        stored().id,
+        'The users table.',
+        'answer',
+        RUN,
+        HERE,
+      ),
     ).rejects.toThrow(/A person stopped its run/);
     expect(markReply).not.toHaveBeenCalled();
   });
@@ -593,6 +680,7 @@ describe('TaskQuestions', () => {
         'The users table.',
         'answer',
         RUN,
+        HERE,
       ),
     ).toBe('late');
     expect(stored().waitsOnAQuestion).toBe(true);
@@ -610,7 +698,14 @@ describe('TaskQuestions', () => {
     at(new Date(+START + FIRST_RESPONSE_MS));
 
     expect(
-      await questions.answer(JUNO, stored().id, 'I take it.', 'take-over', RUN),
+      await questions.answer(
+        JUNO,
+        stored().id,
+        'I take it.',
+        'take-over',
+        RUN,
+        HERE,
+      ),
     ).toBe('take-over');
     expect(stored().waitsOnAQuestion).toBe(true);
     expect(stored().firstResponder).toBeNull();
@@ -628,6 +723,7 @@ describe('TaskQuestions', () => {
         'The users table.',
         'answer',
         RUN,
+        HERE,
       ),
     ).toBe('answer');
     expect(stored().waitsOnAQuestion).toBe(false);
@@ -640,7 +736,14 @@ describe('TaskQuestions', () => {
     );
 
     await expect(
-      questions.answer(JUNO, stored().id, 'The users table.', 'answer', RUN),
+      questions.answer(
+        JUNO,
+        stored().id,
+        'The users table.',
+        'answer',
+        RUN,
+        HERE,
+      ),
     ).rejects.toThrow(/task_1/);
   });
 

@@ -31,7 +31,12 @@ export const mainsAmong = (
     mainOf,
     heldMainOf: mainOf,
     questionThreadsOf: async (_team, agent) =>
-      of(agent).flatMap((each) => (each.scope.question ? [each.id] : [])),
+      of(agent).flatMap((each) =>
+        each.scope.question &&
+        !each.messages.some(({ wakeUp }) => wakeUp?.onlyAnswers)
+          ? [each.id]
+          : [],
+      ),
     runsFor: async (_team, agent) =>
       of(agent).flatMap((each) =>
         each.currentRunId && each.scope.actsAsMain ? [each.currentRunId] : [],
