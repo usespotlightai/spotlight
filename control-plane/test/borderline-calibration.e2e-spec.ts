@@ -280,20 +280,27 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
         },
       })
       .where(eq(schema.line.id, DELIVERY));
-    await db
-      .update(schema.replay)
-      .set({ state: 'paused', pausedAt: new Date() })
-      .where(eq(schema.replay.id, growth.id));
-    // A paused calibration has let go of its runs.
-    await db
-      .update(schema.replayEntry)
-      .set({
-        runId: null,
-        queued: false,
-        occupying: false,
-        unconfirmed: false,
-      })
-      .where(eq(schema.replayEntry.replayId, growth.id));
+    // A new version, in one step: a background dispatch that read the growth before would else write its runs back.
+    await db.transaction(async (tx) => {
+      await tx
+        .update(schema.replay)
+        .set({
+          state: 'paused',
+          pausedAt: new Date(),
+          version: sql`${schema.replay.version} + 1`,
+        })
+        .where(eq(schema.replay.id, growth.id));
+      // A paused calibration has let go of its runs.
+      await tx
+        .update(schema.replayEntry)
+        .set({
+          runId: null,
+          queued: false,
+          occupying: false,
+          unconfirmed: false,
+        })
+        .where(eq(schema.replayEntry.replayId, growth.id));
+    });
     expect(await searchabilityOf(BUILD)).toMatchObject({
       caveat: expect.stringContaining(
         'The calibration that reads it again is paused;',
@@ -307,7 +314,11 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
     });
     await db
       .update(schema.replay)
-      .set({ state: growth.state, pausedAt: null })
+      .set({
+        state: growth.state,
+        pausedAt: null,
+        version: sql`${schema.replay.version} + 1`,
+      })
       .where(eq(schema.replay.id, growth.id));
     await db
       .update(schema.line)

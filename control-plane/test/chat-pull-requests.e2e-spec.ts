@@ -4,6 +4,7 @@ import type { PersonReaderPort } from '@identity/application/ports/person-reader
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -17,14 +18,19 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { Branch } from '@work/domain/value-objects/branch.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
@@ -221,6 +227,78 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
     );
 
     expect((await pullRequestOf(team, chat))?.state).toBe('line');
+  });
+
+  it('reads the pull request of a thread for a question as held while the task is on hold for the main chat', async () => {
+    const team = await seated();
+    const agent = AgentId.of(randomUUID());
+    const run = RunId.of(randomUUID());
+    const url = PullRequestUrl.of('https://github.com/acme/web/pull/11');
+    const place = { workspaceId: team.workspaceId, teamId: team.teamId, agent };
+    const main = Chat.openMain({
+      ...place,
+      title: ChatTitle.of('Juno'),
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    const task = Task.openedInChat({
+      defaultBranch: Branch.of('main'),
+      line: team.line,
+      at: team.shipId,
+      title: TaskTitle.of('Back off'),
+      description: null,
+      branch: Branch.of('fix/back-off'),
+      rank: TaskRank.between(null, null),
+      by: team.owner,
+      members: TeamMembers.of([team.owner]),
+      chat: main.id,
+      hold: HoldId.of(randomUUID()),
+      now: NOW,
+      newId: () => randomUUID(),
+    }).recordChatPullRequest(main.id, url, NOW, team.line);
+
+    await tasks.add(task);
+    await chats.add(main);
+
+    const stateIn = async (question: TaskQuestion | null) => {
+      const thread = Chat.openThread({
+        ...place,
+        id: ChatId.of(randomUUID()),
+        question,
+        title: ChatTitle.of('Which region?'),
+        now: NOW,
+      })
+        .assignRun(
+          run,
+          NOW,
+          ChatSetup.of({
+            harness: HarnessId.of('dev'),
+            model: null,
+            effort: null,
+            repositories: [WEB],
+          }),
+        )
+        .openedPullRequest({
+          runId: run,
+          title: 'Back off',
+          repository: WEB,
+          pullRequest: ChatPullRequest.of({ task: task.id, url }),
+          at: NOW,
+        });
+
+      await chats.add(thread);
+
+      return (
+        await reader.read(team.teamId, thread.id, team.owner)
+      )?.messages.find((each) => each.kind === 'opened')?.pullRequest?.state;
+    };
+
+    expect(
+      await stateIn(
+        TaskQuestion.of(TaskId.of(randomUUID()), NotePosition.of(3)),
+      ),
+    ).toBe('held');
+    expect(await stateIn(null)).toBe('line');
   });
 
   it('keeps that anybody can have written what the task told, also once a run read it', async () => {

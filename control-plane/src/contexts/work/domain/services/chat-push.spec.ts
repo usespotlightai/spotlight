@@ -19,6 +19,7 @@ import {
   lineMapOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -131,6 +132,7 @@ const refusal = (
     repository,
     followsTextFromOutside,
     onlyLooksBack,
+    replacedFrom: null,
   });
 
 describe('ChatPush, which branches a chat may push', () => {
@@ -167,6 +169,46 @@ describe('ChatPush, which branches a chat may push', () => {
         Repository.of('acme/api'),
       ),
     ).toEqual({ kind: 'push-after-text-from-outside', branch: BRANCH });
+  });
+
+  it('replaces no commit that another chat of its agent pushed', () => {
+    const replacing = (
+      replacedFrom: PushedFrom | null,
+      more: { from?: string; rewrites?: boolean } = {},
+      owner: Task | null = heldBy(CHAT),
+    ) =>
+      ChatPush.refusal({
+        chat: CHAT,
+        update: RefUpdate.of({
+          ref: `refs/heads/${BRANCH.value}`,
+          from: 'a'.repeat(40),
+          to: PUSHED,
+          ...more,
+        }),
+        defaultBranch: MAIN,
+        owner,
+        repository: Repository.of('acme/web'),
+        followsTextFromOutside: false,
+        onlyLooksBack: false,
+        replacedFrom,
+      });
+    const refused = {
+      kind: 'push-replaces-commits-of-another-chat',
+      branch: BRANCH,
+    };
+
+    // Where the runner can't tell, it counts as replacing.
+    expect(replacing('another-chat')).toEqual(refused);
+    expect(replacing('another-chat', { rewrites: true }, null)).toEqual(
+      refused,
+    );
+    expect(replacing('another-chat', { rewrites: false })).toBeNull();
+    expect(replacing('another-chat', { from: GONE })).toBeNull();
+    expect(replacing('this-chat')).toBeNull();
+    expect(replacing(null)).toBeNull();
+    expect(
+      replacing('another-chat', {}, heldBy(ChatId.of('chat_2'))),
+    ).toMatchObject({ kind: 'branch-of-another-task' });
   });
 
   it('refuses the default branch', () => {

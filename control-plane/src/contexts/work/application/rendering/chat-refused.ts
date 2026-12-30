@@ -27,6 +27,10 @@ export const ChatRefused = {
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t push to ${refusal.branch.value}. Propose a task instead.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
+      case 'branch-of-another-run':
+        return `Another run of yours has branch ${refusal.branch.value} right now. Try again when that run is over${refusal.mayPlan ? ', for example with plan-wake-up' : ''}: fetch the branch, put your change on top of it, then push without --force.`;
+      case 'push-replaces-commits-of-another-chat':
+        return `The push replaces commits on ${refusal.branch.value} that you pushed from another conversation, or Spotlight could not check it. Fetch the branch, put your change on top of it, and push without --force. If you need newer commits of the base branch, merge it instead of rebasing. Push from the checkout of the repository in the workspace: Spotlight checks a push against that checkout, not against another clone.`;
       case 'base-differs-from-task':
         return `The task of branch ${refusal.branch.value} starts from ${refusal.base ? `branch ${refusal.base.value}` : 'the default branch'}, and its pull request goes there. Open the pull request without a base, or push the change to a new branch.`;
       case 'branch-of-released-task':

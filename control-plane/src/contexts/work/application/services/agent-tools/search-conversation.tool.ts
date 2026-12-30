@@ -15,7 +15,7 @@ import {
   textIn,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
-import { continuedMainChat } from '@work/application/services/continued-main-chat';
+import { sharedMainChat } from '@work/application/services/shared-main-chat';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
@@ -27,7 +27,7 @@ export class SearchConversationTool extends AgentTool {
   readonly declaration: ChatToolDeclaration = {
     tool: 'search-conversation',
     description:
-      'Find older messages of this conversation, from people and from you. In a thread, also those of your main conversation. Newest first.',
+      'Find older messages of this conversation, from people and from you. In a thread of your team, also those of your main conversation. There, and in a thread for a question of a task, also those of all such threads. Newest first.',
     readOnly: true,
     inputs: [
       textInput('words', 'Each message found has all of these words', {
@@ -42,7 +42,10 @@ export class SearchConversationTool extends AgentTool {
 
   constructor(
     private readonly chats: Pick<ChatRepository, 'find'>,
-    private readonly mains: Pick<ChatReaderPort, 'mainOf'>,
+    private readonly mains: Pick<
+      ChatReaderPort,
+      'mainOf' | 'questionThreadsOf'
+    >,
     private readonly replies: ChatRepliesPort,
     private readonly people: PersonReaderPort,
   ) {
@@ -96,8 +99,22 @@ export class SearchConversationTool extends AgentTool {
 
   private async readFrom(id: ChatId): Promise<readonly ChatId[]> {
     const chat = await this.chats.find(id);
-    const main = chat && (await continuedMainChat(chat, this.mains));
 
-    return main ? [id, main] : [id];
+    if (!chat) {
+      return [id];
+    }
+
+    const { teamId, scope } = chat;
+    const main = await sharedMainChat(chat, this.mains);
+    const questions =
+      scope.agent && scope.actsAsMain
+        ? await this.mains.questionThreadsOf(teamId, scope.agent)
+        : [];
+
+    return [
+      id,
+      ...(main ? [main] : []),
+      ...questions.filter((each) => !each.equals(id)),
+    ];
   }
 }

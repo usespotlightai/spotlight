@@ -21,6 +21,7 @@ import {
   leasedRun,
   recordingRuns,
 } from '@work/application/ports/runs.fake-spec';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
 import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import { RunWorks } from '@work/application/services/run-works.service';
@@ -187,6 +188,7 @@ export const runWorksOver = (
     clock,
     namedAgentsOf(),
     tracesOver(effects),
+    standInsAmong(),
   );
 
 export const defaultBranchIs = (name: string): RepositorySettingsPort =>

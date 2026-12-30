@@ -489,6 +489,10 @@ import {
   LIVE_TASK_DRAFTS,
   type LiveTaskDraftsPort,
 } from '@work/application/ports/live-task-drafts.port';
+import {
+  MAIN_CHATS,
+  type MainChatsPort,
+} from '@work/application/ports/main-chats.port';
 import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
 import {
   MEMORIES_BRIEFED_BEFORE,
@@ -873,6 +877,7 @@ import { LaterPushHook } from '@work/application/services/later-push-hook';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
+import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { MemberInboxes } from '@work/application/services/member-inboxes.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
 import { NamedAgents } from '@work/application/services/named-agents.service';
@@ -992,6 +997,7 @@ import { SignedArtifactLinks } from '@work/infrastructure/links/signed-artifact-
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleChatReadings } from '@work/infrastructure/persistence/drizzle/ledgers/chat-readings.ledger';
 import { DrizzleChatReplies } from '@work/infrastructure/persistence/drizzle/ledgers/chat-replies.ledger';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
 import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzlePullRequestsBeingOpened } from '@work/infrastructure/persistence/drizzle/ledgers/pull-requests-being-opened.ledger';
@@ -2282,6 +2288,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: MainChatStandIns,
+    inject: [MAIN_CHATS, TRANSACTION],
+    useFactory: (mains: MainChatsPort, transaction: TransactionPort) =>
+      new MainChatStandIns(mains, transaction),
+  },
+
+  { provide: MAIN_CHATS, useClass: DrizzleMainChats },
+
+  {
     provide: RunWorks,
     inject: [
       RUN_LEASES,
@@ -2294,6 +2309,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CLOCK,
       NamedAgents,
       RunTraces,
+      MainChatStandIns,
     ],
     useFactory: (
       leases: RunLeasesPort,
@@ -2306,6 +2322,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       agents: NamedAgents,
       traces: RunTraces,
+      standIns: MainChatStandIns,
     ) =>
       new RunWorks(
         leases,
@@ -2318,6 +2335,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         clock,
         agents,
         traces,
+        standIns,
       ),
   },
 
@@ -3364,6 +3382,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LookBackAtTasks,
       RUN_FACTS,
       ReleaseSuspendedHolds,
+      MainChatStandIns,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3421,6 +3440,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       lookBack: LookBackAtTasks,
       facts: RunFactsPort,
       suspendedHolds: ReleaseSuspendedHolds,
+      standIns: MainChatStandIns,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -3552,7 +3572,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             clock,
           ),
           chatsOfTasks: new TellChatOfTask(chats, chatDispatch, transaction),
-          chatsOfTaskEndings: new TellChatOfTaskEnding(chats, transaction),
+          chatsOfTaskEndings: new TellChatOfTaskEnding(
+            chats,
+            transaction,
+            standIns,
+          ),
           hostOutages: new TellAdminsOfHostOutages(hostOutages, notices),
           stackedTasks: new RetargetStackedTasks(
             tasks,
@@ -3718,7 +3742,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(PublishArtifactCommand, PublishArtifactHandler, [
     RunWorks,
     CHAT_REPOSITORY,
-    CHAT_READER,
+    MAIN_CHATS,
     ARTIFACT_REPOSITORY,
     FilesLoader,
     ID_GENERATOR,
@@ -4089,6 +4113,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       PullRequestOpeningHook,
       REPOSITORY_SETTINGS,
       TASK_PROPOSAL_SETS,
+      MainChatStandIns,
     ],
     useFactory: (
       opening: OpenPullRequest,
@@ -4110,6 +4135,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       openingHook: PullRequestOpeningHook,
       settings: RepositorySettingsPort,
       proposalSets: TaskProposalSetRepository,
+      standIns: MainChatStandIns,
     ): readonly BuiltInToolUse[] => {
       const proposer = new TaskRunProposer(
         proposalSets,
@@ -4148,6 +4174,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           settings,
           ids,
           clock,
+          standIns,
         ),
         new ReviewCommentToolUse(reviewing),
         new ReviewToolUse(reviewing),

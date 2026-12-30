@@ -7,12 +7,12 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { PublishArtifactCommand } from '@work/application/commands/artifact.commands';
 import type { PublishedArtifactDto } from '@work/application/dto/artifact.dto';
-import type { ChatReaderPort } from '@work/application/ports/chat-reader.port';
-import { artifactHomeOf } from '@work/application/services/continued-main-chat';
+import type { MainChatsPort } from '@work/application/ports/main-chats.port';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { RunTraces } from '@work/application/services/run-traces.service';
 import type { ArtifactSource } from '@work/application/services/run-work';
 import type { RunWorks } from '@work/application/services/run-works.service';
+import { artifactHomeOf } from '@work/application/services/shared-main-chat';
 import { Artifact } from '@work/domain/aggregates/artifact.aggregate';
 import { ArtifactNotPublishableError } from '@work/domain/exceptions/artifact-not-publishable.error';
 import { InvalidArtifactError } from '@work/domain/exceptions/invalid-artifact.error';
@@ -38,7 +38,7 @@ export class PublishArtifactHandler implements CommandHandlerPort<
   constructor(
     private readonly runs: RunWorks,
     private readonly chats: ChatRepository,
-    private readonly mains: Pick<ChatReaderPort, 'mainOf'>,
+    private readonly mains: Pick<MainChatsPort, 'mainOf'>,
     private readonly artifacts: ArtifactRepository,
     private readonly files: FilesLoader,
     private readonly ids: IdGeneratorPort,
