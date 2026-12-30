@@ -13,12 +13,29 @@ import {
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { approvedGoal } from '@work/domain/aggregates/goals.fake-spec';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
 
-const merging = async (answer: RequestedWakeUp) => {
+const merging = async (
+  answer: RequestedWakeUp,
+  question: TaskQuestion | null = null,
+) => {
   const goal = approvedGoal();
+  const asked =
+    question &&
+    Chat.openThread({
+      workspaceId: LINE.workspaceId,
+      teamId: TEAM_ID,
+      agent: goal.agent,
+      question,
+      title: ChatTitle.of('Which limit?'),
+      now: START,
+      id: ChatId.of('chat_2'),
+    });
   let main = Chat.openMain({
     workspaceId: LINE.workspaceId,
     teamId: TEAM_ID,
@@ -29,10 +46,10 @@ const merging = async (answer: RequestedWakeUp) => {
   });
   const news = new GoalNews(
     {
-      find: async () => null,
+      find: async () => asked,
       mainOf: async () => main,
       save: async (chat) => {
-        main = chat;
+        main = chat.scope.kind === 'main' ? chat : main;
       },
     },
     partial<WakeUpsPort>({ request: async () => answer }),
@@ -58,5 +75,11 @@ describe('GoalNews', () => {
     expect(told).toHaveLength(1);
     expect(told[0]?.isNewsToAgent).toBe(true);
     expect(await merging('waiting')).toEqual([]);
+  });
+
+  it('leaves it in the main chat for a goal from the thread of a question, which hears only of that question', async () => {
+    const question = TaskQuestion.of(TaskId.of('task_2'), NotePosition.of(3));
+
+    expect(await merging({ refused: 'paused' }, question)).toHaveLength(1);
   });
 });

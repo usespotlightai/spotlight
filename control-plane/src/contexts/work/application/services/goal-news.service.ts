@@ -71,9 +71,12 @@ export class GoalNews {
   // It is paused or near its ceiling, and reads this once it may go on.
   private async missed(goal: Goal, news: ChatMessageBody): Promise<void> {
     await this.transaction.inTransaction(async () => {
+      const own = await this.chats.find(goal.chatId);
+      // Where it would have woken up. A question's thread hears of nothing but its question.
       const chat =
-        (await this.chats.find(goal.chatId)) ??
-        (await this.chats.mainOf(goal.agent));
+        own && placeOfTasksFrom(own)
+          ? own
+          : await this.chats.mainOf(goal.agent);
       const told = chat?.missedNews(news, this.clock.now());
 
       if (told && told !== chat) {

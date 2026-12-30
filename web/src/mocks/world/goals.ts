@@ -76,14 +76,14 @@ export const WANTS_MORE: GoalResponseDto = {
 export const ACHIEVED: GoalResponseDto = {
   ...RATE_LIMITS,
   state: 'achieved',
+  tasks: RATE_LIMITS.tasks.map((task) => ({
+    ...task,
+    stationId: 'station_done',
+    state: 'completed',
+  })),
   endedAt: hoursAgo(1),
   report:
     '- Every public endpoint answers 429 over its limit: I called all 34\n- The limits are documented: the page is live\n- No customer hit a limit in the first week: the log has none',
-  tasks: RATE_LIMITS.tasks.map((task) => ({
-    ...task,
-    finished: true,
-    waits: false,
-  })),
 };
 
 export const goalStore = perWorld((): { goals: GoalResponseDto[] } => ({
