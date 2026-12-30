@@ -53,6 +53,7 @@ interface Entry {
   readonly id: string;
   readonly taskId?: string;
   readonly conversationId?: string | null;
+  readonly headline?: string;
 }
 
 let app: INestApplication;
@@ -1095,7 +1096,7 @@ describe('a push that is tried again', { timeout: 120_000 }, () => {
     meanwhile.set(pushOf(ben.endpoint, title), async () => {
       const { id } = await entryOf(
         ben.person,
-        (each) => each.kind === 'notice',
+        (each) => each.kind === 'notice' && each.headline === title,
       );
 
       await served(app)
