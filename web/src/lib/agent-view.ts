@@ -4,7 +4,7 @@ import type { ChatSummaryResponseDto } from '@/lib/api';
 export type AgentView =
   | { readonly kind: 'details' }
   | { readonly kind: 'notebook' }
-  | { readonly kind: 'thread' | 'artifact'; readonly id: string };
+  | { readonly kind: 'thread' | 'artifact' | 'goal'; readonly id: string };
 
 export type OpenedKind = Exclude<AgentView['kind'], 'details'>;
 
@@ -28,13 +28,17 @@ export const viewOf = (key: string): AgentView => {
     return key === 'notebook' ? NOTEBOOK_VIEW : DETAILS_VIEW;
   }
 
-  return { kind: key.startsWith('artifact:') ? 'artifact' : 'thread', id };
+  const kind = (['artifact', 'goal'] as const).find((each) =>
+    key.startsWith(`${each}:`),
+  );
+
+  return { kind: kind ?? 'thread', id };
 };
 
-const ORDER = ['details', 'notebook', 'thread', 'artifact'];
+const ORDER = ['details', 'notebook', 'thread', 'artifact', 'goal'];
 
-// What leaving a view leads to: an artifact can be opened from a thread, not the
-// other way around.
+// What leaving a view leads to: an artifact or a goal can be opened from a thread,
+// not the other way around.
 export const behind = (
   views: readonly AgentView[],
   view: AgentView,
@@ -49,6 +53,7 @@ type PanelAddress = {
   notebook?: boolean;
   thread?: string;
   artifact?: string;
+  goal?: string;
 };
 
 export const panelSearch = ({
@@ -56,12 +61,14 @@ export const panelSearch = ({
   notebook = false,
   thread,
   artifact,
+  goal,
 }: PanelAddress): string => {
   const search = new URLSearchParams({
     ...(about && { about: '' }),
     ...(notebook && { notebook: '' }),
     ...(thread !== undefined && { thread }),
     ...(artifact !== undefined && { artifact }),
+    ...(goal !== undefined && { goal }),
   });
 
   return `?${search.toString()}`;

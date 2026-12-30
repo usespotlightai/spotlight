@@ -22,6 +22,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import type { GoalProgressPort } from '@work/application/ports/goal-progress.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { AgentToolContext } from '@work/application/services/agent-tools/agent-tool';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
@@ -51,6 +52,7 @@ import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people
 import { ArtifactNotPublishableError } from '@work/domain/exceptions/artifact-not-publishable.error';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { GoalRepository } from '@work/domain/repositories/goal.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ArtifactPublishing } from '@work/domain/services/artifact-publishing';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
@@ -326,6 +328,8 @@ const startsTask = async (
       { inTransaction: (work) => work() },
     ),
     clock,
+    partial<GoalRepository>({}),
+    partial<GoalProgressPort>({}),
   ).start(
     {
       kind: 'chat',

@@ -38,6 +38,8 @@ const labelOf = (
       return t('agents.agentPage.about', { name: agent.name });
     case 'notebook':
       return t('agents.notebook.title');
+    case 'goal':
+      return t('agents.goalPane.title');
     case 'thread':
       return view.id === NEW_THREAD
         ? t('agents.agentAside.newThread')

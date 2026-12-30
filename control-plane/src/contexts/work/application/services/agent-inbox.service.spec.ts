@@ -18,6 +18,11 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Goal } from '@work/domain/aggregates/goal.aggregate';
+import {
+  approvedGoal,
+  proposedGoal,
+} from '@work/domain/aggregates/goals.fake-spec';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -100,6 +105,7 @@ const inboxOf = (
   chat: Chat | null,
   hasAgent = true,
   hold: CeilingHold = 'none',
+  goal: Goal | null = null,
 ) => {
   const create = vi.fn<NoticesPort['create']>(async () => undefined);
   const resolve = vi.fn<NoticesPort['resolve']>(async () => undefined);
@@ -139,9 +145,38 @@ const inboxOf = (
           ),
       }),
       { now: () => NOW, sleep: async () => {} },
+      { find: async () => goal },
     ),
   };
 };
+
+describe('AgentInbox, on goals', () => {
+  it('asks the team to decide on a goal, and leads to it', async () => {
+    const goal = proposedGoal(JUNO);
+    const { inbox, create } = inboxOf(null, true, 'none', goal);
+
+    await inbox.goalChanged({ goalId: goal.id });
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      addressee: null,
+      headline: 'Juno asks the team',
+      points: ['Approve or dismiss the goal “Fix sign-in”.'],
+      link: `agents/${JUNO.value}?goal=goal_1`,
+    });
+  });
+
+  it('asks nothing more once somebody decided', async () => {
+    const goal = approvedGoal(JUNO);
+    const { inbox, create, resolveEach } = inboxOf(null, true, 'none', goal);
+
+    await inbox.goalChanged({ goalId: goal.id });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(
+      resolveEach.mock.calls[0]?.[0].over('agent-goal:chat_1:goal_1'),
+    ).toBe(true);
+  });
+});
 
 describe('AgentInbox', () => {
   it('asks the person that the agent mentioned, and nobody without a mention', async () => {

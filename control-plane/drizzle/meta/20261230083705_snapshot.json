@@ -1,5 +1,5 @@
 {
-  "id": "bd0beae9-824a-48aa-9b8f-831a44bbe13e",
+  "id": "7f49c208-514b-49c4-985f-e05f77849fd6",
   "prevId": "1e29c1c3-c2d3-4687-a653-3f1677bdffa9",
   "version": "7",
   "dialect": "postgresql",
@@ -25268,25 +25268,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "started_in_team": {
-          "name": "started_in_team",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "title": {
           "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "awaits_title": {
-          "name": "awaits_title",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "harness": {
           "name": "harness",
@@ -25557,10 +25543,6 @@
         "chat_only_a_thread_is_for_a_question": {
           "name": "chat_only_a_thread_is_for_a_question",
           "value": "\"chat\".\"question\" is null or (\"chat\".\"scope\" = 'thread' and \"chat\".\"started_from\" is null)"
-        },
-        "chat_only_a_thread_of_its_own_starts_in_the_team": {
-          "name": "chat_only_a_thread_of_its_own_starts_in_the_team",
-          "value": "not \"chat\".\"started_in_team\" or (\"chat\".\"scope\" = 'thread' and \"chat\".\"started_from\" is null and \"chat\".\"question\" is null)"
         },
         "chat_shared_names_an_agent": {
           "name": "chat_shared_names_an_agent",
@@ -26500,6 +26482,254 @@
           "value": "case \"dispatch\".\"kind\"\n        when 'task' then \"dispatch\".\"task_id\" is not null and \"dispatch\".\"task_revision\" is not null and \"dispatch\".\"station_id\" is not null and \"dispatch\".\"chat_id\" is null and \"dispatch\".\"based_on_run_id\" is null\n        when 'chat' then \"dispatch\".\"chat_id\" is not null and \"dispatch\".\"task_id\" is null and \"dispatch\".\"station_id\" is null and \"dispatch\".\"based_on_run_id\" is null\n        else \"dispatch\".\"based_on_run_id\" is not null and \"dispatch\".\"task_id\" is not null and \"dispatch\".\"station_id\" is not null and \"dispatch\".\"chat_id\" is null\n      end"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.goal": {
+      "name": "goal",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposed_by_run_id": {
+          "name": "proposed_by_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "done_when": {
+          "name": "done_when",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_ids": {
+          "name": "line_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "budget_dollars": {
+          "name": "budget_dollars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wanted_done_when": {
+          "name": "wanted_done_when",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "wanted_line_ids": {
+          "name": "wanted_line_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "wanted_budget_dollars": {
+          "name": "wanted_budget_dollars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plan": {
+          "name": "plan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "goal_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by_id": {
+          "name": "approved_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report": {
+          "name": "report",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proposed_at": {
+          "name": "proposed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "goal_team_idx": {
+          "name": "goal_team_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "proposed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "goal_agent_idx": {
+          "name": "goal_agent_idx",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "goal_wants_all_terms_or_none": {
+          "name": "goal_wants_all_terms_or_none",
+          "value": "(\"goal\".\"wanted_done_when\" is null) = (\"goal\".\"wanted_line_ids\" is null) and (\"goal\".\"wanted_done_when\" is null) = (\"goal\".\"wanted_budget_dollars\" is null)"
+        },
+        "goal_has_an_approver_once_approved": {
+          "name": "goal_has_an_approver_once_approved",
+          "value": "(\"goal\".\"state\"::text in ('proposed', 'dismissed')) = (\"goal\".\"approved_by_id\" is null)"
+        },
+        "goal_reports_once_achieved": {
+          "name": "goal_reports_once_achieved",
+          "value": "(\"goal\".\"state\"::text = 'achieved') = (\"goal\".\"report\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.goal_task": {
+      "name": "goal_task",
+      "schema": "",
+      "columns": {
+        "goal_id": {
+          "name": "goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "goal_task_task_idx": {
+          "name": "goal_task_task_idx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "goal_task_goal_id_goal_id_fk": {
+          "name": "goal_task_goal_id_goal_id_fk",
+          "tableFrom": "goal_task",
+          "tableTo": "goal",
+          "columnsFrom": [
+            "goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "goal_task_goal_id_task_id_pk": {
+          "name": "goal_task_goal_id_task_id_pk",
+          "columns": [
+            "goal_id",
+            "task_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.inbox_request": {
@@ -27909,6 +28139,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "goal_id": {
+          "name": "goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "agent_on_its_own": {
           "name": "agent_on_its_own",
           "type": "boolean",
@@ -28021,6 +28257,28 @@
           ],
           "isUnique": false,
           "where": "\"task\".\"follower_agent_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "task_goal_idx": {
+          "name": "task_goal_idx",
+          "columns": [
+            {
+              "expression": "goal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"task\".\"goal_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -30706,6 +30964,17 @@
       "values": [
         "live",
         "variant"
+      ]
+    },
+    "public.goal_state": {
+      "name": "goal_state",
+      "schema": "public",
+      "values": [
+        "proposed",
+        "active",
+        "achieved",
+        "stopped",
+        "dismissed"
       ]
     },
     "public.inbox_request_form": {

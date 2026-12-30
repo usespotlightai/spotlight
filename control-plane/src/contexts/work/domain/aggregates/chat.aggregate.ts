@@ -1403,6 +1403,18 @@ export class Chat extends EventRecorder {
     return told;
   }
 
+  /** Its agent could not start for this, so its next run reads it. The same news waits only once. */
+  missedNews(body: ChatMessageBody, at: Date): Chat {
+    return this.messages.some(
+      (message) =>
+        message.kind === 'noted' &&
+        message.unacknowledged &&
+        message.body.equals(body),
+    )
+      ? this
+      : this.noted(body, at).missWakeUp(at);
+  }
+
   /** Its agent could not start for what comes in here. That can arrive after this. */
   missWakeUp(at: Date): Chat {
     if (!this.scope.hearsOfItsTasks || this.missedWakeUp) {
@@ -2169,7 +2181,8 @@ export class Chat extends EventRecorder {
       !this.running ||
       !this.scope.agent?.equals(start.agent.id) ||
       this.limit !== null ||
-      start.onItsOwn !== this.actsOnItsOwn
+      // What a goal covers needs nobody to ask for it.
+      (start.goal === null && start.onItsOwn !== this.actsOnItsOwn)
     ) {
       throw new InvalidChatTransitionError(
         `The agent of chat ${this.id.value} cannot start this task.`,

@@ -9,6 +9,7 @@ export type WakeUpTrust = 'internal' | 'external';
 
 type WakeUpCauseKind =
   | 'task-tagged'
+  | 'goal-decided'
   | 'task-asked'
   | 'task-ended'
   | 'team-task-ended'
@@ -110,11 +111,13 @@ export class ChatWakeUp {
     );
   }
 
-  // A person of the team tagged the agent on a task, and waits for its answer. Text from outside puts nobody first.
+  // A person of the team tagged the agent on a task or decided on its goal, and waits for it. Text from outside puts nobody first.
   get answersAPerson(): boolean {
     return (
       !this.fromOutside &&
-      this.causes.some(({ kind }) => kind === 'task-tagged')
+      this.causes.some(
+        ({ kind }) => kind === 'task-tagged' || kind === 'goal-decided',
+      )
     );
   }
 

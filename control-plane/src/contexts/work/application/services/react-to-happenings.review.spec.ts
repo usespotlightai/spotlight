@@ -308,6 +308,7 @@ const world = (input: {
     }),
     find: vi.fn(async () => null),
     findUnchanging: vi.fn(),
+    findToChange: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(

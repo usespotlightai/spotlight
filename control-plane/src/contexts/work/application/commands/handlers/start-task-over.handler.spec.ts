@@ -99,6 +99,7 @@ const tasks = (found: Task | null) =>
     }),
     find: vi.fn(async () => found),
     findUnchanging: vi.fn(),
+    findToChange: vi.fn(),
     remove: vi.fn(),
     findByCorrelation: vi.fn(async () => []),
     owningPullRequest: vi.fn(async () => null),

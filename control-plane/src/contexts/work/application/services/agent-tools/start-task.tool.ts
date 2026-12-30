@@ -17,6 +17,7 @@ import type { StartAgentTasks } from '@work/application/services/start-agent-tas
 import type { InitiativeRefusal } from '@work/domain/services/agent-initiative';
 import { START_TASK } from '@work/domain/value-objects/built-in-tools';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 
 const BECAUSE: Readonly<Record<InitiativeRefusal, string>> = {
@@ -67,6 +68,18 @@ export class StartTaskTool extends AgentTool {
         'for',
         'Who asked for it, by name, when several people wrote to you. They get its questions',
       ),
+      textInput(
+        'goal',
+        'The id of the goal it is for. A person approved the goal, so nobody has to ask for the task',
+      ),
+      {
+        name: 'blocked-by',
+        schema: { type: 'array', items: { type: 'string' } },
+        description:
+          'What it waits for: the number that Spotlight gave an earlier task in this conversation, or the id of an open task. It then starts by itself',
+        required: false,
+        stdin: false,
+      },
     ],
   };
 
@@ -79,6 +92,7 @@ export class StartTaskTool extends AgentTool {
     inputs: AgentToolInputs,
   ): Promise<JsonValue> {
     const request = ProposalRequests.of(START_TASK, ToolInputs.of(inputs));
+    const goal = textIn(inputs, 'goal');
     const { answer, onlyProposed } = await this.tasks.start(
       {
         kind: 'chat',
@@ -93,6 +107,7 @@ export class StartTaskTool extends AgentTool {
       AgentId.of(context.agentId),
       request,
       textIn(inputs, 'for'),
+      goal === null ? null : GoalId.of(goal),
     );
 
     return onlyProposed
@@ -103,6 +118,7 @@ export class StartTaskTool extends AgentTool {
         }
       : {
           started: request.title.value,
+          number: answer.number,
           next: 'People see it in this conversation, so do not repeat it to them. You hear how it ends, and get its questions first.',
         };
   }

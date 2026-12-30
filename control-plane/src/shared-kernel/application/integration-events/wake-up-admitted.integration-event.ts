@@ -4,6 +4,7 @@ export const WAKE_UP_ADMITTED = 'agents.wake-up-admitted.v1';
 export type WakeUpCause = {
   readonly kind:
     | 'task-tagged'
+    | 'goal-decided'
     | 'task-asked'
     | 'task-ended'
     | 'team-task-ended'

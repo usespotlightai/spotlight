@@ -35,6 +35,9 @@ export interface TaskRepository {
   // Keeps the task as it is until the transaction ends. Others can read it.
   findUnchanging(id: TaskId): Promise<Task | null>;
 
+  // Keeps others from changing or keeping the task until the transaction ends.
+  findToChange(id: TaskId): Promise<Task | null>;
+
   remove(task: Task): Promise<void>;
 
   // Locks the tasks until the transaction ends.

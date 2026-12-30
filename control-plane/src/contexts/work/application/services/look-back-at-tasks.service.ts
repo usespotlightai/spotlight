@@ -7,9 +7,11 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { GoalNews } from '@work/application/services/goal-news.service';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { GoalRepository } from '@work/domain/repositories/goal.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -26,7 +28,8 @@ const taskIn = (key: string): TaskId | null => {
   return nonEmpty(task) ? TaskId.of(task) : null;
 };
 
-/** Lets an agent look what a completed task leaves behind: the one that follows it, else the team's oldest. */
+/** Lets an agent look what a completed task leaves behind: the one whose goal it serves, the one that follows it, else
+ * the team's oldest. */
 export class LookBackAtTasks {
   constructor(
     private readonly tasks: Pick<TaskRepository, 'find'>,
@@ -34,6 +37,8 @@ export class LookBackAtTasks {
     private readonly agents: Pick<AgentsPort, 'find' | 'oldestOfTeam'>,
     private readonly wakeUps: Pick<WakeUpsPort, 'request'>,
     private readonly chats: Pick<ChatRepository, 'mainOf' | 'save'>,
+    private readonly goals: Pick<GoalRepository, 'find'>,
+    private readonly news: Pick<GoalNews, 'merged'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -52,6 +57,22 @@ export class LookBackAtTasks {
     const line = await this.lines.findByStation(task.stationId);
 
     if (!task.callsForALookBack(line)) {
+      return;
+    }
+
+    const goal = task.goal && (await this.goals.find(task.goal));
+
+    if (goal?.isActive) {
+      // With another of its pull requests open, the work of the task is not in yet.
+      if (!task.awaitsAMerge) {
+        await this.news.merged(
+          goal,
+          task,
+          task.finishedAt,
+          line !== null && task.completedOn(line),
+        );
+      }
+
       return;
     }
 

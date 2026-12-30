@@ -275,6 +275,7 @@ import {
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
 import { ConnectEditorCommand } from '@work/application/commands/connect-editor.command';
+import { DecideGoalCommand } from '@work/application/commands/decide-goal.command';
 import {
   AcceptTaskProposalCommand,
   DismissTaskProposalCommand,
@@ -296,6 +297,7 @@ import { CarryBaseGitCallHandler } from '@work/application/commands/handlers/car
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
 import { DecideChatApprovalHandler } from '@work/application/commands/handlers/decide-chat-approval.handler';
+import { DecideGoalHandler } from '@work/application/commands/handlers/decide-goal.handler';
 import { DeleteArtifactHandler } from '@work/application/commands/handlers/delete-artifact.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
@@ -366,6 +368,7 @@ import { DiscardArtifactFiles } from '@work/application/events/handlers/discard-
 import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
+import { FollowGoals } from '@work/application/events/handlers/follow-goals.handler';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
 import { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
 import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
@@ -462,6 +465,10 @@ import {
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import {
+  GOAL_PROGRESS,
+  type GoalProgressPort,
+} from '@work/application/ports/goal-progress.port';
 import { HAPPENING_ORIGINS } from '@work/application/ports/happening-origins.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import {
@@ -716,12 +723,17 @@ import {
   ReadMainChatQuery,
 } from '@work/application/queries/chat.queries';
 import { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
+import {
+  ListGoalsQuery,
+  ReadGoalQuery,
+} from '@work/application/queries/goal.queries';
 import { JoinTaskDraftHandler } from '@work/application/queries/handlers/join-task-draft.handler';
 import { LinkArtifactContentHandler } from '@work/application/queries/handlers/link-artifact-content.handler';
 import { ListAgentPresenceHandler } from '@work/application/queries/handlers/list-agent-presence.handler';
 import { ListArtifactsHandler } from '@work/application/queries/handlers/list-artifacts.handler';
 import { ListChatJournalRunsHandler } from '@work/application/queries/handlers/list-chat-journal-runs.handler';
 import { ListChatsHandler } from '@work/application/queries/handlers/list-chats.handler';
+import { ListGoalsHandler } from '@work/application/queries/handlers/list-goals.handler';
 import {
   ListInboxHandler,
   ReadInboxItemHandler,
@@ -755,6 +767,7 @@ import { ReadChatChangesHandler } from '@work/application/queries/handlers/read-
 import { ReadChatJournalHandler } from '@work/application/queries/handlers/read-chat-journal.handler';
 import { ReadChatHandler } from '@work/application/queries/handlers/read-chat.handler';
 import { ReadEditorConnectionHandler } from '@work/application/queries/handlers/read-editor-connection.handler';
+import { ReadGoalHandler } from '@work/application/queries/handlers/read-goal.handler';
 import { ReadInboxChangesHandler } from '@work/application/queries/handlers/read-inbox-changes.handler';
 import { ReadMainChatHandler } from '@work/application/queries/handlers/read-main-chat.handler';
 import { ReadRunAttachmentHandler } from '@work/application/queries/handlers/read-run-attachment.handler';
@@ -814,16 +827,24 @@ import {
 } from '@work/application/queries/task-draft.queries';
 import { WantedPushFilesQuery } from '@work/application/queries/wanted-push-files.query';
 import { AgentChats } from '@work/application/services/agent-chats.service';
+import { AgentGoals } from '@work/application/services/agent-goals.service';
 import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { AgentTags } from '@work/application/services/agent-tags.service';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
+import {
+  ChangeGoalTool,
+  FinishGoalTool,
+  GoalsTool,
+  ProposeGoalTool,
+} from '@work/application/services/agent-tools/goal.tools';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { ReadArtifactTool } from '@work/application/services/agent-tools/read-artifact.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { StartTaskTool } from '@work/application/services/agent-tools/start-task.tool';
 import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
+import { SteerTaskTool } from '@work/application/services/agent-tools/steer-task.tool';
 import { TitleThreadTool } from '@work/application/services/agent-tools/title-thread.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
@@ -851,6 +872,8 @@ import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { GoalNews } from '@work/application/services/goal-news.service';
+import { GoalViews } from '@work/application/services/goal-views.service';
 import { HappeningOrigins } from '@work/application/services/happening-origins.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
 import { InboxRequestLoader } from '@work/application/services/inbox-request-loader.service';
@@ -908,6 +931,7 @@ import { StationRunHistories } from '@work/application/services/station-run-hist
 import { StationRuns } from '@work/application/services/station-runs.service';
 import { StationSkills } from '@work/application/services/station-skills.service';
 import { StationTrials } from '@work/application/services/station-trials.service';
+import { SteerGoalTasks } from '@work/application/services/steer-goal-tasks.service';
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
@@ -945,6 +969,10 @@ import {
   DISPATCH_REPOSITORY,
   type DispatchRepository,
 } from '@work/domain/repositories/dispatch.repository';
+import {
+  GOAL_REPOSITORY,
+  type GoalRepository,
+} from '@work/domain/repositories/goal.repository';
 import {
   INBOX_REQUEST_REPOSITORY,
   type InboxRequestRepository,
@@ -1000,6 +1028,7 @@ import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/reade
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/readers/dispatched-runs.reader';
+import { DrizzleGoalProgress } from '@work/infrastructure/persistence/drizzle/readers/goal-progress.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleOpenTaskReader } from '@work/infrastructure/persistence/drizzle/readers/open-task.reader';
 import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzle/readers/run-journal.reader';
@@ -1028,6 +1057,7 @@ import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleArtifactRepository } from '@work/infrastructure/persistence/drizzle/repositories/artifact.repository';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
+import { DrizzleGoalRepository } from '@work/infrastructure/persistence/drizzle/repositories/goal.repository';
 import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
 import { DrizzleTaskProposalSetRepository } from '@work/infrastructure/persistence/drizzle/repositories/task-proposal-set.repository';
@@ -1051,6 +1081,7 @@ import { BaseGitController } from '@work/presentation/http/controllers/base-git.
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
 import { EditorConnectionController } from '@work/presentation/http/controllers/editor-connection.controller';
 import { GitController } from '@work/presentation/http/controllers/git.controller';
+import { GoalController } from '@work/presentation/http/controllers/goal.controller';
 import { InboxController } from '@work/presentation/http/controllers/inbox.controller';
 import { OnboardingController } from '@work/presentation/http/controllers/onboarding.controller';
 import { RunWorkController } from '@work/presentation/http/controllers/run-work.controller';
@@ -1078,6 +1109,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   AttachmentController,
   ArtifactController,
   ArtifactContentController,
+  GoalController,
   GitController,
   BaseGitController,
   TaskController,
@@ -1565,6 +1597,87 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     useClass: DrizzlePullRequestOpeningHolds,
   },
   { provide: CHAT_READER, useClass: DrizzleChatReader },
+  { provide: GOAL_REPOSITORY, useClass: DrizzleGoalRepository },
+  { provide: GOAL_PROGRESS, useClass: DrizzleGoalProgress },
+  {
+    provide: GoalViews,
+    inject: [GOAL_REPOSITORY, GOAL_PROGRESS, WorkAccess],
+    useFactory: (
+      goals: GoalRepository,
+      progress: GoalProgressPort,
+      access: WorkAccess,
+    ) => new GoalViews(goals, progress, access),
+  },
+  {
+    provide: AgentGoals,
+    inject: [
+      GOAL_REPOSITORY,
+      GOAL_PROGRESS,
+      CHAT_REPOSITORY,
+      LINE_MAPS,
+      TRANSACTION,
+      ID_GENERATOR,
+      CLOCK,
+    ],
+    useFactory: (
+      goals: GoalRepository,
+      progress: GoalProgressPort,
+      chats: ChatRepository,
+      lines: LineMapsPort,
+      transaction: TransactionPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+    ) => new AgentGoals(goals, progress, chats, lines, transaction, ids, clock),
+  },
+  {
+    provide: SteerGoalTasks,
+    inject: [
+      GOAL_REPOSITORY,
+      GOAL_PROGRESS,
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      AGENTS,
+      DispatchTask,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      goals: GoalRepository,
+      progress: GoalProgressPort,
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+      agents: AgentsPort,
+      dispatch: DispatchTask,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new SteerGoalTasks(
+        goals,
+        progress,
+        tasks,
+        lines,
+        agents,
+        dispatch,
+        transaction,
+        clock,
+      ),
+  },
+  {
+    provide: FollowGoals,
+    inject: [GOAL_REPOSITORY, GoalNews],
+    useFactory: (goals: GoalRepository, news: GoalNews) =>
+      new FollowGoals(goals, news),
+  },
+  {
+    provide: GoalNews,
+    inject: [CHAT_REPOSITORY, WAKE_UPS, TRANSACTION, CLOCK],
+    useFactory: (
+      chats: ChatRepository,
+      wakeUps: WakeUpsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new GoalNews(chats, wakeUps, transaction, clock),
+  },
   DrizzleArtifactRepository,
   { provide: ARTIFACT_REPOSITORY, useExisting: DrizzleArtifactRepository },
   { provide: ARTIFACT_READER, useClass: DrizzleArtifactReader },
@@ -2458,6 +2571,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TEAM_DIRECTORY,
       PERSON_READER,
       CLOCK,
+      GOAL_REPOSITORY,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2466,7 +2580,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       teams: TeamDirectoryPort,
       people: PersonReaderPort,
       clock: ClockPort,
-    ) => new AgentInbox(chats, agents, notices, teams, people, clock),
+      goals: GoalRepository,
+    ) => new AgentInbox(chats, agents, notices, teams, people, clock, goals),
   },
 
   {
@@ -2817,6 +2932,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       AttachmentCopies,
       CLOCK,
       TRANSACTION,
+      GOAL_REPOSITORY,
+      GOAL_PROGRESS,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2828,6 +2945,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       copies: AttachmentCopies,
       clock: ClockPort,
       transaction: TransactionPort,
+      goals: GoalRepository,
+      progress: GoalProgressPort,
     ) =>
       new StartAgentTasks(
         chats,
@@ -2837,6 +2956,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         own,
         new ChatTaskProposer(chats, lines, tasks, copies, clock, transaction),
         clock,
+        goals,
+        progress,
       ),
   },
 
@@ -2856,6 +2977,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ARTIFACT_READER,
       ATTACHMENT_STORE,
       DISMISSED_PROPOSAL_READER,
+      AgentGoals,
+      SteerGoalTasks,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2871,6 +2994,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       artifacts: ArtifactReaderPort,
       files: AttachmentStorePort,
       dismissed: DismissedProposalReaderPort,
+      agentGoals: AgentGoals,
+      steering: SteerGoalTasks,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -2887,6 +3012,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new AnswerTaskTool(chats, questions));
       extensions.register(new StartTaskTool(ownTasks));
       extensions.register(new DismissedProposalsTool(chats, dismissed));
+      extensions.register(new ProposeGoalTool(agentGoals));
+      extensions.register(new GoalsTool(agentGoals));
+      extensions.register(new ChangeGoalTool(agentGoals));
+      extensions.register(new FinishGoalTool(agentGoals));
+      extensions.register(new SteerTaskTool(steering));
 
       return extensions;
     },
@@ -2984,6 +3114,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       AGENTS,
       WAKE_UPS,
       CHAT_REPOSITORY,
+      GOAL_REPOSITORY,
+      GoalNews,
       TRANSACTION,
       CLOCK,
     ],
@@ -2993,6 +3125,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       agents: AgentsPort,
       wakeUps: WakeUpsPort,
       chats: ChatRepository,
+      goals: GoalRepository,
+      news: GoalNews,
       transaction: TransactionPort,
       clock: ClockPort,
     ) =>
@@ -3002,6 +3136,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         agents,
         wakeUps,
         chats,
+        goals,
+        news,
         transaction,
         clock,
       ),
@@ -3196,13 +3332,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CreateTask,
-    inject: [TASK_REPOSITORY, DispatchTask, TRANSACTION, FilesLoader],
+    inject: [
+      TASK_REPOSITORY,
+      DispatchTask,
+      TRANSACTION,
+      FilesLoader,
+      GOAL_REPOSITORY,
+    ],
     useFactory: (
       tasks: TaskRepository,
       dispatch: DispatchTask,
       transaction: TransactionPort,
       files: FilesLoader,
-    ) => new CreateTask(tasks, dispatch, transaction, files),
+      goals: GoalRepository,
+    ) => new CreateTask(tasks, dispatch, transaction, files, goals),
   },
 
   {
@@ -3266,6 +3409,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TEAM_DIRECTORY,
       AgentChats,
       LetGoArtifacts,
+      FollowGoals,
       DiscardArtifactFiles,
       AGENTS,
       SessionRenewals,
@@ -3323,6 +3467,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       teams: TeamDirectoryPort,
       agentChats: AgentChats,
       artifacts: LetGoArtifacts,
+      goals: FollowGoals,
       artifactFiles: DiscardArtifactFiles,
       agents: AgentsPort,
       renewals: SessionRenewals,
@@ -3441,6 +3586,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           ),
           deletingChats: new DeleteTeamChats(chats),
           artifacts,
+          goals,
           artifactFiles,
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
           taskProposals: new TaskProposalInbox(
@@ -3600,6 +3746,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
     CHAT_READER,
     AGENTS,
+  ]),
+
+  ...bindQueryHandler(ListGoalsQuery, ListGoalsHandler, [GoalViews]),
+  ...bindQueryHandler(ReadGoalQuery, ReadGoalHandler, [GoalViews]),
+  ...bindCommandHandler(DecideGoalCommand, DecideGoalHandler, [
+    GOAL_REPOSITORY,
+    WorkAccess,
+    TRANSACTION,
+    CLOCK,
   ]),
 
   ...bindQueryHandler(ListArtifactsQuery, ListArtifactsHandler, [

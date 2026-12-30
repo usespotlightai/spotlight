@@ -1832,8 +1832,22 @@
     {
       "idx": 261,
       "version": "7",
-      "when": 1798625868368,
-      "tag": "20261230101748_threads_started_in_team",
+      "when": 1798619825560,
+      "tag": "20261230083705_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 262,
+      "version": "7",
+      "when": 1798619830372,
+      "tag": "20261230083710_agents_start_afresh_for_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 263,
+      "version": "7",
+      "when": 1798641348222,
+      "tag": "20261230143548_threads_started_in_team",
       "breakpoints": true
     }
   ]

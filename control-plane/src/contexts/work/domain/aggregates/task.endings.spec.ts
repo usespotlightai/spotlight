@@ -266,6 +266,7 @@ describe('whether an agent looks what a task left behind', () => {
     expect(waiting.callsForALookBack(line)).toBe(false);
     expect(moved?.stationId).toEqual(COMPLETED);
     expect(moved?.callsForALookBack(line)).toBe(true);
+    expect(moved?.mergedAfterItEnded).toBe(false);
   });
 
   it('does when it is merged after it was completed, also where each merge leads elsewhere', () => {
@@ -281,6 +282,15 @@ describe('whether an agent looks what a task left behind', () => {
 
     expect(completed.callsForALookBack(line)).toBe(false);
     expect(merged(completed).callsForALookBack(line)).toBe(true);
+    expect(completed.mergedAfterItEnded).toBe(false);
+    expect(
+      completed.pullRequestClosed(
+        URL,
+        new Date(+LATER + 1),
+        { line: null, ranksAtHeldMove: [] },
+        true,
+      ).mergedAfterItEnded,
+    ).toBe(true);
   });
 
   it('does not while another pull request still holds the move back', () => {

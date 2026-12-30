@@ -120,6 +120,7 @@ const tasks = () =>
     save: vi.fn(),
     find: vi.fn(async () => null),
     findUnchanging: vi.fn(),
+    findToChange: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => []),
@@ -212,7 +213,9 @@ const addTask = (
     new LineLoader(seen, board),
     ids,
     clock,
-    new CreateTask(stored, dispatch(), transaction, files),
+    new CreateTask(stored, dispatch(), transaction, files, {
+      noteTask: async () => undefined,
+    }),
     files,
     { defaultBranchNameOf: async () => 'main' },
     new SeenBlockers(stored, board, seen),

@@ -178,6 +178,7 @@ import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { FirstResponder } from '@work/domain/value-objects/first-responder.vo';
 import { FirstTurn } from '@work/domain/value-objects/first-turn.vo';
+import type { GoalId } from '@work/domain/value-objects/goal-id.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
@@ -205,6 +206,7 @@ import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.
 import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import {
   closesAfter,
+  isAfter,
   type KnownClose,
   type PullRequestClose,
 } from '@work/domain/value-objects/pull-request-close';
@@ -369,6 +371,8 @@ export class Task extends EventRecorder {
     // The agent that takes care of its questions: it started or proposed the task, or a person handed it over.
     readonly follower: SpeakingAgent | null = null,
     readonly firstResponder: FirstResponder | null = null,
+    // The goal that its agent started it for.
+    readonly goal: GoalId | null = null,
   ) {
     super();
   }
@@ -463,6 +467,8 @@ export class Task extends EventRecorder {
       [],
       Task.distinct(input.agentCommands ?? []),
       startedByAgent?.agent ?? input.proposedByAgent ?? null,
+      null,
+      startedByAgent?.goal ?? null,
     );
 
     task.record(
@@ -595,6 +601,7 @@ export class Task extends EventRecorder {
     agentCommands?: readonly AgentCommand[];
     follower?: SpeakingAgent | null;
     firstResponder?: FirstResponder | null;
+    goal?: GoalId | null;
   }): Task {
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
@@ -773,6 +780,7 @@ export class Task extends EventRecorder {
       Task.distinct(input.agentCommands ?? []),
       input.follower ?? null,
       input.firstResponder ?? null,
+      input.goal ?? null,
     );
 
     if (task.firstResponder && !task.awaitingReview) {
@@ -2399,6 +2407,22 @@ export class Task extends EventRecorder {
       this.ownedPullRequests.some((each) => each.knownMerged) &&
       !(line && this.awaitsMoveOnMerge(line))
     );
+  }
+
+  // Its ending said nothing of such a merge. A merge that completed it came before.
+  get mergedAfterItEnded(): boolean {
+    const { finishedAt } = this;
+
+    return this.ownedPullRequests.some(
+      ({ knownMerged, lastClose }) =>
+        knownMerged &&
+        finishedAt !== null &&
+        isAfter(lastClose?.at ?? null, finishedAt),
+    );
+  }
+
+  get awaitsAMerge(): boolean {
+    return this.ownedPullRequests.some((each) => !each.settled);
   }
 
   // Also while a merge is recorded, and what the line does about it is still to come. Nothing moves it on from Completed.
@@ -4325,6 +4349,55 @@ export class Task extends EventRecorder {
       .leftToPeople(question, newNote.at, 'passed-on');
   }
 
+  // The agent answers for the goal that this task is for, so it may put the work right without being asked.
+  steeredByAgent(goal: GoalId, newNote: NewNote): Task {
+    this.assertSteeredFor(goal);
+
+    if (this.awaitingReview) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} waits for an answer. Use answer-task.`,
+      );
+    }
+
+    return this.noted(newNote, 'message').toldBy(this, newNote.at);
+  }
+
+  // What people wrote or could merge is theirs to delete.
+  cancelledByAgent(goal: GoalId, line: LineMap, at: Date): Task {
+    this.assertSteeredFor(goal);
+
+    if (
+      this.openedAPullRequest ||
+      this.notes.some((note) => note.voice.isPerson)
+    ) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has a pull request or words of a person, so only a person can delete it. Ask them.`,
+      );
+    }
+
+    return this.deleted(line, at);
+  }
+
+  private assertSteeredFor(goal: GoalId): void {
+    if (this.goal?.equals(goal) !== true) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is not for this goal.`,
+      );
+    }
+
+    if (this.finished) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is completed. Start another task for what is missing.`,
+      );
+    }
+
+    if (this.onHold) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is on hold. A person decides when it goes on.`,
+      );
+    }
+  }
+
   // It goes first on every later question.
   takenOver(newNote: NewNote): Task {
     const agent = this.assertAsked(newNote.voice);
@@ -5204,6 +5277,7 @@ export class Task extends EventRecorder {
       part.firstResponder !== undefined
         ? part.firstResponder
         : this.firstResponder,
+      this.goal,
     );
 
     next.inheritEvents(this);
