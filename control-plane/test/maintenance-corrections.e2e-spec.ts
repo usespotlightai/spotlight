@@ -2635,11 +2635,6 @@ describe('maintenance from corrections', () => {
 
         const [waiting] = await corrections.ofTask(taskId);
         expect(waiting).toMatchObject({ outside: null, classified: false });
-        // Its grouping waits a minute for the read: let that minute pass.
-        await db
-          .update(schema.taskGrouping)
-          .set({ jobDueAt: null })
-          .where(eq(schema.taskGrouping.taskId, taskId.value));
       } finally {
         readsCausesFirst = true;
         pushes = moved;
@@ -2648,6 +2643,12 @@ describe('maintenance from corrections', () => {
       }
 
       try {
+        await readCauses();
+        // Its grouping waits a minute for the read: let that minute pass, once read, or the background worker may hold it again.
+        await db
+          .update(schema.taskGrouping)
+          .set({ jobDueAt: null })
+          .where(eq(schema.taskGrouping.taskId, taskId.value));
         await grouped(taskId);
       } finally {
         pushes = [];
