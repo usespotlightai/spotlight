@@ -198,6 +198,7 @@ const creating = (
   set: TaskProposalSet | null = acceptedSet(),
   chatAgent: AgentId | null = null,
   agents: readonly TeamAgent[] = [JUNO],
+  hasTask = false,
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
   const saveSet = vi.fn(async (_saved: TaskProposalSet) => undefined);
@@ -206,10 +207,13 @@ const creating = (
   const handler = new CreateTaskFromProposal(
     partial<ChatRepository>({
       find: vi.fn(async () => accepted(chatAgent)),
+      findUnchanging: vi.fn(async () => accepted(chatAgent)),
+      findToChange: vi.fn(async () => accepted(chatAgent)),
       save,
     }),
     partial<TaskProposalSetRepository>({
       find: vi.fn(async () => set),
+      findLocked: vi.fn(async () => set),
       save: saveSet,
     }),
     partial<LineMapsPort>({
@@ -229,6 +233,7 @@ const creating = (
     },
     { inTransaction: (work) => work() },
     agentsOf(agents),
+    { hasTaskFrom: async () => hasTask },
   );
 
   return { handler, save, saveSet, create, copy };
@@ -546,6 +551,14 @@ describe('CreateTaskFromProposal', () => {
       handler.onProposalAccepted(acceptedWith([MOCKUP])),
     ).rejects.toBe(outage);
     expect(create).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('leaves the proposal accepted when an attempt that failed still stored its task', async () => {
+    const { handler, save } = creating(LINE, [], null, null, [], true);
+
+    await handler.onAcceptanceDeadLetter(event);
+
     expect(save).not.toHaveBeenCalled();
   });
 

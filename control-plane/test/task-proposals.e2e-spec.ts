@@ -40,6 +40,7 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
+import { DrizzleProposedTasks } from '@work/infrastructure/persistence/drizzle/readers/proposed-tasks.reader';
 import { DrizzleTaskProposalSetRepository } from '@work/infrastructure/persistence/drizzle/repositories/task-proposal-set.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
@@ -103,6 +104,7 @@ const acceptances = (): CreateTaskFromProposal =>
     tasks,
     context,
     partial<AgentsPort>({}),
+    new DrizzleProposedTasks(context),
   );
 
 const proposing = async (): Promise<Task> => {

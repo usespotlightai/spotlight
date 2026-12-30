@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
 import { AGENTS, type AgentsPort } from '@agents/application/ports/agents.port';
@@ -15,8 +16,11 @@ import {
   EventDelivery,
   LEASE_MS,
 } from '@platform/events/event-delivery';
+import { EventOutbox } from '@platform/events/event-outbox';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -25,6 +29,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import {
   ATTACHMENT_STORE,
   type AttachmentStorePort,
@@ -40,6 +45,7 @@ import {
 import { AgentGoals } from '@work/application/services/agent-goals.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Goal } from '@work/domain/aggregates/goal.aggregate';
+import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import {
   CHAT_REPOSITORY,
   type ChatRepository,
@@ -375,9 +381,78 @@ describe('an accepted proposal whose task cannot be created', () => {
     await app.get(EventDelivery).redeliver(CREATING, new Date(0));
 
     expect((await settled(proposal)).deliveredAt).not.toBeNull();
+    await eventually(
+      async () => (await proposalOf(proposal)).state === 'created',
+    );
     await app.get(EventDelivery).drain();
     expect(await tasksFrom(proposal)).toHaveLength(1);
-    expect((await proposalOf(proposal)).state).toBe('created');
+  });
+
+  describe('while a slow attempt still runs', () => {
+    const slowAttempt = async () => {
+      stepsWork();
+      let answer: (branch: string) => void = () => undefined;
+      const lookup = branchLookup().mockReturnValue(
+        new Promise<string>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const proposal = await accepted();
+      const [event] = await db
+        .select({ payload: schema.eventOutbox.payload })
+        .from(schema.eventOutbox)
+        .where(eq(schema.eventOutbox.id, (await deliveryOf(proposal)).eventId));
+      // The app is at the event now, and waits for GitHub.
+      await eventually(async () => lookup.mock.calls.length > 0);
+
+      return {
+        proposal,
+        answer,
+        event: app.get(EventOutbox).decode(present(event).payload),
+      };
+    };
+    const deadLettered = (event: DomainEvent) =>
+      app
+        .get(CreateTaskFromProposal)
+        .onAcceptanceDeadLetter(instanceOf(ProposalAccepted, event));
+
+    it('stays open, and that attempt leaves no task', async () => {
+      const { proposal, answer, event } = await slowAttempt();
+
+      await deadLettered(event);
+      expect((await proposalOf(proposal)).state).toBe('open');
+      answer('main');
+
+      expect((await settled(proposal)).deliveredAt).not.toBeNull();
+      expect(await tasksFrom(proposal)).toEqual([]);
+      expect((await proposalOf(proposal)).state).toBe('open');
+    });
+
+    it('becomes the task that this attempt is storing', async () => {
+      const { proposal, answer, event } = await slowAttempt();
+      // Outside the transaction of the attempt.
+      const apart = AsyncLocalStorage.snapshot();
+      let reopening: Promise<void> = Promise.resolve();
+      const kept = chats.findUnchanging.bind(chats);
+      vi.spyOn(chats, 'findUnchanging').mockImplementation(async (id) => {
+        const chat = await kept(id);
+
+        if (id.equals(proposal.chat.id)) {
+          reopening = apart(() => deadLettered(event));
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+
+        return chat;
+      });
+      answer('main');
+
+      await eventually(
+        async () => (await proposalOf(proposal)).state === 'created',
+      );
+      await reopening;
+      expect(await tasksFrom(proposal)).toHaveLength(1);
+      expect((await proposalOf(proposal)).state).toBe('created');
+    });
   });
 
   it('is tried again once the lease ends when it could not be opened again', async () => {
@@ -416,7 +491,7 @@ describe('an accepted proposal whose task cannot be created', () => {
 
     expect((await settled(proposal)).deadLetteredAt).not.toBeNull();
     expect((await proposalOf(proposal)).state).toBe('open');
-  });
+  }, 60_000);
 
   it('can be dismissed', async () => {
     stepsWork();

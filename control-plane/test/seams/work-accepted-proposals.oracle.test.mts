@@ -625,12 +625,14 @@ oracleProperty({
     const handler = new CreateTaskFromProposal(
       partial<ChatRepository>({
         find: async (id) => (id.equals(chat.id) ? chat : null),
+        findUnchanging: async (id) => (id.equals(chat.id) ? chat : null),
         save: async (next) => {
           chat = next;
         },
       }),
       partial<TaskProposalSetRepository>({
         find: async () => set,
+        findLocked: async () => set,
         save: async (next) => {
           set = next;
         },
@@ -669,6 +671,7 @@ oracleProperty({
         },
       },
       agentsOf(agentIn(standing)),
+      { hasTaskFrom: async () => created.length > 0 },
     );
     const accept = (): ProposalAccepted => {
       if (place === 'the run of a task') {

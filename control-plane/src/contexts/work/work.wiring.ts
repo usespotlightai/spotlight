@@ -513,6 +513,10 @@ import {
   type ProcessedEventsPort,
 } from '@work/application/ports/processed-events.port';
 import {
+  PROPOSED_TASKS,
+  type ProposedTasksPort,
+} from '@work/application/ports/proposed-tasks.port';
+import {
   PULL_REQUEST_CHECKS,
   type PullRequestChecksPort,
 } from '@work/application/ports/pull-request-checks.port';
@@ -1027,6 +1031,7 @@ import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/
 import { DrizzleGoalProgress } from '@work/infrastructure/persistence/drizzle/readers/goal-progress.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleOpenTaskReader } from '@work/infrastructure/persistence/drizzle/readers/open-task.reader';
+import { DrizzleProposedTasks } from '@work/infrastructure/persistence/drizzle/readers/proposed-tasks.reader';
 import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzle/readers/run-journal.reader';
 import { DrizzleRunToolUseReader } from '@work/infrastructure/persistence/drizzle/readers/run-tool-use.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
@@ -2018,6 +2023,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: TASK_PLACEMENTS, useClass: DrizzleTaskPlacements },
+  { provide: PROPOSED_TASKS, useClass: DrizzleProposedTasks },
   { provide: CHAT_HOLDS, useClass: DrizzleChatHolds },
 
   { provide: TASK_BLOCKING, useClass: DrizzleTaskBlocking },
@@ -2638,6 +2644,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TASK_REPOSITORY,
       TRANSACTION,
       AGENTS,
+      PROPOSED_TASKS,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -2652,6 +2659,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tasks: TaskRepository,
       transaction: TransactionPort,
       agents: AgentsPort,
+      proposedTasks: ProposedTasksPort,
     ) =>
       new CreateTaskFromProposal(
         chats,
@@ -2666,6 +2674,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         tasks,
         transaction,
         agents,
+        proposedTasks,
       ),
   },
 

@@ -20,7 +20,7 @@ export interface DomainEventSubscriber {
     stopping?: AbortSignal,
   ): Promise<readonly DomainEvent[]>;
 
-  /** Only for a subscriber that calls out: undoes what waits for the event, once its last attempt failed. It runs in the transaction that dead-letters the delivery, so it must not call out. When it fails, nothing is dead-lettered, and the event is delivered again once the lease ends. */
+  /** Only for a subscriber that calls out: undoes what waits for the event, once `handle` failed on the last attempt. An event that cannot be read undoes nothing. It runs in the transaction that dead-letters the delivery, so it must not call out. When it fails, nothing is dead-lettered, and the event is delivered again once the lease ends. */
   onDeadLetter?(event: DomainEvent): Promise<void>;
 }
 

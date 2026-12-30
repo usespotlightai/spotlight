@@ -847,7 +847,7 @@ export class EventDelivery {
     }
   }
 
-  // Null for an event that this instance cannot read. That is then why its attempts failed.
+  // Null for an event that this instance cannot read. Its delivery is dead-lettered with nothing undone, as an error here would repeat it without end.
   private readable(due: Due): DomainEvent | null {
     try {
       return this.outbox.decode(due.payload);
