@@ -71,7 +71,32 @@ const heldInPlace: Modifier = ({
     : transform;
 };
 
+// So near to where a link was picked up, letting go of it does nothing.
+const STILL_THERE_PX = 48;
+
+const stillThere = ({
+  active,
+  pointerCoordinates,
+}: Parameters<CollisionDetection>[0]): boolean => {
+  const from = active.rect.current.initial;
+
+  return (
+    from !== null &&
+    pointerCoordinates !== null &&
+    pointerCoordinates.x > from.left - STILL_THERE_PX &&
+    pointerCoordinates.x < from.right + STILL_THERE_PX &&
+    pointerCoordinates.y > from.top - STILL_THERE_PX &&
+    pointerCoordinates.y < from.bottom + STILL_THERE_PX
+  );
+};
+
 const zonesFirst: CollisionDetection = (args) => {
+  const link = tabLinkIn(args.active.data.current);
+
+  if (link && stillThere(args)) {
+    return [];
+  }
+
   const zones = args.droppableContainers.filter(({ id }) => sideOf(id));
   const inZone = pointerWithin({ ...args, droppableContainers: zones });
 
@@ -79,7 +104,7 @@ const zonesFirst: CollisionDetection = (args) => {
     return inZone;
   }
 
-  if (tabLinkIn(args.active.data.current)) {
+  if (link) {
     return pointerWithin({
       ...args,
       droppableContainers: args.droppableContainers.filter(
@@ -127,6 +152,11 @@ export function TabDrag({
       swallowNextClick();
 
       if (place) {
+        // What it was dragged from gives up the focus, which goes to the new tab.
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+
         onOpen(link.path, side ?? undefined);
       }
     } else if (side) {

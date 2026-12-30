@@ -352,6 +352,25 @@ export const ThreadDraggedToTheTabs: Story = {
   },
 };
 
+export const ThreadDroppedWhereItWas: Story = {
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole('link', { name: /^Release 2\.0/ });
+    const from = link.getBoundingClientRect();
+    const at = { clientX: from.x + 20, clientY: from.y + 5 };
+
+    await fireEvent.pointerDown(link, { ...at, isPrimary: true, button: 0 });
+    await fireEvent.pointerMove(document, { ...at, clientY: at.clientY + 30 });
+    await fireEvent.pointerMove(document, at);
+    await fireEvent.pointerUp(document, at);
+    await expect(
+      tabs().queryByRole('button', { name: 'Release 2.0' }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Thread' }),
+    ).toBeNull();
+  },
+};
+
 export const OlderThreads: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
