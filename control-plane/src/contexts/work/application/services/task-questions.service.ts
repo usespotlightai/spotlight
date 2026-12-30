@@ -20,6 +20,7 @@ import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import type { TaskAgentsTagged } from '@work/domain/events/task-agents-tagged.event';
 import type { TaskAskedAgent } from '@work/domain/events/task-asked-agent.event';
 import type { TaskEndingReported } from '@work/domain/events/task-ending-reported.event';
+import type { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -97,20 +98,56 @@ export class TaskQuestions {
     private readonly traces: Pick<RunTraces, 'markReply'>,
   ) {}
 
-  async onAsked(event: TaskAskedAgent): Promise<void> {
-    const task = await this.tasks.find(event.taskId);
-    const ask = task?.openAsk;
+  onAsked(event: TaskAskedAgent): Promise<void> {
+    return this.settled(event);
+  }
 
-    if (!task?.firstResponder || !ask?.position.equals(event.ask)) {
-      return;
+  // Unless it began, the agent does not wake up for it.
+  onOver(event: TaskQuestionOverForAgent): Promise<void> {
+    return this.settled(event);
+  }
+
+  // Events come in any order, and the task can change meanwhile. So what the task says now counts, until it stays so.
+  private async settled({
+    taskId,
+    agent,
+    ask,
+  }: Pick<TaskAskedAgent, 'taskId' | 'agent' | 'ask'>): Promise<void> {
+    let done: 'asked' | 'closed' | null = null;
+
+    for (;;) {
+      const task = await this.tasks.find(taskId);
+      const question = task?.isWith(agent, ask) ? task.openAsk : null;
+      const due = question ? 'asked' : 'closed';
+
+      if (due === done) {
+        return;
+      }
+
+      if (task && question) {
+        await this.askAgent(task, question, agent);
+      } else {
+        await this.wakeUps.questionClosed({
+          agentId: agent,
+          key: keyOf(taskId, ask),
+        });
+      }
+
+      done = due;
     }
+  }
 
+  private async askAgent(
+    task: Task,
+    ask: TaskNote,
+    agent: AgentId,
+  ): Promise<void> {
     const answer = await this.wakeUps.request({
-      agentId: event.agent,
-      place: await this.answeringPlaceOf(task, event.agent),
+      agentId: agent,
+      place: await this.answeringPlaceOf(task, agent),
       cause: {
         kind: 'task-asked',
-        key: keyOf(task.id, event.ask),
+        key: keyOf(task.id, ask.position),
         subject: task.title.value,
         instruction: [
           `Task ${task.id.value} waits for an answer${ask.station ? ` at ${ask.station.value}` : ''}. It says:`,
@@ -123,8 +160,8 @@ export class TaskQuestions {
     if (answer !== 'waiting') {
       await this.leave(
         task.id,
-        event.agent,
-        event.ask,
+        agent,
+        ask.position,
         answer.refused === 'gone' ? 'agent-gone' : answer.refused,
       );
     }

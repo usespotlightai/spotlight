@@ -1,5 +1,8 @@
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
-import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type {
+  StartedWakeUp,
+  WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
@@ -161,23 +164,27 @@ export class AgentWakeUps {
     });
   }
 
-  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it.
+  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it, or the
+  // wake-up was over before. What for is asked of Agents: the chat still names a question that was closed since, and the
+  // agent can have that again with another wake-up.
   async wakeUpOf(
     chatId: ChatId,
     runId: RunId,
   ): Promise<{
     readonly agent: AgentId;
-    readonly causes: ChatWakeUp['causes'];
+    readonly causes: StartedWakeUp['causes'];
     readonly failed: boolean;
     readonly tookTooLong: boolean;
   } | null> {
     const chat = await this.chats.find(chatId);
     const wakeUp = chat?.wakeUpOf(runId);
+    const causes =
+      wakeUp && (await this.wakeUps.causesFor(wakeUp.reference, runId));
 
-    return chat?.scope.agent && wakeUp
+    return chat?.scope.agent && wakeUp && causes
       ? {
           agent: chat.scope.agent,
-          causes: wakeUp.causes,
+          causes,
           failed: chat.hasFailed(runId),
           tookTooLong: wakeUp.tookTooLong,
         }

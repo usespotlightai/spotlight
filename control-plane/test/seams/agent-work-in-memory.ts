@@ -557,6 +557,14 @@ export class AgentWork {
     return this.port.cancel(wakeUpId);
   }
 
+  isFor(wakeUpId: string, runId: RunId): ReturnType<AgentWakeUps['causesFor']> {
+    return this.port.causesFor(wakeUpId, runId);
+  }
+
+  closes(question: string): Promise<void> {
+    return this.port.questionClosed({ agentId: JUNO, key: question });
+  }
+
   summarizes(runId: string): Promise<void> {
     return this.charges.charge({ agentId: JUNO, runId: RunId.of(runId) });
   }

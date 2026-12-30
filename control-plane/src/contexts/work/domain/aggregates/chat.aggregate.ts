@@ -1402,9 +1402,10 @@ export class Chat extends EventRecorder {
       .noted(told, at);
   }
 
-  // Asked before this run leaves. Spotlight ended what it was for, so nobody sends again what came meanwhile. What another
-  // run took starts none again: a person decides about that. What this one took in its last seconds has no answer yet.
-  followsUpLate(runId: RunId): boolean {
+  // Asked before this run leaves. What it was for is over: it took too long, or its wake-up was gone before it began and it
+  // was withdrawn. Nobody sends again what came meanwhile, so that gets the next run. What another run took starts none
+  // again: a person decides about that. What this one took in its last seconds has no answer yet.
+  followsUpOnceOver(runId: RunId, isWithdrawn = false): boolean {
     return (
       this.hasCurrentRun(runId) &&
       (this.waitsForRun ||
@@ -1414,7 +1415,9 @@ export class Chat extends EventRecorder {
         )) &&
       this.messages.some(
         (message) =>
-          message.wakeUp?.tookTooLong && message.wasAcknowledgedBy(runId),
+          message.wakeUp !== null &&
+          (isWithdrawn || message.wakeUp.tookTooLong) &&
+          message.wasAcknowledgedBy(runId),
       )
     );
   }
@@ -1746,7 +1749,7 @@ export class Chat extends EventRecorder {
     if (!ending.session) {
       return {
         chat: this.runEndedWithoutSession(runId, ending.stopped),
-        followsUp: this.followsUpLate(runId),
+        followsUp: this.followsUpOnceOver(runId),
       };
     }
 

@@ -173,6 +173,41 @@ describe('WakeUp', () => {
     ).toEqual([true, true, false, false, false, false]);
   });
 
+  it('loses a question that is closed, and goes with the last one', () => {
+    const question = causeOf('question', 'task-asked');
+    const joined = waiting().join(question, NOON);
+    const asked = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.main,
+      cause: question,
+      at: NOON,
+    });
+
+    expect(
+      joined.questionClosed('question', NOON).causes.map((each) => each.key),
+    ).toEqual(['a']);
+    expect(joined.questionClosed('a', NOON)).toBe(joined);
+    expect(joined.questionClosed('another', NOON)).toBe(joined);
+
+    for (const each of [asked, asked.admit(NOON)]) {
+      const gone = each.questionClosed('question', NOON);
+
+      expect(gone.isDeleted).toBe(true);
+      expect(lastOf(gone)).toMatchObject({
+        kind: 'wake-up.cancelled',
+        because: 'question-closed',
+      });
+    }
+
+    for (const each of [
+      asked.admit(NOON).start(FIRST, NOON),
+      asked.refuse('paused', NOON),
+    ]) {
+      expect(each.questionClosed('question', NOON)).toBe(each);
+    }
+  });
+
   it('goes with its agent without telling anybody more', () => {
     const gone = waiting().delete();
 
