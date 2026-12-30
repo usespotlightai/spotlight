@@ -126,6 +126,15 @@ export class AgentWakeUps implements WakeUpsPort {
       : null;
   }
 
+  async closingOf(
+    agentId: AgentId,
+    key: string,
+  ): Promise<Date | 'open' | null> {
+    const wakeUp = await this.wakeUps.withCause(agentId, key);
+
+    return wakeUp && (wakeUp.closedAt ?? 'open');
+  }
+
   async ofRun(runId: RunId): Promise<StartedWakeUp | null> {
     const wakeUp = await this.wakeUps.ofRun(runId);
 

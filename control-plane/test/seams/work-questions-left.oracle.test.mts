@@ -315,6 +315,8 @@ class Working {
   private readonly wakeUps = partial<WakeUpsPort>({
     request: async () => this.answer,
     cancel: async () => undefined,
+    // Every end is of the turn that Juno has now.
+    closingOf: async () => 'open',
     tookTooLong: async (reference) => this.late.has(reference),
     questionClosed: async () => undefined,
     // Nothing closes a question of a wake-up here that has a run, so it is still for all that the chat was told.
@@ -351,6 +353,7 @@ class Working {
     { now: () => this.now, sleep: async () => {} },
     partial<PersonReaderPort>({ find: async () => null }),
     { markReply: async () => undefined },
+    { mayFollow: async () => false },
   );
 
   private lastWordsAt: Date | null = null;
@@ -631,7 +634,7 @@ oracleProperty({
     authority:
       "The owner's plan for reliable agents, part 9, of 2026-12-29: of the questions that an agent had first, show why the others reached people without it. Each question has exactly one outcome, and what has no reason is not known.",
     limits:
-      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped, or that Spotlight stopped as it took too long, is taken as given. When Spotlight does that is in agent-late-questions. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
+      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped, or that Spotlight stopped as it took too long, is taken as given. When Spotlight does that is in agent-late-questions. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. No run here gets a second try: that is in work-second-tries. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftToPeople',

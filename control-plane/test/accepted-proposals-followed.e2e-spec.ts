@@ -218,6 +218,8 @@ const questions = (
       return answer;
     },
     questionClosed: async () => {},
+    // No question woke anybody before.
+    closingOf: async () => null,
   });
 
   return new TaskQuestions(
@@ -231,6 +233,7 @@ const questions = (
     clock,
     partial<PersonReaderPort>({ find: async () => null }),
     traces,
+    { mayFollow: async () => false },
   );
 };
 

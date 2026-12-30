@@ -554,6 +554,10 @@ export class AgentWork {
     return this.port.ended(RunId.of(runId), 'spoke');
   }
 
+  closingOf(agentId: AgentId, key: string): Promise<Date | 'open' | null> {
+    return this.port.closingOf(agentId, key);
+  }
+
   drops(wakeUpId: string): Promise<void> {
     return this.port.cancel(wakeUpId);
   }

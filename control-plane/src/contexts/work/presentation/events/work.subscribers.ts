@@ -518,6 +518,7 @@ export const workSubscribers = (reactions: {
           wakeUp.agent,
           wakeUp.causes,
           endedBecause(event, wakeUp),
+          event.runId,
         );
       }
     },

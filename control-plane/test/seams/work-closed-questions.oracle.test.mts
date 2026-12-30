@@ -321,6 +321,7 @@ class Working {
     ended: (runId) => this.agents.ends(runId.value),
     cancel: (id) => this.agents.drops(id),
     causesFor: (id, runId) => this.agents.isFor(id, runId),
+    closingOf: (agentId, key) => this.agents.closingOf(agentId, key),
     // Nothing takes too long here.
     tookTooLong: async () => false,
   });
@@ -397,6 +398,7 @@ class Working {
     { now: () => this.agents.now, sleep: async () => {} },
     partial<PersonReaderPort>({ find: async () => null }),
     { markReply: async () => {} },
+    { mayFollow: async () => false },
   );
 
   private readonly subscribers = workSubscribers(

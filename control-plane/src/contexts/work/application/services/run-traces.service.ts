@@ -5,7 +5,7 @@ import type {
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { RunMarksPort } from '@work/application/ports/run-marks.port';
-import { keyOf } from '@work/application/services/question-key';
+import { questionIn } from '@work/application/services/question-key';
 import {
   type MarkedAct,
   RunEffectScopes,
@@ -14,6 +14,7 @@ import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 // Its calls alone don't tell what it did: one that did more than answer is marked.
 const ANSWERING = Tool.of('answer-task');
@@ -52,7 +53,7 @@ export class RunTraces {
     if (
       how !== 'answer' ||
       !ask ||
-      !(await this.wasAsked(runId, keyOf(task.id, ask.position)))
+      !(await this.wasAsked(runId, TaskQuestion.of(task.id, ask.position)))
     ) {
       await this.mark(runId, 'reply');
     }
@@ -76,10 +77,16 @@ export class RunTraces {
     return scopes.some((scope) => scope !== answering);
   }
 
-  private async wasAsked(runId: RunId, question: string): Promise<boolean> {
+  private async wasAsked(
+    runId: RunId,
+    question: TaskQuestion,
+  ): Promise<boolean> {
     const wakeUp = (await this.chatOf(runId))?.wakeUpOf(runId);
 
-    return wakeUp?.causes.some(({ key }) => key === question) ?? false;
+    return (
+      wakeUp?.causes.some(({ key }) => questionIn(key)?.equals(question)) ??
+      false
+    );
   }
 
   private async chatOf(runId: RunId): Promise<Chat | null> {

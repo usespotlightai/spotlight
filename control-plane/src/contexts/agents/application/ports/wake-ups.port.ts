@@ -64,6 +64,9 @@ export interface WakeUpsPort {
     runId: RunId,
   ): Promise<readonly WakeUpCauseView[] | null>;
 
+  // When the wake-up for that occurrence was over, however it went. Open: it waits, or a run works on it. Null when there is none.
+  closingOf(agentId: AgentId, key: string): Promise<Date | 'open' | null>;
+
   // Null for a run that no wake-up started.
   ofRun(runId: RunId): Promise<StartedWakeUp | null>;
 }

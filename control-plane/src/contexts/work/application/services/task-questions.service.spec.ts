@@ -15,6 +15,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import type { RunTraces } from '@work/application/services/run-traces.service';
+import type { SecondTries } from '@work/application/services/second-tries.service';
 import {
   type AnswerWay,
   TaskQuestions,
@@ -42,6 +43,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { FIRST_RESPONSE_MS } from '@work/domain/value-objects/first-responder.vo';
+import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
@@ -134,6 +136,9 @@ const questionsOf = (
   });
   let from = origin;
   const request = vi.fn<WakeUpsPort['request']>(async () => answer);
+  // By their keys. Those it does not name are still open.
+  const closings = new Map<string, Date | null>();
+  const mayFollow = vi.fn<SecondTries['mayFollow']>(async () => false);
   const markReply = vi.fn<RunTraces['markReply']>(async () => undefined);
   const questionClosed = vi.fn<WakeUpsPort['questionClosed']>(async () => {});
   const questions = new TaskQuestions(
@@ -159,7 +164,15 @@ const questionsOf = (
     }),
     partial<LineMapsPort>({ findByStation: async () => LINE }),
     agentsOf([partial<TeamAgent>({ id: JUNO, teamId, name: 'Juno' })]),
-    partial<WakeUpsPort>({ request, questionClosed }),
+    partial<WakeUpsPort>({
+      request,
+      questionClosed,
+      closingOf: async (_agent, key) => {
+        const closing = closings.get(key);
+
+        return closing === undefined ? 'open' : closing;
+      },
+    }),
     partial<TaskDispatching>({ runIdFor: async () => RunId.of('run_2') }),
     { inTransaction: (work) => work() },
     { now: () => now, sleep: async () => {} },
@@ -168,6 +181,7 @@ const questionsOf = (
         id.equals(PEOPLE.maya) ? { id, name: 'Maya', image: null } : null,
     }),
     { markReply },
+    { mayFollow },
   );
 
   return {
@@ -175,6 +189,8 @@ const questionsOf = (
     request,
     markReply,
     questionClosed,
+    mayFollow,
+    closings,
     stored: () => stored,
     at: (time: Date) => {
       now = time;
@@ -253,6 +269,7 @@ describe('TaskQuestions', () => {
     await questions.onOver(over);
     expect(questionClosed.mock.calls).toEqual([
       [{ agentId: JUNO, key: 'task-asked:task_1:0' }],
+      [{ agentId: JUNO, key: 'task-asked:task_1:0:2' }],
     ]);
 
     request.mockClear();
@@ -261,7 +278,82 @@ describe('TaskQuestions', () => {
     );
     // The older news comes late.
     await questions.onOver(over);
-    expect(questionClosed).toHaveBeenCalledTimes(1);
+    expect(questionClosed).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the agent sleep when the question is settled while its second try is asked for', async () => {
+    const {
+      asks,
+      changes,
+      closings,
+      mayFollow,
+      questionClosed,
+      questions,
+      request,
+    } = questionsOf();
+
+    await asks();
+    mayFollow.mockResolvedValue(true);
+    closings.set('task-asked:task_1:0:2', null);
+    request.mockImplementationOnce(async () => {
+      await changes((task) => task.leftToPeople(null, START, 'passed-on'));
+
+      return 'waiting';
+    });
+    await questions.wakeUpOver(
+      JUNO,
+      [{ kind: 'task-asked', key: 'task-asked:task_1:0' }],
+      'run-failed',
+      RUN,
+    );
+
+    expect(request.mock.lastCall?.[0].cause.key).toBe('task-asked:task_1:0:2');
+    expect(questionClosed).toHaveBeenCalledWith({
+      agentId: JUNO,
+      key: 'task-asked:task_1:0:2',
+    });
+  });
+
+  it('does not ask for the second try again when the agent gets the settled question back meanwhile', async () => {
+    const {
+      asks,
+      changes,
+      closings,
+      mayFollow,
+      questionClosed,
+      questions,
+      request,
+      stored,
+    } = questionsOf();
+
+    await asks();
+    request.mockClear();
+    mayFollow.mockResolvedValue(true);
+    closings.set('task-asked:task_1:0:2', null);
+    request.mockImplementationOnce(async () => {
+      await changes((task) => task.leftToPeople(null, START, 'passed-on'));
+
+      return 'waiting';
+    });
+    questionClosed.mockImplementation(async ({ key }) => {
+      if (key === 'task-asked:task_1:0:2') {
+        await changes((task) =>
+          task.handedTo(
+            SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+            START,
+          ),
+        );
+      }
+    });
+    await questions.wakeUpOver(
+      JUNO,
+      [{ kind: 'task-asked', key: 'task-asked:task_1:0' }],
+      'run-failed',
+      RUN,
+    );
+
+    expect(stored().isWith(JUNO, NotePosition.of(0))).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -482,6 +574,84 @@ describe('TaskQuestions', () => {
     expect(stored().firstResponder?.is(MILO.id)).toBe(true);
   });
 
+  it('asks the agent once more when its run failed, says so, and never a third time', async () => {
+    const { asks, mayFollow, questions, request, stored } = questionsOf();
+    const over = (key: string) =>
+      questions.wakeUpOver(
+        JUNO,
+        [{ kind: 'task-asked', key }],
+        'run-failed',
+        RUN,
+      );
+
+    mayFollow.mockResolvedValue(true);
+    await asks();
+    await over('task-asked:task_1:0');
+
+    const [first, second] = request.mock.calls.map(([{ cause }]) => cause);
+
+    expect(second).toMatchObject({
+      kind: 'task-asked',
+      key: 'task-asked:task_1:0:2',
+      subject: first.subject,
+    });
+    expect(second.instruction).toContain('This is your second run');
+    expect(second.instruction).toContain('at 09:15 UTC');
+    expect(second.instruction).toContain('Which table?');
+    expect(first.instruction).not.toContain('second run');
+    expect(stored().firstResponder).not.toBeNull();
+
+    await over('task-asked:task_1:0:2');
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(stored().firstResponder).toBeNull();
+  });
+
+  it.each<LeftBecause>(['too-late', 'stopped', 'said-nothing'])(
+    'does not ask again after a run that is over for another reason: %s',
+    async (because) => {
+      const { mayFollow, questions, request, stored } = questionsOf();
+
+      mayFollow.mockResolvedValue(true);
+      await questions.wakeUpOver(
+        JUNO,
+        [{ kind: 'task-asked', key: 'task-asked:task_1:0' }],
+        because,
+        RUN,
+      );
+
+      expect(request).not.toHaveBeenCalled();
+      expect(stored().firstResponder).toBeNull();
+    },
+  );
+
+  it.each<[string, LeftBecause | null, string]>([
+    ['is refused as the agent is paused', 'paused', 'run-failed'],
+    ['is refused at the ceiling', 'at-ceiling', 'run-failed'],
+    ['goes with the agent', 'agent-gone', 'run-failed'],
+    ['lapses', 'run-failed', 'run-failed'],
+    ['takes too long', 'too-late', 'too-late'],
+  ])(
+    'says why people get the question when the second try %s',
+    async (_name, because, why) => {
+      const { questions, stored } = questionsOf();
+
+      await questions.wakeUpOver(
+        JUNO,
+        [{ kind: 'task-asked', key: 'task-asked:task_1:0:2' }],
+        because,
+      );
+
+      expect(
+        stored()
+          .pullEvents()
+          .flatMap((each) =>
+            each instanceof TaskAskLeftToPeople ? [each.because] : [],
+          ),
+      ).toEqual([why]);
+    },
+  );
+
   it('leaves a question that is overdue to people', async () => {
     const { questions, stored } = questionsOf();
 
@@ -611,6 +781,148 @@ describe('TaskQuestions', () => {
     expect(lastOf(stored().notes)?.body.value).toBe('Ask @Milo.');
     expect(lastOf(stored().notes)?.tagged).toEqual([]);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  // It said nothing about the question, was tagged for it at 9:10, and took the task over.
+  const handedBack = async () => {
+    const all = questionsOf();
+    const { asks, at, changes, closings, questions } = all;
+    const asked = [{ kind: 'task-asked', key: 'task-asked:task_1:0' }];
+
+    await asks();
+    at(new Date(+START + 5 * 60_000));
+    await questions.wakeUpOver(JUNO, asked, 'said-nothing', RUN);
+    closings.set('task-asked:task_1:0', new Date(+START + 5 * 60_000));
+    closings.set('task-asked:task_1:0:2', null);
+    await changes((task) =>
+      tagging(SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }))(task),
+    );
+
+    const tag = all.request.mock.lastCall?.[0].cause.key ?? '';
+
+    at(new Date(+START + 10 * 60_000));
+    await questions.answer(
+      JUNO,
+      TaskId.of('task_1'),
+      'I take it.',
+      'take-over',
+      RUN,
+      HERE,
+    );
+
+    return { ...all, asked, tagged: [{ kind: 'task-tagged', key: tag }] };
+  };
+
+  it('leaves a question that a person handed back to people when the run of the tag ends', async () => {
+    const { questions, request, stored, tagged } = await handedBack();
+
+    expect(stored().firstResponder).not.toBeNull();
+
+    await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+    expect(stored().firstResponder).toBeNull();
+    // For the question, and for the tag.
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, Date | null | undefined]>([
+    ['that never woke it', null],
+    ['whose wake-up still waits or runs', undefined],
+    [
+      'whose wake-up came after it took the task over',
+      new Date(+START + 11 * 60_000),
+    ],
+  ])(
+    'leaves a question with the agent %s when the run of the tag ends',
+    async (_name, closing) => {
+      const { closings, questions, stored, tagged } = await handedBack();
+
+      if (closing === undefined) {
+        closings.delete('task-asked:task_1:0');
+      } else {
+        closings.set('task-asked:task_1:0', closing);
+      }
+
+      await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+      expect(stored().firstResponder).not.toBeNull();
+    },
+  );
+
+  it('leaves a question alone that changed hands while it looked', async () => {
+    const { changes, closings, questions, stored, tagged } = await handedBack();
+    const get = closings.get.bind(closings);
+    let turn = stored().firstResponder;
+
+    vi.spyOn(closings, 'get').mockImplementation((key) => {
+      if (key === 'task-asked:task_1:0:2') {
+        // People had it, and a person handed it back once more.
+        const later = {
+          ...by('Juno, please take it.'),
+          at: new Date(+START + 11 * 60_000),
+        };
+        const juno = SpeakingAgent.of({ id: JUNO.value, name: 'Juno' });
+        void changes((task) =>
+          task
+            .leftToPeople(null, later.at, 'stopped')
+            .tagAgents(
+              [juno],
+              later,
+              actingAs(PEOPLE.maya),
+              TeamMembers.of([PEOPLE.maya]),
+            )
+            .takenOver({ ...later, voice: Voice.agent(juno) }),
+        );
+        turn = stored().firstResponder;
+      }
+
+      return get(key);
+    });
+    await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+    expect(turn).not.toBeNull();
+    expect(stored().firstResponder).toBe(turn);
+  });
+
+  it('leaves it with the agent when its wake-up was refused before a person handed it back', async () => {
+    const { asks, questions, request, stored, tagged } = await handedBack();
+
+    request.mockResolvedValue({ refused: null });
+    await asks();
+
+    expect(stored().firstResponder).not.toBeNull();
+
+    await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+    expect(stored().firstResponder).toBeNull();
+  });
+
+  it('leaves it with the agent while its second try still waits', async () => {
+    const { closings, questions, stored, tagged } = await handedBack();
+
+    closings.delete('task-asked:task_1:0:2');
+    await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+    expect(stored().firstResponder).not.toBeNull();
+  });
+
+  it('leaves it with the agent when the run of the tag was over before', async () => {
+    const { closings, questions, stored, tagged } = await handedBack();
+
+    closings.set(tagged[0]?.key ?? '', new Date(+START + 9 * 60_000));
+    await questions.wakeUpOver(JUNO, tagged, 'said-nothing', RUN);
+
+    expect(stored().firstResponder).not.toBeNull();
+  });
+
+  it('hears nothing new about a handed back question from the end of an earlier run', async () => {
+    const { asked, mayFollow, questions, request, stored } = await handedBack();
+
+    mayFollow.mockResolvedValue(true);
+    await questions.wakeUpOver(JUNO, asked, 'run-failed', RUN);
+
+    expect(stored().firstResponder).not.toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('shows people when a tagged agent said nothing', async () => {

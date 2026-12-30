@@ -4194,6 +4194,24 @@ export class Task extends EventRecorder {
       : this;
   }
 
+  // Its run failed, and the question is still open and with this agent. People don't wait longer for a second try. One that
+  // was asked for already goes on, so that hearing of the failure again changes nothing.
+  allowsSecondTry(
+    agent: AgentId,
+    question: NotePosition,
+    now: Date,
+    { isAlreadyRequested }: { readonly isAlreadyRequested: boolean },
+  ): boolean {
+    const { firstResponder } = this;
+
+    return (
+      firstResponder !== null &&
+      firstResponder.is(agent) &&
+      (this.openAsk?.position.equals(question) ?? false) &&
+      (isAlreadyRequested || firstResponder.hasTimeForSecondTry(now))
+    );
+  }
+
   // Something new can take from the agent the question that it has.
   private leftWhereWithheld(at: Date, because: LeftBecause): Task {
     const { firstResponder } = this;
