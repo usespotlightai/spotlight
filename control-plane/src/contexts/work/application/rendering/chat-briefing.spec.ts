@@ -262,6 +262,23 @@ describe('ChatBriefing', () => {
     expect(followed).not.toContain('## Reading a trace');
   });
 
+  it('says that a thread is apart from the main conversation where a person started it by itself', () => {
+    const thread = Chat.startThreadInTeam({
+      agent: AgentId.of('juno'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      startedBy: LEON,
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.fromInput('What is still open?'),
+      lines: [],
+      now: NOW,
+      newId: () => 'chat_1',
+    });
+
+    expect(brief(thread)).toContain('apart from your main conversation');
+    expect(brief(started())).not.toContain('apart from your main conversation');
+  });
+
   it('briefs a fresh chat with what the team has learned', () => {
     const briefing = brief(started(), [
       {

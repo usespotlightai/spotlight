@@ -749,7 +749,11 @@ describe('the chats of an agent', () => {
         }),
       );
 
-      expect((await chats.find(thread.id))?.scope).toEqual(thread.scope);
+      const kept = present(await chats.find(thread.id));
+
+      expect(loaded.awaitsTitle).toBe(true);
+      expect(kept.awaitsTitle).toBe(false);
+      expect(kept.scope).toEqual(thread.scope);
     }
 
     const listed = await reader.threadsOf(TEAM, agent, BEA, {

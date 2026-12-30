@@ -1,2 +1,3 @@
 ALTER TABLE "chat" ADD COLUMN "started_in_team" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "chat" ADD COLUMN "awaits_title" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "chat" ADD CONSTRAINT "chat_only_a_thread_of_its_own_starts_in_the_team" CHECK (not "chat"."started_in_team" or ("chat"."scope" = 'thread' and "chat"."started_from" is null and "chat"."question" is null));

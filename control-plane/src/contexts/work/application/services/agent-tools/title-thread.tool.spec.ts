@@ -7,6 +7,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { TitleThreadTool } from '@work/application/services/agent-tools/title-thread.tool';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatTitled } from '@work/domain/events/chat-titled.event';
+import { ChatVersionConflictError } from '@work/domain/exceptions/chat-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
@@ -34,20 +35,27 @@ const INPUT = {
   newId: () => 'chat_1',
 };
 
-const titling = (started = Chat.startThreadInTeam(INPUT)) => {
+const titling = (started = Chat.startThreadInTeam(INPUT), conflicts = 0) => {
   let chat = started;
+  let saves = 0;
   chat.pullEvents();
   const tool = new TitleThreadTool(
     partial<ChatRepository>({
       find: async () => chat,
       save: async (saved) => {
+        saves += 1;
+
+        if (saves <= conflicts) {
+          throw new ChatVersionConflictError(saved.id.value);
+        }
+
         chat = saved;
       },
     }),
     { inTransaction: (work) => work() },
   );
 
-  return { tool, chat: () => chat };
+  return { tool, chat: () => chat, saves: () => saves };
 };
 
 describe('TitleThreadTool', () => {
@@ -72,6 +80,24 @@ describe('TitleThreadTool', () => {
     await expect(tool.call(CONTEXT, { title: 'Other' })).rejects.toThrow(
       'has its title already',
     );
+    expect(chat().title.value).toBe('Slow deploys');
+  });
+
+  it('works once, also with the words of the first message', async () => {
+    const { tool, chat } = titling();
+
+    await tool.call(CONTEXT, { title: INPUT.body.value });
+
+    expect(chat().awaitsTitle).toBe(false);
+    expect((await tool.offerFor(CONTEXT)).offered).toBe(false);
+  });
+
+  it('gives the title when somebody wrote in the thread meanwhile', async () => {
+    const { tool, chat, saves } = titling(undefined, 1);
+
+    await tool.call(CONTEXT, { title: 'Slow deploys' });
+
+    expect(saves()).toBe(2);
     expect(chat().title.value).toBe('Slow deploys');
   });
 

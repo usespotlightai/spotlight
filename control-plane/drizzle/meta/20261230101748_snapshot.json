@@ -1,5 +1,5 @@
 {
-  "id": "a7ba8349-9fd6-4d14-a6d1-2c7332102b3d",
+  "id": "bd0beae9-824a-48aa-9b8f-831a44bbe13e",
   "prevId": "1e29c1c3-c2d3-4687-a653-3f1677bdffa9",
   "version": "7",
   "dialect": "postgresql",
@@ -25280,6 +25280,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "awaits_title": {
+          "name": "awaits_title",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "harness": {
           "name": "harness",

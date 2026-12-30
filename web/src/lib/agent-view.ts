@@ -68,6 +68,16 @@ export const panelSearch = ({
 /** How the address names a thread that is about no message, before it starts. */
 export const NEW_THREAD = 'new';
 
+/** Under which the history entry of a thread names it when it has just started. */
+export const STARTED_THREAD = 'startedThread';
+
+/** Whether the viewer has just started the thread, and so goes on writing there. */
+export const justStarted = (state: unknown, id: string): boolean =>
+  typeof state === 'object' &&
+  state !== null &&
+  STARTED_THREAD in state &&
+  state[STARTED_THREAD] === id;
+
 const FROM = 'from-';
 
 /** How the address names the thread of a message that nobody replied to yet. */

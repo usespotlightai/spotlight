@@ -241,12 +241,22 @@ export const NewThread: Story = {
         within(thread).getByRole('heading', { name: 'Why are deploys slow?' }),
       ).toBeVisible(),
     );
+    await waitFor(() =>
+      expect(
+        within(thread).getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toHaveFocus(),
+    );
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Back to Juno' }),
     );
-    await expect(
-      await canvas.findByRole('link', { name: /^Why are deploys slow/ }),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('link', { name: /^Why are deploys slow/ }),
+      ).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(canvas.getByRole('link', { name: 'New thread' })).toHaveFocus(),
+    );
   },
 };
 

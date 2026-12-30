@@ -163,6 +163,8 @@ export class Chat extends EventRecorder {
     readonly lastRunEndedAt: Date | null,
     // Its agent was to wake up here while it was paused, or near or at its ceiling. The main chat needs no such mark.
     readonly missedWakeUp: boolean,
+    // Whether its first message still names it, so that the agent gives it a title.
+    readonly awaitsTitle: boolean,
     readonly version: number,
   ) {
     super();
@@ -271,6 +273,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       false,
+      scope.startedInTeam,
       0,
     );
 
@@ -358,6 +361,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       false,
+      false,
       0,
     );
   }
@@ -422,6 +426,7 @@ export class Chat extends EventRecorder {
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
     missedWakeUp?: boolean;
+    awaitsTitle?: boolean;
     version: number;
   }): Chat {
     const scope = input.scope ?? ChatScope.private();
@@ -477,6 +482,7 @@ export class Chat extends EventRecorder {
       input.sessionSize ?? null,
       input.lastRunEndedAt ?? null,
       input.missedWakeUp ?? false,
+      input.awaitsTitle ?? false,
       input.version,
     );
   }
@@ -1497,17 +1503,6 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Whether the thread is still named by its first message, so that the agent gives it a title.
-  get awaitsTitle(): boolean {
-    const opening = firstOf(this.messages);
-
-    return (
-      this.scope.startedInTeam &&
-      opening !== undefined &&
-      this.title.equals(ChatTitle.openedWith(opening.body.words))
-    );
-  }
-
   titled(title: ChatTitle): Chat {
     if (!this.awaitsTitle) {
       throw new InvalidChatTransitionError(
@@ -1515,11 +1510,7 @@ export class Chat extends EventRecorder {
       );
     }
 
-    if (title.equals(this.title)) {
-      return this;
-    }
-
-    const titled = this.with({ title });
+    const titled = this.with({ title, awaitsTitle: false });
     titled.record(new ChatTitled(this.id, this.workspaceId, this.reader));
 
     return titled;
@@ -2359,6 +2350,7 @@ export class Chat extends EventRecorder {
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
     missedWakeUp?: boolean;
+    awaitsTitle?: boolean;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -2400,6 +2392,7 @@ export class Chat extends EventRecorder {
         ? part.lastRunEndedAt
         : this.lastRunEndedAt,
       part.missedWakeUp ?? this.missedWakeUp,
+      part.awaitsTitle ?? this.awaitsTitle,
       this.version,
     );
 

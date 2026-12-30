@@ -125,6 +125,8 @@ export const chat = pgTable(
     // Whether a person of the team started the thread by itself.
     startedInTeam: boolean('started_in_team').notNull().default(false),
     title: text('title').notNull(),
+    // Whether its first message still names it.
+    awaitsTitle: boolean('awaits_title').notNull().default(false),
     harness: text('harness'),
     model: text('model'),
     effort: text('effort'),

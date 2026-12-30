@@ -11,6 +11,7 @@ import {
   type AgentToolInputs,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
+import { rereadingChatOnConflict } from '@work/application/services/rereading-chat-on-conflict';
 import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -52,7 +53,7 @@ export class TitleThreadTool extends AgentTool {
     return Promise.resolve(
       [
         '## Give this conversation a title',
-        'Your team finds this conversation by its title, and it has none of its own yet. Before you do anything else, give it one in two to six words, in the language of the person. Do not tell them about it.',
+        'Your team finds this conversation by its title, and it has none of its own yet. Before you do anything else, give it one in two to six words, in the language that their first message is written in. Do not tell them about it.',
         '```\nspotlight tools call title-thread --title "…"\n```',
       ].join('\n\n'),
     );
@@ -64,15 +65,17 @@ export class TitleThreadTool extends AgentTool {
   ): Promise<JsonValue> {
     const title = ChatTitle.of(this.required(inputs, 'title'));
 
-    await this.transaction.inTransaction(async () => {
-      const chat = await this.chats.find(ChatId.of(context.chatId));
+    await rereadingChatOnConflict(() =>
+      this.transaction.inTransaction(async () => {
+        const chat = await this.chats.find(ChatId.of(context.chatId));
 
-      if (!chat) {
-        throw new UnknownChatError(context.chatId);
-      }
+        if (!chat) {
+          throw new UnknownChatError(context.chatId);
+        }
 
-      await this.chats.save(chat.titled(title));
-    });
+        await this.chats.save(chat.titled(title));
+      }),
+    );
 
     return { title: title.value };
   }

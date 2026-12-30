@@ -209,6 +209,7 @@ const CHAT_KINDS = [
   'chat.marked-read',
   'chat.reopened',
   'chat.resolved',
+  'chat.titled',
   'chat.messages-acknowledged',
   'chat.proposal-acceptance-failed',
   'chat.proposal-became-task',

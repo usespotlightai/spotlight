@@ -122,12 +122,12 @@ describe('Work change notices', () => {
     ]);
   });
 
-  it('tells the workspace about every kind of task event', () => {
+  it('tells about every kind of task and chat event', () => {
     const events = join(__dirname, '../../domain/events');
     const kinds = readdirSync(events).flatMap((file) =>
       Array.from(
         readFileSync(join(events, file), 'utf8').matchAll(
-          /readonly kind = '(task\.[a-z-]+)'/g,
+          /readonly kind = '((?:task|chat)\.[a-z-]+)'/g,
         ),
         (found) => found[1],
       ),
@@ -135,6 +135,9 @@ describe('Work change notices', () => {
     const told = new Set(WORK_CHANGE_NOTICES.flatMap((each) => each.kinds));
 
     expect(kinds.length).toBeGreaterThan(20);
-    expect(kinds.filter((kind) => !told.has(kind))).toEqual([]);
+    // It changes nothing that anybody sees.
+    expect(kinds.filter((kind) => !told.has(kind))).toEqual([
+      'chat.wake-up-missed',
+    ]);
   });
 });

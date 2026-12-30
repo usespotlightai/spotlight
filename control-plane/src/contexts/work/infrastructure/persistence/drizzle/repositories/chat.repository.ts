@@ -316,6 +316,7 @@ const toChat = (
         : SessionSize.of(row.sessionTokens, row.sessionWindow),
     lastRunEndedAt: row.lastRunEndedAt,
     missedWakeUp: row.missedWakeUp,
+    awaitsTitle: row.awaitsTitle,
     version: row.version,
   });
 
@@ -364,6 +365,7 @@ export class DrizzleChatRepository implements ChatRepository {
       currentRunPurpose: added.purpose,
       renewingFor: added.renewingFor,
       missedWakeUp: added.missedWakeUp,
+      awaitsTitle: added.awaitsTitle,
       sessionId: added.session?.value ?? null,
       workingCopyReleasedAt: added.workingCopyRelease.releasedAt,
       runnerId: added.claimedBy?.value ?? null,
@@ -434,6 +436,7 @@ export class DrizzleChatRepository implements ChatRepository {
         sessionWindow: saved.sessionSize?.window ?? null,
         lastRunEndedAt: saved.lastRunEndedAt,
         missedWakeUp: saved.missedWakeUp,
+        awaitsTitle: saved.awaitsTitle,
         sessionId: saved.session?.value ?? null,
         workingCopyReleasedAt: saved.workingCopyRelease.releasedAt,
         runnerId: saved.claimedBy?.value ?? null,

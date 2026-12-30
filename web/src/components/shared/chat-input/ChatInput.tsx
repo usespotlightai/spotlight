@@ -56,6 +56,7 @@ type ChatInputProps = Sending & {
   shared?: SharedDraft | null;
   draft?: DraftHandle;
   focusOnReply?: boolean;
+  focusOnOpen?: boolean;
   /** Opened by a button beside another input: takes the keyboard at once and
    * leaves files dropped on the page to the other input. */
   inline?: boolean;
@@ -83,6 +84,7 @@ export function ChatInput({
   shared = null,
   draft,
   focusOnReply = false,
+  focusOnOpen = false,
   inline = false,
   mentions,
 }: ChatInputProps) {
@@ -164,7 +166,7 @@ export function ChatInput({
                 disabled={disabled}
                 onEnter={send}
                 blank={message.blank}
-                focusOnOpen={inline}
+                focusOnOpen={inline || focusOnOpen}
                 mentions={mentions}
                 onWritten={message.setWritten}
               />

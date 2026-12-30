@@ -57,7 +57,7 @@ export class SearchConversationTool extends AgentTool {
 
   protected override briefed(): Promise<string> {
     return Promise.resolve(
-      '## Older messages\n\nThis conversation can be longer than what you see, and a thread shows only the message it started from. Before you say that you do not know something, or ask a person again, look for it with `spotlight tools call search-conversation --words "…"`. Try other words when you find nothing.',
+      '## Older messages\n\nThis conversation can be longer than what you see, and a thread shows nothing of your main conversation but the message it started from, if any. Before you say that you do not know something, or ask a person again, look for it with `spotlight tools call search-conversation --words "…"`. Try other words when you find nothing.',
     );
   }
 

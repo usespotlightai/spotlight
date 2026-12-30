@@ -1,3 +1,5 @@
+import { type Location, useLocation } from 'react-router';
+
 import { AgentComposer } from '@/components/features/agents/AgentComposer';
 import { AgentConversation } from '@/components/features/agents/AgentConversation';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
@@ -6,7 +8,7 @@ import { OpenAgentChat } from '@/components/features/agents/OpenAgentChat';
 import { useOpenChat, type OpenChat } from '@/hooks/api/useOpenChat';
 import { useReplyInThread } from '@/hooks/api/useReplyInThread';
 import { agentEntriesOf } from '@/lib/agent-entries';
-import { startOfThread } from '@/lib/agent-view';
+import { justStarted, startOfThread } from '@/lib/agent-view';
 import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
 import type { Chat } from '@/lib/chat';
 import { t } from '@/lib/i18n';
@@ -37,6 +39,7 @@ export function AgentThreadPane({
   backTo,
   onLeave,
 }: AgentThreadPaneProps) {
+  const location: Location<unknown> = useLocation();
   const position = startOfThread(id);
   const thread = threads.find((each) =>
     position === null ? each.id === id : each.startedFrom === position,
@@ -88,6 +91,7 @@ export function AgentThreadPane({
           draftKey={`agent-thread:${agent.id}:${from ?? id}`}
           label={t('agents.threadPane.label')}
           placeholder={t('agents.threadPane.placeholder')}
+          focusOnOpen={justStarted(location.state, id)}
           starting={reply.isPending}
           onStart={({ body, attachments }, restore) => {
             if (position !== null) {

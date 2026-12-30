@@ -4,6 +4,7 @@ import { AgentComposer } from '@/components/features/agents/AgentComposer';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { THREAD_GUTTER } from '@/components/shared/thread-column';
 import { useStartThread } from '@/hooks/api/useStartThread';
+import { STARTED_THREAD } from '@/lib/agent-view';
 import { t } from '@/lib/i18n';
 import type { TeamAgent } from '@/lib/team-agent';
 import { cn } from '@/lib/utils';
@@ -44,7 +45,7 @@ export function AgentNewThread({
           <p className="text-muted-foreground text-sm">
             {t('agents.newThread.description')}
           </p>
-          <div data-first-focus className="-mx-3">
+          <div className="-mx-3">
             <AgentComposer
               slug={slug}
               teamId={teamId}
@@ -53,6 +54,7 @@ export function AgentNewThread({
               placeholder={t('agents.newThread.messagePlaceholder', {
                 name: agent.name,
               })}
+              focusOnOpen
               starting={starting.isPending}
               onStart={({ body, attachments }, restore) =>
                 starting.mutate(
@@ -65,7 +67,10 @@ export function AgentNewThread({
                           next.set('thread', thread.id);
                           return next;
                         },
-                        { replace: true },
+                        {
+                          replace: true,
+                          state: { [STARTED_THREAD]: thread.id },
+                        },
                       );
                     },
                     onError: restore,
