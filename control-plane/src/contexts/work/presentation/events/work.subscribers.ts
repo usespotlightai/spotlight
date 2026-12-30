@@ -140,6 +140,7 @@ import type { DiscardArtifactFiles } from '@work/application/events/handlers/dis
 import type { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import type { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import type { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
+import type { FollowGoals } from '@work/application/events/handlers/follow-goals.handler';
 import type { KeepAgentWords } from '@work/application/events/handlers/keep-agent-words.handler';
 import type { LetGoArtifacts } from '@work/application/events/handlers/let-go-artifacts.handler';
 import type { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
@@ -193,6 +194,7 @@ import type { ChatStarted } from '@work/domain/events/chat-started.event';
 import type { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
+import type { GoalChanged } from '@work/domain/events/goal-changed.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
 import type { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
@@ -331,6 +333,7 @@ export const workSubscribers = (reactions: {
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
   artifacts: LetGoArtifacts;
+  goals: FollowGoals;
   artifactFiles: DiscardArtifactFiles;
   taskInboxRequests: DeleteTaskInboxRequests;
   deletedTaskProposals: DeleteTaskProposals;
@@ -398,6 +401,7 @@ export const workSubscribers = (reactions: {
     async (event) => {
       await reactions.agentChats.letGo(AgentId.of(event.agentId));
       await reactions.artifacts.ofAgent(AgentId.of(event.agentId));
+      await reactions.goals.ofAgent(AgentId.of(event.agentId));
     },
     { callsOut: true },
   ),
@@ -635,6 +639,7 @@ export const workSubscribers = (reactions: {
     async (event) => {
       await reactions.deletingChats.deleteForTeam(TeamId.of(event.teamId));
       await reactions.artifacts.ofTeam(TeamId.of(event.teamId));
+      await reactions.goals.ofTeam(TeamId.of(event.teamId));
     },
     { callsOut: true },
   ),
@@ -730,6 +735,21 @@ export const workSubscribers = (reactions: {
     ['task.ending-reported'],
     (event) => reactions.channel.onTaskEnding(event),
     { callsOut: true },
+  ),
+  subscribing<GoalChanged>(
+    'work.show-goal-in-inbox',
+    ['goal.changed'],
+    (event) => reactions.agentInbox.goalChanged(event),
+  ),
+  subscribing<GoalChanged>(
+    'work.tell-agent-of-goal-decision',
+    ['goal.changed'],
+    (event) => reactions.goals.onChanged(event),
+  ),
+  subscribing<TaskEndingReported>(
+    'work.tell-agent-of-deleted-goal-task',
+    ['task.ending-reported'],
+    (event) => reactions.goals.onTaskEnded(event),
   ),
   subscribing<TaskOpened>(
     'work.complete-accepted-proposal',

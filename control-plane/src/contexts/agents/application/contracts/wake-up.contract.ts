@@ -18,6 +18,8 @@ export type WakeUpPlaceView =
 
 export type WakeUpCauseKind =
   | 'task-tagged'
+  // A person decided on a goal of the agent.
+  | 'goal-decided'
   | 'task-asked'
   | 'task-ended'
   // A task that the agent does not follow. It only looks what the task leaves behind.

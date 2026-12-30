@@ -124,7 +124,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'lines', 'runs'],
   },
   work: {
-    owns: 'Tasks, their dispatch to stations, chats, artifacts, inbox requests and notices.',
+    owns: 'Tasks, their dispatch to stations, chats, goals, artifacts, inbox requests and notices.',
     upstream: ['catalog', 'github', 'runners', 'lines', 'runs', 'agents'],
   },
   configuration: {
@@ -335,6 +335,23 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['work'],
     names: ['Notebook', 'NotebookRevision'],
+    rederivedIn: [],
+  },
+  goal: {
+    question: 'What does an agent answer for, and what may it start for that?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/aggregates/goal.aggregate.ts',
+      symbol: 'Goal',
+    },
+    publishedAs: [
+      {
+        kind: 'http',
+        at: 'contexts/work/presentation/http/controllers/goal.controller.ts',
+      },
+    ],
+    consumers: [],
+    names: ['Goal', 'GoalTerms'],
     rederivedIn: [],
   },
   artifact: {

@@ -9,6 +9,7 @@ import { taskKeys } from '@/hooks/api/taskQueries';
 import { agentNoteKeys } from '@/hooks/api/useAgentNotes';
 import { artifactKeys } from '@/hooks/api/useArtifacts';
 import { chatKeys } from '@/hooks/api/useChats';
+import { goalKeys } from '@/hooks/api/useGoals';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { taskMoveKeys } from '@/hooks/api/useTaskMoves';
@@ -56,6 +57,7 @@ const LIVE_POLLED: readonly QueryKey[] = [
   inboxKeys.all,
   teamRunKeys.all,
   artifactKeys.all,
+  goalKeys.all,
   agentKeys.all,
 ];
 
@@ -77,6 +79,7 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
         taskKeys.all,
         inboxKeys.all,
         teamRunKeys.all,
+        goalKeys.all,
         agentKeys.presences,
         ...(taskId
           ? [
@@ -106,6 +109,8 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
       return [taskServerKeys.all];
     case 'artifact':
       return [artifactKeys.all];
+    case 'goal':
+      return [goalKeys.all];
     case 'agent':
       return [agentKeys.all];
     case 'workspaces':

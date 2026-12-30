@@ -3,6 +3,7 @@ import { AgentNotebook } from '@/components/features/agents/AgentNotebook';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThreadPane } from '@/components/features/agents/AgentThreadPane';
 import { ArtifactPane } from '@/components/features/agents/ArtifactPane';
+import { GoalPane } from '@/components/features/agents/GoalPane';
 import type { OpenChat } from '@/hooks/api/useOpenChat';
 import type { AgentView } from '@/lib/agent-view';
 import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
@@ -80,6 +81,18 @@ export function AgentPanelView({
           teamId={teamId}
           artifactId={view.id}
           known={artifacts.find((each) => each.id === view.id)}
+          backTo={backTo}
+          onLeave={onLeave}
+        />
+      );
+    case 'goal':
+      return (
+        <GoalPane
+          key={view.id}
+          slug={slug}
+          teamId={teamId}
+          agent={agent}
+          goalId={view.id}
           backTo={backTo}
           onLeave={onLeave}
         />

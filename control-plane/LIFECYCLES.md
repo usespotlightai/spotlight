@@ -587,6 +587,22 @@ stateDiagram-v2
   refused --> [*]
 ```
 
+## work: goal
+
+`GOAL_LIFECYCLE` in `src/contexts/work/domain/lifecycles/goal.lifecycle.ts`. Terminal: `dismissed`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> proposed
+  proposed --> active: approve
+  proposed --> dismissed: dismiss
+  active --> achieved: achieve
+  active --> stopped: stop
+  achieved --> active: reopen
+  stopped --> active: reopen
+  dismissed --> [*]
+```
+
 ## work: hold
 
 `HOLD_LIFECYCLE` in `src/contexts/work/domain/lifecycles/hold.lifecycle.ts`. Terminal: `ended`.

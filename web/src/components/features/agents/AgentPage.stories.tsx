@@ -8,6 +8,7 @@ import {
   withQueuedAgent,
 } from '@/mocks/world/agent-pages';
 import { withAgents } from '@/mocks/world/agents';
+import { PROPOSED, RATE_LIMITS, withGoal } from '@/mocks/world/goals';
 import { choice, pageStory, type PageArgs } from '@/stories/application';
 
 const AGENTS = '/w/acme/team/team_platform/agents';
@@ -22,6 +23,7 @@ const WHERE = {
   'juno?thread=chat_juno_thread': 'Thread',
   'juno/chats/chat_juno_thread': 'Thread, by its old address',
   'juno?notebook': 'Notebook',
+  'juno?goal=goal_rate_limits': 'Goal',
   gone: 'Deleted agent',
 };
 
@@ -159,6 +161,29 @@ export const ArtifactOpen: Story = {
         .getByRole('complementary', { name: 'Flaky tests this month' })
         .getBoundingClientRect().width,
     ).toBe(width);
+  },
+};
+
+export const GoalProposed: Story = {
+  beforeEach: () => withGoal(PROPOSED),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Approve goal' }),
+    );
+    const about = within(
+      canvas.getByRole('complementary', { name: 'About Juno' }),
+    );
+    await expect(await about.findByText('In progress')).toBeVisible();
+  },
+};
+
+export const GoalOpen: Story = {
+  args: { where: 'juno?goal=goal_rate_limits' },
+  beforeEach: () => withGoal(RATE_LIMITS),
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByText('$41.20 of $200')).toBeVisible(),
+    );
   },
 };
 

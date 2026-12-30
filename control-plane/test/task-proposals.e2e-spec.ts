@@ -94,6 +94,7 @@ const acceptances = (): CreateTaskFromProposal =>
       { runIdFor: async () => RunId.of(randomUUID()) },
       context,
       new FilesLoader(noFiles),
+      { noteTask: async () => undefined },
     ),
     new AttachmentCopies(noFiles),
     { generate: () => randomUUID() },

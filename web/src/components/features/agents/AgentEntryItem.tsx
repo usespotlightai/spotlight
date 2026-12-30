@@ -5,6 +5,7 @@ import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentTaskCard } from '@/components/features/agents/AgentTaskCard';
 import { ArtifactCard } from '@/components/features/agents/ArtifactCard';
 import { PersonEntry } from '@/components/features/agents/PersonEntry';
+import { RunGoals } from '@/components/features/agents/RunGoals';
 import { MessageHeader } from '@/components/shared/MessageHeader';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
@@ -141,6 +142,15 @@ export function AgentEntryItem({
           )
         );
       })}
+
+      {entry.endsRun && entry.runId !== null && chat.scope !== 'private' && (
+        <RunGoals
+          teamId={teamId}
+          runId={entry.runId}
+          name={agent.name}
+          threadId={threadId}
+        />
+      )}
 
       {children}
     </article>

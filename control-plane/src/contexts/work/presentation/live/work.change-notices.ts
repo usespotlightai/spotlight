@@ -6,6 +6,7 @@ import {
 } from '@platform/live/change-notices';
 import {
   ARTIFACT_TOPIC,
+  GOAL_TOPIC,
   CHAT_TOPIC,
   INBOX_TOPIC,
   RUN_TOPIC,
@@ -35,6 +36,7 @@ import type { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
+import type { GoalChanged } from '@work/domain/events/goal-changed.event';
 import type { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import type { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
@@ -313,6 +315,11 @@ export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
         ? changedFor(event.reader.value, ARTIFACT_TOPIC, ids)
         : changedIn(event.workspaceId.value, ARTIFACT_TOPIC, ids);
     },
+  ),
+  noticing<GoalChanged>('work.goal-changed', ['goal.changed'], (event) =>
+    changedIn(event.workspaceId.value, GOAL_TOPIC, {
+      goalId: event.goalId.value,
+    }),
   ),
   noticing<ArtifactShared>(
     'work.artifact-shared',

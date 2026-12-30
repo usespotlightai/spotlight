@@ -165,6 +165,8 @@ export const task = pgTable(
       .default(sql`'{}'::text[]`),
     followerAgentId: text('follower_agent_id'),
     followerAgentName: text('follower_agent_name'),
+    // The goal that its agent started it for.
+    goalId: text('goal_id'),
     // The agent started it, and nobody asked for it.
     agentOnItsOwn: boolean('agent_on_its_own').notNull().default(false),
     // Set while its agent gets the open question before people do.
@@ -217,6 +219,9 @@ export const task = pgTable(
     index('task_follower_agent_idx')
       .on(table.followerAgentId, table.createdAt)
       .where(sql`${table.followerAgentId} is not null`),
+    index('task_goal_idx')
+      .on(table.goalId, table.createdAt)
+      .where(sql`${table.goalId} is not null`),
     index('task_station_idx').on(table.stationId, table.rank),
     index('task_origin_station_idx').on(table.originStationId),
     index('task_workspace_idx').on(table.workspaceId),
