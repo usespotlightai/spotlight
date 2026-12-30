@@ -16,7 +16,8 @@ import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
-import { type Team, teamPath, teamSectionPath } from '@/lib/team';
+import { type Team, teamPath } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 import { isTrail } from '@/lib/trail';
 import { workspacePath } from '@/lib/workspace';
 
@@ -324,7 +325,7 @@ export const newTabPath = (
 
   return team.agents?.length === 0
     ? teamPath(slug, team.id)
-    : teamSectionPath(slug, team.id, 'agent');
+    : firstAgentPath(slug, team.id);
 };
 
 export const tabPathOf = (

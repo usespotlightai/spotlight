@@ -98,10 +98,7 @@ export const commandMatch = (
     : 0;
 };
 
-// A search finds each chat by its title.
-const NAVIGATED_SECTIONS = keysOf(TEAM_SECTIONS).filter(
-  (section) => section !== 'agent',
-);
+const NAVIGATED_SECTIONS = keysOf(TEAM_SECTIONS);
 
 export const navigationTargets = (
   slug: string,

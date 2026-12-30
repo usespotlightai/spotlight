@@ -1,7 +1,6 @@
 import type {
   ChatMessageResponseDto,
   ChatResponseDto,
-  ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
   ProposalResponseDto,
@@ -12,11 +11,9 @@ import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
 import { stretchesOf } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
 import { fieldOf, isRecord } from '@/lib/record';
-import { teamSectionPath } from '@/lib/team';
+import { firstAgentPath } from '@/lib/team-agent';
 
 export type Chat = ChatResponseDto;
-
-export type ChatSummary = ChatSummaryResponseDto;
 
 export type ChatMessage = ChatMessageResponseDto;
 
@@ -201,7 +198,7 @@ export const chatPath = (
   slug: string,
   teamId: string,
   chatId: string,
-): string => `${teamSectionPath(slug, teamId, 'agent')}/${chatId}`;
+): string => `${firstAgentPath(slug, teamId)}/${chatId}`;
 
 const QUEUED_AFTER_MESSAGE_MS = 1_000;
 

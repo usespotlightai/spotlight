@@ -36,12 +36,11 @@ export const workspacePages = (): string[] => [
 ];
 
 export const agentPages = (): string[] =>
-  everyTeam((teamId) => [
-    `${teamPath(teamId)}/agent`,
-    ...(teamChats()[teamId] ?? []).map(
+  everyTeam((teamId) =>
+    (teamChats()[teamId] ?? []).map(
       ({ chat }) => `${teamPath(teamId)}/agent/${chat.id}`,
     ),
-  ]);
+  );
 
 export const linePages = (): string[] =>
   everyTeam((teamId) =>

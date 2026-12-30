@@ -24,12 +24,12 @@ import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { useTabTitle } from '@/lib/tab-title';
-import { teamSectionPath } from '@/lib/team';
+import { teamPath } from '@/lib/team';
 import { TrailContext, useTrail } from '@/lib/trail';
 
 type ChatNotLoadedProps = {
   error: unknown;
-  chatsAt: string;
+  teamAt: string;
   trail: readonly BreadcrumbSegment[];
   retrying: boolean;
   onRetry: () => void;
@@ -37,18 +37,14 @@ type ChatNotLoadedProps = {
 
 function ChatNotLoaded({
   error,
-  chatsAt,
+  teamAt,
   trail,
   retrying,
   onRetry,
 }: ChatNotLoadedProps) {
   if (notFound(error)) {
     return (
-      <NotFound
-        title={t('pages.agentChat.notFoundTitle')}
-        to={chatsAt}
-        action={t('pages.agentChat.openChats')}
-      >
+      <NotFound title={t('pages.agentChat.notFoundTitle')} to={teamAt}>
         {t('pages.agentChat.notFoundDescription')}
       </NotFound>
     );
@@ -100,7 +96,7 @@ export function AgentChat() {
     return (
       <ChatNotLoaded
         error={thread.error}
-        chatsAt={teamSectionPath(slug, teamId, 'agent')}
+        teamAt={teamPath(slug, teamId)}
         trail={trail}
         retrying={thread.isFetching}
         onRetry={() => void thread.refetch()}

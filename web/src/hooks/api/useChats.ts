@@ -1,8 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import type { SharedQuery } from '@/hooks/api/sharedQuery';
-import type { PagedList } from '@/hooks/api/usePagedList';
-import { useSyncedList } from '@/hooks/api/useSyncedList';
 import {
   type ChatSummaryResponseDto,
   listChats,
@@ -20,7 +18,6 @@ export const chatKeys = {
   each: ['chat'] as const,
   forTeam: (teamId?: string) => ['chats', teamId ?? null] as const,
   one: (chatId?: string) => ['chat', chatId ?? null] as const,
-  any: (teamId: string) => ['chats', teamId, 'any'] as const,
   searched: (teamId: string, search: string) =>
     ['chats', teamId, 'search', search] as const,
   withAgent: (teamId: string, agentId: string) =>
@@ -51,8 +48,6 @@ export const searchedChatsQuery = (
       return data.items;
     },
   });
-
-const POLL_MS = 10_000;
 
 const chatList = (teamId: string): SyncedList<ChatSummaryResponseDto> => ({
   recordsKey: syncedListKeys.one('chats', teamId),
@@ -87,14 +82,3 @@ export const chatsQuery = (
     queryFn: ({ client, signal }) =>
       readSynced(client, chatList(teamId), signal),
   });
-
-export function useChats(
-  teamId: string | undefined,
-): PagedList<ChatSummaryResponseDto> {
-  return useSyncedList({
-    queryKey: chatKeys.forTeam(teamId),
-    enabled: Boolean(teamId),
-    pollMs: POLL_MS,
-    list: chatList(teamId ?? ''),
-  });
-}

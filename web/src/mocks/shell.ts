@@ -23,7 +23,7 @@ const SHELL_READS: readonly ShellRead[] = [
   {
     paths: ['/workspaces/:slug/agents', '/workspaces/:slug/agents/presence'],
     key: (key) => key[0] === 'agents',
-    ownedBy: /\/agents$/,
+    ownedBy: /\/agents?$/,
   },
   {
     paths: ['/teams/:teamId/lines'],
