@@ -16,6 +16,18 @@ const onboardingState = {
   refetch,
 };
 
+vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
+  useCustomSettingsPages: () => ({
+    data: [],
+    isPending: false,
+    errorUpdateCount: 0,
+  }),
+}));
+
+vi.mock('@/hooks/usePlatformPool', () => ({
+  usePlatformPool: () => null,
+}));
+
 vi.mock('@/hooks/api/useOnboarding', () => ({
   useOnboarding: () => onboardingState,
 }));
@@ -53,6 +65,22 @@ vi.mock('@/hooks/api/useConnectGitHubInstallation', () => ({
     isPending: false,
   }),
 }));
+
+const role = vi.fn<() => string>(() => 'owner');
+
+vi.mock('@/hooks/api/useWorkspace', () => ({
+  useWorkspace: () => ({ data: { role: role() } }),
+}));
+
+vi.mock('@/hooks/api/useSetModelKey', () => ({
+  useSetModelKey: () => ({ isPending: false, isError: false }),
+}));
+
+const KEY_STEP = {
+  key: 'model-key',
+  title: 'Add a model key',
+  description: 'Claude Code needs an Anthropic key.',
+};
 
 let agents: TeamAgent[] = [];
 vi.mock('@/hooks/api/useAgents', () => ({ useAgentsOfTeam: () => agents }));
@@ -334,6 +362,30 @@ describe('SetupSteps', () => {
     ).toBeInTheDocument();
   });
 
+  it('takes a model key also after the item is resolved, until there is one', () => {
+    const { steps } = onboarding(['github', 'harness', 'configuration']);
+    onboardingState.data = { steps: [...steps, { ...KEY_STEP, done: false }] };
+    const { unmount } = showing(true);
+
+    expect(screen.getByLabelText('API key').closest('[inert]')).toBeNull();
+    unmount();
+
+    onboardingState.data = { steps: [...steps, { ...KEY_STEP, done: true }] };
+    showing(true);
+
+    expect(screen.getByLabelText('API key').closest('[inert]')).not.toBeNull();
+  });
+
+  it('asks nothing of a member once there is a model key', () => {
+    role.mockReturnValueOnce('member');
+    onboardingState.data = { steps: [{ ...KEY_STEP, done: true }] };
+    showing();
+
+    expect(screen.getByText(KEY_STEP.title)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /model key/ })).toBeNull();
+    expect(screen.queryByText(/Ask an owner/)).toBeNull();
+  });
+
   it('collapses the configuration step once Terraform writes the state', () => {
     onboardingState.data = onboarding(['github', 'harness', 'configuration']);
     showing();
@@ -359,6 +411,21 @@ describe('SetupSteps', () => {
     expect(
       screen.getByRole('link', { name: 'Open chat' }).closest('[inert]'),
     ).not.toBeNull();
+  });
+
+  it('has the team meet its agent after the model key, without waiting for one', () => {
+    agents = [JUNO];
+    const { steps } = onboarding(['harness']);
+    onboardingState.data = { steps: [...steps, { ...KEY_STEP, done: false }] };
+    showing();
+
+    const items = screen.getAllByRole('listitem').map((e) => e.textContent);
+    expect(items.findIndex((text) => text.includes('Meet Juno'))).toBe(
+      items.findIndex((text) => text.includes(KEY_STEP.title)) + 1,
+    );
+    expect(
+      screen.getByRole('link', { name: 'Open chat' }).closest('[inert]'),
+    ).toBeNull();
   });
 
   it('leads to the agent’s chat once a host is connected', () => {

@@ -232,8 +232,10 @@ const reading = (
       causeFound: async (id, cause) => {
         unread.set(id.value, cause);
       },
-      causeUnreadUntil: async (id, at) => {
-        putOff.set(id.value, at);
+      causeUnreadUntil: async (id, found, at) => {
+        if (unread.get(id.value) === found) {
+          putOff.set(id.value, at);
+        }
       },
       causeUnknownUntil: async (id, readsBefore, at) => {
         if ((unknownReads.get(id.value) ?? 0) === readsBefore) {
@@ -245,6 +247,11 @@ const reading = (
         if ((unknownReads.get(id.value) ?? 0) === readsBefore) {
           unknownReads.set(id.value, readsBefore + 1);
           unknown.add(id.value);
+        }
+      },
+      causeNotFound: async (id) => {
+        if (unread.get(id.value) === null) {
+          unread.delete(id.value);
         }
       },
       causeRead: async (ids) => {
@@ -944,6 +951,34 @@ describe('reading the outside cause of a message recorded earlier (R11-P3-18)', 
     expect(groupings).toHaveLength(1);
     expect(asked.count).toBe(0);
   });
+
+  it.each([
+    ['the base did not move', [{ head: 'abc1234', baseMoved: false }]],
+    ['Spotlight may not read the repository', 'refused'],
+  ] as const)(
+    'takes a correction retracted while GitHub was asked out of its pattern on the next pass, though GitHub said that %s',
+    async (_, said) => {
+      const other = conflictOf('corr_2', TaskId.of('task_2'));
+      const { job, unread, savedPatterns } = reading({
+        patterns: [patternOf(conflict, other)],
+        pushes: async () => {
+          unread.set(conflict.id.value, 'retracted');
+          return said;
+        },
+      });
+
+      await job.processDue();
+      expect(savedPatterns).toEqual([]);
+
+      await job.processDue();
+      expect(
+        savedPatterns.flatMap((each) =>
+          each.members.map((member) => member.correctionId),
+        ),
+      ).toEqual([other.id]);
+      expect(unread.size).toBe(0);
+    },
+  );
 
   it('reads an answer to a run that stopped outside its station as one', async () => {
     const answer = messageOf('corr_m2', 'Go ahead.');

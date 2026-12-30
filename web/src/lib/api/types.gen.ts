@@ -32,6 +32,17 @@ export type ErrorReportingResponseDto = {
  */
 export type CustomSettingsPageGroup = 'account' | 'workspace';
 
+export type CustomSettingsPagePlatformPoolDto = {
+  /**
+   * What this deployment calls its platform pool
+   */
+  name: string;
+  /**
+   * One line about the pool
+   */
+  description: string;
+};
+
 export type CustomSettingsPageDto = {
   /**
    * The id of the page in its path, /settings/custom/{id}
@@ -57,6 +68,10 @@ export type CustomSettingsPageDto = {
    * The name of the custom element that the page shows
    */
   element: string;
+  /**
+   * Set on the page that turns the platform pool of a workspace on and off. At most one page has it
+   */
+  platformPool: CustomSettingsPagePlatformPoolDto | null;
 };
 
 export type CustomSettingsPagesResponseDto = {
@@ -2374,6 +2389,13 @@ export type SetSecretValueRequestDto = {
   value: string;
 };
 
+export type SetModelKeyRequestDto = {
+  /**
+   * An Anthropic or OpenAI API key. Spotlight checks it with its provider, encrypts it and never returns it
+   */
+  key: string;
+};
+
 export type HostSandboxRequestDto = {
   /**
    * The sandbox Spotlight named when it assigned the run
@@ -2620,6 +2642,10 @@ export type RunnerFleetResponseDto = {
    * Whether a runner can start work in the workspace: a push pool can provision one, or an online host runs a harness. When false, queued work waits until a host connects
    */
   readyToRun: boolean;
+  /**
+   * Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool
+   */
+  platformPoolOn: boolean;
 };
 
 export type RegisterRunnerRequestDto = {
@@ -6023,7 +6049,7 @@ export type SetupStepResponseDto = {
   /**
    * Which step this is
    */
-  key: 'github' | 'harness' | 'configuration';
+  key: 'github' | 'harness' | 'model-key' | 'configuration';
   title: string;
   description: string;
   done: boolean;
@@ -12826,6 +12852,57 @@ export type CalibrationReadingResponseDto = {
   passRule: CalibrationPassRuleResponseDto | null;
 };
 
+export type StationOracleResponseDto = {
+  /**
+   * The newest replay of the live config handed each run’s answer: the change people accepted, or the note they wrote when they sent it back
+   */
+  replayId: string;
+  candidateId: string;
+  repeats: number;
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused';
+  /**
+   * The replay of the live config it is compared with: the one whose finishing started it
+   */
+  referenceReplayId: string | null;
+  /**
+   * The state of the replay that it is compared with: finished once they can be compared; stopped, ceiling-reached or gone means they never will be
+   */
+  referenceState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | 'gone' | null;
+  /**
+   * Runs it replayed: those the live replay replayed whose original was accepted with a change, or sent back with a note from a person. Others have no answer to hand over
+   */
+  answered: number;
+  /**
+   * The live config’s success on those runs; null until compared
+   */
+  live: number | null;
+  /**
+   * Success on those runs with the answer; null until compared
+   */
+  withAnswer: number | null;
+  /**
+   * The gain the answer brings over the live config: the most a better harness could gain on these runs
+   */
+  gain: GainEstimateResponseDto | null;
+  /**
+   * The answer did clearly better; false means the set leaves no room a better config could show, so a search on it would find little; null until compared, or when fewer than 5 runs had an answer
+   */
+  roomToImprove: boolean | null;
+  startedAt: string;
+  /**
+   * Null while it runs
+   */
+  endedAt: string | null;
+  /**
+   * What it spent so far, or in all once it ended: its runs and judging them. The calibration’s own cost leaves it out
+   */
+  spent: MoneyResponseDto;
+  /**
+   * The most it may spend
+   */
+  ceiling: MoneyResponseDto;
+};
+
 export type JudgeStatusResponseDto = {
   /**
    * Who judges the team's readings; null while judging is held
@@ -12868,6 +12945,10 @@ export type StationCalibrationResponseDto = {
    * A replay of the live config still running that will measure it
    */
   measuringReplayId: string | null;
+  /**
+   * The second replay Spotlight starts once a calibration finishes, of the live config handed each run’s answer: how much room to improve the set leaves. Kept whether or not the station was ever searched; null when none started for the live config
+   */
+  oracle: StationOracleResponseDto | null;
   /**
    * Whether searches wait until replay tracks live, or only report it
    */
@@ -19682,6 +19763,51 @@ export type SetWorkspaceSecretValueResponses = {
 };
 
 export type SetWorkspaceSecretValueResponse = SetWorkspaceSecretValueResponses[keyof SetWorkspaceSecretValueResponses];
+
+export type SetWorkspaceModelKeyData = {
+  body: SetModelKeyRequestDto;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/model-key';
+};
+
+export type SetWorkspaceModelKeyErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * You do not manage secrets, or the secret is not bound to the provider
+   */
+  403: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+  /**
+   * Terraform sets this secret, or it changed meanwhile
+   */
+  409: unknown;
+  /**
+   * This is no key of either provider, or its provider refuses it
+   */
+  422: unknown;
+  /**
+   * The provider did not answer. Nothing is stored
+   */
+  502: unknown;
+};
+
+export type SetWorkspaceModelKeyResponses = {
+  /**
+   * Spotlight stores the key
+   */
+  204: void;
+};
+
+export type SetWorkspaceModelKeyResponse = SetWorkspaceModelKeyResponses[keyof SetWorkspaceModelKeyResponses];
 
 export type DeregisterHostData = {
   body?: never;

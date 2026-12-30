@@ -9023,6 +9023,59 @@
         ]
       }
     },
+    "/workspaces/{slug}/model-key": {
+      "put": {
+        "operationId": "setWorkspaceModelKey",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme-inc",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetModelKeyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Spotlight stores the key"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "You do not manage secrets, or the secret is not bound to the provider"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          },
+          "409": {
+            "description": "Terraform sets this secret, or it changed meanwhile"
+          },
+          "422": {
+            "description": "This is no key of either provider, or its provider refuses it"
+          },
+          "502": {
+            "description": "The provider did not answer. Nothing is stored"
+          }
+        },
+        "summary": "Check an Anthropic or OpenAI API key with its provider, and store it as the workspace secret that the harnesses read",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
     "/hosts/{hostId}": {
       "put": {
         "operationId": "hostHeartbeat",
@@ -33125,6 +33178,25 @@
         ],
         "description": "The sidebar group of the page"
       },
+      "CustomSettingsPagePlatformPoolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Cloud sandboxes",
+            "description": "What this deployment calls its platform pool"
+          },
+          "description": {
+            "type": "string",
+            "example": "No setup needed.",
+            "description": "One line about the pool"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
       "CustomSettingsPageDto": {
         "type": "object",
         "properties": {
@@ -33171,6 +33243,16 @@
             "type": "string",
             "example": "x-handbook-page",
             "description": "The name of the custom element that the page shows"
+          },
+          "platformPool": {
+            "nullable": true,
+            "description": "Set on the page that turns the platform pool of a workspace on and off. At most one page has it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomSettingsPagePlatformPoolDto"
+              }
+            ]
           }
         },
         "required": [
@@ -33179,7 +33261,8 @@
           "group",
           "roles",
           "script",
-          "element"
+          "element",
+          "platformPool"
         ]
       },
       "CustomSettingsPagesResponseDto": {
@@ -38187,6 +38270,20 @@
           "value"
         ]
       },
+      "SetModelKeyRequestDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "sk-ant-api03-…",
+            "description": "An Anthropic or OpenAI API key. Spotlight checks it with its provider, encrypts it and never returns it",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
       "HostSandboxRequestDto": {
         "type": "object",
         "properties": {
@@ -38717,12 +38814,18 @@
             "type": "boolean",
             "example": true,
             "description": "Whether a runner can start work in the workspace: a push pool can provision one, or an online host runs a harness. When false, queued work waits until a host connects"
+          },
+          "platformPoolOn": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool"
           }
         },
         "required": [
           "hosts",
           "runners",
-          "readyToRun"
+          "readyToRun",
+          "platformPoolOn"
         ]
       },
       "RegisterRunnerRequestDto": {
@@ -46696,6 +46799,7 @@
             "enum": [
               "github",
               "harness",
+              "model-key",
               "configuration"
             ],
             "example": "github"
@@ -62399,6 +62503,124 @@
           "passRule"
         ]
       },
+      "StationOracleResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string",
+            "description": "The newest replay of the live config handed each run’s answer: the change people accepted, or the note they wrote when they sent it back"
+          },
+          "candidateId": {
+            "type": "string"
+          },
+          "repeats": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "finished",
+              "stopped",
+              "ceiling-reached",
+              "paused"
+            ]
+          },
+          "referenceReplayId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The replay of the live config it is compared with: the one whose finishing started it"
+          },
+          "referenceState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "queued",
+              "running",
+              "finished",
+              "stopped",
+              "ceiling-reached",
+              "paused",
+              "gone",
+              null
+            ],
+            "description": "The state of the replay that it is compared with: finished once they can be compared; stopped, ceiling-reached or gone means they never will be"
+          },
+          "answered": {
+            "type": "number",
+            "description": "Runs it replayed: those the live replay replayed whose original was accepted with a change, or sent back with a note from a person. Others have no answer to hand over"
+          },
+          "live": {
+            "type": "number",
+            "nullable": true,
+            "description": "The live config’s success on those runs; null until compared"
+          },
+          "withAnswer": {
+            "type": "number",
+            "nullable": true,
+            "description": "Success on those runs with the answer; null until compared"
+          },
+          "gain": {
+            "nullable": true,
+            "description": "The gain the answer brings over the live config: the most a better harness could gain on these runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GainEstimateResponseDto"
+              }
+            ]
+          },
+          "roomToImprove": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The answer did clearly better; false means the set leaves no room a better config could show, so a search on it would find little; null until compared, or when fewer than 5 runs had an answer"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Null while it runs"
+          },
+          "spent": {
+            "description": "What it spent so far, or in all once it ended: its runs and judging them. The calibration’s own cost leaves it out",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "ceiling": {
+            "description": "The most it may spend",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "candidateId",
+          "repeats",
+          "state",
+          "referenceReplayId",
+          "referenceState",
+          "answered",
+          "live",
+          "withAnswer",
+          "gain",
+          "roomToImprove",
+          "startedAt",
+          "endedAt",
+          "spent",
+          "ceiling"
+        ]
+      },
       "JudgeStatusResponseDto": {
         "type": "object",
         "properties": {
@@ -62491,6 +62713,16 @@
             "nullable": true,
             "description": "A replay of the live config still running that will measure it"
           },
+          "oracle": {
+            "nullable": true,
+            "description": "The second replay Spotlight starts once a calibration finishes, of the live config handed each run’s answer: how much room to improve the set leaves. Kept whether or not the station was ever searched; null when none started for the live config",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StationOracleResponseDto"
+              }
+            ]
+          },
           "refuses": {
             "type": "boolean",
             "description": "Whether searches wait until replay tracks live, or only report it"
@@ -62529,6 +62761,7 @@
           "sidesRead",
           "reading",
           "measuringReplayId",
+          "oracle",
           "refuses",
           "minSuccess",
           "maxSentBackSuccess",

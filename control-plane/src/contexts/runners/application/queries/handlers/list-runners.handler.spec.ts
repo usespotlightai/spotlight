@@ -82,6 +82,7 @@ type Fleet = {
   alive?: Runner[];
   lastRanIn?: ReadonlyMap<string, string>;
   readyToRun?: boolean;
+  platformPoolOn?: boolean;
 };
 
 const HOST = '01J8ZQ4Y7N3K5V2W9X6RTBHCDE';
@@ -129,7 +130,9 @@ const listing = (
     },
     {
       readyToRun,
-      hasPlatformRunners: vi.fn(),
+      hasPlatformRunners: async () => input.platformPoolOn ?? false,
+      platformPoolInjectsSecrets: async () => false,
+      platformPoolSelfService: () => false,
       secretsWaitForTheOperator: vi.fn(async () => false),
       hostCapacity: vi.fn(),
     },
@@ -187,6 +190,15 @@ describe('ListRunnersHandler', () => {
     expect(fleet?.readyToRun).toBe(true);
     expect(readyToRun).toHaveBeenCalledWith(MEMBER.workspaceId);
   });
+
+  it.each([true, false])(
+    'says whether the platform pool is on: %s',
+    async (platformPoolOn) => {
+      expect((await handle({ platformPoolOn }))?.platformPoolOn).toBe(
+        platformPoolOn,
+      );
+    },
+  );
 
   it('keeps a host online across a missed heartbeat', async () => {
     const fleet = await handle({
@@ -521,6 +533,7 @@ describe('ListRunnersHandler', () => {
       hosts: [],
       runners: [],
       readyToRun: false,
+      platformPoolOn: false,
     });
   });
 });

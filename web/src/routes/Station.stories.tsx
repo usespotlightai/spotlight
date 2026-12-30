@@ -4,10 +4,16 @@ import { expect, within } from 'storybook/test';
 import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
+import { offerSandboxes } from '@/mocks/world/settings';
+import {
+  ANSWER_REPLAYS,
+  answerReplayAt,
+} from '@/mocks/world/station-calibration';
 import {
   calibrateAt,
   CALIBRATION_PAUSED,
   CALIBRATION_WAITING,
+  CALIBRATION_WAITING_FOR_POOL,
 } from '@/mocks/world/station-running-replays';
 import {
   awaitAcceptedRunsAt,
@@ -25,7 +31,8 @@ type StationArgs = {
   readonly canary: 'none' | keyof typeof CANARIES;
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
-  readonly calibration: 'seeded' | 'waiting' | 'paused';
+  readonly calibration: 'seeded' | 'waiting' | 'paused' | 'sandboxes-off';
+  readonly answer: 'seeded' | keyof typeof ANSWER_REPLAYS;
 };
 
 const KEPT_RUNS = { few: 3, none: 0 } as const;
@@ -47,6 +54,7 @@ const meta = {
       runs: 'seeded',
       replays: 'seeded',
       calibration: 'seeded',
+      answer: 'seeded',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -77,9 +85,15 @@ const meta = {
         seeded: 'As seeded',
         waiting: 'Running, and its judging can’t start',
         paused: 'Paused, and searches wait for it',
+        'sandboxes-off': 'Running, and sandboxes are off',
+      }),
+      answer: choice('Replay with the answer', {
+        seeded: 'As seeded',
+        running: 'Running',
+        finished: 'Finished',
       }),
     },
-    world: ({ canary, runs, replays, calibration, station }) => {
+    world: ({ canary, runs, replays, calibration, answer, station }) => {
       if (replays === 'none') {
         holdReplaysAt(station);
       }
@@ -95,6 +109,13 @@ const meta = {
       if (calibration === 'paused') {
         calibrateAt(station, CALIBRATION_PAUSED);
         pauseCalibrationAt(station);
+      }
+      if (calibration === 'sandboxes-off') {
+        offerSandboxes();
+        calibrateAt(station, CALIBRATION_WAITING_FOR_POOL);
+      }
+      if (answer !== 'seeded') {
+        answerReplayAt(station, ANSWER_REPLAYS[answer]);
       }
       const shown = canaryOf(canary);
       if (shown) {
@@ -185,6 +206,19 @@ export const ActivityCalibrationPaused: Story = {
   },
 };
 
+export const ActivityCalibrationWaitingForSandboxes: Story = {
+  args: { tab: 'activity', calibration: 'sandboxes-off' },
+  play: async ({ canvas, userEvent }) => {
+    const open = within(
+      await canvas.findByRole('list', { name: 'Open at this station' }),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: /^Show all/ }));
+    await expect(
+      await open.findByRole('link', { name: 'Turn on Cloud sandboxes' }),
+    ).toBeVisible();
+  },
+};
+
 export const ActivityNotSearchable: Story = {
   args: { tab: 'activity', station: 'station_triage' },
   play: shows(/Replay results differ from live runs/),
@@ -193,6 +227,29 @@ export const ActivityNotSearchable: Story = {
 export const ActivitySearchesOff: Story = {
   args: { tab: 'activity', station: 'station_spec' },
   play: shows(/Searches are off for this station/),
+};
+
+export const ActivityAnswerRunning: Story = {
+  args: { tab: 'activity', station: 'station_spec', answer: 'running' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Measuring with the answer'),
+    ).toBeVisible();
+    await expect(canvas.getByText(/\$1\.84 of \$21\.00 spent$/)).toBeVisible();
+  },
+};
+
+export const ActivityAnswerFinished: Story = {
+  args: { tab: 'activity', station: 'station_spec', answer: 'finished' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Room to improve: up to +25 pts'),
+    ).toBeVisible();
+    await expect(canvas.getByText(/\$7\.42 of \$21\.00 spent$/)).toBeVisible();
+    await expect(
+      canvas.getByText(/Searches are off for this station/),
+    ).toBeVisible();
+  },
 };
 
 export const ActivityNoJudge: Story = {

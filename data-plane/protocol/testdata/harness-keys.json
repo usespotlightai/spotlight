@@ -1,0 +1,40 @@
+{
+  "bindings": [
+    {
+      "name": "CLAUDE_CODE_OAUTH_TOKEN",
+      "host": "api.anthropic.com",
+      "header": "authorization",
+      "prefix": "Bearer "
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "host": "api.anthropic.com",
+      "header": "x-api-key",
+      "prefix": ""
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "host": "api.openai.com",
+      "header": "authorization",
+      "prefix": "Bearer "
+    },
+    {
+      "name": "CODEX_API_KEY",
+      "host": "api.openai.com",
+      "header": "authorization",
+      "prefix": "Bearer "
+    },
+    {
+      "name": "CURSOR_API_KEY",
+      "host": "api2.cursor.sh",
+      "header": "authorization",
+      "prefix": "Bearer "
+    },
+    {
+      "name": "OPENROUTER_API_KEY",
+      "host": "openrouter.ai",
+      "header": "authorization",
+      "prefix": "Bearer "
+    }
+  ]
+}

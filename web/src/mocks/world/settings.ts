@@ -407,6 +407,7 @@ export type SettingsWorld = {
   terraformApplied: boolean;
   // The pages that the deployment adds to the settings (SPOTLIGHT_CUSTOM_SETTINGS_PAGES). A story adds them.
   customPages: CustomSettingsPageDto[];
+  platformPoolOn: boolean;
 };
 
 const NOBODY: TeamConnections = { mine: [], people: [] };
@@ -429,6 +430,7 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
         settingUp: [],
         terraformApplied: false,
         customPages: [],
+        platformPoolOn: false,
       }
     : {
         gitHubConnected: true,
@@ -443,5 +445,26 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
         settingUp: [],
         terraformApplied: true,
         customPages: [],
+        platformPoolOn: false,
       },
 );
+
+// The deployment has a settings page on which a workspace turns the platform pool on.
+export const offerSandboxes = ({ on = false } = {}): void => {
+  const settings = settingsWorld();
+  settings.platformPoolOn = on;
+  settings.customPages = [
+    {
+      id: 'sandboxes',
+      label: 'Sandboxes',
+      group: 'workspace',
+      roles: ['owner', 'admin'],
+      script: '/sandboxes/element.js',
+      element: 'acme-sandboxes',
+      platformPool: {
+        name: 'Cloud sandboxes',
+        description: 'No setup needed.',
+      },
+    },
+  ];
+};

@@ -1652,6 +1652,59 @@
         ]
       }
     },
+    "/workspaces/{slug}/model-key": {
+      "put": {
+        "operationId": "setWorkspaceModelKey",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme-inc",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetModelKeyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Spotlight stores the key"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "You do not manage secrets, or the secret is not bound to the provider"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          },
+          "409": {
+            "description": "Terraform sets this secret, or it changed meanwhile"
+          },
+          "422": {
+            "description": "This is no key of either provider, or its provider refuses it"
+          },
+          "502": {
+            "description": "The provider did not answer. Nothing is stored"
+          }
+        },
+        "summary": "Check an Anthropic or OpenAI API key with its provider, and store it as the workspace secret that the harnesses read",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
     "/workspaces/{slug}/runners": {
       "get": {
         "operationId": "listRunners",
@@ -9734,6 +9787,25 @@
         ],
         "description": "The sidebar group of the page"
       },
+      "CustomSettingsPagePlatformPoolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Cloud sandboxes",
+            "description": "What this deployment calls its platform pool"
+          },
+          "description": {
+            "type": "string",
+            "example": "No setup needed.",
+            "description": "One line about the pool"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
       "CustomSettingsPageDto": {
         "type": "object",
         "properties": {
@@ -9780,6 +9852,16 @@
             "type": "string",
             "example": "x-handbook-page",
             "description": "The name of the custom element that the page shows"
+          },
+          "platformPool": {
+            "nullable": true,
+            "description": "Set on the page that turns the platform pool of a workspace on and off. At most one page has it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomSettingsPagePlatformPoolDto"
+              }
+            ]
           }
         },
         "required": [
@@ -9788,7 +9870,8 @@
           "group",
           "roles",
           "script",
-          "element"
+          "element",
+          "platformPool"
         ]
       },
       "CustomSettingsPagesResponseDto": {
@@ -11917,6 +12000,20 @@
           "efforts"
         ]
       },
+      "SetModelKeyRequestDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "sk-ant-api03-…",
+            "description": "An Anthropic or OpenAI API key. Spotlight checks it with its provider, encrypts it and never returns it",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
       "PlatformPoolSourceResponseDto": {
         "type": "object",
         "properties": {
@@ -12266,12 +12363,18 @@
             "type": "boolean",
             "example": true,
             "description": "Whether a runner can start work in the workspace: a push pool can provision one, or an online host runs a harness. When false, queued work waits until a host connects"
+          },
+          "platformPoolOn": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the platform pool is on for the workspace: this deployment has a provisioner for it, and the pool is not disabled. False without a platform pool"
           }
         },
         "required": [
           "hosts",
           "runners",
-          "readyToRun"
+          "readyToRun",
+          "platformPoolOn"
         ]
       },
       "AttachmentUploadResponseDto": {
@@ -18823,6 +18926,7 @@
             "enum": [
               "github",
               "harness",
+              "model-key",
               "configuration"
             ],
             "example": "github"

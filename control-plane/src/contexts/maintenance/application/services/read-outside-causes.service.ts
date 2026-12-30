@@ -230,6 +230,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
       if (read.kind === 'unpermitted') {
         await this.corrections.causeUnreadUntil(
           correction.id,
+          null,
           new Date(now.getTime() + UNPERMITTED_AGAIN_MS),
         );
         return 'put-off';
@@ -260,7 +261,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const { cause } = read;
 
     if (cause === null) {
-      await this.corrections.causeRead([correction.id]);
+      await this.corrections.causeNotFound(correction.id);
       return 'own';
     }
 
@@ -299,6 +300,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
       });
       await this.corrections.causeUnreadUntil(
         correction.id,
+        cause,
         new Date(now.getTime() + RETRY_MS),
       );
       return 'stuck';

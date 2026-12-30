@@ -1,4 +1,9 @@
-export const SETUP_STEP_KEYS = ['github', 'harness', 'configuration'] as const;
+export const SETUP_STEP_KEYS = [
+  'github',
+  'harness',
+  'model-key',
+  'configuration',
+] as const;
 
 type SetupStepKeyName = (typeof SETUP_STEP_KEYS)[number];
 

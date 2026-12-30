@@ -52,6 +52,37 @@ describe('customSettingsPagesSchema', () => {
     ).toEqual([{ ...handbook, group: 'account' }]);
   });
 
+  it('takes the page that turns the platform pool on, and only one', () => {
+    const page = {
+      ...handbook,
+      group: 'workspace',
+      platformPool: { name: 'Sandboxes', description: 'No setup.' },
+    };
+
+    expect(parsed([page]).data).toEqual([page]);
+    expect(
+      parsed([page, { ...page, id: 'other', element: 'x-other' }]).error
+        ?.issues[0]?.message,
+    ).toBe('gives platformPool to one page at most');
+    expect(
+      parsed([{ ...page, platformPool: { name: 'Sandboxes' } }]).success,
+    ).toBe(false);
+  });
+
+  it('takes the page that turns the platform pool on only if owners see it', () => {
+    const page = {
+      ...handbook,
+      roles: ['admin'],
+      platformPool: { name: 'Sandboxes', description: 'No setup.' },
+    };
+
+    expect(parsed([page]).error?.issues[0]?.message).toMatch(
+      /^needs owner in the roles/,
+    );
+    expect(parsed([{ ...page, roles: ['owner', 'admin'] }]).success).toBe(true);
+    expect(parsed([{ ...handbook, roles: ['admin'] }]).success).toBe(true);
+  });
+
   it('refuses a value that is not JSON', () => {
     const result = customSettingsPagesSchema.safeParse('[{id: handbook}]');
 

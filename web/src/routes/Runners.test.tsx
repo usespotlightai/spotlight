@@ -12,6 +12,10 @@ const role = vi.fn<(...args: unknown[]) => unknown>();
 
 const pools = vi.fn(() => [] as unknown[]);
 
+vi.mock('@/hooks/usePlatformPool', () => ({
+  usePlatformPool: () => null,
+}));
+
 vi.mock('@/hooks/api/useRunners', () => ({
   runnerKeys: {
     all: ['runners'],

@@ -26,6 +26,7 @@ export function AgentNewChat({ slug, teamId, agent }: AgentNewChatProps) {
   const location: Location<unknown> = useLocation();
   const { state } = location;
   const { pending, locked, start } = useStartAgentChat(
+    slug,
     teamId,
     agent.id,
     agent.name,

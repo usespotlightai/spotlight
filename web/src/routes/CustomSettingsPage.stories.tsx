@@ -75,6 +75,7 @@ const meta = {
           roles: ['owner', 'admin'],
           script: '/demo/element.js',
           element: ELEMENT,
+          platformPool: null,
         },
       ];
     },

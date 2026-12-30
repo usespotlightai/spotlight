@@ -4,6 +4,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type { TeamWelcomesPort } from '@work/application/ports/team-welcomes.port';
 import { OnboardingHandler } from '@work/application/queries/handlers/onboarding.handler';
 import { OnboardingQuery } from '@work/application/queries/onboarding.query';
+import { OWN_HOSTS } from '@work/application/rendering/setup-steps.fake-spec';
 import type { SetupStatus } from '@work/application/services/setup-status.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { SETUP_STEPS, type SetupState } from '@work/domain/services/setup-list';
@@ -19,6 +20,8 @@ type Options = {
 const nothing: SetupState = {
   connectedToGitHub: false,
   hasHarness: false,
+  needsModelKey: false,
+  hasModelKey: false,
   configured: false,
 };
 
@@ -40,7 +43,8 @@ const handler = (options: Options = {}) => {
   const setup = partial<SetupStatus>({
     of: vi.fn().mockResolvedValue({
       state: { ...nothing, ...options.state },
-      runners: { platform: false },
+      facts: OWN_HOSTS,
+      otherProvider: null,
     }),
   });
 
@@ -78,8 +82,19 @@ describe('OnboardingHandler', () => {
   it('offers the list as the things it names', async () => {
     const onboarding = await read();
 
-    expect(onboarding?.steps.map((each) => each.key)).toEqual([...SETUP_STEPS]);
+    expect(onboarding?.steps.map((each) => each.key)).toEqual([
+      'github',
+      'harness',
+      'configuration',
+    ]);
     expect(onboarding?.steps.every((each) => !each.done)).toBe(true);
+  });
+
+  it('asks for a model key only where the workspace needs one', async () => {
+    const onboarding = await read({ state: { needsModelKey: true } });
+
+    expect(onboarding?.steps.map((each) => each.key)).toEqual([...SETUP_STEPS]);
+    expect(step(onboarding, 'model-key')?.done).toBe(false);
   });
 
   it('ticks a step off once it has been taken', async () => {

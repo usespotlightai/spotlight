@@ -19,14 +19,21 @@ export class RunnerReadiness implements RunnerReadinessPort {
     private readonly hosts: RunnerHostRepository,
     private readonly trusts: RunnerTrustRepository,
     private readonly clock: ClockPort,
-    setup: Pick<
+    private readonly setup: Pick<
       PlatformSetup,
-      'platformPoolSet' | 'platformPoolStartsDisabled' | 'platformEgressSet'
+      | 'platformPoolSet'
+      | 'platformPoolStartsDisabled'
+      | 'platformPoolStartsAllowingSecrets'
+      | 'platformPoolEgressSet'
+      | 'platformPoolSelfService'
+      | 'platformEgressSet'
     >,
   ) {
     this.platform = {
       poolSet: setup.platformPoolSet,
       poolStartsDisabled: setup.platformPoolStartsDisabled,
+      poolStartsAllowingSecrets: setup.platformPoolStartsAllowingSecrets,
+      poolEgressSet: setup.platformPoolEgressSet,
       egressSet: setup.platformEgressSet,
     };
   }
@@ -40,6 +47,17 @@ export class RunnerReadiness implements RunnerReadinessPort {
       pools: await this.pools.inWorkspace(workspaceId),
       platform: this.platform,
     });
+  }
+
+  async platformPoolInjectsSecrets(workspaceId: WorkspaceId): Promise<boolean> {
+    return WorkspaceReadiness.platformPoolInjectsSecrets({
+      pools: await this.pools.inWorkspace(workspaceId),
+      platform: this.platform,
+    });
+  }
+
+  platformPoolSelfService(): boolean {
+    return this.setup.platformPoolSelfService;
   }
 
   async secretsWaitForTheOperator(workspaceId: WorkspaceId): Promise<boolean> {
