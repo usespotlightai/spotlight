@@ -281,6 +281,41 @@ const junoThread = (): ChatRecord =>
     ],
   );
 
+const THREADS = [
+  'Release 2.0',
+  'Move the runners to Frankfurt',
+  'Shorter CI for docs',
+  'Upgrade to Node 24',
+  'Who reviews on Fridays?',
+];
+
+const threadInTeam = (title: string, at: number): ChatRecord =>
+  chatWith(
+    'juno',
+    {
+      id: `chat_thread_${at}`,
+      title,
+      scope: 'thread',
+      messages: [
+        said(
+          at % 2 === 0 ? MAYA : PRIYA,
+          0,
+          20 + at * 26,
+          'What is still open here?',
+          `run_thread_team_${at}`,
+        ),
+      ],
+    },
+    [
+      chatTurn(`run_thread_team_${at}`, hoursAgo(20 + at * 26), [
+        {
+          kind: 'message',
+          text: 'Two pull requests wait for a review. The rest is merged.',
+        },
+      ]),
+    ],
+  );
+
 const privateChat = (
   id: string,
   title: string,
@@ -462,6 +497,7 @@ export const withAgentPages = (): void => {
     ...(chats[PLATFORM_ID] ?? []),
     junoChat(),
     junoThread(),
+    ...THREADS.map(threadInTeam),
     privateChat(
       'chat_cache',
       'Explain our build cache',

@@ -722,6 +722,47 @@ describe('the chats of an agent', () => {
     );
   });
 
+  it('keeps that a person started a thread by itself, and has as many as they start', async () => {
+    const agent = AgentId.of(randomUUID());
+    const started = () =>
+      Chat.startThreadInTeam({
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        startedBy: ADA,
+        agent,
+        harness: HarnessId.of('claude-code'),
+        body: ChatMessageBody.of('What is still open?'),
+        lines: [],
+        now: NOW,
+        newId: () => randomUUID(),
+      });
+    const threads = [started(), started()];
+
+    for (const thread of threads) {
+      await chats.add(thread);
+      const loaded = present(await chats.find(thread.id));
+      await chats.save(
+        loaded.titled(ChatTitle.of('Release 2.0')).addMessage({
+          by: BEA,
+          body: ChatMessageBody.of('And who does it?'),
+          at: NOW,
+        }),
+      );
+
+      expect((await chats.find(thread.id))?.scope).toEqual(thread.scope);
+    }
+
+    const listed = await reader.threadsOf(TEAM, agent, BEA, {
+      before: null,
+      limit: 10,
+    });
+
+    expect(listed.items.map((each) => [each.title, each.startedFrom])).toEqual([
+      ['Release 2.0', null],
+      ['Release 2.0', null],
+    ]);
+  });
+
   it('keeps which question of which task a thread is for, and only for a thread', async () => {
     const agent = AgentId.of(randomUUID());
     const opened = (question: TaskQuestion | null) =>

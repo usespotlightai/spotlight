@@ -65,6 +65,9 @@ export const panelSearch = ({
   return `?${search.toString()}`;
 };
 
+/** How the address names a thread that is about no message, before it starts. */
+export const NEW_THREAD = 'new';
+
 const FROM = 'from-';
 
 /** How the address names the thread of a message that nobody replied to yet. */

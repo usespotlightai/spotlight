@@ -1,10 +1,11 @@
 import { AgentAside } from '@/components/features/agents/AgentAside';
+import { AgentNewThread } from '@/components/features/agents/AgentNewThread';
 import { AgentNotebook } from '@/components/features/agents/AgentNotebook';
 import { AgentPanelHeader } from '@/components/features/agents/AgentPanelHeader';
 import { AgentThreadPane } from '@/components/features/agents/AgentThreadPane';
 import { ArtifactPane } from '@/components/features/agents/ArtifactPane';
 import type { OpenChat } from '@/hooks/api/useOpenChat';
-import type { AgentView } from '@/lib/agent-view';
+import { type AgentView, NEW_THREAD } from '@/lib/agent-view';
 import type { ArtifactResponseDto, ChatSummaryResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import type { TeamAgent } from '@/lib/team-agent';
@@ -85,7 +86,15 @@ export function AgentPanelView({
         />
       );
     case 'thread':
-      return (
+      return view.id === NEW_THREAD ? (
+        <AgentNewThread
+          slug={slug}
+          teamId={teamId}
+          agent={agent}
+          backTo={backTo}
+          onLeave={onLeave}
+        />
+      ) : (
         <AgentThreadPane
           key={view.id}
           slug={slug}

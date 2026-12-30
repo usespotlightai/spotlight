@@ -20,6 +20,7 @@ const WHERE = {
   'juno/chats/new': 'New private chat',
   'juno/chats/gone': 'Deleted private chat',
   'juno?thread=chat_juno_thread': 'Thread',
+  'juno?thread=new': 'New thread',
   'juno?notebook': 'Notebook',
   gone: 'Deleted agent',
 };
@@ -217,6 +218,58 @@ export const StartingAThread: Story = {
         within(thread).getAllByText('Take the login test first').at(-1),
       ).toBeVisible(),
     );
+  },
+};
+
+export const NewThread: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'New thread' }),
+    );
+    const panel = await canvas.findByRole('complementary', {
+      name: 'New thread',
+    });
+    const message = within(panel).getByRole('textbox', {
+      name: 'First message',
+    });
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.type(message, 'Why are deploys slow?');
+    await userEvent.keyboard('{Enter}');
+    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
+    await waitFor(() =>
+      expect(
+        within(thread).getByRole('heading', { name: 'Why are deploys slow?' }),
+      ).toBeVisible(),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    await expect(
+      await canvas.findByRole('link', { name: /^Why are deploys slow/ }),
+    ).toBeVisible();
+  },
+};
+
+export const WritingANewThread: Story = {
+  args: { where: 'juno?thread=new' },
+};
+
+export const OlderThreads: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Older threads' }),
+    );
+    await expect(
+      await canvas.findByRole('link', { name: /^Who reviews on Fridays/ }),
+    ).toBeVisible();
+  },
+};
+
+export const NoThreads: Story = {
+  args: { where: 'milo' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No threads yet')).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'New thread' }),
+    ).toBeVisible();
   },
 };
 

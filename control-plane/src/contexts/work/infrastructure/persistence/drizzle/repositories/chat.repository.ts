@@ -267,6 +267,7 @@ const toChat = (
       nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
       row.startedFrom === null ? null : MessagePosition.of(row.startedFrom),
       questionIn(row),
+      row.startedInTeam,
     ),
     title: ChatTitle.of(row.title),
     harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,
@@ -343,6 +344,7 @@ export class DrizzleChatRepository implements ChatRepository {
       agentId: added.scope.agent?.value ?? null,
       startedFrom: added.scope.startedFrom?.value ?? null,
       question: added.scope.question?.reference ?? null,
+      startedInTeam: added.scope.startedInTeam,
       title: added.title.value,
       harness: added.harness?.value ?? null,
       model: added.model?.value ?? null,
@@ -420,6 +422,7 @@ export class DrizzleChatRepository implements ChatRepository {
       .set({
         version: saved.version + 1,
         agentId: saved.scope.agent?.value ?? null,
+        title: saved.title.value,
         harness: saved.harness?.value ?? null,
         repositories: saved.repositories.map((each) => each.value),
         model: saved.model?.value ?? null,

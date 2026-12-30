@@ -32,6 +32,7 @@ import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
+import { ChatTitled } from '@work/domain/events/chat-titled.event';
 import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
@@ -187,6 +188,15 @@ export class Chat extends EventRecorder {
     newId: () => string;
   }): Chat {
     return Chat.begun(ChatScope.private(input.agent ?? null), input);
+  }
+
+  // A thread that a person of the team starts by itself. Its first message names it until the agent gives it a title.
+  static startThreadInTeam(
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
+      agent: AgentId;
+    },
+  ): Chat {
+    return Chat.begun(ChatScope.threadInTeam(input.agent), input);
   }
 
   // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
@@ -1487,6 +1497,34 @@ export class Chat extends EventRecorder {
     );
   }
 
+  // Whether the thread is still named by its first message, so that the agent gives it a title.
+  get awaitsTitle(): boolean {
+    const opening = firstOf(this.messages);
+
+    return (
+      this.scope.startedInTeam &&
+      opening !== undefined &&
+      this.title.equals(ChatTitle.openedWith(opening.body.words))
+    );
+  }
+
+  titled(title: ChatTitle): Chat {
+    if (!this.awaitsTitle) {
+      throw new InvalidChatTransitionError(
+        'This conversation has its title already.',
+      );
+    }
+
+    if (title.equals(this.title)) {
+      return this;
+    }
+
+    const titled = this.with({ title });
+    titled.record(new ChatTitled(this.id, this.workspaceId, this.reader));
+
+    return titled;
+  }
+
   // The agent found nothing worth saying. It may not hide that it did something or was asked something.
   staysQuiet(runId: RunId, checked: string): Chat {
     const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
@@ -2311,6 +2349,7 @@ export class Chat extends EventRecorder {
   }
 
   private with(part: {
+    title?: ChatTitle;
     scope?: ChatScope;
     harness?: HarnessId | null;
     repositories?: readonly Repository[];
@@ -2338,7 +2377,7 @@ export class Chat extends EventRecorder {
       this.teamId,
       this.startedBy,
       part.scope ?? this.scope,
-      this.title,
+      part.title ?? this.title,
       part.harness !== undefined ? part.harness : this.harness,
       part.model !== undefined ? part.model : this.model,
       part.effort !== undefined ? part.effort : this.effort,

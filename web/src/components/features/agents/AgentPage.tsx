@@ -11,7 +11,12 @@ import { useOpenChat } from '@/hooks/api/useOpenChat';
 import { useReadEveryPage } from '@/hooks/api/usePagedList';
 import { useAgentPane } from '@/hooks/useAgentPane';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
-import { type AgentView, behind, DETAILS_VIEW } from '@/lib/agent-view';
+import {
+  type AgentView,
+  behind,
+  DETAILS_VIEW,
+  NEW_THREAD,
+} from '@/lib/agent-view';
 import type { ArtifactResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -33,7 +38,9 @@ const labelOf = (
     case 'notebook':
       return t('agents.notebook.title');
     case 'thread':
-      return t('agents.threadPane.title');
+      return view.id === NEW_THREAD
+        ? t('agents.agentAside.newThread')
+        : t('agents.threadPane.title');
     case 'artifact':
       return (
         artifacts.find((each) => each.id === view.id)?.title ??

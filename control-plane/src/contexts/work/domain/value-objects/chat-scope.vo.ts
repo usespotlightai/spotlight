@@ -15,8 +15,10 @@ export class ChatScope {
     readonly agent: AgentId | null,
     // The message of the main chat that a person started the thread from.
     readonly startedFrom: MessagePosition | null = null,
-    // The question of a task that the agent weighs in the thread. A thread with neither is about something outside.
+    // The question of a task that the agent weighs in the thread.
     readonly question: TaskQuestion | null = null,
+    // Whether a person of the team started the thread by itself. A thread with none of these is about something outside.
+    readonly startedInTeam: boolean = false,
   ) {}
 
   static private(agent: AgentId | null = null): ChatScope {
@@ -34,6 +36,10 @@ export class ChatScope {
     return new ChatScope('thread', agent, startedFrom);
   }
 
+  static threadInTeam(agent: AgentId): ChatScope {
+    return new ChatScope('thread', agent, null, null, true);
+  }
+
   static threadFor(agent: AgentId, question: TaskQuestion): ChatScope {
     return new ChatScope('thread', agent, null, question);
   }
@@ -43,6 +49,7 @@ export class ChatScope {
     agent: AgentId | null,
     startedFrom: MessagePosition | null = null,
     question: TaskQuestion | null = null,
+    startedInTeam = false,
   ): ChatScope {
     if (kind !== 'private' && agent === null) {
       throw new InconsistentStateError('chat scope', 'is shared by no agent');
@@ -62,7 +69,17 @@ export class ChatScope {
       );
     }
 
-    return new ChatScope(kind, agent, startedFrom, question);
+    if (
+      startedInTeam &&
+      (kind !== 'thread' || startedFrom !== null || question !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat scope',
+        'was started by itself but is no thread of its own',
+      );
+    }
+
+    return new ChatScope(kind, agent, startedFrom, question, startedInTeam);
   }
 
   get isShared(): boolean {
@@ -76,6 +93,11 @@ export class ChatScope {
   // A person started the thread from a message of the main chat, and goes on there with the agent.
   get continuesMain(): boolean {
     return this.startedFrom !== null;
+  }
+
+  // A person of the team started the thread, from a message of the main chat or by itself, and goes on there with the agent.
+  get isOfPeople(): boolean {
+    return this.continuesMain || this.startedInTeam;
   }
 
   // The agent weighs a question there that it would weigh in the main chat, only on the side. So it may do there what it
@@ -93,7 +115,7 @@ export class ChatScope {
   // Its artifacts and the words of the main chat are for the same people. A thread of another service can have people from
   // outside the team in it.
   get sharesWithMain(): boolean {
-    return this.continuesMain || this.standsInForMain;
+    return this.isOfPeople || this.standsInForMain;
   }
 
   // Only people of the team are in it.
@@ -103,7 +125,7 @@ export class ChatScope {
 
   // Whether its agent hears here of the tasks that came from it. It hears of all others in the main chat.
   get hearsOfItsTasks(): boolean {
-    return this.kind === 'private' || this.continuesMain;
+    return this.kind === 'private' || this.isOfPeople;
   }
 
   equals(other: ChatScope): boolean {
@@ -116,6 +138,7 @@ export class ChatScope {
         ? other.startedFrom === null
         : other.startedFrom !== null &&
           this.startedFrom.equals(other.startedFrom)) &&
+      this.startedInTeam === other.startedInTeam &&
       (this.question === null
         ? other.question === null
         : other.question !== null && this.question.equals(other.question))

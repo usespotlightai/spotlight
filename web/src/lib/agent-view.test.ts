@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   behind,
   DETAILS_VIEW,
+  NEW_THREAD,
   newThreadId,
   openedView,
   panelSearch,
@@ -17,6 +18,7 @@ describe('viewOf', () => {
       DETAILS_VIEW,
       openedView('notebook', ''),
       openedView('thread', 'chat_1'),
+      openedView('thread', NEW_THREAD),
       openedView('artifact', 'artifact_1'),
     ]) {
       expect(viewOf(viewKey(view))).toEqual(view);

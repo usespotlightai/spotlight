@@ -275,6 +275,15 @@ const allWords = (
 const tracing = (messages: readonly ChatMessage[]): boolean =>
   messages.some((message) => message.traces.length > 0);
 
+const APART =
+  'Your main conversation does not see what is said here. When you finish or learn something here that matters there too, write it in your notebook.';
+
+const STARTED_IN_TEAM = [
+  '## What this conversation is about',
+  'A person of the team started it to talk with you about one thing, apart from your main conversation.',
+  APART,
+].join('\n\n');
+
 const startedFrom = (start: ThreadStart): string =>
   [
     '## What this conversation is about',
@@ -283,7 +292,7 @@ const startedFrom = (start: ThreadStart): string =>
       .split('\n')
       .map((line) => `> ${line}`)
       .join('\n'),
-    'Your main conversation does not see what is said here. When you finish or learn something here that matters there too, write it in your notebook.',
+    APART,
   ].join('\n\n');
 
 // A message that joins a run interrupts what the agent does, so it must know who still waits.
@@ -353,6 +362,7 @@ export const ChatBriefing = {
       openedSoFar(input.chat),
       tracing(messages) ? Traced.reading : null,
       input.startedFrom ? startedFrom(input.startedFrom) : null,
+      input.chat.scope.startedInTeam ? STARTED_IN_TEAM : null,
       [
         '## Their messages',
         ...allWords(messages, input.chat, input.people),

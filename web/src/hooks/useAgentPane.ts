@@ -152,7 +152,11 @@ function useViewFocus({ panelRef, toggleRef, view, depth }: ViewFocus) {
       }
 
       if (opener instanceof Node && panelRef.current?.contains(opener)) {
-        shown?.querySelector('button')?.focus();
+        (
+          shown?.querySelector<HTMLElement>(
+            '[data-first-focus] [role="textbox"]',
+          ) ?? shown?.querySelector('button')
+        )?.focus();
       } else if (opener !== active && opener instanceof HTMLElement) {
         opener.focus();
       }

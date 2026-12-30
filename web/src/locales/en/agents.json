@@ -92,11 +92,19 @@
     "replies_one": "{{count}} reply",
     "replies_other": "{{count}} replies"
   },
+  "newThread": {
+    "description": "Your whole team can see this thread.",
+    "message": "First message",
+    "messagePlaceholder": "Message {{name}}…"
+  },
   "agentAside": {
     "teamConversation": "Team chat",
     "privateChats": "Private chats",
     "threads": "Threads",
     "artifacts": "Artifacts",
+    "noThreads": "No threads yet",
+    "olderThreads": "Older threads",
+    "newThread": "New thread",
     "noPrivateChats": "No private chats yet",
     "noArtifacts": "No artifacts yet",
     "next": "Planned",

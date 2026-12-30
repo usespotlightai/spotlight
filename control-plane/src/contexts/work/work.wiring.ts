@@ -266,6 +266,7 @@ import {
   ResolveChatCommand,
   SendChatMessageCommand,
   ReplyInThreadCommand,
+  StartThreadCommand,
   StartChatCommand,
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
@@ -325,6 +326,7 @@ import { StartChatHandler } from '@work/application/commands/handlers/start-chat
 import { StartServerHandler } from '@work/application/commands/handlers/start-server.handler';
 import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
+import { StartThreadHandler } from '@work/application/commands/handlers/start-thread.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
 import { StopRunHandler } from '@work/application/commands/handlers/stop-run.handler';
 import { TellPushFilesHandler } from '@work/application/commands/handlers/tell-push-files.handler';
@@ -818,6 +820,7 @@ import { ReadArtifactTool } from '@work/application/services/agent-tools/read-ar
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { StartTaskTool } from '@work/application/services/agent-tools/start-task.tool';
 import { StayQuietTool } from '@work/application/services/agent-tools/stay-quiet.tool';
+import { TitleThreadTool } from '@work/application/services/agent-tools/title-thread.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import { ArtifactLoader } from '@work/application/services/artifact-loader.service';
@@ -910,6 +913,7 @@ import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
 import { TeamIntegrations } from '@work/application/services/team-integrations.service';
+import { TeamThreads } from '@work/application/services/team-threads.service';
 import { ThreadWords } from '@work/application/services/thread-words.service';
 import { ToolSources } from '@work/application/services/tool-sources.service';
 import { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
@@ -2860,6 +2864,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       );
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
+      extensions.register(new TitleThreadTool(chats, transaction));
       extensions.register(new AnswerTaskTool(chats, questions));
       extensions.register(new StartTaskTool(ownTasks));
       extensions.register(new DismissedProposalsTool(chats, dismissed));
@@ -4157,19 +4162,43 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     TRANSACTION,
   ]),
 
+  {
+    provide: TeamThreads,
+    inject: [
+      WorkAccess,
+      AGENTS,
+      NamedAgents,
+      LINE_MAPS,
+      HARNESS_LAUNCH,
+      ID_GENERATOR,
+    ],
+    useFactory: (
+      access: WorkAccess,
+      agents: AgentsPort,
+      named: NamedAgents,
+      lines: LineMapsPort,
+      launch: HarnessLaunchPort,
+      ids: IdGeneratorPort,
+    ) => new TeamThreads(access, agents, named, lines, launch, ids),
+  },
+
   ...bindCommandHandler(ReplyInThreadCommand, ReplyInThreadHandler, [
-    WorkAccess,
+    TeamThreads,
     CHAT_REPOSITORY,
     FilesLoader,
-    LINE_MAPS,
     DispatchChat,
-    HARNESS_LAUNCH,
-    AGENTS,
-    NamedAgents,
-    ID_GENERATOR,
     CLOCK,
     TRANSACTION,
     PROCESSED_EVENTS,
+  ]),
+
+  ...bindCommandHandler(StartThreadCommand, StartThreadHandler, [
+    TeamThreads,
+    CHAT_REPOSITORY,
+    FilesLoader,
+    DispatchChat,
+    CLOCK,
+    TRANSACTION,
   ]),
 
   ...bindCommandHandler(SendChatMessageCommand, SendChatMessageHandler, [
