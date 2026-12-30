@@ -1,4 +1,4 @@
-import { CircleStop, Link2, RotateCcw, Target } from 'lucide-react';
+import { CircleStop, Crosshair, Link2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useHref, useLocation } from 'react-router';
 
@@ -126,7 +126,7 @@ export function GoalPane({
         />
       ) : goal.data === null ? (
         <Notice>
-          <EmptyState icon={Target} title={t('agents.goalPane.notFound')}>
+          <EmptyState icon={Crosshair} title={t('agents.goalPane.notFound')}>
             {t('agents.goalPane.notFoundDescription')}
           </EmptyState>
         </Notice>

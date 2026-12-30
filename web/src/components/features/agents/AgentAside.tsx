@@ -1,10 +1,10 @@
 import {
+  Crosshair,
   File,
   MessageSquare,
   MessagesSquare,
   NotebookText,
   Settings2,
-  Target,
 } from 'lucide-react';
 
 import { AgentActivity } from '@/components/features/agents/AgentActivity';
@@ -118,7 +118,7 @@ export function AgentAside({
           {(failed(teamGoals) || goals.length > 0) && (
             <AsideList
               title={t('agents.agentAside.goals')}
-              icon={Target}
+              icon={Crosshair}
               what={t('agents.agentAside.goalsLoadErrorSubject')}
               query={teamGoals}
             >
