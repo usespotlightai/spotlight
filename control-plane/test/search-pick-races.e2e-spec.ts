@@ -24,7 +24,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
@@ -45,6 +45,17 @@ import {
 import { writtenMeanwhile } from './support/written-meanwhile';
 
 openSearchFlow();
+
+// One server of a test opens what is due.
+let opening: () => Promise<void>;
+
+// The clock of the app looks every two seconds too. It would be one more server, in the middle of what a test puts in order.
+beforeAll(() => {
+  const opener = app.get(OpenConfigPullRequests);
+
+  opening = opener.processDue.bind(opener);
+  opener.processDue = async () => {};
+});
 
 const TERSE = CandidateId.of('candidate_terse');
 
@@ -209,8 +220,6 @@ const openablePick = async (
 
   return search;
 };
-
-const opening = () => app.get(OpenConfigPullRequests).processDue();
 
 // As once the claim of the server that works on it is over.
 const claimOver = () =>
