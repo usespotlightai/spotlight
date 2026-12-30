@@ -205,6 +205,7 @@ import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.
 import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import {
   closesAfter,
+  isAfter,
   type KnownClose,
   type PullRequestClose,
 } from '@work/domain/value-objects/pull-request-close';
@@ -2404,6 +2405,18 @@ export class Task extends EventRecorder {
       this.finished &&
       this.ownedPullRequests.some((each) => each.knownMerged) &&
       !(line && this.awaitsMoveOnMerge(line))
+    );
+  }
+
+  // Its ending said nothing of such a merge. A merge that completed it came before.
+  get mergedAfterItEnded(): boolean {
+    const { finishedAt } = this;
+
+    return this.ownedPullRequests.some(
+      ({ knownMerged, lastClose }) =>
+        knownMerged &&
+        finishedAt !== null &&
+        isAfter(lastClose?.at ?? null, finishedAt),
     );
   }
 

@@ -42,6 +42,7 @@ const merging = async (answer: RequestedWakeUp) => {
   const task = partial<Task>({
     id: TaskId.of('task_1'),
     title: TaskTitle.of('Limit the gateway'),
+    mergedAfterItEnded: false,
   });
 
   await news.merged(goal, task, START, true);

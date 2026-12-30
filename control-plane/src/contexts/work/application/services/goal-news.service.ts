@@ -57,7 +57,7 @@ export class GoalNews {
       cause: {
         kind: 'task-ended',
         // The merge can complete the task. Then the agent hears of its ending at the same time, and needs only one of both.
-        key: completed ? ended : `${ended}:merged`,
+        key: completed && !task.mergedAfterItEnded ? ended : `${ended}:merged`,
         subject: task.title.value,
         instruction,
       },

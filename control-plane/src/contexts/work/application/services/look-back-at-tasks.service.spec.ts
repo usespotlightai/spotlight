@@ -38,7 +38,11 @@ const finished = async (
   over: Partial<
     Pick<
       Task,
-      'callsForALookBack' | 'follower' | 'awaitsAMerge' | 'completedOn'
+      | 'callsForALookBack'
+      | 'follower'
+      | 'awaitsAMerge'
+      | 'completedOn'
+      | 'mergedAfterItEnded'
     >
   > = {},
   agents = [agent(JUNO), agent(MILO)],
@@ -59,6 +63,7 @@ const finished = async (
     follower: null,
     awaitsAMerge: false,
     completedOn: () => true,
+    mergedAfterItEnded: false,
     goal: goal?.id ?? null,
     callsForALookBack: () => true,
     finishedAt: START,
@@ -180,6 +185,14 @@ describe('LookBackAtTasks', () => {
     );
     expect(still.cause.instruction).toContain('It is not at Completed');
     expect(still.cause.key).not.toBe(asked.cause.key);
+
+    const [later] = await finished(
+      { mergedAfterItEnded: true },
+      undefined,
+      undefined,
+      approvedGoal(),
+    );
+    expect(later.cause.key).not.toBe(asked.cause.key);
 
     expect(
       await finished(
