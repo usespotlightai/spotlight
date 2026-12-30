@@ -27,6 +27,7 @@ import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service'
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import { RunTraces } from '@work/application/services/run-traces.service';
@@ -49,6 +50,7 @@ import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
@@ -198,6 +200,7 @@ const questions = (
         wakeUps,
         partial<AgentSpendingPort>({}),
         partial<RunsPort>({}),
+        new MainChatStandIns(new DrizzleMainChats(context), context),
         context,
         clock,
       ).onAdmitted({
@@ -216,6 +219,9 @@ const questions = (
 
       return answer;
     },
+    questionClosed: async () => {},
+    // No question woke anybody before.
+    closingOf: async () => null,
   });
 
   return new TaskQuestions(
@@ -229,8 +235,14 @@ const questions = (
     clock,
     partial<PersonReaderPort>({ find: async () => null }),
     traces,
+    { mayFollow: async () => false },
   );
 };
+
+const HERE = partial<Chat>({
+  answerRefusal: () => null,
+  questionOf: () => null,
+});
 
 const proposedIn = (chat: Chat) => {
   const run = RunId.of(randomUUID());
@@ -431,6 +443,7 @@ describe('what an agent says on a task', () => {
             'Ask Maya.',
             'pass-on',
             present(runs[at]),
+            HERE,
           ),
         ),
       );
@@ -460,6 +473,7 @@ describe('what an agent says on a task', () => {
           'Ask Maya.',
           'pass-on',
           runId,
+          HERE,
         );
 
         throw new Error('The connection is lost');

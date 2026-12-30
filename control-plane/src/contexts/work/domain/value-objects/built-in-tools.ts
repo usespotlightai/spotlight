@@ -34,6 +34,9 @@ export const PROPOSE_TASK = Tool.of('propose-task');
 // Of a named agent only. In a run that started from outside it only proposes.
 export const START_TASK = Tool.of('start-task');
 
+// Of a named agent only. It answers a task that the agent follows, or passes it on to people.
+export const ANSWER_TASK = Tool.of('answer-task');
+
 export const OPEN_PULL_REQUEST = Tool.of('open-pull-request');
 
 export const REVIEW_COMMENT = Tool.of('review-comment');

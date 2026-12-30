@@ -12,11 +12,13 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port';
 import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
 import type { DismissedProposalReaderPort } from '@work/application/ports/dismissed-proposal-reader.port';
+import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { UpdateNotebookTool } from '@work/application/services/agent-tools/update-notebook.tool';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
@@ -220,14 +222,22 @@ describe('plan-wake-up', () => {
 
 describe('search-conversation', () => {
   const MAIN = ChatId.of('chat_main');
-  const searching = (scope: ChatScope) => {
+  const searching = (
+    scope: ChatScope,
+    findsFromElsewhereUntil: Date | null = null,
+  ) => {
     const search = vi.fn<ChatRepliesPort['search']>(async () => [
       { at: NOW, authorId: 'user_ada', body: 'Friday' },
       { at: NOW, authorId: null, body: 'Noted: Friday' },
     ]);
     const tool = new SearchConversationTool(
       {
-        find: async () => partial<Chat>({ teamId: TeamId.of('team_1'), scope }),
+        find: async () =>
+          partial<Chat>({
+            teamId: TeamId.of('team_1'),
+            scope,
+            findsFromElsewhereUntil,
+          }),
       },
       {
         mainOf: async () => MAIN,
@@ -271,7 +281,25 @@ describe('search-conversation', () => {
 
     await tool.call(context(), { words: 'friday' });
 
-    expect(search.mock.calls[0]?.[0].map((each) => each.value)).toEqual(chats);
+    expect(search.mock.calls[0]?.[0].map(({ id }) => id.value)).toEqual(chats);
+  });
+
+  it('finds all of its own chat, and of the others only what the run may find', async () => {
+    const { search, tool } = searching(
+      ChatScope.threadFor(
+        JUNO,
+        TaskQuestion.of(TaskId.of('task_1'), NotePosition.of(3)),
+      ),
+      NOW,
+    );
+
+    await tool.call(context(), { words: 'friday' });
+
+    expect(search.mock.calls[0]?.[0]).toEqual([
+      { id: ChatId.of('chat_1'), until: null },
+      { id: MAIN, until: NOW },
+      { id: ChatId.of('chat_question'), until: NOW },
+    ]);
   });
 
   it('says who said what, and that there can be more', async () => {
@@ -297,12 +325,14 @@ describe('dismissed-proposals', () => {
         because: 'Too risky',
       },
     ]);
-    const answer = await new DismissedProposalsTool({ ofTeam }).call(
-      { ...context(), teamId: 'team_1' },
-      {},
-    );
+    const answer = await new DismissedProposalsTool(
+      {
+        find: async () => partial<Chat>({ findsFromElsewhereUntil: NOW }),
+      },
+      { ofTeam },
+    ).call({ ...context(), teamId: 'team_1' }, {});
 
-    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), 50);
+    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), NOW, 50);
     expect(answer).toEqual({
       proposals: [
         {
@@ -314,5 +344,17 @@ describe('dismissed-proposals', () => {
       ],
     });
     expect(JSON.stringify(answer).length).toBeLessThan(600);
+  });
+});
+
+describe('answer-task', () => {
+  it('says nothing on a task from a chat that is gone', async () => {
+    const answer = vi.fn(async () => 'answer' as const);
+    const tool = new AnswerTaskTool({ find: async () => null }, { answer });
+
+    await expect(
+      tool.call(context(), { task: 'task_1', words: 'Users.' }),
+    ).rejects.toThrow(UnknownChatError);
+    expect(answer).not.toHaveBeenCalled();
   });
 });

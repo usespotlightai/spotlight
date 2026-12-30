@@ -126,6 +126,7 @@ const storedWakeUp = (saved: WakeUp, version: number): WakeUp =>
     place: saved.place,
     causes: saved.causes,
     state: saved.state,
+    lane: saved.lane,
     runId: saved.runId,
     outcome: saved.outcome,
     requestedAt: saved.requestedAt,
@@ -259,7 +260,7 @@ export class AgentWork {
         (each) => each.agent.id.equals(agentId) && each.state === 'waiting',
       ),
     inFlightOf: async (agentId) =>
-      this.wakeUpWhere(
+      this.wakeUpsWhere(
         (each) =>
           each.agent.id.equals(agentId) && IN_FLIGHT.includes(each.state),
       ),
@@ -553,8 +554,20 @@ export class AgentWork {
     return this.port.ended(RunId.of(runId), 'spoke');
   }
 
+  closingOf(agentId: AgentId, key: string): Promise<Date | 'open' | null> {
+    return this.port.closingOf(agentId, key);
+  }
+
   drops(wakeUpId: string): Promise<void> {
     return this.port.cancel(wakeUpId);
+  }
+
+  isFor(wakeUpId: string, runId: RunId): ReturnType<AgentWakeUps['causesFor']> {
+    return this.port.causesFor(wakeUpId, runId);
+  }
+
+  closes(question: string): Promise<void> {
+    return this.port.questionClosed({ agentId: JUNO, key: question });
   }
 
   summarizes(runId: string): Promise<void> {
@@ -781,7 +794,9 @@ export class AgentWork {
 
     if (
       (IN_FLIGHT.includes(saved.state) &&
-        theirs.some((each) => IN_FLIGHT.includes(each.state))) ||
+        theirs.some(
+          (each) => IN_FLIGHT.includes(each.state) && each.lane === saved.lane,
+        )) ||
       (saved.state === 'waiting' &&
         theirs.some(
           (each) => each.state === 'waiting' && each.queue === saved.queue,

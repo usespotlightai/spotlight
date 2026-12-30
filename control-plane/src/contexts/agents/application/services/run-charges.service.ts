@@ -113,9 +113,17 @@ export class RunCharges implements AgentSpendingPort {
   async close(id: WakeUpId): Promise<void> {
     const wakeUp = await this.wakeUps.withId(id);
 
-    if (wakeUp?.isClosed && neverBegan(await this.lifeOf(wakeUp.runId))) {
+    // It was deleted because its question was closed before it had a run, or with its agent and all charges of that.
+    if (!wakeUp) {
+      await this.release(id.value, null);
+    } else if (wakeUp.isClosed && neverBegan(await this.lifeOf(wakeUp.runId))) {
       await this.release(id.value, wakeUp.runId);
     }
+  }
+
+  /** Before it has a run: only people wait for it any more, so the agent is not charged for it. */
+  forgo(id: WakeUpId): Promise<void> {
+    return this.release(id.value, null);
   }
 
   /** Looks after a reservation whose price did not come. A run that still waits or works keeps it. */

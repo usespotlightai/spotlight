@@ -81,7 +81,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notExists,
   or,
+  sql,
 } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
@@ -257,6 +259,17 @@ export class DrizzleChatReader implements ChatReaderPort {
           eq(chat.teamId, teamId.value),
           eq(chat.agentId, agentId.value),
           isNotNull(chat.question),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(chatMessage)
+              .where(
+                and(
+                  eq(chatMessage.chatId, chat.id),
+                  sql`${chatMessage.wakeUp}->>'onlyAnswers' = 'true'`,
+                ),
+              ),
+          ),
         ),
       );
 

@@ -19,4 +19,5 @@ export type WakeUpRefusal = 'paused' | 'at-ceiling';
 export type WakeUpCancellation =
   | 'agent-gone'
   | 'conversation-gone'
+  | 'question-closed'
   | 'took-too-long';

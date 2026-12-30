@@ -42,8 +42,8 @@ export function GoalDecision({
     ? t('agents.goalDecision.changes', { title: goal.title })
     : goal.title;
   const bare = wantedTerms
-    ? t('agents.goalDecision.approveTheseChanges')
-    : t('agents.goalDecision.approveThis');
+    ? t('agents.goalDecision.changesQuestion')
+    : t('agents.goalDecision.goalQuestion');
   const title = titled ? bare : asked;
 
   return (

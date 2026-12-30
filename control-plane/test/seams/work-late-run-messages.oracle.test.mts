@@ -3,6 +3,7 @@
 //   the run ends with its session, without one, fails, or its runner is lost    // → another run takes up what Ada wrote
 //   the run ends before the chat hears that Spotlight stopped it    // → another run at once
 //   the run waited in the queue, or never started    // → another run
+//   the run is withdrawn, as its wake-up was over before it began    // → another run, whatever the reason
 //   the run took up what Ada wrote while it was stopped, and ends without a session    // → another run
 //   Ada wrote nothing    // → no run
 //   the run ends without a session, and Spotlight did not stop it    // → what Ada wrote waits, as before
@@ -30,6 +31,7 @@ import {
   runStopped,
 } from '@work/application/ports/runs.fake-spec';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -37,6 +39,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import type { DispatchRefusal } from '@work/domain/value-objects/dispatch-refusal';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
@@ -59,7 +62,8 @@ const STEPS = [
   'the run fails',
   'its runner is lost while it stops',
   'the run is cancelled in the queue',
-  'the run does not start',
+  'the run is refused, and does not start',
+  'the run is withdrawn, as its wake-up was over before',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -119,7 +123,7 @@ const mustBecome = ({ start, steps }: History): readonly After[] => {
   };
 
   // Without a session, or never begun.
-  const leaves = (): void => {
+  const leaves = (isOver = isGivenUp): void => {
     const was = worksOn;
 
     const isAsked = isNew || isTaken;
@@ -128,7 +132,7 @@ const mustBecome = ({ start, steps }: History): readonly After[] => {
     isGivenBack ||= was === 'what Ada wrote' || isTaken;
     isTaken = false;
 
-    if (was === 'the question' && isGivenUp && isAsked) {
+    if (was === 'the question' && isOver && isAsked) {
       nextRun();
     }
   };
@@ -164,9 +168,9 @@ const mustBecome = ({ start, steps }: History): readonly After[] => {
         nextRun();
       }
     },
-    'the run is stopped and ends without a session': leaves,
-    'the run fails': leaves,
-    'its runner is lost while it stops': leaves,
+    'the run is stopped and ends without a session': () => leaves(),
+    'the run fails': () => leaves(),
+    'its runner is lost while it stops': () => leaves(),
     'the run is cancelled in the queue': () => {
       if (worksOn === 'the question') {
         worksOn = 'nothing';
@@ -176,7 +180,8 @@ const mustBecome = ({ start, steps }: History): readonly After[] => {
         nextRun();
       }
     },
-    'the run does not start': leaves,
+    'the run is refused, and does not start': () => leaves(),
+    'the run is withdrawn, as its wake-up was over before': () => leaves(true),
   };
 
   return steps.map((step) => {
@@ -274,6 +279,7 @@ const becomes = async (
     }),
     partial({}),
     partial({}),
+    standInsAmong(() => [chat]),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );
@@ -295,6 +301,17 @@ const becomes = async (
     runId: `run_${runs}`,
     requester: requestedBy.chat(chat.id.value),
   });
+
+  const dropped = (because: DispatchRefusal): Promise<void> =>
+    unordered.ofChat(
+      new DispatchRefused(
+        RunId.of(`run_${runs}`),
+        chat.workspaceId,
+        null,
+        chat.id,
+        because,
+      ),
+    );
 
   const DOES: Readonly<Record<Step, () => Promise<void>>> = {
     'Ada writes': async () => {
@@ -341,16 +358,9 @@ const becomes = async (
       ),
     'the run is cancelled in the queue': () =>
       outcomes.onRunEnded(runCancelled(ending())),
-    'the run does not start': () =>
-      unordered.ofChat(
-        new DispatchRefused(
-          RunId.of(`run_${runs}`),
-          chat.workspaceId,
-          null,
-          chat.id,
-          'withdrawn',
-        ),
-      ),
+    'the run is refused, and does not start': () => dropped('order-refused'),
+    'the run is withdrawn, as its wake-up was over before': () =>
+      dropped('withdrawn'),
   };
 
   const after: After[] = [];
@@ -382,14 +392,14 @@ oracleProperty({
   id: 'work-late-run-messages',
   law: {
     statement:
-      'When Spotlight gave up on a question because its run took too long, and that run is over, another run takes up what a person wrote meanwhile. It does so whether the run ended with a session, without one, failed, lost its runner, was cancelled in the queue or never started, and whether or not the chat has heard why. That also holds for what that late run itself took up, unless it ended with a session. What any other stopped or failed run gave back starts none: it waits until a person writes again. The news that a question took too long starts no run by itself, also when the question still waited behind the run of a person. A run that Spotlight did not stop, and that ended without a session or never started, is followed by none.',
+      'When Spotlight gave up on a question because its run took too long, and that run is over, another run takes up what a person wrote meanwhile. It does so whether the run ended with a session, without one, failed, lost its runner, was cancelled in the queue or never started, and whether or not the chat has heard why. That also holds for what that late run itself took up, unless it ended with a session. The same holds for a run that was withdrawn because its wake-up was over before it began, whatever ended that. What any other stopped or failed run gave back starts none: it waits until a person writes again. The news that a question took too long starts no run by itself, also when the question still waited behind the run of a person. A run that Spotlight did not stop, and that ended without a session or was refused, is followed by none.',
     authority:
-      "The coordinator, on its reviews of part 5 of the plan for reliable agents: 'When a run ends whose wake-up took too long, follow up if a message of a person still waits, with or without a session', and 'a message that a stopped or failed run already took must never start again by this'. chat-outcomes.handler.spec.ts: 'unacknowledges what a run that never started acknowledged, and waits for the person'.",
+      "The coordinator, on its reviews of part 5 of the plan for reliable agents: 'When a run ends whose wake-up took too long, follow up if a message of a person still waits, with or without a session', and 'a message that a stopped or failed run already took must never start again by this'. On part 3a: a withdrawn run is followed up when something waits, a refused one never. chat-outcomes.handler.spec.ts: 'unacknowledges what a run that never started acknowledged, and waits for the person'.",
     limits:
       'One chat in memory, with one wake-up. That a message is taken up by a run in progress is that of work-chat-messages. A run that ends with a session counts as having read what it took up. Whether the next run finds a runner is not said. When a new message starts a run, that run also reads what an earlier one gave back.',
   },
   owns: [
-    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.followsUpLate',
+    'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.followsUpOnceOver',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.tookTooLong',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.over',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.toldOfLate',

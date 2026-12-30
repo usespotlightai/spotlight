@@ -39,6 +39,7 @@ import {
 } from '@work/application/ports/runs.fake-spec';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -84,6 +85,8 @@ const WAYS = {
   'the wake-up goes with juno': 'agent-gone',
   'the wake-up goes with its chat': 'run-failed',
   'the wake-up is cancelled by an older server': 'unknown',
+  // Only what the task said closed it, and juno has the question again by now.
+  'the wake-up goes as its question was closed': 'kept',
   'the wake-up lapses': 'run-failed',
   'no run starts': 'run-failed',
   'its run fails, and keeps its session': 'run-failed',
@@ -138,6 +141,7 @@ const NEWS_RUN: Way = 'the run of a wake-up for missed news fails';
 // None of these ends what juno does for the question, also once its time is over.
 const LEAVES_IT: readonly Way[] = [
   'its run gives way to a person',
+  'the wake-up goes as its question was closed',
   'a wake-up for missed news is refused at the ceiling',
   NEWS_RUN,
 ];
@@ -311,7 +315,16 @@ class Working {
   private readonly wakeUps = partial<WakeUpsPort>({
     request: async () => this.answer,
     cancel: async () => undefined,
+    // Every end is of the turn that Juno has now.
+    closingOf: async () => 'open',
     tookTooLong: async (reference) => this.late.has(reference),
+    questionClosed: async () => undefined,
+    // Nothing closes a question of a wake-up here that has a run, so it is still for all that the chat was told.
+    causesFor: async (reference) =>
+      this.chat.messages
+        .find(({ wakeUp }) => wakeUp?.reference === reference)
+        ?.wakeUp?.causes.map((each) => ({ ...each, key: each.key ?? '' })) ??
+      null,
   });
 
   private readonly late = new Set<string>();
@@ -322,6 +335,7 @@ class Working {
     this.wakeUps,
     partial({}),
     partial({}),
+    standInsAmong(() => [this.chat]),
     { inTransaction: (work) => work() },
     { now: () => this.now, sleep: async () => {} },
   );
@@ -339,6 +353,7 @@ class Working {
     { now: () => this.now, sleep: async () => {} },
     partial<PersonReaderPort>({ find: async () => null }),
     { markReply: async () => undefined },
+    { mayFollow: async () => false },
   );
 
   private lastWordsAt: Date | null = null;
@@ -386,6 +401,8 @@ class Working {
         return this.hears(this.news(WAKE_UP_CANCELLED, 'agent-gone'));
       case 'the wake-up goes with its chat':
         return this.hears(this.news(WAKE_UP_CANCELLED, 'conversation-gone'));
+      case 'the wake-up goes as its question was closed':
+        return this.hears(this.news(WAKE_UP_CANCELLED, 'question-closed'));
       case 'the wake-up is cancelled by an older server':
         return this.hears(this.news(WAKE_UP_CANCELLED));
       case 'the wake-up lapses':
@@ -436,6 +453,7 @@ class Working {
           'Ask.',
           'pass-on',
           RunId.of('run_2'),
+          this.chat,
         );
         return;
       case 'juno answers':
@@ -445,6 +463,7 @@ class Working {
           'Users.',
           'answer',
           RunId.of('run_2'),
+          this.chat,
         );
         return;
       case 'the timer runs':
@@ -611,11 +630,11 @@ oracleProperty({
   id: 'work-questions-left',
   law: {
     statement:
-      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. That is the reason too for a run that Spotlight stopped or took out of the queue because it took too long, whether its end or that news comes first, and it never counts as stopped by a person. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing: the question waits for the next run in the chat, and ends with that one. A wake-up for news that the agent missed leaves nothing either, unless its run took the question along like that. Where nobody said why, the reason is not known, and none is made up.',
+      'When an agent no longer has a question that it had first, the task says so once, at that moment and with exactly one reason: the agent passed it on, was too late, its run failed or none could start, its run ended and it had said nothing on the task, it was paused, at its ceiling or gone, or a person stopped its run in its chat. A run that a person stopped counts as stopped whether or not it kept its session or had written in its chat. A run that failed counts as failed also when it kept its session, and one that lost its session also when its chat does not say that it failed. Once the 15 minutes are over the reason is that it was too late, whatever else happens then and also before the timer runs. That is the reason too for a run that Spotlight stopped or took out of the queue because it took too long, whether its end or that news comes first, and it never counts as stopped by a person. What happens after the question was left, answered by the agent or taken by a person changes nothing and says nothing. A run that gives way to a person leaves nothing: the question waits for the next run in the chat, and ends with that one. A wake-up that was cancelled because the question had been closed leaves nothing, as the agent can have the question again by then. A wake-up for news that the agent missed leaves nothing either, unless its run took the question along like that. Where nobody said why, the reason is not known, and none is made up.',
     authority:
       "The owner's plan for reliable agents, part 9, of 2026-12-29: of the questions that an agent had first, show why the others reached people without it. Each question has exactly one outcome, and what has no reason is not known.",
     limits:
-      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped, or that Spotlight stopped as it took too long, is taken as given. When Spotlight does that is in agent-late-questions. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
+      'One question of one agent, in its team chat, and up to two things that happen. The ends of a run come as Runs tells them: that it says stopped only of a run that a person stopped, or that Spotlight stopped as it took too long, is taken as given. When Spotlight does that is in agent-late-questions. The wake-ups are not real: that Agents says the right reason is in agent-wake-ups. That a person stops the run of the task itself is in work-stopped-answers, and that a question comes to need a person, or another agent takes it over, in work-agents-answers. No run here gets a second try: that is in work-second-tries. An agent that a person gives the question to again can leave it a second time; Insights counts the first, which insights-agent-questions checks.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.leftToPeople',

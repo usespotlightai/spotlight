@@ -5,6 +5,14 @@ import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
 import type { PushedFrom } from '@work/domain/value-objects/pushed-from';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
+import type { UnattendedLimit } from '@work/domain/value-objects/unattended-limit';
+
+// Each limit stops a push, so a new one has to say how.
+const REFUSED = {
+  'woken-from-outside': 'push-after-text-from-outside',
+  'only-looks-back': 'push-while-looking-back',
+  'only-answers': 'push-while-answering',
+} as const satisfies Record<UnattendedLimit, ChatRefusal['kind']>;
 
 export const ChatPush = {
   refusal(input: {
@@ -13,9 +21,7 @@ export const ChatPush = {
     defaultBranch: Branch;
     owner: Task | null;
     repository: Repository;
-    // Then it only goes on with a pull request that its chat opened.
-    followsTextFromOutside: boolean;
-    onlyLooksBack: boolean;
+    limit: UnattendedLimit | null;
     // Where the commit that it replaces was pushed.
     replacedFrom: PushedFrom | null;
   }): ChatRefusal | null {
@@ -33,16 +39,12 @@ export const ChatPush = {
     }
 
     const held = owner?.heldFor(chat) ?? false;
+    const goesOn = held && Boolean(owner?.pullRequestIn(input.repository));
+    const refused = input.limit && REFUSED[input.limit];
 
-    if (
-      input.followsTextFromOutside &&
-      !(held && owner?.pullRequestIn(input.repository))
-    ) {
-      return { kind: 'push-after-text-from-outside', branch };
-    }
-
-    if (input.onlyLooksBack) {
-      return { kind: 'push-while-looking-back', branch };
+    // After text from outside it still goes on with a pull request that its chat opened.
+    if (refused && !(input.limit === 'woken-from-outside' && goesOn)) {
+      return { kind: refused, branch };
     }
 
     if (owner && !held) {

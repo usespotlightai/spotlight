@@ -1,5 +1,8 @@
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
-import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
+import type {
+  StartedWakeUp,
+  WakeUpsPort,
+} from '@agents/application/ports/wake-ups.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { WakeUpAdmittedIntegrationEvent } from '@shared-kernel/application/integration-events/wake-up-admitted.integration-event';
 import {
@@ -17,12 +20,16 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { WithPeople } from '@work/application/rendering/with-people';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import {
+  ChatWakeUp,
+  type WakeUpTrust,
+} from '@work/domain/value-objects/chat-wake-up.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 // What an agent reads later when it could not start for it.
@@ -36,6 +43,7 @@ export class AgentWakeUps {
     private readonly wakeUps: WakeUpsPort,
     private readonly spending: AgentSpendingPort,
     private readonly runs: RunsPort,
+    private readonly standIns: Pick<MainChatStandIns, 'holderOf'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -52,7 +60,7 @@ export class AgentWakeUps {
       const waking = chat.woken(
         ChatWakeUp.of({
           reference: event.wakeUpId,
-          trust: event.trust,
+          trust: known ? event.trust : await this.trustIn(chat, event.trust),
           causes: event.causes,
         }),
         this.clock.now(),
@@ -168,23 +176,27 @@ export class AgentWakeUps {
     });
   }
 
-  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it.
+  // Whose wake-up a run was, what for, and whether it failed or took too long. Null where no wake-up started it, or the
+  // wake-up was over before. What for is asked of Agents: the chat still names a question that was closed since, and the
+  // agent can have that again with another wake-up.
   async wakeUpOf(
     chatId: ChatId,
     runId: RunId,
   ): Promise<{
     readonly agent: AgentId;
-    readonly causes: ChatWakeUp['causes'];
+    readonly causes: StartedWakeUp['causes'];
     readonly failed: boolean;
     readonly tookTooLong: boolean;
   } | null> {
     const chat = await this.chats.find(chatId);
     const wakeUp = chat?.wakeUpOf(runId);
+    const causes =
+      wakeUp && (await this.wakeUps.causesFor(wakeUp.reference, runId));
 
-    return chat?.scope.agent && wakeUp
+    return chat?.scope.agent && wakeUp && causes
       ? {
           agent: chat.scope.agent,
-          causes: wakeUp.causes,
+          causes,
           failed: chat.hasFailed(runId),
           tookTooLong: wakeUp.tookTooLong,
         }
@@ -204,6 +216,19 @@ export class AgentWakeUps {
         'A person wrote, and goes first.',
       );
     }
+  }
+
+  // A question's thread stands in for the main chat, so its run may do by itself what the main chat may do. Otherwise text
+  // from outside that the agent read there could reach all its tools here, through a task that it proposed. This is decided
+  // once, when the thread opens.
+  private async trustIn(chat: Chat, trust: WakeUpTrust): Promise<WakeUpTrust> {
+    if (!chat.scope.standsInForMain) {
+      return trust;
+    }
+
+    const main = await this.chats.find(await this.standIns.holderOf(chat));
+
+    return main?.hasReadTextFromOutside ? 'external' : trust;
   }
 
   private stored(chat: Chat, isNew: boolean): Promise<void> {

@@ -8,6 +8,8 @@
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import {
+  CLOSED,
+  closedBy,
   fatesOf,
   isOccurrence,
   type Occurrence,
@@ -102,6 +104,10 @@ const occurrencesIn = (history: History): readonly Occurrence[] => [
 
 const isForAPerson = (each: Occurrence): boolean => each.startsWith('a person');
 
+const wentInVain = (fates: readonly string[]): number =>
+  fates.filter((fate, at) => fate === CLOSED && fates[at - 1] === 'goes')
+    .length;
+
 // What is wrong with it, in words. It is judged by what must be so in every order, not by one order.
 const wrongIn = (history: History, came: Came): readonly string[] => {
   const steps = stepsOf(history);
@@ -127,9 +133,15 @@ const wrongIn = (history: History, came: Came): readonly string[] => {
     wrong.push('somebody has no answer');
   }
 
+  // The agent may sleep on for a question that was closed, and the same question can wake it again after that.
+  const closed = new Set(steps.map(closedBy));
+
   for (const each of occurrencesIn(history)) {
     const fates = fatesOf(atLast, each);
-    const goes = fates.filter((fate) => fate === 'goes').length;
+    const goes =
+      fates.filter((fate) => fate === 'goes').length -
+      // One that went, and was cancelled before it had a run.
+      wentInVain(fates);
     const refused = fates.filter((fate) => fate.startsWith('refused')).length;
 
     if (!isGone && goes + refused > 1) {
@@ -140,14 +152,19 @@ const wrongIn = (history: History, came: Came): readonly string[] => {
       wrong.push(`${each}: the person has no answer`);
     }
 
-    if (!steps.includes('somebody pauses it') && !isGone && goes !== 1) {
+    if (
+      !steps.includes('somebody pauses it') &&
+      !isGone &&
+      !closed.has(each) &&
+      goes !== 1
+    ) {
       wrong.push(`${each}: is lost`);
     }
   }
 
   // Each that was taken has an end of its own.
   const known = occurrencesIn(history).filter(
-    (each) => fatesOf(atLast, each).length > 0,
+    (each) => closed.has(each) || fatesOf(atLast, each).length > 0,
   ).length;
 
   if (known < new Set(asked).size && taken === asked.length) {
@@ -161,7 +178,7 @@ oracleProperty({
   id: 'agent-wake-ups-meanwhile',
   law: {
     statement:
-      'Whatever another server does while one deals with the wake-ups of an agent, each occurrence that was taken has one turn, or is refused or cancelled, and none is forgotten. Nothing waits while nothing works. A person is always answered, unless the agent is gone. No money stays reserved once every run has ended and its price is known.',
+      'Whatever another server does while one deals with the wake-ups of an agent, each occurrence that was taken has one turn, or is refused or cancelled, and none is forgotten but a question that was closed. Nothing waits while nothing works. A person is always answered, unless the agent is gone. No money stays reserved once every run has ended and its price is known.',
     authority:
       "The glossary of CONTRIBUTING.md on wake-up and wake-up cause. WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.' AdmitWakeUps: 'When that changed, or another one goes next, it looks again.' The wake-up repository: 'Until the transaction ends, no other wake-up of the agent is requested or admitted.'",
     limits:

@@ -77,7 +77,7 @@ oracleProperty({
     statement:
       'Wherever a server dies while it takes, lets go, ends or forgets the wake-ups of an agent, and when each event comes twice, it comes to the same as if nothing had happened: each goes once, none is lost, and each has one reservation.',
     authority:
-      "The glossary of CONTRIBUTING.md on wake-up cause ('the same one wakes the agent once'). AdmitWakeUps: 'Changes nothing when none waits or one is in flight, so it can run again at any time.' The subscribers of the agents: 'Those that save several aggregates, one transaction for each, set callsOut and can run again.'",
+      "The glossary of CONTRIBUTING.md on wake-up cause ('the same one wakes the agent once'). AdmitWakeUps: 'Changes nothing when none that waits may go, so it can run again at any time.' The subscribers of the agents: 'Those that save several aggregates, one transaction for each, set callsOut and can run again.'",
     limits:
       'One death for each history, and room for a single reservation after the first run was paid, before a call of a repository. Another server takes the event over before anything else happens. What happens in between is the rule of agent-wake-ups-meanwhile.',
   },

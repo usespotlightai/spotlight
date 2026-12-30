@@ -11,6 +11,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -98,6 +99,7 @@ const wakeUpsOf = (initial: Chat | null) => {
     start: vi.fn(async (): Promise<'started' | 'over'> => 'started'),
     ended: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
+    causesFor: vi.fn<WakeUpsPort['causesFor']>(async () => null),
   };
   const charge = vi.fn(async () => undefined);
   const cancelIfQueued = vi.fn(async () => ({ outcome: 'claimed' as const }));
@@ -117,6 +119,7 @@ const wakeUpsOf = (initial: Chat | null) => {
     partial<WakeUpsPort>(wakeUps),
     partial<AgentSpendingPort>({ charge }),
     partial<RunsPort>({ cancelIfQueued }),
+    standInsAmong(() => (stored ? [stored] : [])),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
   );
@@ -360,7 +363,9 @@ describe('AgentWakeUps', () => {
         NOW,
       )
       .assignRun(RUN, NOW, setup);
-    const { waking } = wakeUpsOf(chat);
+    const { waking, wakeUps } = wakeUpsOf(chat);
+
+    wakeUps.causesFor.mockResolvedValue(causes);
 
     expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({
       agent: AgentId.of('agent_juno'),
@@ -368,6 +373,14 @@ describe('AgentWakeUps', () => {
       tookTooLong: false,
     });
     expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
+
+    // The chat still names a question that was closed since. What the wake-up is for now counts.
+    wakeUps.causesFor.mockResolvedValue([]);
+    expect(await waking.wakeUpOf(chat.id, RUN)).toMatchObject({ causes: [] });
+
+    // Its wake-up was over before the run began.
+    wakeUps.causesFor.mockResolvedValue(null);
+    expect(await waking.wakeUpOf(chat.id, RUN)).toBeNull();
   });
 
   it('counts a summary against the ceiling of the agent', async () => {

@@ -7,6 +7,8 @@ import {
   AgentTool,
   type AgentToolContext,
 } from '@work/application/services/agent-tools/agent-tool';
+import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
 const AT_MOST = 50;
 
@@ -21,12 +23,23 @@ export class DismissedProposalsTool extends AgentTool {
     inputs: [],
   };
 
-  constructor(private readonly dismissed: DismissedProposalReaderPort) {
+  constructor(
+    private readonly chats: Pick<ChatRepository, 'find'>,
+    private readonly dismissed: DismissedProposalReaderPort,
+  ) {
     super();
   }
 
-  protected async use({ teamId }: AgentToolContext): Promise<JsonValue> {
-    const found = await this.dismissed.ofTeam(TeamId.of(teamId), AT_MOST);
+  protected async use({
+    chatId,
+    teamId,
+  }: AgentToolContext): Promise<JsonValue> {
+    const chat = await this.chats.find(ChatId.of(chatId));
+    const found = await this.dismissed.ofTeam(
+      TeamId.of(teamId),
+      chat?.findsFromElsewhereUntil ?? null,
+      AT_MOST,
+    );
 
     return {
       proposals: found.map((each) => ({

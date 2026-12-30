@@ -83,6 +83,8 @@ export interface WakeUpRow {
   readonly quiet: string | null;
   // Absent on rows from before it was kept.
   readonly tookTooLong?: boolean;
+  // Absent for each other wake-up. A server that doesn't know it still limits the run, by its trust.
+  readonly onlyAnswers?: true;
 }
 
 export interface RenewalRow {

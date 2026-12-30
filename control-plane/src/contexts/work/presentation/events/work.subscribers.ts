@@ -206,6 +206,7 @@ import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.e
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
+import type { TaskQuestionOverForAgent } from '@work/domain/events/task-question-over-for-agent.event';
 import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -267,10 +268,12 @@ const endedBecause = (
 
 const CANCELLED: Record<
   NonNullable<WakeUpCancelledIntegrationEvent['because']>,
-  LeftBecause
+  LeftBecause | null
 > = {
   'agent-gone': 'agent-gone',
   'conversation-gone': 'run-failed',
+  // Nobody asks for a reason then: the agent has nothing left to answer.
+  'question-closed': null,
   'took-too-long': 'too-late',
 };
 
@@ -290,6 +293,11 @@ const lostBecause = (
       return event.because ? CANCELLED[event.because] : null;
   }
 };
+
+const isForClosedQuestion = (
+  event: Parameters<typeof lostBecause>[0],
+): boolean =>
+  event.kind === WAKE_UP_CANCELLED && event.because === 'question-closed';
 
 export const workSubscribers = (reactions: {
   handOver: RunEndingReactions;
@@ -443,6 +451,12 @@ export const workSubscribers = (reactions: {
     (event) => reactions.taskQuestions.onAsked(event),
     { callsOut: true },
   ),
+  subscribing<TaskQuestionOverForAgent>(
+    'work.let-agent-sleep-for-closed-question',
+    ['task.question-over-for-agent'],
+    (event) => reactions.taskQuestions.onOver(event),
+    { callsOut: true },
+  ),
   subscribing<TaskAgentsTagged>(
     'work.wake-tagged-agents',
     ['task.agents-tagged'],
@@ -467,12 +481,16 @@ export const workSubscribers = (reactions: {
   >(
     'work.leave-question-of-lost-wake-up',
     [WAKE_UP_REFUSED, WAKE_UP_LAPSED, WAKE_UP_CANCELLED],
-    (event) =>
-      reactions.taskQuestions.wakeUpOver(
-        AgentId.of(event.agentId),
-        event.causes,
-        lostBecause(event),
-      ),
+    async (event) => {
+      // The task closed it. Its agent can have it again by now.
+      if (!isForClosedQuestion(event)) {
+        await reactions.taskQuestions.wakeUpOver(
+          AgentId.of(event.agentId),
+          event.causes,
+          lostBecause(event),
+        );
+      }
+    },
     { callsOut: true },
   ),
   subscribing<WakeUpRefusedIntegrationEvent>(
@@ -504,6 +522,7 @@ export const workSubscribers = (reactions: {
           wakeUp.agent,
           wakeUp.causes,
           endedBecause(event, wakeUp),
+          event.runId,
         );
       }
     },

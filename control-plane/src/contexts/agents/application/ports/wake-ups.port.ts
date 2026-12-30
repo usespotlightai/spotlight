@@ -50,6 +50,23 @@ export interface WakeUpsPort {
   // Whether Spotlight ended it because the agent did not answer in time. True as soon as its run is told to stop.
   tookTooLong(wakeUpId: string): Promise<boolean>;
 
+  // The agent need not answer it any more. The key is that of its request. What has no run yet does not wake the agent for
+  // it. The same key can wake the agent again then.
+  questionClosed(question: {
+    readonly agentId: AgentId;
+    readonly key: string;
+  }): Promise<void>;
+
+  // What a run is still for, or was when it began. Also for a run that never began, while the wake-up waits for one. Null
+  // when the wake-up is over without this run, or has another one.
+  causesFor(
+    wakeUpId: string,
+    runId: RunId,
+  ): Promise<readonly WakeUpCauseView[] | null>;
+
+  // When the wake-up for that occurrence was over, however it went. Open: it waits, or a run works on it. Null when there is none.
+  closingOf(agentId: AgentId, key: string): Promise<Date | 'open' | null>;
+
   // Null for a run that no wake-up started.
   ofRun(runId: RunId): Promise<StartedWakeUp | null>;
 }

@@ -287,8 +287,8 @@
     "dismiss": "Dismiss",
     "approve": "Approve goal",
     "approveChanges": "Approve changes",
-    "approveThis": "Approve this goal?",
-    "approveTheseChanges": "Approve these changes?",
+    "goalQuestion": "Approve this goal?",
+    "changesQuestion": "Approve these changes?",
     "changesConsequence": "Until you decide, the current terms apply."
   },
   "goalTasks": {

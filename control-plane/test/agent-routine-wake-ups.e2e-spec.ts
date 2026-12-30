@@ -50,7 +50,7 @@ const asked = (id: string, at: number, ...causes: WakeUpCause[]): WakeUp =>
 
 const over = (wakeUp: WakeUp, at: number, outcome: 'failed' | 'spoke') =>
   wakeUp
-    .admit(minute(at))
+    .admit(0, minute(at))
     .start(RunId.of(`run_${wakeUp.id.value}`), minute(at))
     .end(outcome, minute(at));
 
@@ -79,7 +79,7 @@ beforeAll(async () => {
     ),
     over(asked('c', 2, turnOf('hourly', 1)), 11, 'failed'),
     asked('a', 3, turnOf('hourly', 2), turnOf('nightly', 4))
-      .admit(minute(31))
+      .admit(0, minute(31))
       .lapse({ began: false, at: minute(32) }),
     asked('d', 4, turnOf('nightly', 5)),
   ]) {
