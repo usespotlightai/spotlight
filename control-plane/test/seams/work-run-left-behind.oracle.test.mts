@@ -27,7 +27,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
-import { keyOf } from '@work/application/services/question-key';
+import { keyOf, secondKeyOf } from '@work/application/services/question-key';
 import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import { tracesOver } from '@work/application/services/run-traces.fake-spec';
 import {
@@ -103,6 +103,8 @@ type Place = (typeof PLACES)[number];
 interface History {
   readonly place: Place;
   readonly acts: readonly Act[];
+  // Whether the run is the second one for its questions, after the first one failed.
+  readonly isSecondTry?: true;
 }
 
 const HISTORIES: readonly History[] = [
@@ -113,6 +115,11 @@ const HISTORIES: readonly History[] = [
   ...PLACES.flatMap((place) =>
     sequences(ACTS, 1).map((acts) => ({ place, acts })),
   ),
+  ...sequences(ACTS, 2).map((acts) => ({
+    place: 'its main chat' as const,
+    acts,
+    isSecondTry: true as const,
+  })),
 ];
 
 // ---- Whether it must be stuck ----
@@ -222,12 +229,15 @@ const startedByJuno = (id: string): Task =>
     NOW,
   );
 
-const questionOf = (task: Task): string => {
+const questionOf = (
+  task: Task,
+  { isSecondTry }: Pick<History, 'isSecondTry'>,
+): string => {
   if (!task.pendingAsk) {
     throw new Error(`Task ${task.id.value} asks nothing`);
   }
 
-  return keyOf(task.id, task.pendingAsk.position);
+  return (isSecondTry ? secondKeyOf : keyOf)(task.id, task.pendingAsk.position);
 };
 
 // Juno answered an earlier question of the second task. That says nothing about the one that it asks now.
@@ -250,7 +260,6 @@ const TASKS = ['task_1', 'task_2', 'task_3'].map((id) => {
 const [FIRST, SECOND, THIRD] = ['task_1', 'task_2', 'task_3'].map((id) =>
   TaskId.of(id),
 );
-const QUESTIONS = TASKS.slice(0, 2).map(questionOf);
 
 const setup = ChatSetup.of({
   harness: HarnessId.of('claude-code'),
@@ -259,7 +268,7 @@ const setup = ChatSetup.of({
   repositories: [],
 });
 
-const wokenChat = (): Chat =>
+const wokenChat = (questions: readonly string[]): Chat =>
   Chat.openMain({
     workspaceId: LINE.workspaceId,
     teamId: TEAM_ID,
@@ -280,7 +289,7 @@ const wokenChat = (): Chat =>
       ChatWakeUp.of({
         reference: 'wake_1',
         trust: 'internal',
-        causes: QUESTIONS.map((key) => ({
+        causes: questions.map((key) => ({
           kind: 'task-asked',
           key,
           subject: 'Fix the build',
@@ -300,10 +309,13 @@ const calls = (run: RunId, tool: string): Effect => ({
 });
 
 const isStuck = async (
-  { place, acts }: History,
+  { place, acts, isSecondTry }: History,
   observe: (checkpoint: string, value: unknown) => void,
 ): Promise<void> => {
-  let chat = wokenChat();
+  const asked = TASKS.slice(0, 2).map((task) =>
+    questionOf(task, { isSecondTry }),
+  );
+  let chat = wokenChat(asked);
   const effects = new InMemoryEffects();
   const tasks = new Map(TASKS.map((task) => [task.id.value, task]));
   let now = NOW;
@@ -345,6 +357,7 @@ const isStuck = async (
     { now: () => now, sleep: async () => {} },
     partial<PersonReaderPort>({}),
     traces,
+    { mayFollow: async () => false },
   );
 
   // As the call of the tool is: known before it is made, and let go of when the task refuses it.
@@ -480,14 +493,14 @@ const isStuck = async (
     await DOES[act]();
   }
 
-  observe('stuck', await runs.isStuck(JUNO.id, RUN, QUESTIONS));
+  observe('stuck', await runs.isStuck(JUNO.id, RUN, asked));
 };
 
 oracleProperty({
   id: 'work-run-left-behind',
   law: {
     statement:
-      'The run of an agent is stuck on questions of tasks while at least one of them still waits for that agent and the run left nothing behind. A question waits no more once it is answered, once the task asks something else, and once people have it together with words of the agent on it, as after it passed the question on or answered too late. One that people have because the time is over still waits for it. The run left something behind when it sent a tool call that may have changed anything other than its answer to one of its questions, passed a question on, took a task over, answered a task that did not wake it, pushed, published an artifact, asked a person to approve a call, or took up what a person wrote. In doubt it did: so did one whose chat is gone or that works for no chat, and one with a tool call that nobody heard the end of. What another run did does not count.',
+      'The run of an agent is stuck on questions of tasks while at least one of them still waits for that agent and the run left nothing behind. A question waits no more once it is answered, once the task asks something else, and once people have it together with words of the agent on it, as after it passed the question on or answered too late. One that people have because the time is over still waits for it. The run left something behind when it sent a tool call that may have changed anything other than its answer to one of its questions, passed a question on, took a task over, answered a task that did not wake it, pushed, published an artifact, asked a person to approve a call, or took up what a person wrote. In doubt it did: so did one whose chat is gone or that works for no chat, and one with a tool call that nobody heard the end of. What another run did does not count. All that holds at the second try of a question as at the first.',
     authority:
       "The plan of the owner for reliable agents, part 5: 'did this run leave anything behind: yes for an effect other than answer-task, a push, an approval or connection it asked for, an artifact; in doubt yes.' The coordinator, on its review: 'Ignore only an answer to one of the own questions of the run; count pass-on and take-over as acts. A question that the agent already passed on is with people.'",
     limits:
@@ -501,8 +514,8 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.wasTouchedBy',
   ],
   histories: HISTORIES,
-  label: ({ place, acts }) =>
-    `The run of ${place} ${acts.join(', ') || 'does nothing'}`,
+  label: ({ place, acts, isSecondTry }) =>
+    `The ${isSecondTry ? 'second ' : ''}run of ${place} ${acts.join(', ') || 'does nothing'}`,
   resolve: (history: History) => history,
   model: mustBeStuck,
   driver: noting(isStuck),

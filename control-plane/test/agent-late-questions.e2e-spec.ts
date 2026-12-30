@@ -5,10 +5,13 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { RunTraces } from '@work/application/services/run-traces.service';
+import { TaskQuestions } from '@work/application/services/task-questions.service';
+import { actingAs } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
@@ -17,7 +20,9 @@ import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { asc, eq, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,6 +57,7 @@ interface Work {
     outcome?: 'ended' | 'stopped',
     sessionId?: string | null,
   ) => Promise<unknown>;
+  readonly fails: () => Promise<unknown>;
 }
 
 // A runner takes the next run and starts it.
@@ -109,6 +115,8 @@ const taken = async (): Promise<Work> => {
         outcome,
         ...(sessionId === null ? {} : { sessionId }),
       }).expect(204),
+    fails: () =>
+      runner('completion', { exitCode: 1, outcome: 'failed' }).expect(204),
   };
 };
 
@@ -372,5 +380,138 @@ describe('a question of a task that its agent does not answer in time', () => {
     expect((await runsOf(chatId)).map((each) => each.id).sort()).toEqual(
       before.sort(),
     );
+  }, 60_000);
+});
+
+const wakeUpsOf = (agent: string) =>
+  db
+    .select()
+    .from(schema.wakeUp)
+    .where(eq(schema.wakeUp.agentId, agent))
+    .orderBy(asc(schema.wakeUp.requestedAt));
+
+const readBy = async (agent: string): Promise<string[]> =>
+  (await messagesOf(agent)).flatMap(
+    ({ wakeUp }) =>
+      wakeUp?.causes.flatMap(({ instruction }) => instruction ?? []) ?? [],
+  );
+
+describe('a question of a task whose run fails', () => {
+  it('goes to the agent once more, and to people when that run fails too', async () => {
+    const { agent, task } = await asked('Nova');
+
+    await (await taken()).fails();
+
+    const second = await taken();
+
+    expect(await firstResponderOf(task)).not.toBeNull();
+    expect((await wakeUpsOf(agent)).map(({ state }) => state)).toEqual([
+      'ended',
+      'started',
+    ]);
+
+    const [first, again] = await readBy(agent);
+
+    expect(first).not.toContain('second run');
+    expect(again).toContain('This is your second run for this question');
+
+    await second.fails();
+    await eventually(async () => (await firstResponderOf(task)) === null);
+    await eventually(async () => (await chatOf(agent)).currentRunId === null);
+    await looksIn(0);
+    // Agents hears of the end by itself.
+    await eventually(async () =>
+      (await wakeUpsOf(agent)).every(({ state }) => state === 'ended'),
+    );
+
+    // Its greeting, and two runs for the question.
+    expect(await runsOf((await chatOf(agent)).id)).toHaveLength(3);
+    expect((await wakeUpsOf(agent)).map(({ state }) => state)).toEqual([
+      'ended',
+      'ended',
+    ]);
+
+    const charges = await db
+      .select()
+      .from(schema.agentCharge)
+      .where(eq(schema.agentCharge.agentId, agent));
+
+    expect(charges).toHaveLength(2);
+    expect(
+      await eventually(async () => {
+        const actions = await db
+          .select()
+          .from(schema.taskAction)
+          .where(eq(schema.taskAction.taskId, task.id.value));
+
+        return (
+          actions
+            .flatMap(({ questionHandlings }) => questionHandlings)
+            .find((each) => each.leftAt !== null)?.leftBecause ?? null
+        );
+      }),
+    ).toBe('run-failed');
+  }, 60_000);
+
+  it('goes to people at once when the run left something behind', async () => {
+    const { agent, task } = await asked('Otis');
+    const work = await taken();
+
+    await app
+      .get(RunTraces, { strict: false })
+      .mark(RunId.of(work.runId), 'push');
+    await work.fails();
+    await eventually(async () => (await firstResponderOf(task)) === null);
+
+    expect(await wakeUpsOf(agent)).toHaveLength(1);
+  }, 60_000);
+
+  it('goes to people at once when the agent takes the task over after a tag, and then says nothing', async () => {
+    const { agent, task } = await asked('Remy');
+
+    await (await taken()).finishes();
+    await eventually(async () => (await firstResponderOf(task)) === null);
+    await eventually(async () => (await chatOf(agent)).currentRunId === null);
+
+    const tasks = app.get(DrizzleTaskRepository);
+    const owner = team.owner;
+
+    await tasks.save(
+      present(await tasks.find(task.id)).tagAgents(
+        [SpeakingAgent.of({ id: agent, name: 'Remy' })],
+        {
+          line,
+          body: TaskNoteBody.of('Remy, please take it.'),
+          at: new Date(),
+          voice: Voice.person(owner),
+        },
+        actingAs(owner),
+        TeamMembers.of([owner]),
+      ),
+    );
+
+    const work = await taken();
+
+    await app
+      .get(TaskQuestions, { strict: false })
+      .answer(
+        AgentId.of(agent),
+        task.id,
+        'I take it.',
+        'take-over',
+        RunId.of(work.runId),
+        present(
+          await app
+            .get(DrizzleChatRepository, { strict: false })
+            .mainOf(AgentId.of(agent)),
+        ),
+      );
+    expect(await firstResponderOf(task)).not.toBeNull();
+
+    await work.finishes();
+    await eventually(async () => (await firstResponderOf(task)) === null);
+
+    // The question, and the tag.
+    expect(await wakeUpsOf(agent)).toHaveLength(2);
   }, 60_000);
 });

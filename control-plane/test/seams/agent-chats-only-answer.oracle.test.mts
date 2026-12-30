@@ -275,6 +275,7 @@ const questionsOn = (
     { now, sleep: async () => {} },
     partial<PersonReaderPort>({}),
     { markReply: async () => {} },
+    { mayFollow: async () => false },
   );
 
 const afterwards = (task: Task, now: Date): string => {

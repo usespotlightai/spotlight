@@ -888,6 +888,7 @@ import { RunRouting } from '@work/application/services/run-routing.service';
 import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunTraces } from '@work/application/services/run-traces.service';
 import { RunWorks } from '@work/application/services/run-works.service';
+import { SecondTries } from '@work/application/services/second-tries.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
 import { SessionRenewals } from '@work/application/services/session-renewals.service';
@@ -2168,6 +2169,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: SecondTries,
+    inject: [RUN_FACTS, RunTraces],
+    useFactory: (runs: RunFactsPort, traces: RunTraces) =>
+      new SecondTries(runs, traces),
+  },
+
+  {
     provide: QUESTION_RUNS,
     inject: [TASK_REPOSITORY, RunTraces],
     useFactory: (tasks: TaskRepository, traces: RunTraces) =>
@@ -2914,6 +2922,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CLOCK,
       PERSON_READER,
       RunTraces,
+      SecondTries,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2926,6 +2935,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       people: PersonReaderPort,
       traces: RunTraces,
+      tries: SecondTries,
     ) =>
       new TaskQuestions(
         tasks,
@@ -2938,6 +2948,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         clock,
         people,
         traces,
+        tries,
       ),
   },
 
