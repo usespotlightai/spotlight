@@ -439,6 +439,19 @@ export class NoteAgentResponseDto {
   }
 }
 
+export class NoteAgentThreadResponseDto {
+  @ApiProperty({ example: '3f8a1c6e-5d27-4b9a-8e40-7c1d2f6b9a35' })
+  readonly chatId: string;
+
+  @ApiProperty({ example: 'agent_4f1c' })
+  readonly agentId: string;
+
+  constructor(chatId: string, agentId: string) {
+    this.chatId = chatId;
+    this.agentId = agentId;
+  }
+}
+
 export class NoteResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -586,6 +599,14 @@ export class NoteResponseDto {
   })
   readonly tagged: readonly NoteAgentResponseDto[];
 
+  @ApiProperty({
+    type: NoteAgentThreadResponseDto,
+    nullable: true,
+    description:
+      'The thread in which a named agent looked at this question, the latest one if there are several. Only members of the team can open it. Null when there is none',
+  })
+  readonly agentThread: NoteAgentThreadResponseDto | null;
+
   constructor(
     position: number,
     kind: string,
@@ -602,6 +623,7 @@ export class NoteResponseDto {
     coAuthors: readonly InboxAuthorResponseDto[],
     agent: NoteAgentResponseDto | null,
     tagged: readonly NoteAgentResponseDto[],
+    agentThread: NoteAgentThreadResponseDto | null,
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -626,6 +648,7 @@ export class NoteResponseDto {
     this.coAuthors = coAuthors;
     this.agent = agent;
     this.tagged = tagged;
+    this.agentThread = agentThread;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;

@@ -8,11 +8,14 @@ import {
 } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type InboxNotice, noticeLinkPath } from '@/lib/inbox';
 import { api, problem } from '@/mocks/http';
 import { openPage } from '@/mocks/scenario';
 import { serveMockApi } from '@/mocks/testing';
-import { withAgentPages } from '@/mocks/world/agent-pages';
+import { PLATFORM_ID, SLUG } from '@/mocks/world';
+import { QUESTION_THREAD_ID, withAgentPages } from '@/mocks/world/agent-pages';
 import { MockApplication } from '@/stories/MockApplication';
+import { partial } from '@/test/partial';
 import { quietBrowser } from '@/test/signed-in';
 
 vi.mock('@/hooks/api/useSession', async () => ({
@@ -160,6 +163,39 @@ describe('The address of a chat with an agent', () => {
 
     await waitFor(() => expect(threadBox()).not.toBeNull(), WAIT);
 
+    expect(wasPrivate()).toBe(false);
+  });
+
+  it('opens the thread of a question from a notice, though it is not in the list', async () => {
+    const wasPrivate = everPrivate();
+    render(
+      <MockApplication
+        at={noticeLinkPath(
+          SLUG,
+          partial<InboxNotice>({
+            teamId: PLATFORM_ID,
+            link: `agents/juno?thread=${QUESTION_THREAD_ID}`,
+          }),
+        )}
+      />,
+    );
+
+    await screen.findByText(/^I passed this on to your team/, undefined, WAIT);
+    await waitFor(() => expect(threadBox()).not.toBeNull(), WAIT);
+    const listed = await screen.findAllByRole(
+      'link',
+      { name: /^Which flaky test is next/, hidden: true },
+      WAIT,
+    );
+
+    expect(listed).not.toHaveLength(0);
+    expect(
+      screen.queryByRole('link', { name: /^Which region/, hidden: true }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: /^Which region/ }),
+    ).toBeInTheDocument();
+    expect(here()).toBe(`${JUNO}?thread=${QUESTION_THREAD_ID}`);
     expect(wasPrivate()).toBe(false);
   });
 

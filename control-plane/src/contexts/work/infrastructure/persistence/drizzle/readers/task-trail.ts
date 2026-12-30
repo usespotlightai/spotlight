@@ -43,6 +43,10 @@ import {
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
+import {
+  questionOf,
+  questionThreadsFor,
+} from '@work/infrastructure/persistence/drizzle/readers/question-threads';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   type ApprovalRow,
@@ -178,6 +182,7 @@ const NOTE_COLUMNS = {
   agentId: taskNote.agentId,
   agentName: taskNote.agentName,
   tagged: taskNote.tagged,
+  askedFirst: taskNote.askedFirst,
   source: taskNote.source,
   deferredTo: deferredStation.name,
   coAuthorIds: taskNote.coAuthorIds,
@@ -207,6 +212,7 @@ type NoteRow = Pick<
   | 'agentId'
   | 'agentName'
   | 'tagged'
+  | 'askedFirst'
   | 'source'
   | 'coAuthorIds'
   | 'approval'
@@ -331,7 +337,7 @@ const inboxNotesOf = async (
   }
 
   const taskIds = [...new Set(rows.map((row) => row.taskId))];
-  const [attached, authors, waiting] = await Promise.all([
+  const [attached, authors, waiting, threads] = await Promise.all([
     attachmentsFor(
       db,
       rows.map((row) => row.taskId),
@@ -348,6 +354,7 @@ const inboxNotesOf = async (
       ]),
     ),
     waitingDeferralsFor(db, taskIds),
+    questionThreadsFor(db, rows),
   ]);
 
   return rows.map((row) => {
@@ -385,6 +392,7 @@ const inboxNotesOf = async (
       })),
       agent: agentOf(row),
       tagged: row.tagged,
+      agentThread: threads.get(questionOf(row)) ?? null,
       source: row.source,
       deferredTo:
         waiting.get(row.taskId) === row.position ? row.deferredTo : null,

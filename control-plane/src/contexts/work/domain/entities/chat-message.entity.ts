@@ -42,6 +42,9 @@ export const CHAT_MESSAGE_KINDS = [
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
 
+/** What a person wrote in the chat. What somebody decided there is not that, also with a reason. */
+export const WRITTEN_BY_A_PERSON = 'message' satisfies ChatMessageKind;
+
 export class ChatMessage {
   private constructor(
     readonly position: MessagePosition,

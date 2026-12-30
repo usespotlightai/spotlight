@@ -99,6 +99,11 @@ export interface InboxNote {
   readonly agent: { readonly id: string; readonly name: string } | null;
   // The named agents that a person tagged in it.
   readonly tagged: readonly { readonly id: string; readonly name: string }[];
+  // Where an agent looked at the question that it asks, the latest time.
+  readonly agentThread: {
+    readonly chatId: string;
+    readonly agentId: string;
+  } | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;

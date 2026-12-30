@@ -12,13 +12,16 @@ import {
   type ChatRepository,
 } from '@work/domain/repositories/chat.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -51,14 +54,25 @@ const asking = (task: Task): Task =>
     null,
   );
 
+// Somebody planned the task in a chat that is gone, and that can have been private. So its questions go to the main chat.
+const plannedInAChat = () =>
+  ProposalOrigin.inChat({
+    chatId: ChatId.of(randomUUID()),
+    position: MessagePosition.of(0),
+  });
+
 // A task that Juno started, and that asks something.
-const asked = async (title: string): Promise<string> => {
+const asked = async (
+  title: string,
+  proposedIn: ProposalOrigin | null = plannedInAChat(),
+): Promise<string> => {
   const task = Task.add({
     line: team.line,
     at: team.stationId,
     title: TaskTitle.of(title),
     rank: TaskRank.of(randomUUID().replaceAll('-', '')),
     startedByAgent: AgentStart.onItsOwn(juno),
+    proposedIn,
     now: new Date(),
     newId: () => randomUUID(),
   });
@@ -110,6 +124,22 @@ const waitInChat = async (): Promise<number> => {
 
   return chat.unacknowledged.filter((each) => each.wakeUp !== null).length;
 };
+
+const openThreads = async (): Promise<number> =>
+  (
+    await db
+      .select({ question: schema.chat.question, at: schema.chat.resolvedAt })
+      .from(schema.chat)
+      .where(eq(schema.chat.agentId, juno.id.value))
+  ).filter(({ question, at }) => question !== null && at === null).length;
+
+const threads = async (): Promise<number> =>
+  (
+    await db
+      .select({ scope: schema.chat.scope })
+      .from(schema.chat)
+      .where(eq(schema.chat.agentId, juno.id.value))
+  ).filter(({ scope }) => scope === 'thread').length;
 
 beforeAll(async () => {
   app = await openApp();
@@ -193,5 +223,131 @@ describe('a question that is closed before its agent woke up for it (e2e)', () =
     await answered(first);
     await comesTo(['fourth: admitted', 'fifth: admitted']);
     await eventually(async () => (await reserved()) === 1);
+  });
+
+  it('waits behind no other in a thread of its own, up to three at once, and lets the next one go when it is closed', async () => {
+    const first = await asked('first', null);
+
+    await comesTo(['first: admitted']);
+
+    for (const title of ['second', 'third', 'fourth', 'fifth']) {
+      await asked(title, null);
+      await eventually(async () => (await wakeUps()).join().includes(title));
+    }
+
+    await comesTo([
+      'first: admitted',
+      'second: admitted',
+      'third: admitted',
+      'fourth: waiting',
+      'fifth: waiting',
+    ]);
+    expect(await waitInChat()).toBe(0);
+    expect(await reserved()).toBe(3);
+
+    await answered(first);
+    await comesTo([
+      'second: admitted',
+      'third: admitted',
+      'fourth: admitted',
+      'fifth: waiting',
+    ]);
+    await eventually(async () => (await reserved()) === 3);
+
+    // The thread of the first one is over with it.
+    await eventually(async () => (await openThreads()) === 3);
+  });
+
+  it.each(['a private chat without an agent', 'a chat that is gone'])(
+    'gets no thread when somebody planned its task in %s, and waits in the main chat',
+    async (where) => {
+      const origin = plannedInAChat();
+
+      if (where === 'a private chat without an agent') {
+        await db.insert(schema.chat).values({
+          id: origin.chatId.value,
+          workspaceId: team.workspaceId.value,
+          teamId: team.teamId.value,
+          startedById: team.owner.value,
+          title: 'A plan',
+          harness: 'claude-code',
+        });
+      }
+
+      await asked('first', origin);
+      await comesTo(['first: admitted']);
+      await eventually(async () => (await waitInChat()) === 1);
+
+      expect(await threads()).toBe(0);
+
+      // One that nobody planned gets a thread.
+      await asked('second', null);
+      await eventually(async () => (await threads()) === 1);
+    },
+  );
+
+  it('shows a thread in the list only once a person wrote in it, across pages too', async () => {
+    const mine = async () =>
+      (
+        await db
+          .select({ id: schema.chat.id, title: schema.chat.title })
+          .from(schema.chat)
+          .where(
+            and(
+              eq(schema.chat.agentId, juno.id.value),
+              isNotNull(schema.chat.question),
+            ),
+          )
+          .orderBy(asc(schema.chat.createdAt))
+      ).map(({ id }) => id);
+    const page = async (query: { limit?: number; before?: string } = {}) =>
+      bodyOf<{
+        items: { id: string; unread: boolean }[];
+        next: string | null;
+      }>(
+        await served(app)
+          .get(
+            `/api/teams/${team.teamId.value}/chats/main/${juno.id.value}/threads`,
+          )
+          .query(query)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+    const listed = async () => (await page()).items.map(({ id }) => id);
+    const writes = (id: string) =>
+      asOwner('post', `chats/${id}/messages`, { body: 'What is this?' }).expect(
+        204,
+      );
+
+    for (let nth = 1; nth <= 20; nth += 1) {
+      const task = await asked(`question ${nth}`, null);
+
+      await eventually(async () => (await mine()).length === nth);
+      await answered(task);
+      await eventually(async () => (await openThreads()) === 0);
+    }
+
+    const all = await mine();
+    const [first, second, third] = [all[3], all[11], all[17]].map(present);
+
+    expect(await page()).toEqual({ items: [], next: null });
+
+    await writes(present(second));
+    expect(await listed()).toEqual([second]);
+
+    await writes(present(first));
+    await writes(present(third));
+
+    const pages: string[][] = [];
+    let before: string | undefined;
+
+    do {
+      const { items, next } = await page({ limit: 2, before });
+
+      pages.push(items.map(({ id }) => id));
+      before = next ?? undefined;
+    } while (before !== undefined && pages.length < 5);
+
+    expect(pages).toEqual([[third, first], [second]]);
   });
 });

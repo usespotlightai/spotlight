@@ -1,3 +1,4 @@
+import { AgentThreadLink } from '@/components/features/inbox/conversation/AgentThreadLink';
 import { CloseTaskSuggestion } from '@/components/features/inbox/conversation/CloseTaskSuggestion';
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { useInboxItem } from '@/hooks/api/useInbox';
@@ -46,6 +47,10 @@ export function ReviewNote({
         })}
         className="border-none bg-transparent p-0"
       />
+
+      {note.agentThread && (
+        <AgentThreadLink thread={note.agentThread} teamId={teamId} />
+      )}
 
       {suggestsClosing(item) && item.notes.at(-1) === note && closable && (
         <CloseTaskSuggestion

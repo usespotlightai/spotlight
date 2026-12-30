@@ -543,13 +543,13 @@ describe('questions that agents of the team had, on the pages of Insights', () =
     const shown = await shownOf(teamId);
 
     expect(shown).toEqual(expected);
-    expect(shown.agentAnswers.leftUnknown).toBe(21);
+    expect(shown.agentAnswers.leftUnknown).toBe(23);
     expect(
       Object.values(shown.agentAnswers.left).reduce(
         (sum, each) => sum + each,
         shown.agentAnswers.leftUnknown,
       ),
-    ).toBe(66);
+    ).toBe(78);
   });
 
   it('knows no reason for what was stored before there was one', async () => {

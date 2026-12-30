@@ -125,6 +125,11 @@ interface NoteAgentDto {
   readonly name: string;
 }
 
+interface NoteAgentThreadDto {
+  readonly chatId: string;
+  readonly agentId: string;
+}
+
 export interface NoteDto {
   readonly position: number;
   readonly kind: string;
@@ -143,6 +148,8 @@ export interface NoteDto {
   readonly agent: NoteAgentDto | null;
   // The named agents that a person tagged in it.
   readonly tagged: readonly NoteAgentDto[];
+  // Where an agent looked at the question that it asks, the latest time.
+  readonly agentThread: NoteAgentThreadDto | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly approval: InboxApprovalDto | null;

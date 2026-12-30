@@ -195,7 +195,11 @@ describe('workSubscribers', () => {
           { now: () => at, sleep: async () => {} },
           { inTransaction: (work) => work() },
           { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-          { exists: async () => true, isPaused: async () => false },
+          {
+            exists: async () => true,
+            nameOf: async () => 'Juno',
+            isPaused: async () => false,
+          },
           partial<PersonReaderPort>({}),
           partial<WakeUpsPort>({ request }),
         ),

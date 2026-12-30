@@ -73,7 +73,11 @@ export class ChatOutcomes implements RunEndingReactions {
     });
 
     await this.chats.save(
-      ended.followsUp ? await this.dispatch.takenUp(ended.chat) : ended.chat,
+      ended.followsUp
+        ? await this.dispatch.takenUp(ended.chat)
+        : ended.chat.resolvedOnceItsQuestionIsOver(
+            RunEndedFacts.ending(event).endedAt,
+          ),
     );
   }
 
@@ -91,7 +95,9 @@ export class ChatOutcomes implements RunEndingReactions {
           chat,
           event,
           ChatRunFailure.exhausted(event.attempt, RunEndedFacts.failure(event)),
-        ).runEndedWithoutSession(RunEndedFacts.runId(event)),
+        )
+          .runEndedWithoutSession(RunEndedFacts.runId(event))
+          .resolvedOnceItsQuestionIsOver(RunEndedFacts.ending(event).endedAt),
       );
     }
   }
@@ -104,7 +110,11 @@ export class ChatOutcomes implements RunEndingReactions {
 
     if (yielded && yielded !== chat) {
       await this.chats.save(
-        yielded.wantsFollowUp ? await this.dispatch.takenUp(yielded) : yielded,
+        yielded.wantsFollowUp
+          ? await this.dispatch.takenUp(yielded)
+          : yielded.resolvedOnceItsQuestionIsOver(
+              RunEndedFacts.ending(event).endedAt,
+            ),
       );
     }
   }

@@ -7,6 +7,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -22,6 +23,8 @@ import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-27T09:00:00.000Z');
@@ -93,7 +96,11 @@ const admitted = (
   ],
 });
 
-const wakeUpsOf = (initial: Chat | null) => {
+const wakeUpsOf = (
+  initial: Chat | null,
+  isGone = false,
+  takenUp = async (chat: Chat) => chat.assignRun(RUN, NOW, setup),
+) => {
   let stored = initial;
   const wakeUps = {
     start: vi.fn(async (): Promise<'started' | 'over'> => 'started'),
@@ -115,13 +122,14 @@ const wakeUpsOf = (initial: Chat | null) => {
         stored = chat;
       },
     }),
-    { takenUp: async (chat) => chat.assignRun(RUN, NOW, setup) },
+    { takenUp },
     partial<WakeUpsPort>(wakeUps),
     partial<AgentSpendingPort>({ charge }),
     partial<RunsPort>({ cancelIfQueued }),
     standInsAmong(() => (stored ? [stored] : [])),
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
+    { hasMain: async () => !isGone },
   );
 
   return { waking, wakeUps, charge, cancelIfQueued, add, chat: () => stored };
@@ -249,6 +257,30 @@ describe('AgentWakeUps', () => {
     }
   });
 
+  it.each([undefined, 'took-too-long' as const])(
+    'closes the thread of a question that got no run, once its wake-up is over: %s',
+    async (because) => {
+      // Nothing could run for the agent just then.
+      const { waking, chat } = wakeUpsOf(null, false, async (each) => each);
+      const event = admitted({
+        kind: 'question',
+        reference: TaskQuestion.of(TaskId.of('task_1'), NotePosition.of(3))
+          .reference,
+      });
+
+      await waking.onAdmitted(event);
+      expect(chat()?.running).toBe(false);
+      expect(chat()?.resolvedAt).toBeNull();
+
+      await waking.over({
+        ...event,
+        kind: 'agents.wake-up-cancelled.v1',
+        because,
+      });
+      expect(chat()?.resolvedAt).toEqual(NOW);
+    },
+  );
+
   it('says in the chat that a wake-up took too long, and tells the next run, once', async () => {
     const causes = [
       {
@@ -355,6 +387,17 @@ describe('AgentWakeUps', () => {
     ]);
   });
 
+  it('opens no thread for the question of an agent that is gone, and lets the wake-up go', async () => {
+    const { waking, wakeUps, add } = wakeUpsOf(null, true);
+
+    await waking.onAdmitted(
+      admitted({ kind: 'question', reference: 'task_1:0' }),
+    );
+
+    expect(add).not.toHaveBeenCalled();
+    expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+  });
+
   it('says whose wake-up a run was, and what for', async () => {
     const { causes } = admitted({ kind: 'main', reference: null });
     const chat = idle()
@@ -371,6 +414,7 @@ describe('AgentWakeUps', () => {
       agent: AgentId.of('agent_juno'),
       causes: [{ kind: 'routine', key: 'routine:routine_1:1' }],
       tookTooLong: false,
+      mayNotAnswer: false,
     });
     expect(await waking.wakeUpOf(chat.id, RunId.of('run_1'))).toBeNull();
 

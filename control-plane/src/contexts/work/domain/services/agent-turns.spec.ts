@@ -61,25 +61,28 @@ const backToPeople = (task: Task, at: number): Task =>
   task.leftToPeople(NotePosition.of(1), minute(at), 'paused');
 
 describe('AgentTurns', () => {
-  it.each<[string, Task, number, boolean]>([
-    ['that the task asked', askedFirst(JUNO), 2, true],
+  it.each<[string, Task, number, boolean, boolean]>([
+    ['that the task asked', askedFirst(JUNO), 2, true, false],
     [
       'that takes the task over again itself',
       takenBy(JUNO, askedFirst(JUNO), 3),
       2,
       true,
+      false,
     ],
     [
       'that takes it from the one that was asked',
       takenBy(JUNO, askedFirst(MILO), 3),
       3,
       false,
+      true,
     ],
     [
       'that takes it back',
       takenBy(JUNO, takenBy(MILO, askedFirst(JUNO), 3), 4),
       4,
       false,
+      true,
     ],
     [
       'that takes it from one that a person handed it to',
@@ -90,11 +93,13 @@ describe('AgentTurns', () => {
       ),
       6,
       false,
+      true,
     ],
     [
       'that a person handed it back to',
       takenBy(JUNO, tagged(backToPeople(askedFirst(JUNO), 3), 4), 5),
       5,
+      true,
       true,
     ],
     [
@@ -102,13 +107,15 @@ describe('AgentTurns', () => {
       takenBy(JUNO, tagged(backToPeople(askedFirst(MILO), 3), 4), 5),
       5,
       true,
+      true,
     ],
   ])(
     'knows since when an agent %s has it',
-    (_name, task, since, isAskedFor) => {
+    (_name, task, since, isAskedFor, isTakenOver) => {
       expect(AgentTurns.of(task, JUNO.id)).toMatchObject({
         since: minute(since),
         isAskedFor,
+        isTakenOver,
       });
       expect(AgentTurns.of(task, MILO.id)).toBeNull();
     },

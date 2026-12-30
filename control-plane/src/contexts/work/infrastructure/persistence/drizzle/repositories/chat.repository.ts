@@ -569,6 +569,8 @@ export class DrizzleChatRepository implements ChatRepository {
           isNotNull(chat.agentId),
           isNotNull(chat.sessionId),
           isNull(chat.currentRunId),
+          // Those are never renewed while they are quiet.
+          isNull(chat.question),
           lte(chat.lastRunEndedAt, at),
           gte(chat.sessionTokens, LARGE_SESSION),
           after ? gt(chat.id, after.value) : undefined,

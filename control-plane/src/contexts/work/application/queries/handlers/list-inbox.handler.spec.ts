@@ -50,6 +50,7 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   connection: null,
   resumption: null,
   move: null,
+  agentThread: null,
   suggestsClosing: false,
 });
 

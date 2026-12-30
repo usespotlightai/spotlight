@@ -2135,6 +2135,8 @@ export const readMainChat = <ThrowOnError extends boolean = false>(options: Opti
 
 /**
  * The threads of an agent with its team, latest first
+ *
+ * A thread that an agent has for a question of a task is in the list once a person wrote in it.
  */
 export const listThreads = <ThrowOnError extends boolean = false>(options: Options<ListThreadsData, ThrowOnError>): RequestResult<ListThreadsResponses, ListThreadsErrors, ThrowOnError> => (options.client ?? client).get<ListThreadsResponses, ListThreadsErrors, ThrowOnError>({ url: '/teams/{teamId}/chats/main/{agentId}/threads', ...options });
 

@@ -44,9 +44,12 @@ import { TaskAskLeftToPeople } from '@work/domain/events/task-ask-left-to-people
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -78,6 +81,9 @@ const PLACES = [
   'its turn has come, and its run is to begin after all that',
   'its turn has come, and its run is to begin after each step',
   'its run has begun',
+  'its turn has come in a thread of its own, and its run is to begin after all that',
+  'its turn has come in a thread of its own, and its run is to begin after each step',
+  'its run has begun in a thread of its own',
 ] as const;
 
 type Place = (typeof PLACES)[number];
@@ -196,31 +202,38 @@ interface Expected {
   readonly runsFor: readonly number[];
   // Something waits in its chat, and no run is there that would take it up.
   readonly isStuck: boolean;
+  // Threads for a question that are still open, though no run is there and none is to come.
+  readonly openForNothing: number;
   readonly left: readonly string[];
 }
 
-// The question that gets the run: the one that juno still has when a run can begin. It keeps that run.
-const begunFor = (place: Place, steps: readonly Step[]): number | null => {
+// The questions that get a run: those that juno still has when a run can begin. They keep that run. In a chat that they
+// share only the first of them gets one here, as that run goes on.
+const begunFor = (place: Place, steps: readonly Step[]): readonly number[] => {
   const has = (many: number): number | null => {
     const said = walked(steps.slice(0, many));
 
     return said.has === 'juno' ? said.asks : null;
   };
+  const had = (many: readonly number[]): readonly number[] => [
+    ...new Set(many.flatMap((each) => has(each) ?? [])),
+  ];
+  const eachStep = steps.length > 0 ? steps.map((_, at) => at + 1) : [0];
 
   switch (place) {
     case 'it waits behind other work':
     case 'it waits with news of another task, behind other work':
-      return null;
+      return [];
     case 'its run has begun':
-      return 1;
+    case 'its run has begun in a thread of its own':
+      return [1];
     case 'its turn has come, and its run is to begin after all that':
-      return has(steps.length);
+    case 'its turn has come in a thread of its own, and its run is to begin after all that':
+      return had([steps.length]);
     case 'its turn has come, and its run is to begin after each step':
-      return (
-        (steps.length > 0 ? steps : [null])
-          .map((_, at) => has(steps.length > 0 ? at + 1 : 0))
-          .find((each) => each !== null) ?? null
-      );
+      return had(eachStep).slice(0, 1);
+    case 'its turn has come in a thread of its own, and its run is to begin after each step':
+      return had(eachStep);
   }
 };
 
@@ -230,11 +243,12 @@ const expectedOf = ({ place, steps }: History): Expected => {
 
   return {
     // It had a run for that one, so that one does not wake it again.
-    wakesFor: has === 'juno' && asks !== begun ? [asks] : [],
+    wakesFor: has === 'juno' && !begun.includes(asks) ? [asks] : [],
     newsWaits:
       place === 'it waits with news of another task, behind other work',
-    runsFor: begun === null ? [] : [begun],
+    runsFor: begun,
     isStuck: false,
+    openForNothing: 0,
     left,
   };
 };
@@ -277,6 +291,13 @@ class Working {
   private isDeleted = false;
 
   private task = Task.add({
+    // Somebody planned it in private with somebody else, as far as anybody can tell now. So it asks in the main chat.
+    proposedIn: this.isInThreads
+      ? null
+      : ProposalOrigin.inChat({
+          chatId: ChatId.of('chat_gone'),
+          position: MessagePosition.of(0),
+        }),
     line: LINE,
     at: stationAt('implementation').id,
     title: TaskTitle.of('Fix the login'),
@@ -327,7 +348,7 @@ class Working {
   });
 
   // It has introduced itself.
-  private chat = Chat.openMain({
+  private readonly main = Chat.openMain({
     workspaceId: LINE.workspaceId,
     teamId: TEAM_ID,
     agent: JUNO,
@@ -343,17 +364,22 @@ class Working {
       endedAt: START,
     }).chat;
 
+  private readonly places = new Map([[this.main.id.value, this.main]]);
+
   private runs = 0;
 
   private readonly chats = partial<ChatRepository>({
-    find: async (id) => (id.equals(this.chat.id) ? this.chat : null),
-    mainOf: async () => this.chat,
-    save: async (chat) => {
-      this.chat = chat;
-
-      for (const event of chat.pullEvents()) {
-        this.publishes(event);
+    find: async (id) => this.places.get(id.value) ?? null,
+    mainOf: async () => this.places.get(this.main.id.value) ?? null,
+    add: async (chat) => {
+      if (this.places.has(chat.id.value)) {
+        throw new Error('It has this chat already');
       }
+
+      this.keepsChat(chat);
+    },
+    save: async (chat) => {
+      this.keepsChat(chat);
     },
   });
 
@@ -375,9 +401,10 @@ class Working {
     this.wakeUps,
     partial({}),
     partial({}),
-    standInsAmong(() => [this.chat]),
+    standInsAmong(() => this.places.values()),
     { inTransaction: (work) => work() },
     { now: () => this.agents.now, sleep: async () => {} },
+    { hasMain: async () => true },
   );
 
   private readonly unordered = new DropUnorderedRun(
@@ -385,6 +412,7 @@ class Working {
     this.chats,
     this.dispatch,
     this.agentWakeUps,
+    { now: () => this.agents.now, sleep: async () => {} },
   );
 
   private readonly questions = new TaskQuestions(
@@ -418,7 +446,7 @@ class Working {
     ].includes(name),
   );
 
-  constructor() {
+  constructor(private readonly isInThreads: boolean) {
     // Each event of Agents becomes one that Work hears.
     this.agents.telling = (event) => {
       const mapper = AGENTS_EVENT_MAPPERS.find(
@@ -454,29 +482,33 @@ class Working {
     await this.happens('the station asks again');
     await this.delivers();
 
-    if (place === 'its run has begun') {
+    if (place.startsWith('its run has begun')) {
       await this.begins();
     }
   }
 
-  /** The server enqueues the run that the chat ordered. One whose wake-up is over is withdrawn, and the chat goes on. */
+  /** The server enqueues each run that a chat ordered. One whose wake-up is over is withdrawn, and the chat goes on. */
   async begins(): Promise<void> {
     for (let left = 20; left > 0; left -= 1) {
-      const run = this.chat.currentRunId;
+      const chat = [...this.places.values()].find(
+        ({ currentRunId }) =>
+          currentRunId && !this.agents.lifeOf(currentRunId.value).started,
+      );
+      const run = chat?.currentRunId;
 
-      if (!run || this.agents.lifeOf(run.value).started) {
+      if (!run) {
         return;
       }
 
-      if (await this.agentWakeUps.starting(this.chat, run)) {
+      if (await this.agentWakeUps.starting(chat, run)) {
         this.agents.runIs(run.value, { started: true, ended: false });
       } else {
         await this.unordered.ofChat(
           new DispatchRefused(
             run,
-            this.chat.workspaceId,
+            chat.workspaceId,
             null,
-            this.chat.id,
+            chat.id,
             'withdrawn',
           ),
         );
@@ -595,12 +627,18 @@ class Working {
           (each) =>
             each.state === 'started' &&
             each.runId &&
-            this.chat.hasCurrentRun(each.runId),
+            this.isRunning(each.runId),
         )
         .flatMap((each) => each.causes.map(({ key }) => key))
         .filter((key) => key !== 'other work' && key !== 'news')
         .map(numberOf),
-      isStuck: this.chat.wantsFollowUp,
+      isStuck: [...this.places.values()].some(
+        ({ wantsFollowUp }) => wantsFollowUp,
+      ),
+      openForNothing: [...this.places.values()].filter(
+        ({ scope, currentRunId, resolvedAt }) =>
+          scope.question && !currentRunId && !resolvedAt,
+      ).length,
       left: this.left,
     };
   }
@@ -618,6 +656,18 @@ class Working {
       at: this.agents.now,
       voice,
     };
+  }
+
+  private isRunning(runId: RunId): boolean {
+    return [...this.places.values()].some((each) => each.hasCurrentRun(runId));
+  }
+
+  private keepsChat(chat: Chat): void {
+    this.places.set(chat.id.value, chat);
+
+    for (const event of chat.pullEvents()) {
+      this.publishes(event);
+    }
   }
 
   private keeps(task: Task): void {
@@ -676,7 +726,7 @@ const meanwhile = async ({
   const all: Expected[] = [];
 
   for (let at = 1; ; at += 1) {
-    const working = new Working();
+    const working = new Working(place.includes('in a thread of its own'));
     let moments = 0;
 
     await working.asksIn(place);
@@ -716,7 +766,7 @@ const cameTo = async (history: History): Promise<readonly Expected[]> => {
     return meanwhile(history);
   }
 
-  const working = new Working();
+  const working = new Working(place.includes('in a thread of its own'));
 
   await working.asksIn(place);
 
@@ -744,11 +794,11 @@ oracleProperty({
   id: 'work-closed-questions',
   law: {
     statement:
-      'An agent whose turn has not begun wakes up for a question of a task exactly as long as it has that question before people do. When a person answers it, moves the task or deletes it, when the agent answers it or passes it on in another run, when another agent takes the task over, and when the 15 minutes are over, it no longer wakes up for it. A new question of the task, and the same question when the agent gets it again, wake it as before. A run that has begun goes on, and other work in the same wake-up stays. One that its chat ordered for a closed question, and that has not begun, is withdrawn, and what waits in the chat behind it gets the next run. This holds in whatever order the news of it comes, when it comes twice, and when the task changes while a server deals with the change before. It adds no reason why people got the question, and changes none.',
+      'An agent whose turn has not begun wakes up for a question of a task exactly as long as it has that question before people do. When a person answers it, moves the task or deletes it, when the agent answers it or passes it on in another run, when another agent takes the task over, and when the 15 minutes are over, it no longer wakes up for it. A new question of the task, and the same question when the agent gets it again, wake it as before. A run that has begun goes on, and other work in the same wake-up stays. One that its chat ordered for a closed question, and that has not begun, is withdrawn, and what waits in the chat behind it gets the next run. This holds in whatever order the news of it comes, when it comes twice, and when the task changes while a server deals with the change before. A thread for a question that is closed before its run began is over with it. It adds no reason why people got the question, and changes none.',
     authority:
       'The owner’s plan for reliable agents, section 3, of 2026-12-29: when Work hears that the wake-up may go, it is cancelled if people already have the question. The coordinator, on its review of that part: a withdrawn run is followed up when something waits, and the report on a run never touches a question that the agent has again. Part 9 of the same plan: each question has exactly one outcome.',
     limits:
-      'One task that juno started, in its team chat, and up to four things that happen to it. Which agent has a question is taken from a short form of the rule that work-agents-answers checks in full. The other server does all of its part between two calls of the first, and never as a run begins. What a person writes in the chat behind a withdrawn run is that of work-late-run-messages. Milo gets the task without a wake-up of its own here. Once a run had a question, the same question does not wake the agent again, as before.',
+      'One task that juno started, whose questions are all in its main chat or each in a thread of its own, and up to four things that happen to it. Which agent has a question is taken from a short form of the rule that work-agents-answers checks in full. The other server does all of its part between two calls of the first, and never as a run begins. What a person writes in the chat behind a withdrawn run is that of work-late-run-messages. Milo gets the task without a wake-up of its own here. Once a run had a question, the same question does not wake the agent again, as before.',
   },
   owns: [
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.onAsked',
@@ -795,6 +845,7 @@ oracleProperty({
           newsWaits: false,
           runsFor: [],
           isStuck: false,
+          openForNothing: 0,
           left: [],
         },
       ]),

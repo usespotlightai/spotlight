@@ -38,6 +38,7 @@ const note = (
   author: null,
   agent: null,
   tagged: [],
+  agentThread: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

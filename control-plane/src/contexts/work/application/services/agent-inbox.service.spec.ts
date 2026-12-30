@@ -10,6 +10,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -29,11 +30,14 @@ import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -68,6 +72,17 @@ const opened = {
 
 const thread = () =>
   Chat.startThread({ ...opened, newId: () => 'chat_thread' });
+
+const threadOfAQuestion = () =>
+  Chat.openThread({
+    id: ChatId.of('chat_question'),
+    workspaceId: WORKSPACE,
+    teamId: TEAM,
+    agent: JUNO,
+    question: TaskQuestion.of(TaskId.of('task_1'), NotePosition.of(2)),
+    title: ChatTitle.of('Which region?'),
+    now: NOW,
+  });
 
 const own = () => Chat.start({ ...opened, newId: () => 'chat_2' });
 
@@ -211,6 +226,11 @@ describe('AgentInbox', () => {
   it.each([
     ['the team chat', main, 'agents/agent_juno'],
     ['a thread', thread, 'agents/agent_juno?thread=chat_thread'],
+    [
+      'the thread of a question',
+      threadOfAQuestion,
+      'agents/agent_juno?thread=chat_question',
+    ],
     ['a private chat, which is there itself', own, null],
   ])(
     'leads to %s for a mention, a proposal and an approval',

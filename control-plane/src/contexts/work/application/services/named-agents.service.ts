@@ -106,6 +106,11 @@ export class NamedAgents {
       : null;
   }
 
+  // Null once it is gone.
+  async nameOf(agent: AgentId): Promise<string | null> {
+    return (await this.agents.find(agent))?.name ?? null;
+  }
+
   async exists(agent: AgentId): Promise<boolean> {
     return (await this.agents.find(agent)) !== null;
   }
