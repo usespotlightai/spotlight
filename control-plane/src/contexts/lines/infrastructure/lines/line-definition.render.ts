@@ -146,6 +146,7 @@ export const renderLine = (line: Line): LineDefinition => {
     ),
     warmSandboxes: line.warmSandboxes.value,
     ...present('defaultAssignee', line.defaultAssignee?.email ?? null),
+    ...present('defaultAgent', line.defaultAgent?.key ?? null),
     stations: line.stations.map(renderStation),
     reactions: [...line.reactions].sort(inReactionOrder).map((each) => ({
       happening: each.happening.value,

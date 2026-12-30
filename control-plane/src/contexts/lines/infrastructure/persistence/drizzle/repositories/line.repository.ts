@@ -96,6 +96,7 @@ export class DrizzleLineRepository implements LineRepository {
         workingCopyStore: added.placement.workingCopies.store?.value ?? null,
         warmSandboxes: added.warmSandboxes.value,
         defaultAssignee: added.defaultAssignee?.email ?? null,
+        defaultAgent: added.defaultAgent?.key ?? null,
         version: added.version,
       });
     } catch (error) {
@@ -139,6 +140,7 @@ export class DrizzleLineRepository implements LineRepository {
         workingCopyStore: saved.placement.workingCopies.store?.value ?? null,
         warmSandboxes: saved.warmSandboxes.value,
         defaultAssignee: saved.defaultAssignee?.email ?? null,
+        defaultAgent: saved.defaultAgent?.key ?? null,
       })
       .where(and(eq(line.id, saved.id.value), eq(line.version, saved.version)))
       .returning({ id: line.id })

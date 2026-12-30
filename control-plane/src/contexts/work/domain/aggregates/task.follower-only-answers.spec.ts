@@ -26,9 +26,10 @@ const said = (voice: Voice) => ({
 });
 
 const added = (
-  by: Pick<Parameters<typeof Task.add>[0], 'proposedBy' | 'startedByAgent'> = {
-    proposedBy: { agent: JUNO, fromOutside: true },
-  },
+  by: Pick<
+    Parameters<typeof Task.add>[0],
+    'proposedBy' | 'startedByAgent' | 'ledFromOutside'
+  > = { proposedBy: JUNO, ledFromOutside: true },
 ): Task =>
   Task.add({
     line: LINE,
@@ -54,9 +55,10 @@ describe('Task that text from outside led its agent to propose', () => {
   });
 
   it('limits nobody where no agent follows it, or where the agent started it', () => {
-    expect(added({}).followerOnlyAnswers).toBe(false);
+    expect(added({ ledFromOutside: true }).followerOnlyAnswers).toBe(false);
     expect(
-      added({ startedByAgent: AgentStart.onItsOwn(JUNO) }).followerOnlyAnswers,
+      added({ startedByAgent: AgentStart.onItsOwn(JUNO), ledFromOutside: true })
+        .followerOnlyAnswers,
     ).toBe(false);
   });
 

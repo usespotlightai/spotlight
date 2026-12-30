@@ -43,9 +43,9 @@ export class ChatWakeUp {
     readonly quiet: string | null,
     // Spotlight ended it, because the agent did not answer in time.
     readonly tookTooLong: boolean,
-    // The task that asks was proposed because of text from outside. So its thread is limited, but may answer that task.
+    // Text from outside can have led to the task that asks. So its thread is limited, but may answer that task.
     readonly onlyAnswers: boolean,
-    // Text from outside led to the task that asks. Also set where the thread may not even answer, as the main chat had read such
+    // Text from outside can have led to the task that asks. Also set where the thread may not even answer, as the main chat had read such
     // text too.
     readonly taskFromOutside: boolean,
   ) {}

@@ -885,6 +885,7 @@ import { InboxRequests } from '@work/application/services/inbox-requests.service
 import { IntegrationTaskViews } from '@work/application/services/integration-task-views.service';
 import { IntegrationTools } from '@work/application/services/integration-tools.service';
 import { LaterPushHook } from '@work/application/services/later-push-hook';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { LookBackAtTasks } from '@work/application/services/look-back-at-tasks.service';
@@ -2188,6 +2189,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CHAT_REPLIES,
       PERSON_READER,
       AgentTags,
+      LineAgents,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2214,6 +2216,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       chatReplies: ChatRepliesPort,
       people: PersonReaderPort,
       tags: AgentTags,
+      lineAgents: LineAgents,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -2255,6 +2258,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         reviewLocks,
         pullRequests,
         tags,
+        lineAgents,
       ),
   },
 
@@ -3340,6 +3344,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: LineAgents,
+    inject: [AGENTS],
+    useFactory: (agents: AgentsPort) => new LineAgents(agents),
+  },
+
+  {
     provide: CreateTask,
     inject: [
       TASK_REPOSITORY,
@@ -3347,6 +3357,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       FilesLoader,
       GOAL_REPOSITORY,
+      LineAgents,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -3354,7 +3365,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       files: FilesLoader,
       goals: GoalRepository,
-    ) => new CreateTask(tasks, dispatch, transaction, files, goals),
+      lineAgents: LineAgents,
+    ) => new CreateTask(tasks, dispatch, transaction, files, goals, lineAgents),
   },
 
   {

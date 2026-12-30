@@ -27,6 +27,7 @@ export class LineResourceResponseDto extends ResourceResponseDto {
       repositories: [],
       warmSandboxes: 0,
       defaultAssignee: 'ada@example.com',
+      defaultAgent: 'juno',
       stations: [
         {
           key: 'backlog',

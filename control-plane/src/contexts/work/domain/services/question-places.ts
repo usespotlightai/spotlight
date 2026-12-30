@@ -6,7 +6,8 @@ import type { AgentTurn } from '@work/domain/services/agent-turns';
 export type PlannedIn = 'no-chat' | Pick<Chat, 'scope'> | null;
 
 // Nothing about such a task opens a new place that the whole team reads, whichever agent the chat was with. A chat that is
-// gone can have been private.
+// gone can have been private. Only where the agent may do no more than answer, a thread opens with what the team reads on the
+// task anyway.
 const wasPrivate = (planned: PlannedIn): boolean =>
   planned !== 'no-chat' && planned?.scope.isShared !== true;
 

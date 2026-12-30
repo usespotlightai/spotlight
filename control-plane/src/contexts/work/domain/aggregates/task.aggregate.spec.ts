@@ -115,6 +115,7 @@ const NOTHING_HELD = { line: null, ranksAtHeldMove: [] };
 
 const withNotes = (task: Task, ...notes: TaskNote[]) =>
   Task.rehydrate({
+    isLedFromOutside: false,
     revision: TaskRevision.first(),
     id: task.id,
     workspaceId: task.workspaceId,

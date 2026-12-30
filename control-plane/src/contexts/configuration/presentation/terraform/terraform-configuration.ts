@@ -697,6 +697,7 @@ const line = (
         definition.warmSandboxes === 0 ? undefined : definition.warmSandboxes,
       ),
       ...present('default_assignee', definition.defaultAssignee),
+      ...present('default_agent', definition.defaultAgent),
       ...definition.repositories.map(repository),
       ...definition.stations.map(station),
       ...definition.reactions.map(reaction),

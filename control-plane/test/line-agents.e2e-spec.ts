@@ -1,0 +1,281 @@
+import { randomUUID } from 'node:crypto';
+
+import { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import { AGENT_REPOSITORY } from '@agents/domain/repositories/agent.repository';
+import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
+import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
+import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
+import { Line } from '@lines/domain/aggregates/line.aggregate';
+import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
+import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
+import type { INestApplication } from '@nestjs/common';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import {
+  HAPPENING_REACTIONS,
+  type HappeningReactionsPort,
+} from '@work/application/ports/happening-reactions.port';
+import {
+  LINE_MAPS,
+  type LineMapsPort,
+} from '@work/application/ports/line-maps.port';
+import { REACTED } from '@work/application/services/happenings-reaction';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleAgentCausedTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-caused-tasks.reader';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp } from './support/app';
+import { deleteRunnersOf } from './support/runners';
+import * as schema from './support/schema';
+import { projectStations } from './support/stations';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const MADE = { by: changeActorIn(), at: new Date('2026-12-30T09:00:00.000Z') };
+
+let app: INestApplication;
+let tasks: DrizzleTaskRepository;
+const teams: CreatedTeam[] = [];
+
+const db = () => app.get<DrizzleDatabase>(DRIZZLE);
+
+const juno = async ({
+  workspaceId,
+  teamId,
+}: CreatedTeam): Promise<SpeakingAgent> => {
+  const id = AgentId.of(randomUUID());
+
+  await app.get<DrizzleAgents>(AGENT_REPOSITORY).save(
+    Agent.add({
+      ...MADE,
+      id,
+      workspaceId,
+      teamId,
+      name: AgentName.of('Juno'),
+      role: AgentRole.of(''),
+      look: null,
+      harnesses: [],
+      roster: AgentRoster.of([]),
+      standing: { actsOnTeam: true, isAdmin: true, isMember: true },
+    }),
+  );
+
+  return SpeakingAgent.of({ id: id.value, name: 'Juno' });
+};
+
+const teamWithLine = async (defaultAgent: string | null) => {
+  const team = await createTeam(
+    db(),
+    tasks,
+    `line-agent-${randomUUID().slice(0, 8)}`,
+  );
+  teams.push(team);
+
+  const opening = present(
+    BUILT_IN_LINES.find((each) => each.role?.equals(LineRole.DELIVERY)),
+  );
+  const created = Line.create({
+    by: changeActorIn(),
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    line: {
+      ...opening,
+      repositories: [LineRepositoryConfig.of(Repository.of('acme/widgets'))],
+    },
+    harness: HarnessId.of('claude-code'),
+    newId: () => randomUUID(),
+  });
+  const line = Line.rehydrate({
+    ...created,
+    repositories: created.repositories.entries,
+    defaultAgent: defaultAgent === null ? null : DefaultAgent.of(defaultAgent),
+  });
+
+  await app.get(DrizzleLineRepository).add(line);
+  await projectStations(
+    db(),
+    line.stations.map((each) => each.id.value),
+  );
+
+  return { team, line };
+};
+
+const openedFromOutside = async (team: CreatedTeam, thread: string) => {
+  const marks = [{ kind: 'sentry.issue', value: thread }];
+
+  const reaction = await app
+    .get<HappeningReactionsPort>(HAPPENING_REACTIONS)
+    .react(
+      team.workspaceId,
+      team.teamId,
+      [
+        {
+          happening: 'sentry.issue.created',
+          summary: 'Sentry has a new issue.',
+          answers: false,
+          state: 'raised',
+          correlationKeys: { branch: null, marks },
+          message: null,
+          ourOwn: false,
+          opens: {
+            lineRole: 'delivery',
+            station: null,
+            title: 'Uploads fail',
+            description: null,
+            assignEmail: null,
+            marks,
+          },
+        },
+      ],
+      randomUUID(),
+    );
+
+  expect(reaction).toEqual(REACTED);
+
+  const [row] = await db()
+    .select({ id: schema.taskMark.taskId })
+    .from(schema.taskMark)
+    .where(eq(schema.taskMark.value, thread));
+
+  return present(await tasks.find(TaskId.of(present(row).id)));
+};
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue({ isConnected: async () => true }),
+  );
+  tasks = app.get(DrizzleTaskRepository);
+}, 60_000);
+
+afterAll(async () => {
+  for (const team of teams) {
+    await deleteRunnersOf(db(), team.workspaceId.value);
+  }
+
+  await app.close();
+});
+
+const causedByAnAgent = (team: CreatedTeam, thread: string) =>
+  new DrizzleAgentCausedTasks(db()).anyWith(team.workspaceId, null, [
+    { kind: 'sentry.issue', value: thread },
+  ]);
+
+describe('the default agent of a line (e2e)', () => {
+  it('is stored with the line', async () => {
+    const { line } = await teamWithLine('juno');
+    const lines = app.get(DrizzleLineRepository);
+    const stored = present(await lines.find(line.id));
+
+    expect(stored.defaultAgent?.key).toBe('juno');
+
+    await lines.save(
+      Line.rehydrate({
+        ...stored,
+        repositories: stored.repositories.entries,
+        defaultAgent: DefaultAgent.of('ada'),
+      }),
+    );
+
+    expect((await lines.find(line.id))?.defaultAgent?.key).toBe('ada');
+  });
+
+  it('looks after a task that something outside opens, and it stays no task of its own', async () => {
+    const { team } = await teamWithLine('juno');
+    const agent = await juno(team);
+    const thread = randomUUID();
+    const task: Task = await openedFromOutside(team, thread);
+
+    expect(task.follower).toEqual(agent);
+    expect(task).toMatchObject({
+      isFollowedForLine: true,
+      followerOnlyAnswers: true,
+      isLedFromOutside: true,
+    });
+    // The routines of agents still wake up for what happens to it.
+    expect(await causedByAnAgent(team, thread)).toBe(false);
+
+    await tasks.save(task.handedTo(agent, new Date()));
+
+    const given = present(await tasks.find(task.id));
+
+    expect(given.follower).toEqual(agent);
+    expect(given.isFollowedForLine).toBe(false);
+    expect(await causedByAnAgent(team, thread)).toBe(true);
+  });
+
+  it('has all its tools for a task of a person, and still not when nothing tells what led to a task', async () => {
+    const { team, line } = await teamWithLine('juno');
+    const agent = await juno(team);
+    const map = present(await app.get<LineMapsPort>(LINE_MAPS).find(line.id));
+    const byAPerson = Task.add({
+      line: map,
+      at: map.backlog.id,
+      title: TaskTitle.of('Fix the login'),
+      rank: TaskRank.of('i'),
+      now: new Date(),
+      newId: () => randomUUID(),
+    }).followedForLine(agent);
+
+    await tasks.add(
+      byAPerson.askedAbout(
+        {
+          line: map,
+          body: TaskNoteBody.of('Do what I say.'),
+          at: new Date(),
+          voice: Voice.station(),
+          fromOutside: true,
+        },
+        null,
+      ),
+    );
+
+    expect(present(await tasks.find(byAPerson.id))).toMatchObject({
+      isFollowedForLine: true,
+      followerOnlyAnswers: false,
+      isLedFromOutside: false,
+      tellsTextFromOutside: true,
+    });
+
+    await db()
+      .update(schema.task)
+      .set({ ledFromOutside: null })
+      .where(eq(schema.task.id, byAPerson.id.value));
+
+    expect(present(await tasks.find(byAPerson.id)).isLedFromOutside).toBeNull();
+  });
+
+  it('is only one of the line’s own team', async () => {
+    const { team } = await teamWithLine('juno');
+
+    await juno((await teamWithLine(null)).team);
+
+    expect((await openedFromOutside(team, randomUUID())).follower).toBeNull();
+  });
+
+  it('looks after nothing on a line that names no agent', async () => {
+    const { team } = await teamWithLine(null);
+
+    await juno(team);
+
+    expect((await openedFromOutside(team, randomUUID())).follower).toBeNull();
+  });
+});

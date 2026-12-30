@@ -39,7 +39,7 @@ const finished = async (
     Pick<
       Task,
       | 'callsForALookBack'
-      | 'follower'
+      | 'ownAgent'
       | 'awaitsAMerge'
       | 'completedOn'
       | 'mergedAfterItEnded'
@@ -60,7 +60,7 @@ const finished = async (
     id,
     title: TaskTitle.of('Remove the old login'),
     stationId: LINE.completed.id,
-    follower: null,
+    ownAgent: null,
     awaitsAMerge: false,
     completedOn: () => true,
     mergedAfterItEnded: false,
@@ -214,7 +214,7 @@ describe('LookBackAtTasks', () => {
 
   it('wakes the agent that follows the task instead', async () => {
     const [asked] = await finished({
-      follower: SpeakingAgent.of({ id: MILO.value, name: 'Milo' }),
+      ownAgent: SpeakingAgent.of({ id: MILO.value, name: 'Milo' }),
     });
 
     expect(asked.agentId).toEqual(MILO);
@@ -222,7 +222,7 @@ describe('LookBackAtTasks', () => {
 
   it('wakes the oldest agent when the one that follows the task is gone', async () => {
     const [asked] = await finished(
-      { follower: SpeakingAgent.of({ id: MILO.value, name: 'Milo' }) },
+      { ownAgent: SpeakingAgent.of({ id: MILO.value, name: 'Milo' }) },
       [agent(JUNO)],
     );
 

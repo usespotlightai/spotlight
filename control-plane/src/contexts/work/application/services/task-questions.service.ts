@@ -81,7 +81,7 @@ const ONLY_PEOPLE =
 const HELPS_THEM =
   'If you know something that helps them, use answer-task with --how pass-on.';
 
-// What the agent reads of a task in its main chat. Where text from outside led to the task, its title, its question and a
+// What the agent reads of a task in its main chat. Where text from outside can have led to the task, its title, its question and a
 // request that a person approved can repeat that text. So the agent reads only the id and what a person wrote themself.
 const toldOf = (
   task: Task,

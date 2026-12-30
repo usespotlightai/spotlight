@@ -130,6 +130,7 @@ export const LineViewMapper = {
         : null,
       warmSandboxes: line.warmSandboxes.value,
       defaultAssignee: line.defaultAssignee?.email ?? null,
+      defaultAgent: line.defaultAgent?.key ?? null,
       image: line.repositories.image?.value ?? null,
       repositories: line.repositories.entries.map((each) => ({
         repository: each.repository.value,

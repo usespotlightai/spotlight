@@ -417,6 +417,23 @@ describe('compileLine', () => {
     expect(problem.reason).toBe(reason);
   });
 
+  it('reads the default agent a line names, without surrounding space, and none where it names none', () => {
+    const compiled = compileLine({ ...DELIVERY, defaultAgent: ' juno ' });
+    const unnamed = compileLine(DELIVERY);
+
+    expect(compiled.ok && compiled.line.defaultAgent?.key).toBe('juno');
+    expect(unnamed.ok && unnamed.line.defaultAgent).toBeNull();
+  });
+
+  it.each(['', 'Juno the First'])(
+    'points at a default agent of "%s"',
+    (defaultAgent) => {
+      const [problem] = problemsOf({ ...DELIVERY, defaultAgent });
+
+      expect(dottedOf(problem.field)).toBe('defaultAgent');
+    },
+  );
+
   it('reads the threshold a planned change is checked against, filling in what it leaves out', () => {
     const compiled = compileLine({
       ...DELIVERY,

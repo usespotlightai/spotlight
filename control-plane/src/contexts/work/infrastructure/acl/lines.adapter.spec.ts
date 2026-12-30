@@ -51,6 +51,7 @@ const lineNaming = (key: string, store: string | null): LineView =>
     runners: [],
     workingCopies: store === null ? null : { store },
     defaultAssignee: null,
+    defaultAgent: null,
     source: null,
   });
 

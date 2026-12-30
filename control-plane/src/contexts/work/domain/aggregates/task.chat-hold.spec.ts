@@ -89,6 +89,7 @@ const opened = (
   branch = Branch.of('feat/video-icons'),
 ) =>
   Task.openedInChat({
+    ledFromOutside: false,
     defaultBranch: Branch.of('main'),
     line,
     at,

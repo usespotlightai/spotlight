@@ -97,6 +97,7 @@ export const lineMapOf = (
       ),
     ),
     defaultAssignee: view.defaultAssignee,
+    defaultAgent: view.defaultAgent,
     source:
       view.source &&
       LineSource.of({

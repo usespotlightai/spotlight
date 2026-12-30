@@ -113,6 +113,7 @@ const assemble = (
     placement: plan.placement,
     warmSandboxes: plan.warmSandboxes,
     defaultAssignee: plan.defaultAssignee,
+    defaultAgent: plan.defaultAgent,
     replayCheck: plan.replayCheck,
     search: plan.search,
     source: plan.source,

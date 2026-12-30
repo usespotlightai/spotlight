@@ -41,6 +41,7 @@ export interface LineMapInput {
   readonly reviews?: ReviewIntake | null;
   readonly placement: RunnerPlacement;
   readonly defaultAssignee?: string | null;
+  readonly defaultAgent?: string | null;
   readonly hasBuiltInDeliveryKey?: boolean;
   readonly source?: LineSource | null;
 }
@@ -78,6 +79,8 @@ export class LineMap {
     readonly reviews: ReviewIntake | null,
     readonly placement: RunnerPlacement,
     readonly defaultAssignee: string | null,
+    // The key of an agent, which its team may not have.
+    readonly defaultAgent: string | null,
     readonly hasBuiltInDeliveryKey: boolean,
     readonly source: LineSource | null,
   ) {}
@@ -109,6 +112,7 @@ export class LineMap {
       input.reviews ?? null,
       input.placement,
       input.defaultAssignee ?? null,
+      input.defaultAgent ?? null,
       input.hasBuiltInDeliveryKey ?? false,
       input.source ?? null,
     );

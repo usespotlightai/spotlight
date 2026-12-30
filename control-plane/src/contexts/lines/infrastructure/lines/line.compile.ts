@@ -18,6 +18,7 @@ import { agentFeaturesOf } from '@lines/domain/services/station-features';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
 import type { CanaryTerms } from '@lines/domain/value-objects/canary-policy.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import {
   LinePlan,
@@ -591,6 +592,23 @@ export const compileLine = (
     );
   }
 
+  let defaultAgent: DefaultAgent | null = null;
+
+  try {
+    defaultAgent =
+      definition.defaultAgent === undefined
+        ? null
+        : DefaultAgent.of(definition.defaultAgent);
+  } catch (error) {
+    problems.push(
+      ConfigurationProblem.of({
+        path,
+        at: FieldPath.of(['defaultAgent']),
+        reason: reasoned(error),
+      }),
+    );
+  }
+
   let maintenance: MaintenancePolicy | null = null;
 
   try {
@@ -646,6 +664,7 @@ export const compileLine = (
         placement,
         warmSandboxes,
         defaultAssignee,
+        defaultAgent,
         replayCheck,
         search,
         source,

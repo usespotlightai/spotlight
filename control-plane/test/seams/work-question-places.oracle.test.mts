@@ -713,7 +713,8 @@ class World {
         ...(ledBy === 'text from outside'
           ? {
               createdBy: PEOPLE.maya,
-              proposedBy: { agent: JUNO, fromOutside: true },
+              proposedBy: JUNO,
+              ledFromOutside: true,
             }
           : { startedByAgent: AgentStart.onItsOwn(JUNO) }),
         proposedIn: proposedIn(origin),

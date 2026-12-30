@@ -241,6 +241,7 @@ export class ChatPullRequestToolUse implements BuiltInToolUse<ChatToolContext> {
       by,
       members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
       chat: holder,
+      ledFromOutside: chat.isLedFromOutside,
       hold: HoldId.of(this.ids.generate()),
       now: this.clock.now(),
       newId: () => this.ids.generate(),

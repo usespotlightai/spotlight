@@ -179,6 +179,8 @@ export type LineDefinition = {
   readonly workingCopies?: LineDefinitionWorkingCopies;
   readonly warmSandboxes?: number;
   readonly defaultAssignee?: string;
+  // The key of an agent of the team. It looks after each new task of the line that no other agent looks after.
+  readonly defaultAgent?: string;
   readonly stations: readonly LineDefinitionStation[];
   readonly reactions: readonly LineDefinitionReaction[];
   readonly reviews?: LineDefinitionReviews;

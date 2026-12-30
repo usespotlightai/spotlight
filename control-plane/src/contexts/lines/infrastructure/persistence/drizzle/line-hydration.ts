@@ -3,6 +3,7 @@ import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { Station } from '@lines/domain/entities/station.entity';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
 import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
@@ -142,6 +143,8 @@ const toLine = (
     defaultAssignee: nonEmpty(line.defaultAssignee)
       ? DefaultAssignee.of(line.defaultAssignee)
       : null,
+    defaultAgent:
+      line.defaultAgent === null ? null : DefaultAgent.of(line.defaultAgent),
     repositories,
     version: line.version,
   });

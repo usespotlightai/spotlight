@@ -251,3 +251,37 @@ describe('a station’s note with what Spotlight found under it (R11-P3-59)', ()
     expect(() => aNote({ notice: NOTICE })).toThrow(InconsistentStateError);
   });
 });
+
+describe('whether anybody can have written a note', () => {
+  const comment = Voice.fromHappening(Happening.of('github.comment'));
+  const failure = TaskFailure.fromHook('deploy', 'exited');
+
+  it.each([
+    {
+      by: 'an integration',
+      over: { kind: 'message', voice: comment },
+      is: true,
+    },
+    { by: 'a hook', over: { kind: 'message', form: 'reported' }, is: true },
+    {
+      by: 'a hook that failed',
+      over: { kind: 'asked', form: 'failure', failure },
+      is: true,
+    },
+    { by: 'a station', over: {}, is: false },
+    {
+      by: 'a person',
+      over: { kind: 'message', voice: Voice.person(UserId.of('user_ada')) },
+      is: false,
+    },
+  ])('tells it of $by where nobody noted it', ({ over, is }) => {
+    expect(aNote({ ...over, fromOutside: null }).isFromOutside).toBe(is);
+  });
+
+  it('keeps what was noted', () => {
+    const note = aNote({ kind: 'message', voice: comment, fromOutside: false });
+
+    expect(note.isFromOutside).toBe(false);
+    expect(note.read(NOW, null).isFromOutside).toBe(false);
+  });
+});

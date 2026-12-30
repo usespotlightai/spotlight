@@ -91,6 +91,7 @@ const ASPECTS = {
   },
   'warm sandboxes': { line: { warmSandboxes: 2 } },
   'a default assignee': { line: { defaultAssignee: 'ada@acme.test' } },
+  'a default agent': { line: { defaultAgent: 'juno' } },
   'an empty replay check': {
     line: { replayCheck: {} },
     reads: { line: { replayCheck: { currency: 'USD', minGain: 0.05 } } },

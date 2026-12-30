@@ -37,6 +37,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import {
@@ -703,6 +704,7 @@ export class SpotlightHearing {
       { lock: () => Promise.resolve() },
       { comment: () => Promise.resolve() },
       { tagged: () => Promise.resolve(null) },
+      new LineAgents({ ofTeam: async () => [] }),
     );
   }
 }

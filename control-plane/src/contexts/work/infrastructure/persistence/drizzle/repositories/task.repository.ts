@@ -256,6 +256,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
       row.askedFirst !== null && row.askedFirstUntil
         ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
         : null,
+    fromOutside: row.fromOutside,
   });
 
 const speakingAgentOf = (
@@ -278,6 +279,7 @@ const firstResponderOf = (row: Row): FirstResponder | null => {
 const followerRow = ({
   follower,
   followerOnlyAnswers,
+  isFollowedForLine,
   firstResponder,
   openedFrom,
 }: Task) => ({
@@ -285,6 +287,7 @@ const followerRow = ({
   followerAgentId: follower?.id.value ?? null,
   followerAgentName: follower?.name ?? null,
   followerOnlyAnswers,
+  followerForLine: isFollowedForLine,
   agentAnswersUntil: firstResponder?.until ?? null,
 });
 
@@ -381,6 +384,8 @@ const toTask = (
     follower: followerOf(row),
     followerOnlyAnswers: row.followerOnlyAnswers,
     firstResponder: firstResponderOf(row),
+    isFollowedForLine: row.followerForLine,
+    isLedFromOutside: row.ledFromOutside,
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
@@ -465,6 +470,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         originStationId: added.originStationId?.value ?? null,
         createdById: added.createdBy?.value ?? null,
         openedFrom: added.openedFrom.encoded,
+        ledFromOutside: added.isLedFromOutside,
         ...followerRow(added),
         goalId: added.goal?.value ?? null,
         ...proposalOriginRow(added.proposedIn),
@@ -1417,6 +1423,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           raisedFor: note.raisedFor,
           askedFirst: note.askedFirst?.agent.value ?? null,
           askedFirstUntil: note.askedFirst?.until ?? null,
+          fromOutside: note.isFromOutside,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )

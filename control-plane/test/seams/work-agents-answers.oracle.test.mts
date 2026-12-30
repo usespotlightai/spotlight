@@ -853,10 +853,8 @@ oracleProperty({
       ...(wasAccepted === true
         ? {
             createdBy: PEOPLE.maya,
-            proposedBy: follower && {
-              agent: SPEAKING[follower],
-              fromOutside: false,
-            },
+            proposedBy: follower && SPEAKING[follower],
+            ledFromOutside: false,
           }
         : {
             startedByAgent: follower && AgentStart.onItsOwn(SPEAKING[follower]),

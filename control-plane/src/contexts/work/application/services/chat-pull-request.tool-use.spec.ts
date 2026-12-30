@@ -611,6 +611,7 @@ describe('ChatPullRequestToolUse', () => {
   it('opens the pull request on the task of a call that created it at the same time', async () => {
     const { tool, context, raceWith, created, stored } = using();
     const first = Task.openedInChat({
+      ledFromOutside: false,
       defaultBranch: Branch.of('main'),
       line: DELIVERY,
       at: SHIP,
@@ -667,6 +668,7 @@ describe('ChatPullRequestToolUse', () => {
 
   it('opens nothing from a branch that belongs to another task', async () => {
     const theirs = Task.openedInChat({
+      ledFromOutside: false,
       defaultBranch: Branch.of('main'),
       line: DELIVERY,
       at: SHIP,

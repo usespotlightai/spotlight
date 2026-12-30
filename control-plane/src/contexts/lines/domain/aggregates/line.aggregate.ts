@@ -21,6 +21,7 @@ import {
   undeliverableMaintenance,
 } from '@lines/domain/services/maintenance-station';
 import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import type { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import type { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
 import type { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
@@ -69,6 +70,7 @@ export interface LineLayout {
   readonly placement?: RunnerPlacement;
   readonly warmSandboxes?: WarmSandboxCount;
   readonly defaultAssignee?: DefaultAssignee | null;
+  readonly defaultAgent?: DefaultAgent | null;
   readonly replayCheck?: ReplayCheckPolicy | null;
   readonly search?: LineSearchPolicy | null;
   readonly source?: ConfigSource | null;
@@ -97,6 +99,7 @@ export class Line extends EventRecorder {
     readonly placement: RunnerPlacement,
     readonly warmSandboxes: WarmSandboxCount,
     readonly defaultAssignee: DefaultAssignee | null,
+    readonly defaultAgent: DefaultAgent | null,
     readonly replayCheck: ReplayCheckPolicy | null,
     readonly search: LineSearchPolicy | null,
     readonly source: ConfigSource | null,
@@ -274,6 +277,7 @@ export class Line extends EventRecorder {
       RunnerPlacement.forLine(layout.placement ?? null),
       layout.warmSandboxes ?? WarmSandboxCount.NONE,
       layout.defaultAssignee ?? null,
+      layout.defaultAgent ?? null,
       layout.replayCheck ?? null,
       layout.search ?? null,
       layout.source ?? null,
@@ -395,6 +399,7 @@ export class Line extends EventRecorder {
       this.placement,
       this.warmSandboxes,
       this.defaultAssignee,
+      this.defaultAgent,
       this.replayCheck,
       this.search,
       this.source,
@@ -449,6 +454,10 @@ export class Line extends EventRecorder {
           part.defaultAssignee !== undefined
             ? part.defaultAssignee
             : this.defaultAssignee,
+        defaultAgent:
+          part.defaultAgent !== undefined
+            ? part.defaultAgent
+            : this.defaultAgent,
         replayCheck:
           part.replayCheck !== undefined ? part.replayCheck : this.replayCheck,
         search: part.search !== undefined ? part.search : this.search,

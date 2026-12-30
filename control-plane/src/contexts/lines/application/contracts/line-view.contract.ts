@@ -172,6 +172,8 @@ export interface LineView {
   readonly workingCopies: { readonly store: string } | null;
   readonly warmSandboxes: number;
   readonly defaultAssignee: string | null;
+  // The key of an agent, which its team may not have.
+  readonly defaultAgent: string | null;
   readonly image: string | null;
   readonly repositories: readonly LineRepositoryView[];
   readonly reviews: ReviewPolicyView | null;

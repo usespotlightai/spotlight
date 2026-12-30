@@ -31,6 +31,7 @@ import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-re
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { ChannelChats } from '@work/application/services/channel-chats.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -62,6 +63,7 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NO_TAGS = { tagged: async () => null };
+const NO_LINE_AGENTS = new LineAgents({ ofTeam: async () => [] });
 
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
@@ -379,6 +381,7 @@ const world = (input: {
     reviewLocks,
     pullRequests,
     NO_TAGS,
+    NO_LINE_AGENTS,
   );
 
   let deliveries = 0;
@@ -689,6 +692,7 @@ describe('ReactToHappenings, with a review request', () => {
   it('opens a fresh review where the last one is finished', async () => {
     const line = reviewing();
     const finished = Task.rehydrate({
+      isLedFromOutside: false,
       revision: TaskRevision.first(),
       id: TaskId.of('task_done'),
       workspaceId: WorkspaceId.of('ws_1'),

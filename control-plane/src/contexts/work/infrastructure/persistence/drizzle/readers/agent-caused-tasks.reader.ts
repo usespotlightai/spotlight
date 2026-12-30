@@ -10,7 +10,7 @@ import {
   task,
   taskMark,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, not, or } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
@@ -56,7 +56,10 @@ export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
       .where(
         and(
           eq(task.workspaceId, workspaceId.value),
-          or(isNotNull(task.followerAgentId), isNotNull(chat.agentId)),
+          or(
+            and(isNotNull(task.followerAgentId), not(task.followerForLine)),
+            isNotNull(chat.agentId),
+          ),
           or(named, marked),
         ),
       )

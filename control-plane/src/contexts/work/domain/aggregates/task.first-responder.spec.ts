@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
@@ -111,6 +112,63 @@ describe('Task with an agent that follows it', () => {
       isNewsToTheAgent: true,
       voice: { kind: 'agent', agent: JUNO },
     });
+  });
+
+  it('asks the default agent of its line first, unless an agent has the task already', () => {
+    const lined = asking(taskOf(null).followedForLine(JUNO));
+    const own = taskOf(MILO).followedForLine(JUNO);
+
+    expect(lined.firstResponder?.is(JUNO.id)).toBe(true);
+    expect(lined.ownAgent).toBeNull();
+    expect(lined.followerOnlyAnswers).toBe(false);
+    expect(lined.endsQuietly).toBe(true);
+    expect(own.followerOnlyAnswers).toBe(false);
+    expect(own.follower).toEqual(MILO);
+    expect(own.ownAgent).toEqual(MILO);
+  });
+
+  it('is an agent’s own once a person gives it to that agent', () => {
+    const lined = taskOf(null).followedForLine(JUNO);
+
+    expect(lined.handedTo(MILO, START).ownAgent).toEqual(MILO);
+    expect(lined.handedTo(JUNO, START).ownAgent).toEqual(JUNO);
+    expect(lined.handedTo(JUNO, START).followerOnlyAnswers).toBe(false);
+  });
+
+  it('does not become the own task of the default agent of its line when that agent takes it over on its own', () => {
+    const lined = asking(taskOf(null).followedForLine(JUNO));
+    const taken = lined.takenOver(said('I take it.', Voice.agent(JUNO)));
+
+    expect(taken.follower).toEqual(JUNO);
+    expect(taken.ownAgent).toBeNull();
+    expect(taken.firstResponder?.is(JUNO.id)).toBe(true);
+    expect(taken.firstResponder?.until).toEqual(lined.firstResponder?.until);
+  });
+
+  it('is not taken over by the default agent of its line when text from outside led to it', () => {
+    const lined = Task.rehydrate({
+      ...taskOf(null),
+      isLedFromOutside: true,
+    }).followedForLine(JUNO);
+
+    expect(lined.followerOnlyAnswers).toBe(true);
+    expect(() =>
+      lined.takenOver(said('I take it.', Voice.agent(JUNO))),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('lets its agent only answer when nobody recorded what led to it', () => {
+    const task = Task.rehydrate({ ...taskOf(null), isLedFromOutside: null });
+
+    expect(task.isLedFromOutside).toBeNull();
+    expect(task.tellsTextFromOutside).toBe(true);
+    expect(task.followedForLine(JUNO).followerOnlyAnswers).toBe(true);
+  });
+
+  it('cannot be followed for its line by nobody', () => {
+    expect(() =>
+      Task.rehydrate({ ...taskOf(null), isFollowedForLine: true }),
+    ).toThrow(InconsistentStateError);
   });
 
   it('takes no answer from an agent that does not follow it, or when it asks nothing', () => {

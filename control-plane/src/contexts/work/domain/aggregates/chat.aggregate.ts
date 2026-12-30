@@ -811,6 +811,11 @@ export class Chat extends EventRecorder {
       : null;
   }
 
+  // Whether text from outside leads to what its run does now.
+  get isLedFromOutside(): boolean {
+    return this.followsTextFromOutside || this.hasWokenFromOutside;
+  }
+
   private get hasWokenFromOutside(): boolean {
     return this.messages.some(
       (message) => message.wakeUp?.fromOutside === true,
@@ -2074,8 +2079,7 @@ export class Chat extends EventRecorder {
         input.blockedBy ?? [],
       ),
       fromOutside:
-        this.followsTextFromOutside ||
-        this.hasWokenFromOutside ||
+        this.isLedFromOutside ||
         ProposalList.named(this.proposals, input.replaces ?? []).some((each) =>
           this.isProposalFromOutside(each),
         ),
@@ -2172,12 +2176,16 @@ export class Chat extends EventRecorder {
 
   // The agent that can look after the task of a proposal. When text from outside led to it, the agent may only answer there:
   // whoever accepts it approves the task, not that such text reaches the agent with all its tools. It answers in a thread
-  // that the team reads, so nobody looks after such a task that was planned in private.
+  // that the team reads, so the proposer does not look after such a task that was planned in private.
   proposerAt(position: MessagePosition): Proposer | null {
     const { agent, isShared } = this.scope;
-    const fromOutside = this.isProposalFromOutside(this.proposalAt(position));
+    const fromOutside = this.isLedToFromOutside(position);
 
     return agent && (isShared || !fromOutside) ? { agent, fromOutside } : null;
+  }
+
+  isLedToFromOutside(position: MessagePosition): boolean {
+    return this.isProposalFromOutside(this.proposalAt(position));
   }
 
   // Where the proposal does not say so, any text from outside before it counts.
