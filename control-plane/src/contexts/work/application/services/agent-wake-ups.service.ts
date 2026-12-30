@@ -17,11 +17,15 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { WithPeople } from '@work/application/rendering/with-people';
 import type { ChatDispatching } from '@work/application/services/dispatch-chat.service';
+import type { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { ChatWakeUp } from '@work/domain/value-objects/chat-wake-up.vo';
+import {
+  ChatWakeUp,
+  type WakeUpTrust,
+} from '@work/domain/value-objects/chat-wake-up.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 
 // What an agent reads later when it could not start for it.
@@ -35,6 +39,7 @@ export class AgentWakeUps {
     private readonly wakeUps: WakeUpsPort,
     private readonly spending: AgentSpendingPort,
     private readonly runs: RunsPort,
+    private readonly standIns: Pick<MainChatStandIns, 'holderOf'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -51,7 +56,7 @@ export class AgentWakeUps {
       const waking = chat.woken(
         ChatWakeUp.of({
           reference: event.wakeUpId,
-          trust: event.trust,
+          trust: known ? event.trust : await this.trustIn(chat, event.trust),
           causes: event.causes,
         }),
         this.clock.now(),
@@ -192,6 +197,19 @@ export class AgentWakeUps {
         'A person wrote, and goes first.',
       );
     }
+  }
+
+  // A question's thread stands in for the main chat, so its run may do by itself what the main chat may do. Otherwise text
+  // from outside that the agent read there could reach all its tools here, through a task that it proposed. This is decided
+  // once, when the thread opens.
+  private async trustIn(chat: Chat, trust: WakeUpTrust): Promise<WakeUpTrust> {
+    if (!chat.scope.standsInForMain) {
+      return trust;
+    }
+
+    const main = await this.chats.find(await this.standIns.holderOf(chat));
+
+    return main?.hasReadTextFromOutside ? 'external' : trust;
   }
 
   private stored(chat: Chat, isNew: boolean): Promise<void> {

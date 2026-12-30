@@ -220,14 +220,22 @@ describe('plan-wake-up', () => {
 
 describe('search-conversation', () => {
   const MAIN = ChatId.of('chat_main');
-  const searching = (scope: ChatScope) => {
+  const searching = (
+    scope: ChatScope,
+    findsFromElsewhereUntil: Date | null = null,
+  ) => {
     const search = vi.fn<ChatRepliesPort['search']>(async () => [
       { at: NOW, authorId: 'user_ada', body: 'Friday' },
       { at: NOW, authorId: null, body: 'Noted: Friday' },
     ]);
     const tool = new SearchConversationTool(
       {
-        find: async () => partial<Chat>({ teamId: TeamId.of('team_1'), scope }),
+        find: async () =>
+          partial<Chat>({
+            teamId: TeamId.of('team_1'),
+            scope,
+            findsFromElsewhereUntil,
+          }),
       },
       {
         mainOf: async () => MAIN,
@@ -271,7 +279,25 @@ describe('search-conversation', () => {
 
     await tool.call(context(), { words: 'friday' });
 
-    expect(search.mock.calls[0]?.[0].map((each) => each.value)).toEqual(chats);
+    expect(search.mock.calls[0]?.[0].map(({ id }) => id.value)).toEqual(chats);
+  });
+
+  it('finds all of its own chat, and of the others only what the run may find', async () => {
+    const { search, tool } = searching(
+      ChatScope.threadFor(
+        JUNO,
+        TaskQuestion.of(TaskId.of('task_1'), NotePosition.of(3)),
+      ),
+      NOW,
+    );
+
+    await tool.call(context(), { words: 'friday' });
+
+    expect(search.mock.calls[0]?.[0]).toEqual([
+      { id: ChatId.of('chat_1'), until: null },
+      { id: MAIN, until: NOW },
+      { id: ChatId.of('chat_question'), until: NOW },
+    ]);
   });
 
   it('says who said what, and that there can be more', async () => {
@@ -297,12 +323,14 @@ describe('dismissed-proposals', () => {
         because: 'Too risky',
       },
     ]);
-    const answer = await new DismissedProposalsTool({ ofTeam }).call(
-      { ...context(), teamId: 'team_1' },
-      {},
-    );
+    const answer = await new DismissedProposalsTool(
+      {
+        find: async () => partial<Chat>({ findsFromElsewhereUntil: NOW }),
+      },
+      { ofTeam },
+    ).call({ ...context(), teamId: 'team_1' }, {});
 
-    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), 50);
+    expect(ofTeam).toHaveBeenCalledWith(TeamId.of('team_1'), NOW, 50);
     expect(answer).toEqual({
       proposals: [
         {

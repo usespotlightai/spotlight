@@ -767,10 +767,23 @@ export class Chat extends EventRecorder {
   // Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for
   // each later run too, until a person asks for something: that run works for them, with their access.
   get followsTextFromOutside(): boolean {
-    return (
-      this.actsOnItsOwn &&
-      (this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson)
-    );
+    return this.actsOnItsOwn && this.hasReadTextFromOutside;
+  }
+
+  // Whether its agent has read text from outside here that still limits a run that nobody asked for, also while there is
+  // none. A note that waits doesn't count, as no run can know it. A wake-up from outside counts from the start.
+  get hasReadTextFromOutside(): boolean {
+    return this.hasWokenFromOutside || this.toldFromOutsideSinceAPerson;
+  }
+
+  // Until when the run in progress finds what was said in the agent's other chats, and what was proposed to the team. Null
+  // when it finds all of it. A question's thread takes over the limit of the main chat when it opens. Later the main chat,
+  // or the thread of another question, can read text from outside, speak of it and propose tasks because of it. A run here
+  // that nobody asked for would find that without a limit.
+  get findsFromElsewhereUntil(): Date | null {
+    return this.scope.standsInForMain && this.actsOnItsOwn
+      ? this.createdAt
+      : null;
   }
 
   private get hasWokenFromOutside(): boolean {
@@ -779,14 +792,12 @@ export class Chat extends EventRecorder {
     );
   }
 
-  // Whether a run that starts here by itself would have only that text to go by. It would read what no run read yet.
+  // Whether a run that starts here by itself would have only such text to go by. It would also read what waits.
   get wouldFollowTextFromOutside(): boolean {
     return (
-      this.toldFromOutsideSinceAPerson ||
+      this.hasReadTextFromOutside ||
       this.messages.some(
-        (message) =>
-          message.wakeUp?.fromOutside ||
-          (message.tellsFromOutside && message.unacknowledged),
+        (message) => message.tellsFromOutside && message.unacknowledged,
       )
     );
   }

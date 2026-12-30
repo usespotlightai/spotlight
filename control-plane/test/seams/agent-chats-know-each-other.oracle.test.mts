@@ -133,8 +133,8 @@ const lived = async ({ here, there }: History) => {
     { find },
     mains,
     partial<ChatRepliesPort>({
-      search: async (ids) => {
-        searched = ids.map((each) => each.value);
+      search: async (places) => {
+        searched = places.map(({ id }) => id.value);
 
         return [];
       },

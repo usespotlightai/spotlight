@@ -515,13 +515,17 @@ describe('proposals of a task, against Postgres (e2e)', () => {
       proposed(
         proposed(startedFor(task), 'Drop the cache'),
         'Still open',
-      ).dismiss(1, NOW, DismissalReason.of('Too risky')),
+      ).dismiss(
+        1,
+        new Date(NOW.getTime() + 60_000),
+        DismissalReason.of('Too risky'),
+      ),
     );
     await inChat('main', 'Drop the old login', '2100-01-01T00:00:00.000Z');
     await inChat('private', 'Only for me', '2100-01-02T00:00:00.000Z');
 
     const reader = new DrizzleDismissedProposalReader(database.db);
-    const [first, ...rest] = await reader.ofTeam(line.teamId, 50);
+    const [first, ...rest] = await reader.ofTeam(line.teamId, null, 50);
 
     expect(first).toEqual({
       title: 'Drop the old login',
@@ -536,8 +540,18 @@ describe('proposals of a task, against Postgres (e2e)', () => {
       }),
     );
     expect(rest.map((each) => each.title)).not.toContain('Still open');
-    expect(await reader.ofTeam(line.teamId, 1)).toEqual([first]);
-    expect(await reader.ofTeam(TeamId.of(randomUUID()), 50)).toEqual([]);
+    expect(await reader.ofTeam(line.teamId, null, 1)).toEqual([first]);
+    expect(await reader.ofTeam(TeamId.of(randomUUID()), null, 50)).toEqual([]);
+
+    // By when they were proposed, not by when they were turned down.
+    const titlesBefore = async (time: Date) =>
+      (await reader.ofTeam(line.teamId, time, 50)).map((each) => each.title);
+
+    expect(await titlesBefore(new Date(NOW.getTime() + 1))).toEqual(
+      expect.arrayContaining(['Drop the old login', 'Drop the cache']),
+    );
+    expect(await titlesBefore(NOW)).not.toContain('Drop the old login');
+    expect(await titlesBefore(NOW)).not.toContain('Drop the cache');
 
     await proposalSets.save((await stored(task)).restore(1));
 

@@ -2854,7 +2854,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(questions));
       extensions.register(new StartTaskTool(ownTasks));
-      extensions.register(new DismissedProposalsTool(dismissed));
+      extensions.register(new DismissedProposalsTool(chats, dismissed));
 
       return extensions;
     },
@@ -3059,6 +3059,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       WAKE_UPS,
       AGENT_SPENDING,
       RUNS,
+      MainChatStandIns,
       TRANSACTION,
       CLOCK,
     ],
@@ -3068,6 +3069,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       wakeUps: WakeUpsPort,
       spending: AgentSpendingPort,
       runs: RunsPort,
+      standIns: MainChatStandIns,
       transaction: TransactionPort,
       clock: ClockPort,
     ) =>
@@ -3077,6 +3079,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         wakeUps,
         spending,
         runs,
+        standIns,
         transaction,
         clock,
       ),
