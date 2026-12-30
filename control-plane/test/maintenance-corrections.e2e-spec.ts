@@ -640,6 +640,15 @@ const ranBefore = async (at: Date): Promise<void> => {
   });
 };
 
+const takenFromWorker = (job: {
+  processDue(): Promise<void>;
+}): (() => Promise<void>) => {
+  const processDue = job.processDue.bind(job);
+  job.processDue = async () => {};
+
+  return processDue;
+};
+
 beforeAll(async () => {
   work = new FakeWork();
   lines = new FakeLines();
@@ -717,13 +726,8 @@ beforeAll(async () => {
   recording = app.get(RecordCorrections);
   grouping = app.get(GroupCorrections);
   corrections = app.get(CORRECTIONS);
-  // Only the tests read causes and attribute corrections: the background worker would take a correction off either queue between their steps.
-  const reading = app.get(ReadOutsideCauses);
-  readCauses = reading.processDue.bind(reading);
-  reading.processDue = async () => {};
-  const attributing = app.get(AttributeCorrections);
-  attribute = attributing.processDue.bind(attributing);
-  attributing.processDue = async () => {};
+  readCauses = takenFromWorker(app.get(ReadOutsideCauses));
+  attribute = takenFromWorker(app.get(AttributeCorrections));
 });
 
 afterAll(async () => {
