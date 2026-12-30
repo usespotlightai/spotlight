@@ -3,19 +3,22 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { runnersPath } from '@/lib/runner';
 import { SLUG } from '@/mocks/world';
-import { settingsWorld } from '@/mocks/world/settings';
+import { offerSandboxes, settingsWorld } from '@/mocks/world/settings';
 import { withSpotlightPool } from '@/mocks/world/settings-runners';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 type Args = PageArgs & {
   spotlightPool: 'no-runners' | 'running' | 'no-provisioner';
+  sandboxes: 'not-offered' | 'off' | 'on';
 };
 
 const meta = {
   title: 'Settings/Workspace/Runners',
-  ...pageStory<Pick<Args, 'spotlightPool'>>({
+  ...pageStory<Pick<Args, 'spotlightPool' | 'sandboxes'>>({
     at: runnersPath(SLUG),
-    world: ({ spotlightPool }) => {
+    world: ({ spotlightPool, sandboxes }) => {
+      if (sandboxes !== 'not-offered')
+        offerSandboxes({ on: sandboxes === 'on' });
       if (spotlightPool !== 'no-runners') {
         const world = settingsWorld();
         world.fleet = withSpotlightPool(world.fleet, {
@@ -23,12 +26,17 @@ const meta = {
         });
       }
     },
-    args: { spotlightPool: 'no-runners' },
+    args: { spotlightPool: 'no-runners', sandboxes: 'not-offered' },
     argTypes: {
       spotlightPool: choice('Spotlight pool', {
         'no-runners': 'No runners',
         running: 'Running',
         'no-provisioner': 'No platform provisioner',
+      }),
+      sandboxes: choice('Sandboxes on a settings page', {
+        'not-offered': 'Not offered',
+        off: 'Off',
+        on: 'On',
       }),
     },
   }),
@@ -50,6 +58,46 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No hosts yet')).toBeVisible();
     await expect(canvas.getByText('Add the first host')).toBeVisible();
+  },
+};
+
+export const SandboxesOff: Story = {
+  args: { sandboxes: 'off' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: 'Turn on Cloud sandboxes' }),
+    ).toBeVisible();
+    await expect(await canvas.findByText('gpu-node-3')).toBeVisible();
+  },
+};
+
+export const NowhereToRun: Story = {
+  args: { state: 'empty', sandboxes: 'off' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Nowhere to run yet')).toBeVisible();
+  },
+};
+
+export const NowhereToRunAsAMember: Story = {
+  args: { state: 'empty', sandboxes: 'off', account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        'Ask an owner to turn on Cloud sandboxes or add a host.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const OnlySandboxes: Story = {
+  args: { state: 'empty', sandboxes: 'on' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Runs start in Cloud sandboxes/),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('link', { name: 'Turn on Cloud sandboxes' }),
+    ).toBeNull();
   },
 };
 

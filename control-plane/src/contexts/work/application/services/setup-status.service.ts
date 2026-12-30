@@ -22,6 +22,7 @@ export class SetupStatus {
       state: await this.stateFor(workspaceId),
       runners: {
         platform: await this.runners.hasPlatformRunners(workspaceId),
+        selfService: this.runners.platformPoolSelfService(),
       },
     };
   }

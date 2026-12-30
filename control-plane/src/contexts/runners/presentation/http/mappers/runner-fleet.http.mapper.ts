@@ -34,6 +34,7 @@ export const RunnerFleetHttpMapper = {
           }),
       ),
       dto.readyToRun,
+      dto.platformPoolOn,
     );
   },
 };

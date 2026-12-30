@@ -96,6 +96,20 @@ export const CALIBRATION_WAITING: RunningCalibrationResponseDto = {
   },
 };
 
+// The same calibration, whose judging only the platform pool can take while that pool is off.
+export const CALIBRATION_WAITING_FOR_POOL: RunningCalibrationResponseDto = {
+  ...CALIBRATION_WAITING,
+  waiting: {
+    work: 'judging',
+    reason: 'platform-pool-disabled',
+    since: hoursAgo(6),
+    quiet: null,
+    image: null,
+    until: null,
+    harness: null,
+  },
+};
+
 // A calibration that stopped at its ceiling and waits for a higher one.
 export const CALIBRATION_PAUSED: RunningCalibrationResponseDto = {
   replayId: 'replay_calibration_paused',

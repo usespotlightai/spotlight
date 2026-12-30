@@ -631,6 +631,7 @@
     "judgingPaused": "{{paused}} Judging runs won’t start until it resumes.",
     "replayPaused": "{{paused}} Replays won’t start until it resumes.",
     "waitingSince": "Waiting since {{since}}. {{words}}",
+    "waitingSinceOnly": "Waiting since {{since}}.",
     "calibrationEnding": {
       "ceiling": "Calibration reached the {{ceiling}} limit without a result",
       "mispricedWithRates": "Calibration ended without a result. Runs cost {{measured}} instead of {{planned}}.",

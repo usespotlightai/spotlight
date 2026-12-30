@@ -59,6 +59,7 @@ describe('the setup skill for a person’s own agent (e2e)', () => {
         .useValue({
           readyToRun: async () => true,
           hasPlatformRunners: async () => false,
+          platformPoolSelfService: () => false,
         }),
     );
     db = app.get<DrizzleDatabase>(DRIZZLE);

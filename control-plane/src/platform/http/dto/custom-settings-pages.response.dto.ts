@@ -5,6 +5,25 @@ import {
 } from '@platform/config/custom-settings-pages';
 import { WORKSPACE_ROLE_NAMES } from '@shared-kernel/domain/value-objects/workspace-role-names';
 
+class CustomSettingsPagePlatformPoolDto {
+  @ApiProperty({
+    example: 'Cloud sandboxes',
+    description: 'What this deployment calls its platform pool',
+  })
+  readonly name: string;
+
+  @ApiProperty({
+    example: 'No setup needed.',
+    description: 'One line about the pool',
+  })
+  readonly description: string;
+
+  constructor(pool: NonNullable<CustomSettingsPage['platformPool']>) {
+    this.name = pool.name;
+    this.description = pool.description;
+  }
+}
+
 export class CustomSettingsPageDto {
   @ApiProperty({
     example: 'handbook',
@@ -48,6 +67,14 @@ export class CustomSettingsPageDto {
   })
   readonly element: string;
 
+  @ApiProperty({
+    type: CustomSettingsPagePlatformPoolDto,
+    nullable: true,
+    description:
+      'Set on the page that turns the platform pool of a workspace on and off. At most one page has it',
+  })
+  readonly platformPool: CustomSettingsPagePlatformPoolDto | null;
+
   constructor(page: CustomSettingsPage) {
     this.id = page.id;
     this.label = page.label;
@@ -55,6 +82,9 @@ export class CustomSettingsPageDto {
     this.roles = page.roles;
     this.script = page.script;
     this.element = page.element;
+    this.platformPool = page.platformPool
+      ? new CustomSettingsPagePlatformPoolDto(page.platformPool)
+      : null;
   }
 }
 

@@ -164,6 +164,10 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
   }),
 }));
 
+vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
+  useCustomSettingsPages: () => ({ data: [] }),
+}));
+
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({
     data: [

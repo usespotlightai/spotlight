@@ -50,6 +50,7 @@ const welcoming = (
     lines?: readonly LineMap[];
     welcomed?: boolean;
     platform?: boolean;
+    selfService?: boolean;
     teamGone?: boolean;
   } = {},
 ) => {
@@ -82,6 +83,7 @@ const welcoming = (
     },
     partial<RunnerReadinessPort>({
       hasPlatformRunners: vi.fn(async () => over.platform ?? false),
+      platformPoolSelfService: () => over.selfService ?? false,
     }),
     ids(),
     { now: () => new Date('2026-09-03T09:00:00.000Z'), sleep: async () => {} },
@@ -99,6 +101,16 @@ describe('WelcomeTeam', () => {
     expect(
       JSON.stringify(added[0]?.notes.map((each) => each.body.value)),
     ).toContain('Run agents on the platform runners');
+  });
+
+  it('lists the choice for a workspace that turns the platform runners on itself', async () => {
+    const { welcomer, added } = welcoming({ selfService: true });
+
+    await welcomer.welcome(created);
+
+    expect(added[0]?.notes[0]?.body.value).toContain(
+      '2. Choose where agents run.',
+    );
   });
 
   it('welcomes whoever opened it in the backlog of the delivery line, waiting on them', async () => {

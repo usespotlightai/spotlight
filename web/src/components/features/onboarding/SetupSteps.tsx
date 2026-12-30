@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
 import { MeetAgentStep } from '@/components/features/onboarding/MeetAgentStep';
+import { RunnerChoice } from '@/components/features/onboarding/RunnerChoice';
 import {
   SetupAbout,
   type SetupAboutProps,
@@ -13,8 +14,10 @@ import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsS
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ButtonLink } from '@/components/ui/button-link';
 import { useAgentsOfTeam } from '@/hooks/api/useAgents';
+import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
+import { usePlatformPool } from '@/hooks/usePlatformPool';
 import type { SetupStepResponseDto } from '@/lib/api/types.gen';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -33,9 +36,11 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
   const query = useOnboarding(teamId);
   const onboarding = query.data;
   const github = useGitHub(slug);
+  const pages = useCustomSettingsPages();
+  const platformPool = usePlatformPool(slug);
   const agent = useAgentsOfTeam(slug, teamId).at(0);
 
-  if (nonEmpty(slug) && (loading(query) || loading(github))) {
+  if (nonEmpty(slug) && (loading(query) || loading(github) || loading(pages))) {
     return <SetupStepsSkeleton about={about} />;
   }
 
@@ -71,6 +76,10 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
     if (step.key === 'configuration') {
       return <SetupSkillCommand origin={window.location.origin} />;
+    }
+
+    if (platformPool) {
+      return <RunnerChoice slug={slug} platformPool={platformPool} />;
     }
 
     return (

@@ -1120,6 +1120,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       PLATFORM_EGRESS,
       PLATFORM_POOL,
+      ENV,
     ],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
@@ -1128,11 +1129,15 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       platformEgress: PlatformEgressSettings | null,
       platformPool: PlatformPoolSettings | null,
+      env: Env,
     ) =>
       new RunnerReadiness(pools, hosts, trusts, clock, {
         platformEgressSet: platformEgress !== null,
         platformPoolSet: platformPool !== null,
         platformPoolStartsDisabled: platformPool?.startsDisabled ?? false,
+        platformPoolSelfService: env.SPOTLIGHT_CUSTOM_SETTINGS_PAGES.some(
+          (each) => each.platformPool !== undefined,
+        ),
       }),
   },
   { provide: IDLE_WORKING_COPIES, useExisting: RUNNER_READER },

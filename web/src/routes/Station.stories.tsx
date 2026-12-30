@@ -4,6 +4,7 @@ import { expect, within } from 'storybook/test';
 import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
+import { offerSandboxes } from '@/mocks/world/settings';
 import {
   ANSWER_REPLAYS,
   answerReplayAt,
@@ -12,6 +13,7 @@ import {
   calibrateAt,
   CALIBRATION_PAUSED,
   CALIBRATION_WAITING,
+  CALIBRATION_WAITING_FOR_POOL,
 } from '@/mocks/world/station-running-replays';
 import {
   awaitAcceptedRunsAt,
@@ -29,7 +31,7 @@ type StationArgs = {
   readonly canary: 'none' | keyof typeof CANARIES;
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
-  readonly calibration: 'seeded' | 'waiting' | 'paused';
+  readonly calibration: 'seeded' | 'waiting' | 'paused' | 'sandboxes-off';
   readonly answer: 'seeded' | keyof typeof ANSWER_REPLAYS;
 };
 
@@ -83,6 +85,7 @@ const meta = {
         seeded: 'As seeded',
         waiting: 'Running, and its judging can’t start',
         paused: 'Paused, and searches wait for it',
+        'sandboxes-off': 'Running, and sandboxes are off',
       }),
       answer: choice('Replay with the answer', {
         seeded: 'As seeded',
@@ -106,6 +109,10 @@ const meta = {
       if (calibration === 'paused') {
         calibrateAt(station, CALIBRATION_PAUSED);
         pauseCalibrationAt(station);
+      }
+      if (calibration === 'sandboxes-off') {
+        offerSandboxes();
+        calibrateAt(station, CALIBRATION_WAITING_FOR_POOL);
       }
       if (answer !== 'seeded') {
         answerReplayAt(station, ANSWER_REPLAYS[answer]);
@@ -195,6 +202,19 @@ export const ActivityCalibrationPaused: Story = {
       canvas.getByText(
         /Searches at this station wait until this calibration finishes/,
       ),
+    ).toBeVisible();
+  },
+};
+
+export const ActivityCalibrationWaitingForSandboxes: Story = {
+  args: { tab: 'activity', calibration: 'sandboxes-off' },
+  play: async ({ canvas, userEvent }) => {
+    const open = within(
+      await canvas.findByRole('list', { name: 'Open at this station' }),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: /^Show all/ }));
+    await expect(
+      await open.findByRole('link', { name: 'Turn on Cloud sandboxes' }),
     ).toBeVisible();
   },
 };

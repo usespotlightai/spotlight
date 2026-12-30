@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type SetupStepProps = {
@@ -37,6 +38,11 @@ export function SetupStep({
 
   return (
     <li className="flex items-start gap-3">
+      <span className="sr-only">
+        {done
+          ? t('onboarding.setupStep.done')
+          : t('onboarding.setupStep.notDone')}
+      </span>
       <span
         aria-hidden
         className={
@@ -54,7 +60,7 @@ export function SetupStep({
             type="button"
             onClick={() => setExpanded((open) => !open)}
             aria-expanded={expanded}
-            className="flex w-full items-start justify-between gap-2 text-left outline-none"
+            className="flex w-full items-start justify-between gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring/50 focus-visible:outline-offset-4"
           >
             {heading}
             <ChevronDown

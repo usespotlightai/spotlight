@@ -12,6 +12,8 @@ export function useCustomSettingsPages(): UseQueryResult<
 > {
   return useQuery({
     queryKey: customSettingsPageKeys.all,
+    // A page that the deployment changed must show after a reload.
+    meta: { persist: false },
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
       const { data } = await listCustomSettingsPages({ throwOnError: true });

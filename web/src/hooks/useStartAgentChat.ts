@@ -2,6 +2,7 @@ import { useAgentSettings } from '@/hooks/api/useAgentSettings';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useLines } from '@/hooks/api/useLines';
 import { useStartChat } from '@/hooks/api/useStartChat';
+import { useAgentNeedsRunner } from '@/hooks/useAgentNeedsRunner';
 import type { Outgoing } from '@/lib/chat-input';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -21,11 +22,13 @@ type StartAgentChat = {
 
 /** Starts a private chat with a named agent, with its own model and repositories. */
 export function useStartAgentChat(
+  slug: string,
   teamId: string,
   agentId: string,
   name: string,
 ): StartAgentChat {
   const starting = useStartChat();
+  const needsRunner = useAgentNeedsRunner(slug, name);
   const settings = useAgentSettings(agentId);
   const harnesses = useHarnesses();
   const lines = useLines(teamId);
@@ -49,7 +52,7 @@ export function useStartAgentChat(
     locked: known
       ? nonEmpty(harness)
         ? null
-        : t('agents.agentHello.needsHost', { name })
+        : needsRunner
       : lost
         ? t('agents.newChat.loadError')
         : t('agents.newChat.loading'),

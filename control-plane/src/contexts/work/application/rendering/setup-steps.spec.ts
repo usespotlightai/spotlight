@@ -8,8 +8,8 @@ const nothing: SetupState = {
   configured: false,
 };
 
-const OWN = { platform: false };
-const PLATFORM = { platform: true };
+const OWN = { platform: false, selfService: false };
+const PLATFORM = { platform: true, selfService: false };
 
 describe('listed', () => {
   it('writes the list out in the order it is worked through', () => {
@@ -36,6 +36,17 @@ describe('listed', () => {
     expect(runners).toContain('without connecting anything');
     expect(runners).toContain('To run a repository in another image');
   });
+});
+
+describe('listed for a workspace that turns the platform runners on itself', () => {
+  it.each([true, false])(
+    'offers both ways to run agents, with the runners on: %s',
+    (platform) => {
+      expect(listed({ platform, selfService: true }).split('\n')[1]).toBe(
+        '2. Choose where agents run. In the cloud, on your own hosts, or both.',
+      );
+    },
+  );
 });
 
 describe('shownFor', () => {

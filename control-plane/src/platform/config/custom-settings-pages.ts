@@ -55,6 +55,13 @@ const customSettingsPageSchema = z.object({
       (name) => !RESERVED_ELEMENT_NAMES.has(name),
       'is a name that the HTML standard keeps for its own elements, so no script can define it. Please choose another, as in x-handbook-page',
     ),
+  // Marks the page that turns the platform pool of a workspace on and off. The setup, the runners and waiting runs then lead to it, and show what the pool is called and one line about it.
+  platformPool: z
+    .object({
+      name: z.string().trim().min(1).max(40),
+      description: z.string().trim().min(1).max(80),
+    })
+    .optional(),
 });
 
 export type CustomSettingsPage = z.infer<typeof customSettingsPageSchema>;
@@ -91,5 +98,16 @@ export const customSettingsPagesSchema = z
         (pages) =>
           new Set(pages.map((each) => each.element)).size === pages.length,
         'gives each custom settings page its own element',
+      )
+      .refine(
+        (pages) => pages.filter((each) => each.platformPool).length <= 1,
+        'gives platformPool to one page at most',
+      )
+      .refine(
+        (pages) =>
+          pages.every(
+            (each) => !each.platformPool || each.roles.includes('owner'),
+          ),
+        'needs owner in the roles of the page with platformPool, because Spotlight sends people to an owner to turn it on',
       ),
   );
