@@ -55,7 +55,7 @@ const begun = (
     // A wake-up with its reservation and its run.
     woken: async () => {
       const wakeUp = (await wakeUps.waiting('wake_1'))
-        .admit(NOON)
+        .admit(0, NOON)
         .start(RUN, NOON);
 
       await wakeUps.port.save(wakeUp);

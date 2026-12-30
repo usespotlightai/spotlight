@@ -82,7 +82,7 @@ export class WakeUpsInMemory {
     someOf: async (_, max) => this.stored.slice(0, max),
     waitingOf: async () =>
       this.stored.filter((each) => each.state === 'waiting'),
-    inFlightOf: async () => this.one(inFlight),
+    inFlightOf: async () => this.stored.filter(inFlight),
     inFlightSince: async (before, max, after) =>
       this.stored
         .filter((each) => inFlight(each) && each.movedAt < before)
@@ -109,12 +109,13 @@ export class WakeUpsInMemory {
     id: string,
     at: Date = NOON,
     cause: WakeUpCause = causeOf(id),
+    place: WakeUpPlace = WakeUpPlace.main,
   ): Promise<WakeUp> {
     await this.port.save(
       WakeUp.request({
         id: WakeUpId.of(id),
         agent: JUNO,
-        place: WakeUpPlace.main,
+        place,
         cause,
         at,
       }),
@@ -140,6 +141,7 @@ const againOf = (saved: WakeUp): WakeUp =>
     place: saved.place,
     causes: saved.causes,
     state: saved.state,
+    lane: saved.lane,
     runId: saved.runId,
     outcome: saved.outcome,
     requestedAt: saved.requestedAt,

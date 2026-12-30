@@ -113,6 +113,7 @@ const wakeUpAgain = (from: WakeUp, version = from.version): WakeUp =>
     place: from.place,
     causes: from.causes,
     state: from.state,
+    lane: 0,
     runId: from.runId,
     outcome: from.outcome,
     requestedAt: from.requestedAt,

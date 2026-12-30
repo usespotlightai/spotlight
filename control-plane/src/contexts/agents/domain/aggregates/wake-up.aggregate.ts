@@ -10,6 +10,10 @@ import {
 import { WAKE_UP_LIFECYCLE } from '@agents/domain/lifecycles/wake-up.lifecycle';
 import type { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import type { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
+import {
+  OTHER_LANE,
+  type WakeUpLane,
+} from '@agents/domain/value-objects/wake-up-lane';
 import type { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import type {
   WakeUpCancellation,
@@ -27,6 +31,8 @@ interface Props {
   readonly place: WakeUpPlace;
   readonly causes: readonly WakeUpCause[];
   readonly state: WakeUpState;
+  // Null until it is let go. Once it is over, the lane is free again.
+  readonly lane: WakeUpLane | null;
   // Its newest run. Work replaces one that a person's message overtook.
   readonly runId: RunId | null;
   readonly outcome: WakeUpResult | null;
@@ -59,6 +65,7 @@ export class WakeUp extends EventRecorder {
       place: input.place,
       causes: [input.cause],
       state: 'waiting',
+      lane: null,
       runId: null,
       outcome: null,
       requestedAt: input.at,
@@ -115,7 +122,7 @@ export class WakeUp extends EventRecorder {
     // Less holds it back than before, or nothing, so somebody must look at it again.
     if (
       (cause.isByPerson && !this.isAnswer) ||
-      (!cause.isOwnWork && this.isOwnWork)
+      (cause.isQuestion && !this.hasQuestion)
     ) {
       joined.record(new WakeUpRequested(this.id, this.agent, at));
     }
@@ -123,8 +130,16 @@ export class WakeUp extends EventRecorder {
     return joined;
   }
 
-  admit(at: Date): WakeUp {
+  admit(lane: WakeUpLane, at: Date): WakeUp {
+    if (lane !== OTHER_LANE && !this.hasQuestion) {
+      throw new InconsistentStateError(
+        'wake-up',
+        'cannot take the lane of a question without one',
+      );
+    }
+
     const admitted = this.with({
+      lane,
       state: WAKE_UP_LIFECYCLE.next('admit', this.state),
       movedAt: at,
     });
@@ -247,9 +262,19 @@ export class WakeUp extends EventRecorder {
 
     const causes = this.causes.filter((each) => each !== closed);
 
-    return causes.length > 0
-      ? this.with({ causes })
-      : this.cancel('question-closed', at).delete();
+    if (causes.length === 0) {
+      return this.cancel('question-closed', at).delete();
+    }
+
+    const left = this.with({ causes });
+
+    // What holds it back can be different now, so somebody must look at it again. One that was let go keeps its lane, so for
+    // a moment two other things can be worked on, within the four.
+    if (this.state === 'waiting' && !left.hasQuestion) {
+      left.record(new WakeUpRequested(this.id, this.agent, at));
+    }
+
+    return left;
   }
 
   /** Nobody needs it any more. Whoever waits for an open one hears of it when it is cancelled first. */
@@ -321,6 +346,10 @@ export class WakeUp extends EventRecorder {
 
   get state(): WakeUpState {
     return this.props.state;
+  }
+
+  get lane(): WakeUpLane | null {
+    return this.props.lane;
   }
 
   get runId(): RunId | null {

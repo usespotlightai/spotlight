@@ -31,6 +31,7 @@ const WAKING = [
   'its plan in a private chat comes due',
   'a task completes',
   'a task from a private chat asks it',
+  'a task asks it aside',
   'a person tags it in a private chat',
   'the question of a task from a private chat is closed',
   'its run ends',
@@ -75,6 +76,8 @@ const HISTORIES: readonly History[] = [
   ['a chat is summarized', 'a chat is summarized'] as const,
   // Room for a question of a task, and for nothing else that it does by itself.
   ['its ceiling is $1', 'a chat is summarized'] as const,
+  // Two go at once, and what they have reserved leaves room for one more.
+  ['a task from a private chat asks it', 'a task asks it aside'] as const,
   // Room for a single one, and nothing in flight.
   ['its ceiling is $1', 'task 1 ends', 'its run ends'] as const,
 ].flatMap((before) =>
@@ -111,6 +114,8 @@ const FEBRUARY = new Date('2027-02-01T00:00:30.000Z');
 
 const isOpen = ({ state }: WakeUp): boolean =>
   state === 'admitted' || state === 'started';
+
+const placeOf = ({ place }: WakeUp): string => place.key;
 
 const isAsked = (causes: WakeUp['causes']): boolean =>
   causes.some((each) => each.kind === 'task-asked');
@@ -172,7 +177,7 @@ class Watched {
     }
   }
 
-  // At rest, one waits only behind another, or for the price of an open run. Money is reserved only for what is open.
+  // At rest, one waits only behind another that takes its place or its lane, or for the price of an open run. Money is reserved only for what is open.
   rests(): void {
     const { wakeUps, spends } = this.juno.work;
     const waiting = wakeUps.filter((each) => each.state === 'waiting');
@@ -224,19 +229,25 @@ class Watched {
       this.wrong.add('money is reserved for one that is over');
     }
 
-    if (open.size === 0) {
-      for (const each of waiting) {
-        if (
-          each.isAnswer ||
-          (!this.hasGrown && this.fits(each.id.value, each.causes))
-        ) {
-          this.wrong.add('one waits, and nothing holds it back');
-        }
-
-        if (reserved.some(({ key }) => key === each.id.value)) {
-          this.wrong.add('one waits for room, and keeps money for itself');
-        }
+    for (const each of waiting) {
+      if (this.isHeldBack(each, waiting)) {
+        continue;
       }
+
+      if (
+        each.isAnswer ||
+        (!this.hasGrown && this.fits(each.id.value, each.causes))
+      ) {
+        this.wrong.add('one waits, and nothing holds it back');
+      }
+
+      if (reserved.some(({ key }) => key === each.id.value)) {
+        this.wrong.add('one waits for room, and keeps money for itself');
+      }
+    }
+
+    if (new Set(wakeUps.filter(isOpen).map(placeOf)).size < open.size) {
+      this.wrong.add('two go at once in one place');
     }
   }
 
@@ -306,6 +317,21 @@ class Watched {
     return this.juno.work.spends
       .filter((each) => each.month.value === this.month)
       .flatMap((each) => each.charges);
+  }
+
+  // By what is open, or by one that goes before it in the same place. Three questions never come together here.
+  private isHeldBack(one: WakeUp, waiting: readonly WakeUp[]): boolean {
+    const open = this.juno.work.wakeUps.filter(isOpen);
+    const isTaken = open.some((each) => each.isAnswer || !isAsked(each.causes));
+
+    return (
+      open.some((each) => placeOf(each) === placeOf(one)) ||
+      (isTaken && !isAsked(one.causes)) ||
+      waiting.some(
+        (each) =>
+          placeOf(each) === placeOf(one) && one.isLookBack && !each.isLookBack,
+      )
+    );
   }
 
   // Beside all others that are charged this month, and not beside itself.
@@ -460,7 +486,7 @@ oracleProperty({
     statement:
       'In the moment in which a wake-up goes that no person asked for, $0.50 for it fit under the ceiling of its agent as it is then, beside all else that the agent is charged for in that month. When no task asks either, they fit even without the part of the ceiling that is kept for questions: a fifth of it, and $0.50 at least. And the $0.50 are reserved in that month. That holds too when the wake-up had its $0.50 before and somebody changed the ceiling, a month began, a person or a question went first, another server looked or a server died in between. Its own $0.50 are never counted beside themselves. When there is no room any more, it is refused or waits like a new one, and its $0.50 are free again. What was reserved for one that another went before holds nobody back. Nothing is reserved for one that another server refused, or whose question was closed before it had a run, not even for a moment in which nobody works. One that went keeps its charge in the month in which it went, unless it lapses or its question was closed before it had a run.',
     authority:
-      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until no other wake-up of the agent is in flight and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go one at a time, in the order of WakeUpAdmission, as long as there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' and 'A fifth of the ceiling, and room for one at least, is kept for questions of tasks.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
+      "The glossary of CONTRIBUTING.md on agent charge and wake-up ('waits until it may go and the ceiling has room'). AdmitWakeUps: 'Lets the wake-ups of an agent go in the order of WakeUpAdmission, as long as a lane is free and there is room under its ceiling.' AgentSpend: 'Whether one more wake-up fits under the ceiling.' and 'A fifth of the ceiling, and room for one at least, is kept for questions of tasks.' AdmitWakeUps.withoutOthersWaiting: 'One that still waits reserves anew when its turn comes.' WakeUpAdmission: 'What a person asked for goes first, and neither a pause nor the ceiling holds it back.'",
     limits:
       'One change of the room at a time, and between two calls of the first server, never inside a transaction of it: agent-wake-up-races asks the database for that.',
   },

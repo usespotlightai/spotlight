@@ -169,6 +169,7 @@ oracleProperty({
           place: due.place,
           causes: [due.cause],
           state,
+          lane: 0,
           runId: null,
           outcome: state === 'ended' ? 'spoke' : null,
           requestedAt: world.now,

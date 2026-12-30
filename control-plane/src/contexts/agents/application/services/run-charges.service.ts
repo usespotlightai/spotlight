@@ -121,6 +121,11 @@ export class RunCharges implements AgentSpendingPort {
     }
   }
 
+  /** Before it has a run: only people wait for it any more, so the agent is not charged for it. */
+  forgo(id: WakeUpId): Promise<void> {
+    return this.release(id.value, null);
+  }
+
   /** Looks after a reservation whose price did not come. A run that still waits or works keeps it. */
   async settleForgotten({ key, at }: OpenCharge): Promise<void> {
     const wakeUp = await this.wakeUps.withId(WakeUpId.of(key));
