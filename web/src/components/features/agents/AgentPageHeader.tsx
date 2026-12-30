@@ -16,6 +16,7 @@ type AgentPageHeaderProps = {
   agent: TeamAgent;
   // What is shown of the agent, where that is not its team's conversation.
   within: string | undefined;
+  inTeamChat: boolean;
   inPrivate: boolean;
   // The private chat that is open, once it is known.
   privateChatId: string | undefined;
@@ -29,6 +30,7 @@ export function AgentPageHeader({
   team,
   agent,
   within,
+  inTeamChat,
   inPrivate,
   privateChatId,
   panelShown,
@@ -47,10 +49,7 @@ export function AgentPageHeader({
             },
             {
               label: agent.name,
-              to:
-                inPrivate || nonEmpty(within)
-                  ? agentPath(slug, team.id, agent.id)
-                  : undefined,
+              to: inTeamChat ? undefined : agentPath(slug, team.id, agent.id),
             },
             ...(nonEmpty(within) ? [{ label: within }] : []),
           ]}

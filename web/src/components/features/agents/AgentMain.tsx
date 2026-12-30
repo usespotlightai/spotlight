@@ -8,6 +8,7 @@ import { AgentNewChat } from '@/components/features/agents/AgentNewChat';
 import { AgentPrivateChat } from '@/components/features/agents/AgentPrivateChat';
 import { AgentSettingsPane } from '@/components/features/agents/AgentSettingsPane';
 import { OpenAgentChat } from '@/components/features/agents/OpenAgentChat';
+import { ToChatPlace } from '@/components/features/agents/ToChatPlace';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
@@ -27,7 +28,7 @@ type AgentMainProps = {
   inSettings: boolean;
   mainChat: UseQueryResult<string | null>;
   main: OpenChat;
-  // The private chat that is open, if any.
+  // The chat that the address names, if any.
   own: OpenChat;
   threads: readonly ChatSummaryResponseDto[];
   artifacts: readonly ArtifactResponseDto[];
@@ -74,6 +75,12 @@ export function AgentMain({
         teamId={team.id}
         agent={agent}
       />
+    );
+  }
+
+  if (own.chat && own.chat.scope !== 'private') {
+    return (
+      <ToChatPlace slug={slug} teamId={team.id} agent={agent} chat={own.chat} />
     );
   }
 

@@ -46,7 +46,7 @@ type AgentPageProps = {
   slug: string;
   team: Team;
   agent: TeamAgent;
-  // The private chat shown in place of the team chat.
+  // The chat that the address names. A thread has a view of its own, but older links name it here.
   chatId?: string;
   // Whether the settings show in place of a chat.
   inSettings: boolean;
@@ -63,8 +63,7 @@ export function AgentPage({
   const narrow = useNarrowerThan(rowRef, ROOM_BESIDE_PX);
   const mainChat = useMainChat(team.id, agent.id);
   const onTeam = nonEmpty(mainChat.data);
-  const inPrivate = nonEmpty(chatId);
-  const inTeamChat = !inPrivate && !inSettings;
+  const inTeamChat = !nonEmpty(chatId) && !inSettings;
   const main = useOpenChat(
     slug,
     team.id,
@@ -73,8 +72,10 @@ export function AgentPage({
   const own = useOpenChat(
     slug,
     team.id,
-    inPrivate && chatId !== NEW_CHAT ? chatId : undefined,
+    chatId === NEW_CHAT ? undefined : chatId,
   );
+  // Nothing calls a chat private before it is known to be.
+  const privateChat = own.chat?.scope === 'private' ? own.chat : undefined;
   const threadList = useAgentThreads(team.id, agent.id, onTeam);
   const { data: artifacts = [] } = useArtifacts(onTeam ? team.id : undefined, {
     agent: agent.id,
@@ -109,10 +110,11 @@ export function AgentPage({
             ? t('agents.agentAside.settings')
             : chatId === NEW_CHAT
               ? t('agents.agentAside.newChat')
-              : own.chat?.title
+              : privateChat?.title
         }
-        inPrivate={inPrivate}
-        privateChatId={own.chat?.id}
+        inTeamChat={inTeamChat}
+        inPrivate={chatId === NEW_CHAT || privateChat !== undefined}
+        privateChatId={privateChat?.id}
         panelShown={pane.shown}
         toggleRef={toggleRef}
         onTogglePanel={pane.toggle}
