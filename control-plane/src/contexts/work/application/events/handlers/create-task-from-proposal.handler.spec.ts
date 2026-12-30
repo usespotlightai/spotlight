@@ -537,6 +537,26 @@ describe('CreateTaskFromProposal', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('leaves the proposal accepted while attempts are left when its files cannot be copied', async () => {
+    const { handler, save, create, copy } = creating(LINE);
+    const outage = new Error('the storage is away');
+    copy.mockRejectedValueOnce(outage);
+
+    await expect(
+      handler.onProposalAccepted(acceptedWith([MOCKUP])),
+    ).rejects.toBe(outage);
+    expect(create).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('opens the proposal again once no attempt is left', async () => {
+    const { handler, save } = creating(LINE);
+
+    await handler.onAcceptanceDeadLetter(event);
+
+    expect(save.mock.calls[0]?.[0].proposalAt(SECOND).isOpen).toBe(true);
+  });
+
   it('opens the proposal again where its line is gone', async () => {
     const { handler, save, create } = creating(null);
 
@@ -646,6 +666,28 @@ describe('CreateTaskFromProposal for a proposal of a task', () => {
     await expect(handler.onProposalAccepted(acceptedOnTask())).rejects.toBe(
       conflict,
     );
+    expect(saveSet).not.toHaveBeenCalled();
+  });
+
+  it('opens the proposal of the task again once no attempt is left', async () => {
+    const { handler, saveSet } = creating(LINE);
+
+    await handler.onAcceptanceDeadLetter(acceptedOnTask());
+
+    expect(firstOf(saveSet.mock.calls)?.[0].entryOf(1).proposal.isOpen).toBe(
+      true,
+    );
+  });
+
+  it('leaves a proposal that became a task as it is, though no attempt is left', async () => {
+    const { handler, saveSet } = creating(
+      LINE,
+      [],
+      acceptedSet().proposalBecame(1, TaskId.of('task_9'), NOW),
+    );
+
+    await handler.onAcceptanceDeadLetter(acceptedOnTask());
+
     expect(saveSet).not.toHaveBeenCalled();
   });
 

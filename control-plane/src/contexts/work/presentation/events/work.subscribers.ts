@@ -718,7 +718,11 @@ export const workSubscribers = (reactions: {
     'work.create-task-from-proposal',
     ['proposal.accepted'],
     (event) => reactions.acceptances.onProposalAccepted(event),
-    { callsOut: true },
+    {
+      callsOut: true,
+      onDeadLetter: (event) =>
+        reactions.acceptances.onAcceptanceDeadLetter(event),
+    },
   ),
   subscribing<TaskNotedForChat>(
     'work.tell-chat-of-task',

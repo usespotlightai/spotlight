@@ -38,6 +38,8 @@ const refusedForGood = (error: unknown): error is DomainError =>
 export interface ProposalAcceptances {
   onProposalAccepted(event: ProposalAccepted): Promise<void>;
 
+  onAcceptanceDeadLetter(event: ProposalAccepted): Promise<void>;
+
   onTaskOpened(event: TaskOpened): Promise<void>;
 }
 
@@ -127,6 +129,11 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
 
       await this.reopen(event.origin);
     }
+  }
+
+  // No attempt created the task, whichever step failed. Open again, a person can accept or dismiss it.
+  async onAcceptanceDeadLetter(event: ProposalAccepted): Promise<void> {
+    await this.reopen(event.origin);
   }
 
   async onTaskOpened(event: TaskOpened): Promise<void> {
