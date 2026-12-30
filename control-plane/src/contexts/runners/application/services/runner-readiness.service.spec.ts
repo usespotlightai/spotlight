@@ -51,6 +51,8 @@ const readiness = (
       {
         platformPoolSet: input.platformPoolSet ?? false,
         platformPoolStartsDisabled: input.platformPoolStartsDisabled ?? false,
+        platformPoolStartsAllowingSecrets: true,
+        platformPoolEgressSet: true,
         platformPoolSelfService: input.platformPoolSelfService ?? false,
         platformEgressSet: true,
       },
@@ -156,5 +158,10 @@ describe('RunnerReadiness', () => {
         platformPoolStartsDisabled: true,
       }).readiness.hasPlatformRunners(WORKSPACE),
     ).resolves.toBe(false);
+    await expect(
+      readiness({ platformPoolSet: true }).readiness.platformPoolInjectsSecrets(
+        WORKSPACE,
+      ),
+    ).resolves.toBe(true);
   });
 });

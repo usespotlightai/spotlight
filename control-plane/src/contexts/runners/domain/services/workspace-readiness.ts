@@ -1,12 +1,16 @@
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
+import { PoolKey } from '@runners/domain/value-objects/pool-key.vo';
 
 // What the deployment sets up for every workspace: the provisioner of the platform pool, and the platform egress.
 export interface PlatformProvisioning {
   readonly poolSet: boolean;
   // A platform pool that Spotlight adds takes no work until the operator enables it.
   readonly poolStartsDisabled: boolean;
+  // It takes runs that use secrets from the start, and it names an egress, which injects them.
+  readonly poolStartsAllowingSecrets: boolean;
+  readonly poolEgressSet: boolean;
   readonly egressSet: boolean;
 }
 
@@ -16,6 +20,15 @@ export interface WorkspaceRunnerFacts {
   readonly platform: PlatformProvisioning;
   readonly now: Date;
 }
+
+// For a workspace without its platform pool: the pool is on its way, and starts enabled. It never comes while a pool of the workspace's own holds its key, and after that pool is gone it comes with the next start of the control plane.
+const startsWithPlatformRunners = ({
+  pools,
+  platform,
+}: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>): boolean =>
+  platform.poolSet &&
+  !platform.poolStartsDisabled &&
+  !pools.some((pool) => pool.key.equals(PoolKey.platform()));
 
 export const WorkspaceReadiness = {
   // A runner can start work in the workspace: a pool provisions one on demand, or a host that serves a harness still reports in.
@@ -69,9 +82,26 @@ export const WorkspaceReadiness = {
   ): boolean {
     const pool = facts.pools.find((each) => each.isPlatform);
 
-    return (
-      facts.platform.poolSet &&
-      !(pool ? pool.isDisabled : facts.platform.poolStartsDisabled)
-    );
+    return pool
+      ? facts.platform.poolSet && !pool.isDisabled
+      : startsWithPlatformRunners(facts);
+  },
+
+  // The platform pool starts runners for the workspace, and egress injects the secrets of a run for them. As above, a pool that is on its way counts as it will start.
+  platformPoolInjectsSecrets(
+    facts: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>,
+  ): boolean {
+    const pool = facts.pools.find((each) => each.isPlatform);
+    const { platform } = facts;
+
+    return pool
+      ? pool.injectsSecrets({
+          platformPoolSet: platform.poolSet,
+          platformEgressSet: platform.egressSet,
+        })
+      : startsWithPlatformRunners(facts) &&
+          platform.poolStartsAllowingSecrets &&
+          platform.poolEgressSet &&
+          platform.egressSet;
   },
 };

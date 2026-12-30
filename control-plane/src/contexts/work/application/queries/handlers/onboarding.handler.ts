@@ -51,7 +51,7 @@ export class OnboardingHandler implements QueryHandlerPort<
 
       return {
         provisioning: PROVISIONING_NAME[provisioning],
-        steps: shownFor(setup.state, setup.runners),
+        steps: shownFor(setup.state, setup.facts, setup.otherProvider),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

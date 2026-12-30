@@ -13,7 +13,7 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { listed } from '@work/application/rendering/setup-steps';
+import { ownHostsList } from '@work/application/rendering/setup-steps.fake-spec';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { welcomeTask } from '@work/domain/services/welcome-task';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -116,7 +116,7 @@ export const listSetUp = async (
 
   const list = welcomeTask({
     line,
-    noteBody: TaskNoteBody.of(listed({ platform: false, selfService: false })),
+    noteBody: TaskNoteBody.of(ownHostsList()),
     owner: UserId.of(owner),
     now: NOW,
     newId: () => randomUUID(),
@@ -133,7 +133,7 @@ export const addedTask = async (
 ): Promise<Task> => {
   const task = welcomeTask({
     line: team.line,
-    noteBody: TaskNoteBody.of(listed({ platform: false, selfService: false })),
+    noteBody: TaskNoteBody.of(ownHostsList()),
     owner: team.owner,
     now: NOW,
     newId: () => randomUUID(),

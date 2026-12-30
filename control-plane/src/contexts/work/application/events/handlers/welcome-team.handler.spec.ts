@@ -1,5 +1,4 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
-import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -11,6 +10,8 @@ import {
   WelcomeTeam,
 } from '@work/application/events/handlers/welcome-team.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { CLAUDE_CODE_KEY } from '@work/application/rendering/setup-steps.fake-spec';
+import type { SetupStatus } from '@work/application/services/setup-status.service';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
@@ -51,6 +52,7 @@ const welcoming = (
     welcomed?: boolean;
     platform?: boolean;
     selfService?: boolean;
+    needsModelKey?: boolean;
     teamGone?: boolean;
   } = {},
 ) => {
@@ -81,9 +83,17 @@ const welcoming = (
       record: vi.fn(async (teamId: TeamId) => void welcomed.push(teamId)),
       forget: vi.fn(),
     },
-    partial<RunnerReadinessPort>({
-      hasPlatformRunners: vi.fn(async () => over.platform ?? false),
-      platformPoolSelfService: () => over.selfService ?? false,
+    partial<SetupStatus>({
+      listFor: vi.fn(async () => ({
+        needsModelKey: over.needsModelKey ?? false,
+        facts: {
+          runners: {
+            platform: over.platform ?? false,
+            selfService: over.selfService ?? false,
+          },
+          modelKey: CLAUDE_CODE_KEY,
+        },
+      })),
     }),
     ids(),
     { now: () => new Date('2026-09-03T09:00:00.000Z'), sleep: async () => {} },
@@ -111,6 +121,17 @@ describe('WelcomeTeam', () => {
     expect(added[0]?.notes[0]?.body.value).toContain(
       '2. Choose where agents run.',
     );
+  });
+
+  it('lists the model key where the workspace needs one', async () => {
+    const { welcomer, added } = welcoming({
+      platform: true,
+      needsModelKey: true,
+    });
+
+    await welcomer.welcome(created);
+
+    expect(added[0]?.notes[0]?.body.value).toContain('3. Add a model key.');
   });
 
   it('welcomes whoever opened it in the backlog of the delivery line, waiting on them', async () => {

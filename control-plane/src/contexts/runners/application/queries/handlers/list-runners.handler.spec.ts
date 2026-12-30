@@ -131,6 +131,7 @@ const listing = (
     {
       readyToRun,
       hasPlatformRunners: async () => input.platformPoolOn ?? false,
+      platformPoolInjectsSecrets: async () => false,
       platformPoolSelfService: () => false,
       secretsWaitForTheOperator: vi.fn(async () => false),
       hostCapacity: vi.fn(),
