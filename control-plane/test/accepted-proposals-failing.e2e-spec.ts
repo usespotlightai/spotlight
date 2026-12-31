@@ -79,6 +79,7 @@ import {
   vi,
 } from 'vitest';
 
+import { agentOn } from './support/agent';
 import { openApp } from './support/app';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
@@ -97,6 +98,7 @@ interface Accepted {
 let app: INestApplication;
 let db: DrizzleDatabase;
 let chats: ChatRepository;
+let agent: AgentId;
 let goals: GoalRepository;
 let team: Awaited<ReturnType<typeof createTeam>>;
 let line: LineMap;
@@ -131,7 +133,6 @@ const approvedGoalOf = async (agent: AgentId, chat: Chat): Promise<Goal> => {
 };
 
 const accepted = async (): Promise<Accepted> => {
-  const agent = AgentId.of(randomUUID());
   const run = RunId.of(randomUUID());
   const proposed = Chat.start({
     workspaceId: team.workspaceId,
@@ -265,6 +266,7 @@ beforeAll(async () => {
     app.get(DrizzleTaskRepository),
     `failing-${randomUUID().slice(0, 8)}`,
   );
+  agent = AgentId.of(await agentOn(app, team.teamId.value, team.owner.value));
 
   const created = Line.create({
     by: changeActorIn(),
@@ -289,8 +291,12 @@ beforeAll(async () => {
   line = mapOf(created);
 }, 60_000);
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+
+  for (const goal of await goals.ofAgent(agent)) {
+    await goals.remove(goal);
+  }
 });
 
 afterAll(async () => {
