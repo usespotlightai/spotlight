@@ -52,6 +52,7 @@ const bare = {
 const board: LineDetail = {
   id: 'line_1',
   key: 'default',
+  defaultAgent: 'juno',
   name: 'Default',
   stations: [
     { id: 'station_1', key: 'triage', name: 'Triage', position: 0, ...bare },
@@ -118,6 +119,7 @@ describe('ListLinesHandler', () => {
       {
         id: 'line_1',
         key: 'default',
+        defaultAgent: 'juno',
         name: 'Default',
         stations: [
           {

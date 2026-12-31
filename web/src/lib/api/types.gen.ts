@@ -463,6 +463,10 @@ export type LineResponseDto = {
    */
   source: LineSourceResponseDto | null;
   /**
+   * The key of the agent that looks after the line’s new tasks that no other agent has. It can be one that the team does not have. Null when people look after them.
+   */
+  defaultAgent: string | null;
+  /**
    * The threshold planned changes of the line’s stations are checked against, set through Terraform; null when the line checks none
    */
   replayCheck: LineReplayCheckResponseDto | null;
@@ -470,6 +474,13 @@ export type LineResponseDto = {
    * How Spotlight searches for better station configs on its own, set through Terraform. A station’s own search changes it for that station.
    */
   search: LineSearchResponseDto;
+};
+
+export type ChooseDefaultAgentRequestDto = {
+  /**
+   * The key of an agent of the team. With null, people look after the tasks.
+   */
+  agent: string | null;
 };
 
 export type FieldErrorResponseDto = {
@@ -15266,6 +15277,52 @@ export type ListTeamLinesResponses = {
 };
 
 export type ListTeamLinesResponse = ListTeamLinesResponses[keyof ListTeamLinesResponses];
+
+export type ChooseDefaultAgentData = {
+  body: ChooseDefaultAgentRequestDto;
+  path: {
+    teamId: string;
+    lineId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/default-agent';
+};
+
+export type ChooseDefaultAgentErrors = {
+  /**
+   * A field of the wrong type
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * Terraform manages the line, or the caller is not a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such line for this caller
+   */
+  404: unknown;
+  /**
+   * Somebody else changed the line at the same time
+   */
+  409: unknown;
+  /**
+   * Not the key of an agent
+   */
+  422: unknown;
+};
+
+export type ChooseDefaultAgentResponses = {
+  /**
+   * The line has this default agent
+   */
+  204: void;
+};
+
+export type ChooseDefaultAgentResponse = ChooseDefaultAgentResponses[keyof ChooseDefaultAgentResponses];
 
 export type CreateLineData = {
   body: {

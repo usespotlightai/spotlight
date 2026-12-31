@@ -209,6 +209,7 @@ export const PLATFORM_LINES: LineResponseDto[] = [
     reactions: [],
     repositories: [onGitHub('acme/api'), onGitHub('acme/worker')],
     source: { repository: 'acme/config', path: 'lines/delivery.tf' },
+    defaultAgent: null,
     replayCheck: {
       maxRegressions: 0,
       ceiling: 10,
@@ -225,6 +226,7 @@ export const PLATFORM_LINES: LineResponseDto[] = [
     reactions: [],
     repositories: [onGitHub('acme/api'), onGitHub('acme/infra')],
     source: null,
+    defaultAgent: null,
     replayCheck: null,
     search: LINE_SEARCH,
   },

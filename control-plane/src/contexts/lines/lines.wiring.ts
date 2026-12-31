@@ -15,8 +15,10 @@ import {
   type TeamDirectoryPort,
 } from '@identity/application/ports/team-directory.port';
 import { WORKSPACE_ACCESS } from '@identity/application/ports/workspace-access.port';
+import { ChooseDefaultAgentCommand } from '@lines/application/commands/choose-default-agent.command';
 import { CreateLineCommand } from '@lines/application/commands/create-line.command';
 import { DeleteLineCommand } from '@lines/application/commands/delete-line.command';
+import { ChooseDefaultAgentHandler } from '@lines/application/commands/handlers/choose-default-agent.handler';
 import { CreateLineHandler } from '@lines/application/commands/handlers/create-line.handler';
 import { DeleteLineHandler } from '@lines/application/commands/handlers/delete-line.handler';
 import { UpdateLineHandler } from '@lines/application/commands/handlers/update-line.handler';
@@ -328,6 +330,11 @@ export const LINES_PROVIDERS: readonly Provider[] = [
     IDEMPOTENT_CREATES,
     TRANSACTION,
     CatalogDenials,
+  ]),
+
+  ...bindCommandHandler(ChooseDefaultAgentCommand, ChooseDefaultAgentHandler, [
+    WORKSPACE_ACCESS,
+    DrizzleLineRepository,
   ]),
 
   ...bindCommandHandler(UpdateLineCommand, UpdateLineHandler, [

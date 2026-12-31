@@ -77,6 +77,7 @@ type Row = {
   lineKey: string;
   lineName: string;
   lineSource: ConfigSourceRow | null;
+  lineDefaultAgent: string | null;
   lineReplayCheck: ReplayCheckRow | null;
   lineSearch: LineSearchRow | null;
 } & { [K in keyof StationRow]: StationRow[K] | null };
@@ -134,6 +135,7 @@ const linesOf = async (
       lineKey: line.key,
       lineName: line.name,
       lineSource: line.source,
+      lineDefaultAgent: line.defaultAgent,
       lineReplayCheck: line.replayCheck,
       lineSearch: line.search,
       ...STATION_COLUMNS,
@@ -250,6 +252,7 @@ const group = (
       key: string;
       name: string;
       source: LineSourceSummary | null;
+      defaultAgent: string | null;
       replayCheck: LineReplayCheckSummary | null;
       search: LineSearchPolicy;
       stations: StationSummary[];
@@ -263,6 +266,7 @@ const group = (
       source: row.lineSource
         ? { repository: row.lineSource.repository, path: row.lineSource.path }
         : null,
+      defaultAgent: row.lineDefaultAgent,
       replayCheck: row.lineReplayCheck
         ? {
             maxRegressions: row.lineReplayCheck.maxRegressions,
@@ -294,6 +298,7 @@ const group = (
       .filter((each) => each.lineId === id)
       .map((each) => LineMapper.storedRepositoryToSummary(each.repository)),
     source: line.source,
+    defaultAgent: line.defaultAgent,
     replayCheck: line.replayCheck,
     search: LineMapper.lineSearchToSummary(line.search),
   }));

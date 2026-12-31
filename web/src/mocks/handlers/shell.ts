@@ -1,6 +1,7 @@
+import type { ChooseDefaultAgentRequestDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
-import { api, json, notFound } from '@/mocks/http';
+import { api, json, noContent, notFound } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
 import { scenario } from '@/mocks/scenario';
 import { world } from '@/mocks/world';
@@ -52,6 +53,25 @@ export const shellHandlers = [
     const lines = entryOf(world().lines, String(params.teamId));
     return lines ? json(lines) : notFound();
   }),
+
+  api.put<ChooseDefaultAgentRequestDto>(
+    '/teams/:teamId/lines/:lineId/default-agent',
+    async ({ params, request }) => {
+      const teamId = String(params.teamId);
+      const { lines } = world();
+      const { agent } = await request.json();
+
+      if (!lines[teamId]?.some((each) => each.id === params.lineId)) {
+        return notFound();
+      }
+
+      lines[teamId] = lines[teamId].map((each) =>
+        each.id === params.lineId ? { ...each, defaultAgent: agent } : each,
+      );
+
+      return noContent();
+    },
+  ),
 
   api.get('/teams/:teamId/members', ({ params }) =>
     json(world().members[String(params.teamId)] ?? []),

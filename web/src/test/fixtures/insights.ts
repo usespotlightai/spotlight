@@ -58,6 +58,7 @@ const LINES: LineResponseDto[] = [
     reactions: [],
     repositories: [onGitHub('acme/api'), onGitHub('acme/web')],
     source: null,
+    defaultAgent: null,
     replayCheck: null,
     search: LINE_SEARCH,
     stations: [

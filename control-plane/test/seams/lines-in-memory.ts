@@ -28,6 +28,8 @@ const storedAs = (line: Line, version: number): Line =>
     repositories: line.repositories.entries,
     reviews: line.reviews,
     replayCheck: line.replayCheck,
+    source: line.source,
+    defaultAgent: line.defaultAgent,
     maintenance: line.maintenance,
     fileByDefault: line.fileByDefault,
     version,

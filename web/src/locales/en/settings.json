@@ -16,6 +16,17 @@
     "fileLabel": "Avatar image for {{name}}",
     "label": "Avatar"
   },
+  "lineAgents": {
+    "title": "Default agents",
+    "description": "A line’s default agent gets the questions and failures of new tasks that no other agent looks after, before people do. Open tasks don’t change.",
+    "descriptionForAdmins": "A line’s default agent gets the questions and failures of new tasks that no other agent looks after, before people do. Open tasks don’t change. If you manage a line in Terraform, set its agent there. Otherwise, the next apply replaces your choice.",
+    "loadErrorSubject": "Couldn’t load default agents.",
+    "none": "None",
+    "label": "Default agent for {{line}}: {{agent}}",
+    "fromTerraform": "Managed in Terraform",
+    "unknown": "This team has no agent {{agent}}, so people get the questions.",
+    "unknownInTerraform": "This team has no agent {{agent}}, so people get the questions. Change it in Terraform."
+  },
   "memberRole": {
     "label": "Role of {{name}}"
   },
