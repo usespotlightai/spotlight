@@ -327,6 +327,38 @@ describe('AgentWakeUps', () => {
     ]);
   });
 
+  it('says nothing to the agent when a view took too long', async () => {
+    const causes = [
+      {
+        kind: 'view-asked' as const,
+        key: 'view-asked:task_1:3',
+        subject: 'Fix the build',
+        instruction: null,
+        late: false,
+        happened: null,
+      },
+    ];
+    const { waking, chat: stored } = wakeUpsOf(
+      idle().woken(
+        ChatWakeUp.of({ reference: 'wake_1', trust: 'internal', causes }),
+        NOW,
+      ),
+    );
+
+    await waking.over({
+      ...admitted({ kind: 'main', reference: null }),
+      kind: 'agents.wake-up-cancelled.v1',
+      causes,
+      because: 'took-too-long',
+    });
+
+    expect(stored()?.wantsFollowUp).toBe(false);
+    expect(
+      stored()?.messages.flatMap(({ wakeUp }) => wakeUp?.tookTooLong ?? []),
+    ).toEqual([true]);
+    expect(stored()?.messages.some(({ kind }) => kind === 'noted')).toBe(false);
+  });
+
   it('starts no run for a wake-up that is over', async () => {
     const { waking, wakeUps, chat } = wakeUpsOf(idle());
 

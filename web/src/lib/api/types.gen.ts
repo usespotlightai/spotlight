@@ -3931,6 +3931,10 @@ export type NoteResponseDto = {
    * The thread in which a named agent looked at this question, the latest one if there are several. Only members of the team can open it. Null when there is none
    */
   agentThread: NoteAgentThreadResponseDto | null;
+  /**
+   * The position of the approval or connection request that the named agent gives its view on. Null for all other notes
+   */
+  viewOn: number | null;
 };
 
 export type InboxItemResponseDto = {
@@ -6505,7 +6509,7 @@ export type WakeUpPlaceResponseDto = {
 };
 
 export type WakeUpCauseResponseDto = {
-  kind: 'task-tagged' | 'goal-decided' | 'task-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
+  kind: 'task-tagged' | 'goal-decided' | 'task-asked' | 'view-asked' | 'task-ended' | 'team-task-ended' | 'routine' | 'follow-up' | 'resumed';
   /**
    * The title of the task or routine
    */

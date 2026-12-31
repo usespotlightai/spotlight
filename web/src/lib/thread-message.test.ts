@@ -22,6 +22,7 @@ const written = (over: Partial<Note>): Note => ({
   agent: null,
   tagged: [],
   agentThread: null,
+  viewOn: null,
   coAuthors: [],
   source: null,
   deferredTo: null,

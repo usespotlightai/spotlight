@@ -51,6 +51,7 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   resumption: null,
   move: null,
   agentThread: null,
+  viewOn: null,
   suggestsClosing: false,
 });
 

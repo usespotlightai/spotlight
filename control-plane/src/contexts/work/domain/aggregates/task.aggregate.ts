@@ -70,6 +70,7 @@ import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
+import { TaskViewWanted } from '@work/domain/events/task-view-wanted.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { AssigneeWithoutAccessError } from '@work/domain/exceptions/assignee-without-access.error';
 import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
@@ -287,6 +288,8 @@ export interface NewNote {
   readonly tagged?: readonly SpeakingAgent[];
   // Whether anybody can have written it.
   readonly fromOutside?: boolean;
+  // The request that people decide on, where an agent says what it thinks of it.
+  readonly viewOn?: NotePosition | null;
 }
 
 export interface HandMove {
@@ -4125,7 +4128,7 @@ export class Task extends EventRecorder {
 
     return newNote.stopped
       ? asked.toldOfStop(newNote.at)
-      : asked.askedAgentFirst(newNote.at);
+      : asked.askedAgentFirst(newNote.at).askedForView(newNote.at);
   }
 
   // Only where an agent would have it first otherwise.
@@ -4215,6 +4218,61 @@ export class Task extends EventRecorder {
     return asked;
   }
 
+  private askedForView(at: Date): Task {
+    const ask = this.pendingAsk;
+
+    if (
+      this.follower &&
+      ask &&
+      this.wantsViewOf(this.follower.id, ask.position)
+    ) {
+      this.record(
+        new TaskViewWanted(
+          this.id,
+          this.workspaceId,
+          this.follower.id,
+          ask.position,
+          at,
+        ),
+      );
+    }
+
+    return this;
+  }
+
+  // Whether people decide on that request now, and the default agent of the line has not said yet what it thinks of it.
+  wantsViewOf(agent: AgentId, request: NotePosition): boolean {
+    const ask = this.pendingAsk;
+
+    return (
+      this.isFollowedForLine &&
+      this.follower?.id.equals(agent) === true &&
+      !this.onHold &&
+      ask !== null &&
+      ask.position.equals(request) &&
+      !ConversationAudience.asksAQuestion(ask) &&
+      ask.stoppedAfter === null &&
+      !this.notes.some((note) => note.viewOn?.equals(request) === true)
+    );
+  }
+
+  // The agent says what it thinks of a request that people decide on. Too late it says nothing, as people would read it
+  // under whatever the task asks by then. Other tools hear nothing of it: there it would stand without its request.
+  viewedByAgent(newNote: NewNote, request: NotePosition): Task {
+    const { agent } = newNote.voice;
+
+    if (!agent || !this.wantsViewOf(agent.id, request)) {
+      throw new InvalidTaskTransitionError(
+        `Your view on that request of task ${this.id.value} is there already, or nobody decides on the request any more. Write nothing more on the task.`,
+      );
+    }
+
+    return this.noted(
+      { ...newNote, form: 'agent-talk', viewOn: request },
+      'message',
+    );
+  }
+
   /** Whether this agent has that question now, before people do. */
   isWith(agent: AgentId, question: NotePosition): boolean {
     return (
@@ -4224,15 +4282,19 @@ export class Task extends EventRecorder {
     );
   }
 
-  // It may still wait for its turn to answer what `before` asked it.
+  private isFor(agent: AgentId, question: NotePosition): boolean {
+    return this.isWith(agent, question) || this.wantsViewOf(agent, question);
+  }
+
+  // It may still wait for its turn to say something about what `before` asked.
   private tellAgentWithoutQuestion(before: Task, isDeleted = false): void {
-    const agent = before.firstResponder?.agent.id;
+    const agent = (before.firstResponder?.agent ?? before.follower)?.id;
     const question = agent && before.openAsk?.position;
 
     if (
       question &&
-      before.isWith(agent, question) &&
-      (isDeleted || !this.isWith(agent, question))
+      before.isFor(agent, question) &&
+      (isDeleted || !this.isFor(agent, question))
     ) {
       this.record(
         new TaskQuestionOverForAgent(
@@ -4674,6 +4736,7 @@ export class Task extends EventRecorder {
     const answered = this.notes.some(
       (note) =>
         note.position.value > tag.value &&
+        note.viewOn === null &&
         (note.voice.agent?.id.equals(agent.id) ?? false),
     );
 

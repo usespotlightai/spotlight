@@ -430,6 +430,7 @@ describe('the chats of an agent', () => {
     const threadFor = async (
       onlyAnswers: boolean,
       taskFromOutside = onlyAnswers,
+      kind: 'task-asked' | 'view-asked' = 'task-asked',
     ): Promise<Chat> => {
       const thread = Chat.openThread({
         id: ChatId.of(randomUUID()),
@@ -445,7 +446,7 @@ describe('the chats of an agent', () => {
           trust: 'external',
           causes: [
             {
-              kind: 'task-asked',
+              kind,
               subject: 'Which file?',
               instruction: null,
               late: false,
@@ -465,11 +466,18 @@ describe('the chats of an agent', () => {
     const limited = await threadFor(false);
     const answering = await threadFor(true);
     const limitedByBoth = await threadFor(false, true);
+    const view = await threadFor(true, false, 'view-asked');
 
     expect(limited.limit).toBe('woken-from-outside');
     expect(answering.limit).toBe('only-answers');
     expect(limitedByBoth.limit).toBe('woken-from-outside');
-    expect(await reader.questionThreadsOf(TEAM, agent)).toEqual([limited.id]);
+    expect(view.limit).toBe('only-answers');
+    expect(view.currentWakeUp?.taskFromOutside).toBe(false);
+    expect(
+      new Set(
+        (await reader.questionThreadsOf(TEAM, agent)).map(({ value }) => value),
+      ),
+    ).toEqual(new Set([limited.id.value, view.id.value]));
 
     // However large it is, nobody goes on there, so it needs no summary.
     await chats.save(

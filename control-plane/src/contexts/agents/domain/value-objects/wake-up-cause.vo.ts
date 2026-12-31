@@ -5,6 +5,7 @@ export const WAKE_UP_CAUSES = [
   'task-tagged',
   'goal-decided',
   'task-asked',
+  'view-asked',
   'task-ended',
   'team-task-ended',
   'routine',
@@ -67,6 +68,16 @@ export class WakeUpCause {
   /** A task waits for an answer. Its people get the question when the agent takes too long. */
   get isQuestion(): boolean {
     return this.kind === 'task-asked';
+  }
+
+  /** People decide on something of a task, and it says what it thinks of it. */
+  get isView(): boolean {
+    return this.kind === 'view-asked';
+  }
+
+  /** The task can stop to need it before the agent wakes up. */
+  get canBeClosed(): boolean {
+    return this.isQuestion || this.isView;
   }
 
   /** Nobody waits for it, so it rests once the agent is close to its ceiling. */

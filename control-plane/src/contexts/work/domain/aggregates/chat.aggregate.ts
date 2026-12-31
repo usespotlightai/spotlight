@@ -929,6 +929,14 @@ export class Chat extends EventRecorder {
       return null;
     }
 
+    if (limit === 'only-answers') {
+      return {
+        kind: limit,
+        tool: declared.tool,
+        onlyGivesAView: this.currentWakeUp?.givesAView === true,
+      };
+    }
+
     return limit ? { kind: limit, tool: declared.tool } : null;
   }
 
@@ -946,6 +954,13 @@ export class Chat extends EventRecorder {
     const own = this.scope.question;
 
     return own?.task.equals(task) ? own.ask : null;
+  }
+
+  // The request of that task that people decide on, where the run in progress is for what the agent thinks of it.
+  viewedIn(task: TaskId): NotePosition | null {
+    return this.currentWakeUp?.givesAView === true
+      ? this.questionOf(task)
+      : null;
   }
 
   // Why the run in progress may not do this to the task, which now asks that. Taking a task over would make it the
@@ -966,7 +981,11 @@ export class Chat extends EventRecorder {
       this.limit === 'only-answers' &&
       (how === 'take-over' || !own.task.equals(task))
     ) {
-      return { kind: 'answers-one-task', task: own.task };
+      return {
+        kind: 'answers-one-task',
+        task: own.task,
+        onlyGivesAView: this.viewedIn(own.task) !== null,
+      };
     }
 
     return how === 'answer' &&
@@ -1541,7 +1560,8 @@ export class Chat extends EventRecorder {
   }
 
   // The agent did not answer in time, and people answer instead. Its next run reads that, and starts nothing by itself.
-  tookTooLong(reference: string, told: ChatMessageBody, at: Date): Chat {
+  // Null where it need not know.
+  tookTooLong(reference: string, told: ChatMessageBody | null, at: Date): Chat {
     const ends = this.messages.some(
       ({ wakeUp }) => wakeUp?.reference === reference && !wakeUp.tookTooLong,
     );
@@ -1550,15 +1570,15 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    return this.with({
+    const over = this.with({
       messages: this.messages.map((message) =>
         message.wakeUp?.reference === reference
           ? message.tookTooLong()
           : message,
       ),
-    })
-      .wakeUpOver(reference, at)
-      .noted(told, at);
+    }).wakeUpOver(reference, at);
+
+    return told ? over.noted(told, at) : over;
   }
 
   // Asked before this run leaves. What it was for is over: it took too long, or its wake-up was gone before it began and it

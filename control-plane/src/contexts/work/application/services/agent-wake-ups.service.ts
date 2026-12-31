@@ -73,7 +73,7 @@ export class AgentWakeUps {
 
       const limits = known
         ? asAdmitted(event.trust)
-        : await this.limitsOf(chat, event.trust);
+        : await this.limitsOf(chat, event);
 
       if (!limits) {
         return false;
@@ -160,7 +160,8 @@ export class AgentWakeUps {
   async toldOfLate(chat: Chat, runId: RunId): Promise<Chat> {
     const wakeUp = chat.wakeUpOf(runId);
 
-    return wakeUp?.answersAQuestion &&
+    return wakeUp &&
+      (wakeUp.answersAQuestion || wakeUp.givesAView) &&
       !wakeUp.tookTooLong &&
       (await this.wakeUps.tookTooLong(wakeUp.reference))
       ? chat.tookTooLong(
@@ -245,7 +246,7 @@ export class AgentWakeUps {
   // Null when the agent has nothing to do there any more.
   private async limitsOf(
     chat: Chat,
-    trust: WakeUpTrust,
+    { trust, causes }: WakeUpAdmittedIntegrationEvent,
   ): Promise<WakeUpLimits | null> {
     const { agent, question } = chat.scope;
 
@@ -255,6 +256,7 @@ export class AgentWakeUps {
           task: await this.tasks.find(question.task),
           main: await this.chats.find(await this.standIns.holderOf(chat)),
           trust,
+          givesAView: causes.some(({ kind }) => kind === 'view-asked'),
         })
       : asAdmitted(trust);
   }

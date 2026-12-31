@@ -6,6 +6,7 @@ export type WakeUpCause = {
     | 'task-tagged'
     | 'goal-decided'
     | 'task-asked'
+    | 'view-asked'
     | 'task-ended'
     | 'team-task-ended'
     | 'routine'

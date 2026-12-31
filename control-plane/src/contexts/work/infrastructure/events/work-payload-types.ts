@@ -94,6 +94,7 @@ import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
+import { TaskViewWanted } from '@work/domain/events/task-view-wanted.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -432,6 +433,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskAgentSpoke,
   TaskAsked,
   TaskAskedAgent,
+  TaskViewWanted,
   TaskAskLeftToPeople,
   TaskAnsweredByAgent,
   TaskQuestionOverForAgent,

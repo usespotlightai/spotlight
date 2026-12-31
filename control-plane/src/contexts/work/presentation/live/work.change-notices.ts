@@ -107,6 +107,7 @@ import type { TaskSessionKept } from '@work/domain/events/task-session-kept.even
 import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
+import type { TaskViewWanted } from '@work/domain/events/task-view-wanted.event';
 
 type ChatEvent =
   | ChatDeleted
@@ -161,6 +162,7 @@ type TaskEvent =
   | TaskAnswered
   | TaskAsked
   | TaskAskedAgent
+  | TaskViewWanted
   | TaskAskLeftToPeople
   | TaskAgentSpoke
   | TaskAgentsTagged
@@ -249,6 +251,7 @@ const TASK_KINDS = [
   'task.answered',
   'task.asked',
   'task.asked-agent',
+  'task.view-wanted',
   'task.ask-left-to-people',
   'task.agent-spoke',
   'task.answered-by-agent',

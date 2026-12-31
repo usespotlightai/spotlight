@@ -1,9 +1,16 @@
 import type { Note } from '@/lib/inbox';
 
-type AgentNote = Note & { readonly agent: NonNullable<Note['agent']> };
+export type AgentNote = Note & { readonly agent: NonNullable<Note['agent']> };
 
 export const byAgent = (note: Note): note is AgentNote =>
   note.voice === 'agent' && note.agent !== null;
+
+/** What an agent thinks of the request at that position, which people decide on. */
+export const agentViewOn = (
+  notes: readonly Note[],
+  request: number,
+): AgentNote | null =>
+  notes.filter((note) => note.viewOn === request).findLast(byAgent) ?? null;
 
 export type WordsToAgent = Note & {
   readonly author: NonNullable<Note['author']>;
@@ -23,7 +30,8 @@ export const taggedAtWork = (
     for (const agent of note.tagged) {
       waiting.set(agent.id, agent);
     }
-    if (byAgent(note)) {
+    // A server from before this field sends none.
+    if (byAgent(note) && typeof note.viewOn !== 'number') {
       waiting.delete(note.agent.id);
     }
   }

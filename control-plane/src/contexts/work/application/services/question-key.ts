@@ -19,6 +19,15 @@ export const secondKeyOf = (task: TaskId, ask: NotePosition): string =>
 export const isSecondTry = (key = ''): boolean =>
   key.startsWith(ASKED) && SECOND_TRY.test(key.slice(ASKED.length));
 
+const VIEWED = 'view-asked:';
+
+/** What people decide on, and the agent only says what it thinks of. */
+export const viewKeyOf = (task: TaskId, ask: NotePosition): string =>
+  `${VIEWED}${TaskQuestion.of(task, ask).reference}`;
+
+export const viewIn = (key = ''): TaskQuestion | null =>
+  key.startsWith(VIEWED) ? TaskQuestion.parsed(key.slice(VIEWED.length)) : null;
+
 /** The question that woke the agent, at the first or the second try. */
 export const questionIn = (key = ''): TaskQuestion | null =>
   key.startsWith(ASKED)

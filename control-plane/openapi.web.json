@@ -14014,6 +14014,11 @@
                 "$ref": "#/components/schemas/NoteAgentThreadResponseDto"
               }
             ]
+          },
+          "viewOn": {
+            "type": "number",
+            "nullable": true,
+            "description": "The position of the approval or connection request that the named agent gives its view on. Null for all other notes"
           }
         },
         "required": [
@@ -14040,7 +14045,8 @@
           "suggestsClosing",
           "agent",
           "tagged",
-          "agentThread"
+          "agentThread",
+          "viewOn"
         ]
       },
       "InboxItemResponseDto": {
@@ -19773,6 +19779,7 @@
               "task-tagged",
               "goal-decided",
               "task-asked",
+              "view-asked",
               "task-ended",
               "team-task-ended",
               "routine",

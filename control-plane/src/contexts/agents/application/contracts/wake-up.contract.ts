@@ -21,6 +21,8 @@ export type WakeUpCauseKind =
   // A person decided on a goal of the agent.
   | 'goal-decided'
   | 'task-asked'
+  // People decide on something of a task, and nobody waits for what the agent thinks of it.
+  | 'view-asked'
   | 'task-ended'
   // A task that the agent does not follow. It only looks what the task leaves behind.
   | 'team-task-ended'

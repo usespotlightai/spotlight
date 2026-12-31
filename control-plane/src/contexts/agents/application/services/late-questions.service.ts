@@ -14,7 +14,10 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const AT_ONCE = 100;
 
-/** Ends the runs that take too long to answer a question of a task, so that people answer it. */
+const outcomeOf = (wakeUp: WakeUp): string =>
+  wakeUp.onlyGivesViews ? 'Spotlight ended it' : 'people answer the question';
+
+/** Ends the runs that take too long to answer a question of a task, or to say what they think of a request. People go on alone. */
 export class LateQuestions {
   constructor(
     private readonly wakeUps: WakeUpRepository,
@@ -30,7 +33,7 @@ export class LateQuestions {
     let page = await this.wakeUps.inFlightSince(before, AT_ONCE, null);
 
     while (page.length > 0) {
-      const asked = page.filter((each) => each.onlyAnswersQuestions);
+      const asked = page.filter((each) => each.isLimitedInTime);
       const runs = await this.facts.of(
         asked.flatMap((each) => (each.runId ? [each.runId] : [])),
       );
@@ -85,7 +88,7 @@ export class LateQuestions {
 
     if (!since) {
       if (run.state === 'queued' && QuestionTime.waitsTooLong(wakeUp, now)) {
-        await this.end(wakeUp, () => this.leftTheQueue(runId), now);
+        await this.end(wakeUp, () => this.leftTheQueue(wakeUp, runId), now);
       }
 
       return;
@@ -100,7 +103,7 @@ export class LateQuestions {
         wakeUp.causes.map(({ key }) => key),
       ))
     ) {
-      await this.end(wakeUp, () => this.stopped(runId), now);
+      await this.end(wakeUp, () => this.stopped(wakeUp, runId), now);
     }
   }
 
@@ -126,19 +129,19 @@ export class LateQuestions {
   }
 
   // One that a runner takes at this moment goes on.
-  private async leftTheQueue(runId: RunId): Promise<boolean> {
+  private async leftTheQueue(wakeUp: WakeUp, runId: RunId): Promise<boolean> {
     const { outcome } = await this.runs.cancelIfQueued(
       runId,
-      `No runner took it within ${QuestionTime.BEGINS_WITHIN_MINUTES} minutes, so people answer the question.`,
+      `No runner took it within ${QuestionTime.BEGINS_WITHIN_MINUTES} minutes, so ${outcomeOf(wakeUp)}.`,
     );
 
     return outcome === 'cancelled';
   }
 
-  private async stopped(runId: RunId): Promise<boolean> {
+  private async stopped(wakeUp: WakeUp, runId: RunId): Promise<boolean> {
     const { was } = await this.runs.cancel(
       runId,
-      `It took longer than ${QuestionTime.WORKS_AT_MOST_MINUTES} minutes, so people answer the question.`,
+      `It took longer than ${QuestionTime.WORKS_AT_MOST_MINUTES} minutes, so ${outcomeOf(wakeUp)}.`,
     );
 
     return was === 'queued' || was === 'claimed';

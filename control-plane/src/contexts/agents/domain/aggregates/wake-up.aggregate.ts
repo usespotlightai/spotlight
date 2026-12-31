@@ -253,7 +253,7 @@ export class WakeUp extends EventRecorder {
    */
   questionClosed(key: string, at: Date): WakeUp {
     const closed = this.causes.find(
-      (each) => each.isQuestion && each.key === key,
+      (each) => each.canBeClosed && each.key === key,
     );
 
     if (!closed || this.runId || this.isClosed) {
@@ -326,9 +326,14 @@ export class WakeUp extends EventRecorder {
     return this.causes.every((each) => each.isOwnWork);
   }
 
-  /** Nothing else shares it, so it has nothing more to do once people answer. */
-  get onlyAnswersQuestions(): boolean {
-    return this.causes.every((each) => each.isQuestion);
+  /** Nothing but tasks that people can go on with alone woke the agent, so it ends when it takes too long. */
+  get isLimitedInTime(): boolean {
+    return this.causes.every((each) => each.isQuestion || each.isView);
+  }
+
+  /** Nobody waits for it. */
+  get onlyGivesViews(): boolean {
+    return this.causes.every((each) => each.isView);
   }
 
   /**
@@ -336,7 +341,7 @@ export class WakeUp extends EventRecorder {
    * its agent is gone never got into a chat, or is deleted.
    */
   get endedLate(): boolean {
-    return this.state === 'cancelled' && this.onlyAnswersQuestions;
+    return this.state === 'cancelled' && this.isLimitedInTime;
   }
 
   /** Something else woke the agent too, so its cost counts against the ceiling. */

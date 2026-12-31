@@ -1,6 +1,8 @@
+import { AgentView } from '@/components/features/inbox/conversation/AgentView';
 import { ApprovalCard } from '@/components/features/inbox/conversation/approval/ApprovalCard';
 import { ConnectionCard } from '@/components/features/inbox/conversation/connection/ConnectionCard';
 import type { Deciding } from '@/components/features/inbox/conversation/Conversation';
+import { agentViewOn } from '@/lib/agent-note';
 import { titleOf } from '@/lib/approval';
 import type { DockedDecision } from '@/lib/decision-tray';
 import { t } from '@/lib/i18n';
@@ -26,12 +28,14 @@ export const noteDecisions = (
 ): DockedDecision[] =>
   notes.flatMap((note): DockedDecision[] => {
     const { approval, connection } = note;
+    const view = agentViewOn(notes, note.position);
+    const underIt = view && <AgentView note={view} teamId={teamId} />;
 
-    if (
-      approval?.status === 'pending' &&
-      deciding &&
-      note.position === asking
-    ) {
+    if (note.position !== asking) {
+      return [];
+    }
+
+    if (approval?.status === 'pending' && deciding) {
       return [
         {
           id: approvalDecisionId(note),
@@ -40,20 +44,23 @@ export const noteDecisions = (
           groupId: 'approvals',
           group: t('inbox.noteDecisions.approvals'),
           content: (
-            <ApprovalCard
-              approval={approval}
-              viewerId={viewer}
-              pending={deciding.pending}
-              onDecide={(answer) =>
-                deciding.onDecide({ ...answer, ask: note.position })
-              }
-            />
+            <>
+              <ApprovalCard
+                approval={approval}
+                viewerId={viewer}
+                pending={deciding.pending}
+                onDecide={(answer) =>
+                  deciding.onDecide({ ...answer, ask: note.position })
+                }
+              />
+              {underIt}
+            </>
           ),
         },
       ];
     }
 
-    if (connection && !connection.met && note.position === asking) {
+    if (connection && !connection.met) {
       return [
         {
           id: connectionDecisionId(note),
@@ -64,11 +71,14 @@ export const noteDecisions = (
           groupId: 'connections',
           group: t('inbox.noteDecisions.connections'),
           content: (
-            <ConnectionCard
-              connection={connection}
-              teamId={teamId}
-              viewer={viewer}
-            />
+            <>
+              <ConnectionCard
+                connection={connection}
+                teamId={teamId}
+                viewer={viewer}
+              />
+              {underIt}
+            </>
           ),
         },
       ];

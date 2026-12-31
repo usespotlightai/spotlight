@@ -7,10 +7,10 @@ export const QUESTION_RUNS = Symbol('QUESTION_RUNS');
 /** After so many minutes of work on a question, Spotlight can stop the run. */
 export const QUESTION_RUN_MINUTES = QuestionTime.WORKS_AT_MOST_MINUTES;
 
-/** What Work knows of a run that is to answer questions of tasks. */
+/** What Work knows of a run that is to answer questions of tasks, or to give its view on a request. */
 export interface QuestionRunsPort {
-  // One of the questions still waits for this agent, and the run left nothing behind. In doubt it is not stuck. Each
-  // question is named by the key of its cause.
+  // One of the questions still waits for this agent, and the run left nothing behind. Nobody waits for a view, so its run
+  // is stuck without such a question too. In doubt it is not stuck. Each question is named by the key of its cause.
   isStuck(
     agent: AgentId,
     runId: RunId,

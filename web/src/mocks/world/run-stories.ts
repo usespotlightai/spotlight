@@ -919,6 +919,7 @@ export const storyNoteOf = (
     agent: null,
     tagged: [],
     agentThread: null,
+    viewOn: null,
     coAuthors: [],
     source: script.source ?? null,
     deferredTo: script.deferredTo ?? null,

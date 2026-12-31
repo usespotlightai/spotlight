@@ -639,6 +639,7 @@ const setupItem = (createdAt: string, resolved: boolean): InboxConversation => {
         agent: null,
         tagged: [],
         agentThread: null,
+        viewOn: null,
         coAuthors: [],
         source: null,
         deferredTo: null,

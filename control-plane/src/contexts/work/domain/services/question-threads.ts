@@ -22,11 +22,14 @@ export const QuestionThreads = {
     task,
     main,
     trust,
+    givesAView,
   }: {
     readonly agent: AgentId | null;
     readonly task: Pick<Task, 'follower' | 'followerOnlyAnswers'> | null;
     readonly main: Pick<Chat, 'hasReadTextFromOutside'> | null;
     readonly trust: WakeUpTrust;
+    // Its words only advise people, so it may write them whatever the main chat has read.
+    readonly givesAView: boolean;
   }): WakeUpLimits | null => {
     if (!task?.follower || !agent?.equals(task.follower.id)) {
       return null;
@@ -37,7 +40,9 @@ export const QuestionThreads = {
 
     return {
       trust: taskFromOutside || mainIsLimited ? 'external' : trust,
-      onlyAnswers: taskFromOutside && !mainIsLimited,
+      onlyAnswers: givesAView
+        ? taskFromOutside || mainIsLimited
+        : taskFromOutside && !mainIsLimited,
       taskFromOutside,
     };
   },
