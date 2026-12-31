@@ -39,6 +39,7 @@ import {
   LINE_MAPS,
   type LineMapsPort,
 } from '@work/application/ports/line-maps.port';
+import { FollowedTasks } from '@work/application/services/followed-tasks.service';
 import { REACTED } from '@work/application/services/happenings-reaction';
 import { LineAgents } from '@work/application/services/line-agents.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -304,7 +305,13 @@ describe('the default agent of a line (e2e)', () => {
 
     const followed = new DrizzleFollowedTasksReader(db());
 
-    expect(await followed.openOf(milo.id)).toEqual([opened.id]);
+    expect(await followed.openOf(milo.id)).toEqual([
+      {
+        id: opened.id,
+        forLine: false,
+        asksItsAgent: false,
+      },
+    ]);
 
     await passOnTasksOf(milo);
 
@@ -313,6 +320,23 @@ describe('the default agent of a line (e2e)', () => {
     expect(left.follower).toEqual(agent);
     expect(left.isFollowedForLine).toBe(true);
     expect(await followed.openOf(milo.id)).toEqual([]);
+    expect(await followed.openOf(agent.id)).toEqual([
+      { id: opened.id, forLine: true, asksItsAgent: false },
+    ]);
+    expect(
+      await app.get(FollowedTasks).overviewFor(agent.id, team.teamId),
+    ).toMatchObject({
+      more: 0,
+      tasks: [
+        {
+          id: opened.id.value,
+          title: 'Uploads fail',
+          state: 'works',
+          line: 'delivery',
+          pullRequests: [],
+        },
+      ],
+    });
   });
 
   it('leaves what an agent caused as such once that agent is deleted, also where its chat is gone', async () => {

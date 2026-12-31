@@ -647,7 +647,10 @@ import {
 } from '@work/application/ports/task-placements.port';
 import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
-import { TASK_READER } from '@work/application/ports/task-reader.port';
+import {
+  TASK_READER,
+  type TaskReaderPort,
+} from '@work/application/ports/task-reader.port';
 import { TASK_RUN_OUTPUTS } from '@work/application/ports/task-run-outputs.port';
 import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import {
@@ -881,6 +884,7 @@ import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { FollowedTasks } from '@work/application/services/followed-tasks.service';
 import { GoalNews } from '@work/application/services/goal-news.service';
 import { GoalViews } from '@work/application/services/goal-views.service';
 import { HappeningOrigins } from '@work/application/services/happening-origins.service';
@@ -2932,6 +2936,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TRACE_SCOPES, useExisting: TraceScopes },
 
+  {
+    provide: FollowedTasks,
+    inject: [FOLLOWED_TASKS_READER, TASK_READER, LINE_MAPS, SAVEPOINT, LOGGER],
+    useFactory: (
+      followed: FollowedTasksReaderPort,
+      tasks: TaskReaderPort,
+      lines: LineMapsPort,
+      savepoint: SavepointPort,
+      logger: LoggerPort,
+    ) => new FollowedTasks(followed, tasks, lines, savepoint, logger),
+  },
+
   { provide: FOLLOWED_TASKS_READER, useClass: DrizzleFollowedTasksReader },
 
   { provide: AGENT_TASKS_READER, useClass: DrizzleAgentTasksReader },
@@ -2995,6 +3011,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DISMISSED_PROPOSAL_READER,
       AgentGoals,
       SteerGoalTasks,
+      FollowedTasks,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -3012,6 +3029,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dismissed: DismissedProposalReaderPort,
       agentGoals: AgentGoals,
       steering: SteerGoalTasks,
+      followedTasks: FollowedTasks,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -3024,7 +3042,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       );
       extensions.register(new PlanWakeUpTool(routines, chats, clock));
       extensions.register(new StayQuietTool(chats, transaction));
-      extensions.register(new AnswerTaskTool(chats, questions));
+      extensions.register(new AnswerTaskTool(chats, questions, followedTasks));
       extensions.register(new StartTaskTool(ownTasks));
       extensions.register(new DismissedProposalsTool(chats, dismissed));
       extensions.register(new ProposeGoalTool(agentGoals));
@@ -4215,6 +4233,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       REPOSITORY_SETTINGS,
       TASK_PROPOSAL_SETS,
       MainChatStandIns,
+      FollowedTasks,
     ],
     useFactory: (
       opening: OpenPullRequest,
@@ -4237,6 +4256,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       settings: RepositorySettingsPort,
       proposalSets: TaskProposalSetRepository,
       standIns: MainChatStandIns,
+      followedTasks: FollowedTasks,
     ): readonly BuiltInToolUse[] => {
       const proposer = new TaskRunProposer(
         proposalSets,
@@ -4250,7 +4270,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       return [
         new PullRequestToolUse(opening, proposer),
         new ChecksToolUse(tasks, checkRuns),
-        new OpenTasksToolUse(lines, openTasks, clock),
+        new OpenTasksToolUse(lines, openTasks, clock, chats, followedTasks),
         new ProposeTaskToolUse(
           new ChatTaskProposer(
             chats,

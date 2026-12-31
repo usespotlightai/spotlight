@@ -30,6 +30,7 @@ import type { AttachmentCopies } from '@work/application/services/attachment-cop
 import { ChatRunWork } from '@work/application/services/chat-run-work';
 import { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { NO_FOLLOWED_TASKS } from '@work/application/services/followed-tasks.fake-spec';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { ProposalRequests } from '@work/application/services/proposal-request';
@@ -423,6 +424,7 @@ const lived = async ({ opened, steps }: History): Promise<Owed> => {
           },
           now,
         ),
+        NO_FOLLOWED_TASKS,
       ).call(
         partial<AgentToolContext>({
           runId: run.value,

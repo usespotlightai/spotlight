@@ -24,7 +24,7 @@ export class PassOnTasksOfDeletedAgent {
   async passOn(agent: AgentId): Promise<void> {
     await eachOnItsOwn(
       await this.followed.openOf(agent),
-      (id) =>
+      ({ id }) =>
         onTheLatest(
           (error) => error instanceof TaskVersionConflictError,
           () => this.passedOn(id, agent),

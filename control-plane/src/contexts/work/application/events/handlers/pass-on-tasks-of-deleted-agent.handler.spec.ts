@@ -27,7 +27,14 @@ describe('the tasks of a deleted agent', () => {
   it('go on although one of them cannot, which is tried again', async () => {
     const saved: Task[] = [];
     const passing = new PassOnTasksOfDeletedAgent(
-      { openOf: async () => ['broken', 'whole'].map((id) => TaskId.of(id)) },
+      {
+        openOf: async () =>
+          ['broken', 'whole'].map((id) => ({
+            id: TaskId.of(id),
+            forLine: true,
+            asksItsAgent: false,
+          })),
+      },
       {
         find: async (id) => {
           if (id.value === 'broken') {

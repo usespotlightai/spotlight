@@ -2,13 +2,19 @@ import type { JsonValue } from '@shared-kernel/domain/json-value';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { ChatToolDeclaration } from '@work/application/ports/chat-tool-extensions.port';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type {
+  ChatToolDeclaration,
+  ChatToolExtensionContext,
+} from '@work/application/ports/chat-tool-extensions.port';
+import { FollowedTasksBriefing } from '@work/application/rendering/followed-tasks-briefing';
 import {
   AgentTool,
   type AgentToolContext,
   type AgentToolInputs,
   textInput,
 } from '@work/application/services/agent-tools/agent-tool';
+import type { FollowedTasks } from '@work/application/services/followed-tasks.service';
 import type {
   AnswerWay,
   TaskQuestions,
@@ -48,8 +54,21 @@ export class AnswerTaskTool extends AgentTool {
   constructor(
     private readonly chats: Pick<ChatRepository, 'find'>,
     private readonly questions: Pick<TaskQuestions, 'answer'>,
+    private readonly followed: Pick<FollowedTasks, 'overviewToBrief'>,
   ) {
     super();
+  }
+
+  protected override async briefed(
+    agentId: string,
+    { teamId }: ChatToolExtensionContext,
+  ): Promise<string | null> {
+    return FollowedTasksBriefing.section(
+      await this.followed.overviewToBrief(
+        AgentId.of(agentId),
+        TeamId.of(teamId),
+      ),
+    );
   }
 
   protected async use(
