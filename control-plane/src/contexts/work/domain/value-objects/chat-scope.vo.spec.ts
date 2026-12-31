@@ -16,6 +16,7 @@ describe('ChatScope', () => {
     const different = [
       ChatScope.thread(JUNO),
       ChatScope.thread(JUNO, MessagePosition.of(1)),
+      ChatScope.threadInTeam(JUNO),
       ChatScope.threadFor(JUNO, questionAt(1)),
       ChatScope.threadFor(JUNO, questionAt(2)),
     ];
@@ -42,6 +43,15 @@ describe('ChatScope', () => {
       'a thread that a person started',
       ChatScope.thread(JUNO, MessagePosition.of(0)),
       true,
+      true,
+      true,
+      false,
+      false,
+    ],
+    [
+      'a thread that a person started in the team',
+      ChatScope.threadInTeam(JUNO),
+      false,
       true,
       true,
       false,
@@ -86,6 +96,11 @@ describe('ChatScope', () => {
       ChatScope.thread(JUNO, MessagePosition.of(0)),
       true,
     ],
+    [
+      'a thread that a person started in the team',
+      ChatScope.threadInTeam(JUNO),
+      true,
+    ],
     ['a thread about something outside', ChatScope.thread(JUNO), false],
     [
       'a thread for a question',
@@ -113,4 +128,18 @@ describe('ChatScope', () => {
       ChatScope.rehydrate('thread', JUNO, MessagePosition.of(1), questionAt(1)),
     ).toThrow('is for a question but is no thread of its own');
   });
+
+  it.each([
+    ['private', null, null],
+    ['main', null, null],
+    ['thread', MessagePosition.of(1), null],
+    ['thread', null, questionAt(1)],
+  ] as const)(
+    'refuses that a person started it in the team where it is a %s about something else',
+    (kind, from, question) => {
+      expect(() =>
+        ChatScope.rehydrate(kind, JUNO, from, question, true),
+      ).toThrow('was started in the team but is about something else');
+    },
+  );
 });

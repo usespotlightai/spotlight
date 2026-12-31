@@ -113,6 +113,29 @@ export class ReplyInThreadRequestDto {
   readonly timeZone?: string;
 }
 
+export class StartThreadRequestDto {
+  @ApiProperty({
+    example: 'What is still open for the release?',
+    description: 'May be empty where files are attached.',
+  })
+  readonly body?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    description: 'Uploads to attach, by the id each was granted',
+  })
+  readonly attachments?: string[];
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'Europe/Berlin',
+    description:
+      'The time zone of the sender. An agent plans what the sender asks for in it',
+  })
+  readonly timeZone?: string;
+}
+
 export class SendChatMessageRequestDto {
   @ApiPropertyOptional({
     type: String,

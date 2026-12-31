@@ -95,7 +95,6 @@ function Conversation({
     entries.flatMap((entry) => (entry.kind === 'agent' ? entry.moments : [])),
   );
   const places = threadPlacesOf(entries);
-  const inThread = threadId !== undefined;
   const replies = start === undefined ? 0 : replyCount(entries);
   const { progress, working, resting, live } = conversationActivityOf(
     chat,
@@ -121,14 +120,7 @@ function Conversation({
         contentClassName="min-h-full flex"
       >
         <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            className={cn(
-              THREAD_COLUMN,
-              'flex flex-col gap-6',
-              // In a thread, the composer comes right below the last message.
-              inThread ? 'pb-0 @xl/pane:pb-0' : 'flex-1',
-            )}
-          >
+          <div className={cn(THREAD_COLUMN, 'flex flex-1 flex-col gap-6')}>
             {start}
             {replies > 0 && <RepliesDivider count={replies} />}
 

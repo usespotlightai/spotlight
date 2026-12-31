@@ -9,7 +9,7 @@ export type RoutinePlaceView =
     }
   | { readonly kind: 'outside'; readonly routineId: string };
 
-/** Where a wake-up reaches people: as for a routine, a thread that somebody started in the main chat, or a thread for one question of a task. */
+/** Where a wake-up reaches people: as for a routine, a thread that somebody of the team started, or a thread for one question of a task. */
 export type WakeUpPlaceView =
   | RoutinePlaceView
   | { readonly kind: 'thread'; readonly chatId: string }

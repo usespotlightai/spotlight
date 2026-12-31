@@ -41,13 +41,14 @@ export class ChatTitle {
     return new ChatTitle(cut(trimmed));
   }
 
-  static openedWith(body: string): ChatTitle {
-    const first = body
+  /** The first line that says something, as plain text. */
+  static fromMarkdown(text: string): ChatTitle {
+    const first = text
       .split('\n')
       .map(plain)
       .find((line) => line.length > 0);
 
-    return ChatTitle.of(first ?? body);
+    return ChatTitle.of(first ?? text);
   }
 
   equals(other: ChatTitle): boolean {

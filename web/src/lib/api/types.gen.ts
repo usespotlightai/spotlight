@@ -5938,6 +5938,21 @@ export type ReplyInThreadRequestDto = {
   timeZone?: string;
 };
 
+export type StartThreadRequestDto = {
+  /**
+   * May be empty where files are attached.
+   */
+  body: string;
+  /**
+   * Uploads to attach, by the id each was granted
+   */
+  attachments?: Array<string>;
+  /**
+   * The time zone of the sender. An agent plans what the sender asks for in it
+   */
+  timeZone?: string;
+};
+
 export type SendChatMessageRequestDto = {
   /**
    * An id that the sender makes for this message. A message with an id that was already taken is not added again.
@@ -24339,6 +24354,33 @@ export type ReplyInThreadResponses = {
 };
 
 export type ReplyInThreadResponse = ReplyInThreadResponses[keyof ReplyInThreadResponses];
+
+export type StartThreadData = {
+  body: StartThreadRequestDto;
+  path: {
+    teamId: string;
+    agentId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/chats/main/{agentId}/threads/new';
+};
+
+export type StartThreadErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such agent, or the caller is not on its team
+   */
+  404: unknown;
+};
+
+export type StartThreadResponses = {
+  201: ChatResponseDto;
+};
+
+export type StartThreadResponse = StartThreadResponses[keyof StartThreadResponses];
 
 export type ReadChatData = {
   body?: never;

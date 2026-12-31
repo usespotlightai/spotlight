@@ -44,6 +44,7 @@ function Shell() {
         canPlace={tabs.canPlace}
         onMove={tabs.move}
         onPlace={tabs.place}
+        onOpen={tabs.openAt}
       >
         <AppTabStrip
           tabs={tabs.tabs}

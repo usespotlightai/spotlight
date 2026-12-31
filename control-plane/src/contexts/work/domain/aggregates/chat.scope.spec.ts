@@ -168,3 +168,11 @@ describe('a private chat with an agent', () => {
     );
   });
 });
+
+describe('a title that a chat awaits', () => {
+  it('is refused where no person started the chat in the team', () => {
+    expect(() =>
+      Chat.rehydrate({ ...privateWith(JUNO), awaitsTitle: true }),
+    ).toThrow('awaits a title that it has');
+  });
+});

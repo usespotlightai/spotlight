@@ -41,7 +41,7 @@ function OpenOutside({ link }: { link: WorkspaceLink }) {
 
   return (
     <DropdownMenuItem
-      onClick={() => window.open(link.href, '_blank', 'noopener')}
+      onClick={() => window.open(link.path, '_blank', 'noopener')}
     >
       <Globe aria-hidden />
       {desktop

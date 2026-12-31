@@ -126,7 +126,11 @@ export const chat = pgTable(
     startedFrom: integer('started_from'),
     // The question of a task that the thread is for: the task and the position of the note.
     question: text('question'),
+    // Whether a person started the thread in the team, from no message.
+    startedInTeam: boolean('started_in_team').notNull().default(false),
     title: text('title').notNull(),
+    // Whether its first message still names it.
+    awaitsTitle: boolean('awaits_title').notNull().default(false),
     harness: text('harness'),
     model: text('model'),
     effort: text('effort'),
@@ -184,6 +188,10 @@ export const chat = pgTable(
     check(
       'chat_only_a_thread_is_for_a_question',
       sql`${table.question} is null or (${table.scope} = 'thread' and ${table.startedFrom} is null)`,
+    ),
+    check(
+      'chat_only_a_thread_of_its_own_starts_in_the_team',
+      sql`not ${table.startedInTeam} or (${table.scope} = 'thread' and ${table.startedFrom} is null and ${table.question} is null)`,
     ),
     check(
       'chat_shared_names_an_agent',

@@ -18,6 +18,7 @@ type AgentComposerProps = {
   label: string;
   placeholder: string;
   starting?: boolean;
+  focusOnOpen?: boolean;
   onStart?: SendToAgent;
 };
 
@@ -30,6 +31,7 @@ export function AgentComposer({
   label,
   placeholder,
   starting = false,
+  focusOnOpen,
   onStart,
 }: AgentComposerProps) {
   const draft = useChatDraft(slug, draftKey, '');
@@ -45,6 +47,7 @@ export function AgentComposer({
       running={chat?.progress === 'in-progress' && answersSomeone(chat)}
       onStop={chat ? () => stop.mutate({ teamId, chatId: chat.id }) : undefined}
       settings={null}
+      focusOnOpen={focusOnOpen}
       draft={draft}
       onSend={(...sent) => {
         if (chat) {

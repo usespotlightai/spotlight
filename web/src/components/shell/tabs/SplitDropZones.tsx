@@ -4,7 +4,6 @@ import { use, useRef } from 'react';
 import { TabDragContext, zoneId } from '@/components/shell/tabs/tab-drag';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
 import type { SplitSide } from '@/lib/app-tabs';
-import { nonEmpty } from '@/lib/non-empty';
 import { TWO_PANES_PX } from '@/lib/panes';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +30,7 @@ export function SplitDropZones({ sides }: SplitDropZonesProps) {
 }
 
 function SplitDropZone({ side }: { side: SplitSide }) {
-  const { draggedId, overSide, accepts } = use(TabDragContext);
+  const { dragging, over, accepts } = use(TabDragContext);
   const { setNodeRef } = useDroppable({
     id: zoneId(side),
     disabled: !accepts(side),
@@ -46,9 +45,7 @@ function SplitDropZone({ side }: { side: SplitSide }) {
       <div
         className={cn(
           'absolute inset-1.5 rounded-md bg-card/70 ring-[0.5px] ring-border shadow-pane backdrop-blur-[2px] transition-opacity duration-150',
-          nonEmpty(draggedId) && overSide === side
-            ? 'opacity-100'
-            : 'opacity-0',
+          dragging && over === side ? 'opacity-100' : 'opacity-0',
         )}
       />
     </div>

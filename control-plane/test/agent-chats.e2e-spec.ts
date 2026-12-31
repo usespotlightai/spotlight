@@ -61,12 +61,13 @@ import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/rea
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
 import { notice } from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { eventually } from './support/eventually';
 import { runReadModelIn } from './support/run-facts';
 import * as schema from './support/schema';
 
@@ -425,6 +426,47 @@ describe('the chats of an agent', () => {
     ).toEqual([true, false]);
   });
 
+  it('leaves no thread behind that a person starts while the agent is deleted', async () => {
+    const agent = AgentId.of(randomUUID());
+    const thread = Chat.startThreadInTeam({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      startedBy: ADA,
+      agent,
+      harness: HarnessId.of('claude-code'),
+      body: ChatMessageBody.of('What is still open?'),
+      lines: [],
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    const waitsForStart = async () => {
+      const { rows } = await database.db.execute(
+        sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+
+      return rows.length > 0;
+    };
+    let begin = () => {};
+    const locked = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+
+    await chats.add(main(agent));
+
+    // Begun out here, so that it is not part of the transaction.
+    const deleted = locked.then(() => agentChats().letGo(agent));
+
+    await context.inTransaction(async () => {
+      await chats.mainOf(agent);
+      await chats.add(thread);
+      begin();
+      await eventually(waitsForStart);
+    });
+    await deleted;
+
+    expect(await chats.idsOfAgent(agent)).toEqual([]);
+  });
+
   it('keeps that a thread may only answer, and lets no other chat search it', async () => {
     const agent = AgentId.of(randomUUID());
     const threadFor = async (
@@ -766,6 +808,51 @@ describe('the chats of an agent', () => {
     expect(listed.items.find((each) => each.startedFrom === 3)?.unread).toBe(
       true,
     );
+  });
+
+  it('keeps that a person started a thread in the team, and has as many as they start', async () => {
+    const agent = AgentId.of(randomUUID());
+    const started = () =>
+      Chat.startThreadInTeam({
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        startedBy: ADA,
+        agent,
+        harness: HarnessId.of('claude-code'),
+        body: ChatMessageBody.of('What is still open?'),
+        lines: [],
+        now: NOW,
+        newId: () => randomUUID(),
+      });
+    const threads = [started(), started()];
+
+    for (const thread of threads) {
+      await chats.add(thread);
+      const loaded = present(await chats.find(thread.id));
+      await chats.save(
+        loaded.titled(ChatTitle.of('Release 2.0')).addMessage({
+          by: BEA,
+          body: ChatMessageBody.of('And who does it?'),
+          at: NOW,
+        }),
+      );
+
+      const kept = present(await chats.find(thread.id));
+
+      expect(loaded.awaitsTitle).toBe(true);
+      expect(kept.awaitsTitle).toBe(false);
+      expect(kept.scope).toEqual(thread.scope);
+    }
+
+    const listed = await reader.threadsOf(TEAM, agent, BEA, {
+      before: null,
+      limit: 10,
+    });
+
+    expect(listed.items.map((each) => [each.title, each.startedFrom])).toEqual([
+      ['Release 2.0', null],
+      ['Release 2.0', null],
+    ]);
   });
 
   it('lists the thread of a question once a person wrote in it, and not for what waits there', async () => {

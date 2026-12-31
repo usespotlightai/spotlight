@@ -9,6 +9,7 @@ import {
   AGENT_PANE_SLOT,
   type AgentView,
   DETAILS_VIEW,
+  NEW_THREAD,
   openedView,
   viewKey,
   viewOf,
@@ -21,6 +22,8 @@ const ABOUT = 'about';
 const OPENED = ['notebook', 'thread', 'artifact', 'goal'] as const;
 
 const LEAVES_MS = 240;
+
+const NEW_THREAD_KEY = viewKey(openedView('thread', NEW_THREAD));
 
 type AgentPane = {
   panelRef: RefObject<HTMLElement | null>;
@@ -147,8 +150,23 @@ function useViewFocus({ panelRef, toggleRef, view, depth }: ViewFocus) {
       // A reply that was not sent takes the focus as soon as its thread is there.
       const opener = shown?.contains(active) ? left.current : active;
 
+      // Its message box takes the focus, and so does the one of the thread that it becomes.
+      const begun =
+        was.view === NEW_THREAD_KEY
+          ? openers.current.get(NEW_THREAD_KEY)
+          : undefined;
+
+      if (begun) {
+        openers.current.set(view, begun);
+        return;
+      }
+
       if (opener instanceof HTMLElement && opener !== document.body) {
         openers.current.set(view, opener);
+      }
+
+      if (view === NEW_THREAD_KEY) {
+        return;
       }
 
       if (opener instanceof Node && panelRef.current?.contains(opener)) {

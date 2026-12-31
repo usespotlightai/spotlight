@@ -61,7 +61,7 @@ export function Workspace({ pages }: WorkspaceProps) {
   useLoadAhead(slug, workspace.data?.teams);
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
-  useTabLinks(slug, tabs.openAt);
+  useTabLinks(slug, (path) => tabs.openAt(path));
   const announced = useWorkspaceTitle(tabs, workspace.data?.name);
   const strip = (
     <AppTabStrip
@@ -110,6 +110,7 @@ export function Workspace({ pages }: WorkspaceProps) {
     canPlace: tabs.canPlace,
     onMove: tabs.move,
     onPlace: tabs.place,
+    onOpen: tabs.openAt,
   };
 
   if (!nonEmpty(slug)) {
@@ -159,7 +160,7 @@ export function Workspace({ pages }: WorkspaceProps) {
   }
 
   return (
-    <WorkspaceContextMenu slug={slug} onOpenTab={tabs.openAt}>
+    <WorkspaceContextMenu slug={slug} onOpenTab={(path) => tabs.openAt(path)}>
       <TabDrag {...drag}>
         <DashboardLayout
           sidebar={

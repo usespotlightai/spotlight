@@ -57,6 +57,11 @@ describe('ArtifactAccess of the agent', () => {
       [true, false, false],
     ],
     [
+      'a thread that Ada started in the team',
+      ChatScope.threadInTeam(AGENT),
+      [true, false, false],
+    ],
+    [
       'a thread of another service',
       ChatScope.thread(AGENT),
       [false, false, false],

@@ -269,6 +269,7 @@ const toChat = (
       nonEmpty(row.agentId) ? AgentId.of(row.agentId) : null,
       row.startedFrom === null ? null : MessagePosition.of(row.startedFrom),
       questionIn(row),
+      row.startedInTeam,
     ),
     title: ChatTitle.of(row.title),
     harness: nonEmpty(row.harness) ? HarnessId.of(row.harness) : null,
@@ -317,6 +318,7 @@ const toChat = (
         : SessionSize.of(row.sessionTokens, row.sessionWindow),
     lastRunEndedAt: row.lastRunEndedAt,
     missedWakeUp: row.missedWakeUp,
+    awaitsTitle: row.awaitsTitle,
     version: row.version,
   });
 
@@ -345,6 +347,7 @@ export class DrizzleChatRepository implements ChatRepository {
       agentId: added.scope.agent?.value ?? null,
       startedFrom: added.scope.startedFrom?.value ?? null,
       question: added.scope.question?.reference ?? null,
+      startedInTeam: added.scope.startedInTeam,
       title: added.title.value,
       harness: added.harness?.value ?? null,
       model: added.model?.value ?? null,
@@ -364,6 +367,7 @@ export class DrizzleChatRepository implements ChatRepository {
       currentRunPurpose: added.purpose,
       renewingFor: added.renewingFor,
       missedWakeUp: added.missedWakeUp,
+      awaitsTitle: added.awaitsTitle,
       sessionId: added.session?.value ?? null,
       workingCopyReleasedAt: added.workingCopyRelease.releasedAt,
       runnerId: added.claimedBy?.value ?? null,
@@ -422,6 +426,7 @@ export class DrizzleChatRepository implements ChatRepository {
       .set({
         version: saved.version + 1,
         agentId: saved.scope.agent?.value ?? null,
+        title: saved.title.value,
         harness: saved.harness?.value ?? null,
         repositories: saved.repositories.map((each) => each.value),
         model: saved.model?.value ?? null,
@@ -433,6 +438,7 @@ export class DrizzleChatRepository implements ChatRepository {
         sessionWindow: saved.sessionSize?.window ?? null,
         lastRunEndedAt: saved.lastRunEndedAt,
         missedWakeUp: saved.missedWakeUp,
+        awaitsTitle: saved.awaitsTitle,
         sessionId: saved.session?.value ?? null,
         workingCopyReleasedAt: saved.workingCopyRelease.releasedAt,
         runnerId: saved.claimedBy?.value ?? null,

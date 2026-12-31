@@ -11,7 +11,13 @@ import { useOpenChat } from '@/hooks/api/useOpenChat';
 import { useReadEveryPage } from '@/hooks/api/usePagedList';
 import { useAgentPane } from '@/hooks/useAgentPane';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
-import { type AgentView, behind, DETAILS_VIEW } from '@/lib/agent-view';
+import { useThreadTitle } from '@/hooks/useThreadTitle';
+import {
+  type AgentView,
+  behind,
+  DETAILS_VIEW,
+  NEW_THREAD,
+} from '@/lib/agent-view';
 import type { ArtifactResponseDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -35,7 +41,9 @@ const labelOf = (
     case 'goal':
       return t('agents.goalPane.title');
     case 'thread':
-      return t('agents.threadPane.title');
+      return view.id === NEW_THREAD
+        ? t('agents.agentAside.newThread')
+        : t('agents.threadPane.title');
     case 'artifact':
       return (
         artifacts.find((each) => each.id === view.id)?.title ??
@@ -50,6 +58,8 @@ type AgentPageProps = {
   agent: TeamAgent;
   // The chat that the address names. A thread has a view of its own, but older links name it here.
   chatId?: string;
+  // The thread shown in place of the team chat.
+  threadId?: string;
   // Whether the settings show in place of a chat.
   inSettings: boolean;
 };
@@ -59,17 +69,20 @@ export function AgentPage({
   team,
   agent,
   chatId,
+  threadId,
   inSettings,
 }: AgentPageProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const narrow = useNarrowerThan(rowRef, ROOM_BESIDE_PX);
   const mainChat = useMainChat(team.id, agent.id);
   const onTeam = nonEmpty(mainChat.data);
-  const inTeamChat = !nonEmpty(chatId) && !inSettings;
+  const inThread = nonEmpty(threadId);
+  const inTeamChat = !nonEmpty(chatId) && !inThread && !inSettings;
   const main = useOpenChat(
-    slug,
+    // A thread shows only the message it is about, so the rest stays unread.
+    inThread ? undefined : slug,
     team.id,
-    inTeamChat ? (mainChat.data ?? undefined) : undefined,
+    inTeamChat || inThread ? (mainChat.data ?? undefined) : undefined,
   );
   const own = useOpenChat(
     slug,
@@ -83,8 +96,13 @@ export function AgentPage({
     agent: agent.id,
   });
   // A reply starts a thread only where there is none yet, so all of them must be known.
-  useReadEveryPage(threadList, inTeamChat);
+  useReadEveryPage(threadList, inTeamChat || inThread);
   const threads = threadList.data ?? [];
+  const threadTitle = useThreadTitle(
+    team.id,
+    inThread ? threadId : undefined,
+    threads,
+  );
   const { panelRef, toggleRef, ...pane } = useAgentPane(
     narrow,
     (view) => onTeam && (view.kind !== 'thread' || inTeamChat),
@@ -101,19 +119,27 @@ export function AgentPage({
       : t('agents.agentPanel.backTo', { name: agent.name });
   };
 
+  const placeName = (): string | undefined => {
+    if (inSettings) {
+      return t('agents.agentAside.settings');
+    }
+
+    if (inThread) {
+      return threadTitle;
+    }
+
+    return chatId === NEW_CHAT
+      ? t('agents.agentAside.newChat')
+      : privateChat?.title;
+  };
+
   return (
     <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
       <AgentPageHeader
         slug={slug}
         team={team}
         agent={agent}
-        within={
-          inSettings
-            ? t('agents.agentAside.settings')
-            : chatId === NEW_CHAT
-              ? t('agents.agentAside.newChat')
-              : privateChat?.title
-        }
+        within={placeName()}
         inTeamChat={inTeamChat}
         inPrivate={chatId === NEW_CHAT || privateChat !== undefined}
         privateChatId={privateChat?.id}
@@ -128,6 +154,7 @@ export function AgentPage({
           team={team}
           agent={agent}
           chatId={chatId}
+          threadId={threadId}
           inSettings={inSettings}
           mainChat={mainChat}
           main={main}
@@ -154,6 +181,7 @@ export function AgentPage({
               threads={threads}
               artifacts={artifacts}
               chatId={chatId ?? null}
+              threadId={threadId ?? null}
               inSettings={inSettings}
               over={narrow}
               backTo={backTo(view)}

@@ -40,6 +40,7 @@ import {
   RestoreProposalCommand,
   SendChatMessageCommand,
   ReplyInThreadCommand,
+  StartThreadCommand,
   StartChatCommand,
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
@@ -62,6 +63,7 @@ import {
   DecideChatApprovalRequestDto,
   SendChatMessageRequestDto,
   ReplyInThreadRequestDto,
+  StartThreadRequestDto,
   StartChatRequestDto,
 } from '@work/presentation/http/dto/chat.request.dto';
 import {
@@ -326,6 +328,36 @@ export class ChatController {
         idsInput(body.attachments),
         timeZoneInput(body.timeZone),
         clientIdInput(body.id),
+      ),
+    );
+
+    return this.read(teamId, chatId, user);
+  }
+
+  @Post('main/:agentId/threads/new')
+  @ApiOperation({
+    operationId: 'startThread',
+    summary: 'Start a thread of an agent with its team',
+  })
+  @ApiParam({ name: 'agentId', type: String })
+  @ApiCreatedResponse({ type: ChatResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such agent, or the caller is not on its team',
+  })
+  async startThread(
+    @Param('teamId') teamId: string,
+    @Param('agentId') agentId: string,
+    @Body() body: StartThreadRequestDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ChatResponseDto> {
+    const chatId = await this.commandBus.execute<StartThreadCommand, string>(
+      new StartThreadCommand(
+        teamId,
+        agentId,
+        user.id,
+        body.body ?? '',
+        idsInput(body.attachments),
+        timeZoneInput(body.timeZone),
       ),
     );
 

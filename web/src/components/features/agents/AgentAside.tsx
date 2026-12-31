@@ -1,7 +1,6 @@
 import {
   Crosshair,
   File,
-  MessageSquare,
   MessagesSquare,
   NotebookText,
   Settings2,
@@ -10,11 +9,11 @@ import {
 import { AgentActivity } from '@/components/features/agents/AgentActivity';
 import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { AgentPlans } from '@/components/features/agents/AgentPlans';
+import { AgentThreads } from '@/components/features/agents/AgentThreads';
 import { AsideLink } from '@/components/features/agents/AsideLink';
 import { AsideList } from '@/components/features/agents/AsideList';
 import { PrivateChats } from '@/components/features/agents/PrivateChats';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { useAgentThreads } from '@/hooks/api/useAgentChats';
 import { useArtifacts } from '@/hooks/api/useArtifacts';
 import { useGoals } from '@/hooks/api/useGoals';
 import { panelSearch } from '@/lib/agent-view';
@@ -31,6 +30,8 @@ type AgentAsideProps = {
   // Only its team sees its chats, artifacts and notebook. Undefined until known.
   onTeam: boolean | undefined;
   chatId: string | null;
+  // The thread that fills the page, if any.
+  threadId: string | null;
   inSettings: boolean;
   // Whether it lies over the conversation, so what it opens leads back to it.
   over: boolean;
@@ -42,10 +43,10 @@ export function AgentAside({
   agent,
   onTeam,
   chatId,
+  threadId,
   inSettings,
   over,
 }: AgentAsideProps) {
-  const threads = useAgentThreads(teamId, agent.id, onTeam === true);
   const artifacts = useArtifacts(onTeam === true ? teamId : undefined, {
     agent: agent.id,
   });
@@ -83,7 +84,7 @@ export function AgentAside({
         <AsideLink
           to={agentPath(slug, teamId, agent.id)}
           icon={MessagesSquare}
-          current={chatId === null && !inSettings}
+          current={chatId === null && threadId === null && !inSettings}
           unread={agent.unread}
         >
           {t('agents.agentAside.teamConversation')}
@@ -107,6 +108,15 @@ export function AgentAside({
 
       {onTeam !== false && (
         <>
+          <AgentThreads
+            slug={slug}
+            teamId={teamId}
+            agentId={agent.id}
+            threadId={threadId}
+            over={over}
+            enabled={onTeam === true}
+          />
+
           <PrivateChats
             slug={slug}
             teamId={teamId}
@@ -154,26 +164,6 @@ export function AgentAside({
               </AsideLink>
             ))}
           </AsideList>
-
-          {(failed(threads) || (threads.data ?? []).length > 0) && (
-            <AsideList
-              title={t('agents.agentAside.threads')}
-              icon={MessageSquare}
-              what={t('agents.agentAside.threadsLoadErrorSubject')}
-              query={threads}
-            >
-              {(threads.data ?? []).map((thread) => (
-                <AsideLink
-                  key={thread.id}
-                  to={`${agentPath(slug, teamId, agent.id)}${panelSearch({ about: over, thread: thread.id })}`}
-                  unread={thread.unread || thread.waitingForYou}
-                  trailing={since(thread.updatedAt)}
-                >
-                  {thread.title}
-                </AsideLink>
-              ))}
-            </AsideList>
-          )}
         </>
       )}
 

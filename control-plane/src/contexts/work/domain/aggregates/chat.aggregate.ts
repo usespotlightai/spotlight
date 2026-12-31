@@ -35,6 +35,7 @@ import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import { ChatStarted } from '@work/domain/events/chat-started.event';
+import { ChatTitled } from '@work/domain/events/chat-titled.event';
 import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import { ProposalAcceptanceFailed } from '@work/domain/events/proposal-acceptance-failed.event';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
@@ -171,6 +172,8 @@ export class Chat extends EventRecorder {
     readonly lastRunEndedAt: Date | null,
     // Its agent was to wake up here while it was paused, or near or at its ceiling. The main chat needs no such mark.
     readonly missedWakeUp: boolean,
+    // Whether its first message still names it, so that the agent gives it a title.
+    readonly awaitsTitle: boolean,
     readonly version: number,
   ) {
     super();
@@ -196,6 +199,15 @@ export class Chat extends EventRecorder {
     newId: () => string;
   }): Chat {
     return Chat.begun(ChatScope.private(input.agent), input);
+  }
+
+  // A thread that a person starts in the team, from no message. Its first message names it until the agent gives it a title.
+  static startThreadInTeam(
+    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
+      agent: AgentId;
+    },
+  ): Chat {
+    return Chat.begun(ChatScope.threadInTeam(input.agent), input);
   }
 
   // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
@@ -248,7 +260,7 @@ export class Chat extends EventRecorder {
       input.teamId,
       input.startedBy,
       scope,
-      ChatTitle.openedWith(about ?? opening.body.words),
+      ChatTitle.fromMarkdown(about ?? opening.body.words),
       input.harness,
       input.model ?? null,
       input.effort ?? null,
@@ -269,6 +281,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       false,
+      scope.startedInTeam,
       0,
     );
 
@@ -356,6 +369,7 @@ export class Chat extends EventRecorder {
       null,
       null,
       false,
+      false,
       0,
     );
   }
@@ -420,6 +434,7 @@ export class Chat extends EventRecorder {
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
     missedWakeUp?: boolean;
+    awaitsTitle?: boolean;
     version: number;
   }): Chat {
     const { scope } = input;
@@ -432,6 +447,10 @@ export class Chat extends EventRecorder {
       input.messages.some((message, place) => message.position.value !== place)
     ) {
       throw new InconsistentStateError('chat', 'has a gap in its messages');
+    }
+
+    if (input.awaitsTitle === true && !scope.startedInTeam) {
+      throw new InconsistentStateError('chat', 'awaits a title that it has');
     }
 
     if (input.version < 0) {
@@ -475,6 +494,7 @@ export class Chat extends EventRecorder {
       input.sessionSize ?? null,
       input.lastRunEndedAt ?? null,
       input.missedWakeUp ?? false,
+      input.awaitsTitle ?? false,
       input.version,
     );
   }
@@ -1523,6 +1543,19 @@ export class Chat extends EventRecorder {
     );
   }
 
+  titled(title: ChatTitle): Chat {
+    if (!this.awaitsTitle) {
+      throw new InvalidChatTransitionError(
+        'This conversation has its title already.',
+      );
+    }
+
+    const titled = this.with({ title, awaitsTitle: false });
+    titled.record(new ChatTitled(this.id, this.workspaceId, this.reader));
+
+    return titled;
+  }
+
   // The agent found nothing worth saying. It may not hide that it did something or was asked something.
   staysQuiet(runId: RunId, checked: string): Chat {
     const wakeUp = this.hasCurrentRun(runId) ? this.currentWakeUp : null;
@@ -2377,6 +2410,7 @@ export class Chat extends EventRecorder {
   }
 
   private with(part: {
+    title?: ChatTitle;
     scope?: ChatScope;
     harness?: HarnessId | null;
     repositories?: readonly Repository[];
@@ -2386,6 +2420,7 @@ export class Chat extends EventRecorder {
     sessionSize?: SessionSize | null;
     lastRunEndedAt?: Date | null;
     missedWakeUp?: boolean;
+    awaitsTitle?: boolean;
     model?: HarnessModel | null;
     effort?: Effort | null;
     messages?: readonly ChatMessage[];
@@ -2404,7 +2439,7 @@ export class Chat extends EventRecorder {
       this.teamId,
       this.startedBy,
       part.scope ?? this.scope,
-      this.title,
+      part.title ?? this.title,
       part.harness !== undefined ? part.harness : this.harness,
       part.model !== undefined ? part.model : this.model,
       part.effort !== undefined ? part.effort : this.effort,
@@ -2427,6 +2462,7 @@ export class Chat extends EventRecorder {
         ? part.lastRunEndedAt
         : this.lastRunEndedAt,
       part.missedWakeUp ?? this.missedWakeUp,
+      part.awaitsTitle ?? this.awaitsTitle,
       this.version,
     );
 

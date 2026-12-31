@@ -31,6 +31,7 @@ import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.even
 import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
+import type { ChatTitled } from '@work/domain/events/chat-titled.event';
 import type { DispatchBriefed } from '@work/domain/events/dispatch-briefed.event';
 import type { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
@@ -117,6 +118,7 @@ type ChatEvent =
   | ChatMarkedRead
   | ChatReopened
   | ChatResolved
+  | ChatTitled
   | ChatPullRequestOpened
   | ChatMessagesAcknowledged
   | ProposalAcceptanceFailed
@@ -209,6 +211,7 @@ const CHAT_KINDS = [
   'chat.marked-read',
   'chat.reopened',
   'chat.resolved',
+  'chat.titled',
   'chat.messages-acknowledged',
   'chat.proposal-acceptance-failed',
   'chat.proposal-became-task',

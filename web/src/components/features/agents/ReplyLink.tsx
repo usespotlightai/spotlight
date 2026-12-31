@@ -8,6 +8,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { newThreadId, panelSearch } from '@/lib/agent-view';
+import { tabPathAttribute } from '@/lib/app-tabs';
 import { timeOf } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -15,13 +16,21 @@ import { cn } from '@/lib/utils';
 type ReplyLinkProps = {
   // The message that the thread starts from.
   position: number;
+  // The page of that thread, for a tab.
+  page: string;
   author: string;
   at: string;
   className: string;
 };
 
 // Beside the message, so it takes no room between two of them.
-export function ReplyLink({ position, author, at, className }: ReplyLinkProps) {
+export function ReplyLink({
+  position,
+  page,
+  author,
+  at,
+  className,
+}: ReplyLinkProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -29,6 +38,7 @@ export function ReplyLink({ position, author, at, className }: ReplyLinkProps) {
         render={
           <TrailLink
             to={{ search: panelSearch({ thread: newThreadId(position) }) }}
+            {...tabPathAttribute(page)}
             aria-label={t('agents.replyLink.to', {
               name: author,
               time: timeOf(at),

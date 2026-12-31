@@ -207,8 +207,12 @@ export class AgentChats {
   // Every chat goes with its agent, private ones too.
   async letGo(agentId: AgentId): Promise<void> {
     await eachOnItsOwn(
-      await this.chats.idsOfAgent(agentId),
-      (id) => this.transaction.inTransaction(() => this.letGoOf(id)),
+      [
+        // First, as whoever starts a thread keeps the main chat: a thread that starts now is there afterwards, and none starts later.
+        () => this.letGoOfMain(agentId),
+        () => this.letGoOfAll(agentId),
+      ],
+      (step) => step(),
       'Could not delete some chats of a deleted agent',
     );
   }
@@ -220,6 +224,24 @@ export class AgentChats {
     if (agent && !(await this.agents.exists(agent))) {
       await this.transaction.inTransaction(() => this.letGoOf(id));
     }
+  }
+
+  private async letGoOfMain(agentId: AgentId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const main = await this.chats.mainOf(agentId);
+
+      if (main) {
+        await this.letGoOf(main.id);
+      }
+    });
+  }
+
+  private async letGoOfAll(agentId: AgentId): Promise<void> {
+    await eachOnItsOwn(
+      await this.chats.idsOfAgent(agentId),
+      (id) => this.transaction.inTransaction(() => this.letGoOf(id)),
+      'Could not delete some chats of a deleted agent',
+    );
   }
 
   private async letGoOf(id: ChatId): Promise<void> {

@@ -20,6 +20,18 @@ export class StartChatCommand {
   ) {}
 }
 
+// Starts a thread of an agent with its team that is about no message of its main chat.
+export class StartThreadCommand {
+  constructor(
+    readonly teamId: string,
+    readonly agentId: string,
+    readonly by: string,
+    readonly body: string,
+    readonly attachments: readonly string[] = [],
+    readonly timeZone: string | null = null,
+  ) {}
+}
+
 // Starts the thread of a message in an agent's main chat, or writes in the one that is there.
 export class ReplyInThreadCommand {
   constructor(

@@ -5400,6 +5400,62 @@
         ]
       }
     },
+    "/teams/{teamId}/chats/main/{agentId}/threads/new": {
+      "post": {
+        "operationId": "startThread",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartThreadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such agent, or the caller is not on its team"
+          }
+        },
+        "summary": "Start a thread of an agent with its team",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
     "/teams/{teamId}/chats/{chatId}": {
       "get": {
         "operationId": "readChat",
@@ -18747,6 +18803,31 @@
         },
         "required": [
           "position",
+          "body"
+        ]
+      },
+      "StartThreadRequestDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "example": "What is still open for the release?",
+            "description": "May be empty where files are attached."
+          },
+          "attachments": {
+            "description": "Uploads to attach, by the id each was granted",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin",
+            "description": "The time zone of the sender. An agent plans what the sender asks for in it"
+          }
+        },
+        "required": [
           "body"
         ]
       },

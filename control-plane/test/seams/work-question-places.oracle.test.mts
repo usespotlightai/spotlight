@@ -87,6 +87,8 @@ const ORIGINS = {
   'in the main chat of juno': 'a thread of its own',
   'in a thread of the team with juno': 'where it was planned',
   'in such a thread, which then read text from outside': 'a thread of its own',
+  'in a thread that a person started in the team with juno':
+    'where it was planned',
   'in a thread of the team with milo': 'a thread of its own',
   'in a thread for something outside': 'a thread of its own',
   'in the thread of another question': 'a thread of its own',
@@ -458,6 +460,8 @@ const scopeOf = (origin: Origin): ChatScope | null => {
     case 'in a thread of the team with juno':
     case 'in such a thread, which then read text from outside':
       return ChatScope.thread(JUNO.id, MessagePosition.of(0));
+    case 'in a thread that a person started in the team with juno':
+      return ChatScope.threadInTeam(JUNO.id);
     case 'in a thread of the team with milo':
       return ChatScope.thread(MILO.id, MessagePosition.of(0));
     case 'in a thread for something outside':

@@ -19,6 +19,7 @@ import {
   agentsOf,
   namedAgentsOf,
 } from '@work/application/services/named-agents.fake-spec';
+import { TeamThreads } from '@work/application/services/team-threads.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -57,7 +58,23 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
   const threads: Chat[] = [];
   const taken = new Set<string>();
   const handler = new ReplyInThreadHandler(
-    partial<WorkAccess>({ opensChat: async () => member }),
+    new TeamThreads(
+      partial<WorkAccess>({ opensChat: async () => member }),
+      agentsOf([JUNO]),
+      namedAgentsOf({ agents: [JUNO] }),
+      partial<LineMapsPort>({ ofTeam: async () => [] }),
+      partial<HarnessLaunchPort>({
+        catalogue: () => [
+          partial<HarnessCatalogueEntry>({ id: 'claude-code' }),
+        ],
+      }),
+      {
+        generate: () => {
+          ids += 1;
+          return `chat_${ids}`;
+        },
+      },
+    ),
     partial<ChatRepository>({
       mainOf: async () => main,
       threadFrom: async (_, position) =>
@@ -74,19 +91,7 @@ const replying = ({ member = true }: { member?: boolean } = {}) => {
       handedOver: async () => [],
       takenIn: async () => undefined,
     }),
-    partial<LineMapsPort>({ ofTeam: async () => [] }),
     { takenUp: async (chat) => chat },
-    partial<HarnessLaunchPort>({
-      catalogue: () => [partial<HarnessCatalogueEntry>({ id: 'claude-code' })],
-    }),
-    agentsOf([JUNO]),
-    namedAgentsOf({ agents: [JUNO] }),
-    {
-      generate: () => {
-        ids += 1;
-        return `chat_${ids}`;
-      },
-    },
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     partial<ProcessedEventsPort>({

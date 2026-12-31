@@ -208,6 +208,12 @@ describe('The address of a chat with an agent', () => {
     ['the team chat by its own address', '/chats/chat_juno', ''],
     ['the team chat as a thread', '?thread=chat_juno', ''],
     ['a private chat as a thread', '?thread=chat_cache', '/chats/chat_cache'],
+    ['the team chat on the page of a thread', '/threads/chat_juno', ''],
+    [
+      'a private chat on the page of a thread',
+      '/threads/chat_cache',
+      '/chats/chat_cache',
+    ],
   ])('that names %s', (_what, from, to) => {
     const arrive = async (state?: unknown) => {
       render(<MockApplication at={`${AGENTS}/milo`} />);
@@ -288,6 +294,8 @@ describe('The address of a chat with an agent', () => {
     ['/chats/chat_cache'],
     ['?thread=chat_juno_thread'],
     ['?thread=chat_cache'],
+    ['/threads/chat_juno_thread'],
+    ['/threads/chat_cache'],
   ])('at %s, where nobody knows yet what the chat is', (at) => {
     it.each([
       ['is still loading', 'Loading chat', () => delay('infinite')],
@@ -314,7 +322,7 @@ describe('The address of a chat with an agent', () => {
         expect(threadBox()).toBeNull();
 
         expect(linkToTeamChat()?.getAttribute('href')).toBe(
-          at.startsWith('/chats/') ? JUNO : undefined,
+          at.startsWith('/') ? JUNO : undefined,
         );
       },
     );

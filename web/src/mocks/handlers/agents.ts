@@ -9,6 +9,7 @@ import type {
   ChangeAgentRequestDto,
   NotebookResponseDto,
   ReplyInThreadRequestDto,
+  StartThreadRequestDto,
   RestoreNotebookRequestDto,
   ReviseNotebookRequestDto,
   TeamAgentResponseDto,
@@ -314,6 +315,25 @@ const chatHandlers = [
       if (!open) {
         chats.push(thread);
       }
+
+      return json(thread.chat, 201);
+    },
+  ),
+
+  api.post<StartThreadRequestDto>(
+    '/teams/:teamId/chats/main/:agentId/threads/new',
+    async ({ params, request }) => {
+      const { body } = await request.json();
+      const at = new Date().toISOString();
+      const thread = chatWith(String(params.agentId), {
+        id: nextId('chat'),
+        title: body,
+        scope: 'thread',
+        createdAt: at,
+      });
+      thread.chat.messages.push(messageBy(SAM, 0, body, at));
+      answered(thread, at, body);
+      chatsOf(String(params.teamId)).push(thread);
 
       return json(thread.chat, 201);
     },

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, waitFor, within } from 'storybook/test';
 
 import {
   agentPages,
@@ -21,9 +21,13 @@ const WHERE = {
   'juno/chats/new': 'New private chat',
   'juno/chats/gone': 'Deleted private chat',
   'juno?thread=chat_juno_thread': 'Thread',
+  'juno?thread=new': 'New thread',
+  'juno/threads/chat_juno_thread': 'Thread on its own page',
+  'juno/threads/new': 'New thread on its own page',
   'juno/chats/chat_juno_thread': 'Thread, by its old address',
   'juno?thread=chat_juno_question': 'Thread of a question',
   'juno/chats/chat_juno_question': 'Thread of a question, by its old address',
+  'juno/threads/chat_juno_question': 'Thread of a question, on its own page',
   'juno?notebook': 'Notebook',
   'juno?goal=goal_rate_limits': 'Goal',
   gone: 'Deleted agent',
@@ -257,6 +261,19 @@ export const ThreadOfAQuestionByItsOwnAddress: Story = {
   },
 };
 
+// The list leaves it out, so its title comes from the thread.
+export const ThreadOfAQuestionOnItsOwnPage: Story = {
+  args: { where: 'juno/threads/chat_juno_question' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^I passed this on to your team/),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(tabs().getByRole('button', { name: QUESTION })).toBeVisible(),
+    );
+  },
+};
+
 export const WritingInTheThreadOfAQuestion: Story = {
   args: { where: 'juno?thread=chat_juno_question' },
   play: async ({ canvas, userEvent }) => {
@@ -320,6 +337,175 @@ export const StartingAThread: Story = {
         within(thread).getAllByText('Take the login test first').at(-1),
       ).toBeVisible(),
     );
+  },
+};
+
+export const NewThread: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'New thread' }),
+    );
+    const panel = await canvas.findByRole('complementary', {
+      name: 'New thread',
+    });
+    const message = within(panel).getByRole('textbox', {
+      name: 'First message',
+    });
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.type(message, 'Why are deploys slow?');
+    await userEvent.keyboard('{Enter}');
+    const thread = await canvas.findByRole('complementary', { name: 'Thread' });
+    await waitFor(() =>
+      expect(
+        within(thread).getByRole('heading', { name: 'Why are deploys slow?' }),
+      ).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(
+        within(thread).getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toHaveFocus(),
+    );
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Back to Juno' }),
+    );
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('link', { name: /^Why are deploys slow/ }),
+      ).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(canvas.getByRole('link', { name: 'New thread' })).toHaveFocus(),
+    );
+  },
+};
+
+export const WritingANewThread: Story = {
+  args: { where: 'juno?thread=new' },
+};
+
+const tabs = () => within(screen.getByRole('navigation', { name: 'Tabs' }));
+
+export const ThreadPage: Story = {
+  args: { where: 'juno/threads/chat_juno_thread' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('textbox', { name: 'Reply in the thread' }),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Thread' }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole('textbox', { name: 'Message Juno…' }),
+    ).toBeNull();
+  },
+};
+
+export const NewThreadPage: Story = {
+  args: { where: 'juno/threads/new' },
+  play: async ({ canvas, userEvent }) => {
+    const message = await canvas.findByRole('textbox', {
+      name: 'First message',
+    });
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.type(message, 'Why are deploys slow?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('textbox', { name: 'Reply in the thread' }),
+      ).toHaveFocus(),
+    );
+    await waitFor(() =>
+      expect(
+        tabs().getByRole('button', { name: 'Why are deploys slow?' }),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const ThreadInANewTab: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await fireEvent.contextMenu(
+      await canvas.findByRole('link', { name: /^Release 2\.0/ }),
+      { clientX: 40, clientY: 60 },
+    );
+    (await screen.findByRole('menuitem', { name: 'Open in' })).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'New tab' })).toHaveFocus(),
+    );
+    await userEvent.keyboard('{Enter}');
+    await expect(
+      await tabs().findByRole('button', { name: 'Release 2.0' }),
+    ).toBeVisible();
+    await expect(tabs().getByRole('button', { name: 'Juno' })).toBeVisible();
+  },
+};
+
+export const ThreadDraggedToTheTabs: Story = {
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole('link', { name: /^Release 2\.0/ });
+    const strip = canvas
+      .getByRole('navigation', { name: 'Tabs' })
+      .getBoundingClientRect();
+    const from = link.getBoundingClientRect();
+    const start = { clientX: from.x + 20, clientY: from.y + 5 };
+    const end = { clientX: strip.x + 300, clientY: strip.y + 10 };
+
+    await fireEvent.pointerDown(link, { ...start, isPrimary: true, button: 0 });
+    await fireEvent.pointerMove(document, {
+      ...start,
+      clientY: start.clientY - 20,
+    });
+    await waitFor(async () => {
+      await fireEvent.pointerMove(document, end);
+      await expect(
+        document.querySelector('[data-slot="arriving-tab"]'),
+      ).not.toBeNull();
+    });
+    await fireEvent.pointerUp(document, end);
+    await expect(
+      await tabs().findByRole('button', { name: 'Release 2.0' }),
+    ).toBeVisible();
+  },
+};
+
+export const ThreadDroppedWhereItWas: Story = {
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole('link', { name: /^Release 2\.0/ });
+    const from = link.getBoundingClientRect();
+    const at = { clientX: from.x + 20, clientY: from.y + 5 };
+
+    await fireEvent.pointerDown(link, { ...at, isPrimary: true, button: 0 });
+    await fireEvent.pointerMove(document, { ...at, clientY: at.clientY + 30 });
+    await fireEvent.pointerMove(document, at);
+    await fireEvent.pointerUp(document, at);
+    await expect(
+      tabs().queryByRole('button', { name: 'Release 2.0' }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Thread' }),
+    ).toBeNull();
+  },
+};
+
+export const OlderThreads: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Older threads' }),
+    );
+    await expect(
+      await canvas.findByRole('link', { name: /^Who reviews on Fridays/ }),
+    ).toBeVisible();
+  },
+};
+
+export const NoThreads: Story = {
+  args: { where: 'milo' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No threads yet')).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'New thread' }),
+    ).toBeVisible();
   },
 };
 
@@ -614,6 +800,33 @@ export const ThreadAndBack: Story = {
     await expect(details.clientWidth).toBe(width);
     await userEvent.click(back);
     await waitFor(() => expect(link).toHaveFocus());
+  },
+};
+
+// The new thread that was open before has nothing to do with it.
+export const ThreadOpenedInPlaceOfANewOne: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'New thread' }),
+    );
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('textbox', { name: 'First message' }),
+      ).toHaveFocus(),
+    );
+    const replies = await canvas.findByRole('link', {
+      name: /^Open thread: Which flaky test is next/,
+    });
+    await userEvent.click(replies);
+    await canvas.findByRole('textbox', { name: 'Reply in the thread' });
+    // The new one leaves the panel a moment later.
+    await waitFor(() =>
+      expect(
+        canvas.getAllByRole('button', { name: 'Back to Juno' }),
+      ).toHaveLength(1),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to Juno' }));
+    await waitFor(() => expect(replies).toHaveFocus());
   },
 };
 
