@@ -61,6 +61,8 @@ const proposal = (
     harness: 'claude-code',
     steps: [],
     notes: [],
+    restsOn: 'run',
+    alike: [],
     ...rest,
   };
 };

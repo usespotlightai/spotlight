@@ -2,16 +2,15 @@ import type {
   RememberedTask,
   WorkPort,
 } from '@memory/application/ports/work.port';
+import { onceMore } from '@memory/application/services/once-more';
 import type { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
-import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
-import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
 import { UnknownRunError } from '@memory/domain/exceptions/unknown-run.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import {
-  type RememberedAt,
+  type RememberedInRun,
   Remembering,
 } from '@memory/domain/services/remembering';
 import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
@@ -27,7 +26,7 @@ export interface ProposingRun {
   readonly remembering: Remembering;
   readonly teamId: TeamId;
   readonly id: MemoryProposalId;
-  readonly at: RememberedAt;
+  readonly at: RememberedInRun;
   readonly now: Date;
 }
 
@@ -36,7 +35,7 @@ interface Proposing {
   readonly runId: RunId;
   readonly teamId: TeamId;
   readonly task: RememberedTask;
-  readonly at: Omit<RememberedAt, 'cited'>;
+  readonly at: Omit<RememberedInRun, 'cited'>;
   readonly id: MemoryProposalId;
 }
 
@@ -85,17 +84,7 @@ export class RunProposing {
       at: { runContext, steps },
       id: MemoryProposalId.of(this.ids.generate()),
     };
-    const proposed = await this.proposedOnce(proposing, build).catch(
-      (error: unknown) => {
-        if (
-          error instanceof MemoryProposalSetVersionConflictError ||
-          error instanceof MemoryProposalSetAlreadyOpenError
-        ) {
-          return this.proposedOnce(proposing, build);
-        }
-        throw error;
-      },
-    );
+    const proposed = await onceMore(() => this.proposedOnce(proposing, build));
 
     return proposed.id.value;
   }

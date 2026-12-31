@@ -15,6 +15,7 @@ import {
   SETUP_ITEM_ID,
   TASK_PROPOSALS_REQUEST_ID,
 } from '@/mocks/world/inbox';
+import { LEARNING_RUN_ID } from '@/mocks/world/inbox-memories';
 import { inboxStore } from '@/mocks/world/inbox-store';
 import { offerSandboxes, settingsWorld } from '@/mocks/world/settings';
 import { NO_FLEET } from '@/mocks/world/settings-runners';
@@ -322,6 +323,26 @@ export const RepeatedFailure: Story = {
 export const Answered = opens('task_retries:0', 'Remember this?');
 
 export const ProposedMemories = opens(MEMORIES_REQUEST_ID, 'Remember this?');
+
+export const MemoryFromAnAnswer: Story = {
+  args: { opened: MEMORIES_REQUEST_ID },
+  beforeEach: () => {
+    for (const entry of inboxStore().entries) {
+      if (entry.kind === 'task' && entry.id === MEMORIES_REQUEST_ID) {
+        entry.inboxRequest = { form: 'memories', about: LEARNING_RUN_ID };
+      }
+    }
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Remember this?' }),
+    ).toBeVisible();
+    await expect(canvas.getByText('Maya Chen wrote:')).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Remember memory 1' }),
+    ).toBeEnabled();
+  },
+};
 
 export const MemoriesDecided: Story = {
   args: { opened: DECIDED_MEMORIES_REQUEST_ID },

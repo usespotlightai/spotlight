@@ -15,6 +15,8 @@ import {
 
 const RUN_ID = 'run_retries_2';
 const DISK_RUN_ID = 'run_disk_1';
+// Of an agent's chat, so the task has no such run.
+export const LEARNING_RUN_ID = 'run_agent_learning';
 
 const HANDBOOK = 'acme/handbook';
 
@@ -74,6 +76,8 @@ const proposed = (
     harness: 'claude-code',
     steps: [],
     notes: [],
+    restsOn: 'run',
+    alike: [],
     ...rest,
   };
 };
@@ -82,6 +86,29 @@ export const seedMemoryReviews = (): Record<
   string,
   MemoryReviewResponseDto
 > => ({
+  [LEARNING_RUN_ID]: {
+    taskId: 'task_retries',
+    runId: LEARNING_RUN_ID,
+    mayDecide: true,
+    failures: [],
+    memories: [
+      proposed({
+        id: 'memory_partner_limits',
+        key: 'delivery/partner-rate-limits',
+        scope: 'line',
+        body: 'Partners raise a rate limit only after a request by email, which takes two working days.',
+        restsOn: 'answer',
+        notes: [
+          {
+            position: 2,
+            by: 'person',
+            author: MAYA,
+            text: 'Write to them first. Partners raise a limit only by email, and it takes two working days.',
+          },
+        ],
+      }),
+    ],
+  },
   [RUN_ID]: {
     taskId: 'task_retries',
     runId: RUN_ID,

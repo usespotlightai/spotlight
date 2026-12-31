@@ -482,7 +482,11 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
       draft.files.map(async (each) => ({
         proposal: each.proposal,
         path: each.path,
-        run: await this.runPage(set, each.proposal.scope.teamId, each.proposal),
+        source: await this.sourceOf(
+          set,
+          each.proposal.scope.teamId,
+          each.proposal,
+        ),
       })),
     );
     const outcome = await this.pullRequests.draft({
@@ -562,15 +566,14 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     }
   }
 
-  private runPage(
+  // A person's answer is read on its task. The run that proposed it can be in a chat.
+  private sourceOf(
     set: MemoryProposalSet,
     teamId: TeamId,
     proposal: RepositoryDraft['files'][number]['proposal'],
   ): Promise<string | null> {
-    return this.links.runPage(
-      set.workspaceId,
-      teamId,
-      proposal.provenance.runId,
-    );
+    return proposal.provenance.onlyNotes
+      ? this.links.taskPage(set.workspaceId, teamId, set.taskId)
+      : this.links.runPage(set.workspaceId, teamId, proposal.provenance.runId);
   }
 }

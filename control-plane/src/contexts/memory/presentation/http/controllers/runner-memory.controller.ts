@@ -1,4 +1,8 @@
 import { ForgetCommand } from '@memory/application/commands/forget.command';
+import {
+  LearnCommand,
+  type MemoryLesson,
+} from '@memory/application/commands/learn.command';
 import { RecordDeliveryCommand } from '@memory/application/commands/record-delivery.command';
 import { RecordRecallCommand } from '@memory/application/commands/record-recall.command';
 import { RememberCommand } from '@memory/application/commands/remember.command';
@@ -43,6 +47,11 @@ import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
 
 const text = (value: unknown): string =>
   typeof value === 'string' ? value : '';
+
+const texts = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((each): each is string => typeof each === 'string')
+    : [];
 
 const optional = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null;
@@ -164,7 +173,7 @@ export class RunnerMemoryController {
   @ApiOperation({
     operationId: 'remember',
     summary:
-      'Propose a memory from inside the run that cites the step that proposed it',
+      'Propose a memory from inside the run that cites the step that proposed it, or a person’s answer on a task',
     description:
       'Spotlight writes it into the folder of the team’s memory set in a pull request, and the inbox shows it beside the task.',
   })
@@ -172,11 +181,11 @@ export class RunnerMemoryController {
   @ApiCreatedResponse({ type: ProposedMemoryResponseDto })
   @ApiConflictResponse({
     description:
-      'The run is isolated from the team or set at a past time, and remembers nothing for the team',
+      'The run is isolated from the team or set at a past time, and remembers nothing for the team. With an answer: a memory was already proposed from it, or the team remembers something alike that the request does not name',
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'An unknown scope, a path outside the run’s repositories, or a chat run',
+      'An unknown scope, a path outside the run’s repositories, a chat run without an answer, or an answer that teaches the agent nothing',
   })
   @ApiBody({ type: RememberRequestDto })
   async remember(
@@ -184,17 +193,23 @@ export class RunnerMemoryController {
     @Body() body: RememberRequestDto | undefined,
     @CurrentMachine() runnerId: string,
   ): Promise<ProposedMemoryResponseDto> {
-    const memoryId = await this.commandBus.execute<RememberCommand, string>(
-      new RememberCommand(runId, runnerId, {
-        body: text(body?.body),
-        scope: optional(body?.scope),
-        paths: Array.isArray(body?.paths)
-          ? body.paths.filter(
-              (each): each is string => typeof each === 'string',
-            )
-          : [],
-      }),
-    );
+    const remembering = {
+      body: text(body?.body),
+      scope: optional(body?.scope),
+      paths: texts(body?.paths),
+    };
+    const answer = optional(body?.answer);
+    const memoryId =
+      answer === null
+        ? await this.commandBus.execute<RememberCommand, string>(
+            new RememberCommand(runId, runnerId, remembering),
+          )
+        : await this.learned(runId, runnerId, answer, {
+            kind: 'remember',
+            ...remembering,
+            replaces: optional(body?.replaces),
+            beside: texts(body?.beside),
+          });
 
     return this.proposed(runId, runnerId, memoryId);
   }
@@ -203,7 +218,7 @@ export class RunnerMemoryController {
   @ApiOperation({
     operationId: 'forget',
     summary:
-      'Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it',
+      'Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it or a person’s answer on a task',
     description:
       'Spotlight deletes its file from the folder of its memory set in a pull request, with the reason given.',
   })
@@ -215,7 +230,7 @@ export class RunnerMemoryController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run',
+      'Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, a chat run without an answer, or an answer that teaches the agent nothing',
   })
   @ApiBody({ type: ForgetRequestDto })
   async forget(
@@ -223,11 +238,32 @@ export class RunnerMemoryController {
     @Body() body: ForgetRequestDto | undefined,
     @CurrentMachine() runnerId: string,
   ): Promise<ProposedMemoryResponseDto> {
-    const memoryId = await this.commandBus.execute<ForgetCommand, string>(
-      new ForgetCommand(runId, runnerId, text(body?.key), text(body?.because)),
-    );
+    const key = text(body?.key);
+    const because = text(body?.because);
+    const answer = optional(body?.answer);
+    const memoryId =
+      answer === null
+        ? await this.commandBus.execute<ForgetCommand, string>(
+            new ForgetCommand(runId, runnerId, key, because),
+          )
+        : await this.learned(runId, runnerId, answer, {
+            kind: 'forget',
+            key,
+            because,
+          });
 
     return this.proposed(runId, runnerId, memoryId);
+  }
+
+  private learned(
+    runId: string,
+    runnerId: string,
+    answer: string,
+    lesson: MemoryLesson,
+  ): Promise<string> {
+    return this.commandBus.execute<LearnCommand, string>(
+      new LearnCommand(runId, runnerId, answer, lesson),
+    );
   }
 
   private async proposed(

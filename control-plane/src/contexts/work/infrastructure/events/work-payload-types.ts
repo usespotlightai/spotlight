@@ -213,6 +213,7 @@ import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
+import { TaskNoteReference } from '@work/domain/value-objects/task-note-reference.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
@@ -331,6 +332,7 @@ export const WORK_PAYLOAD_TYPES = [
   FirstTurn,
   SpeakingAgent,
   TaskRevision,
+  TaskNoteReference,
   TaskQuestion,
   TaskTitle,
   TeamMembers,

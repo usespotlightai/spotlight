@@ -11,10 +11,11 @@ import { t } from '@/lib/i18n';
 import {
   copyable,
   draftFailureText,
+  fromAnAnswer,
   type MemoryDraftFailure,
   type ProposedMemory,
   scopeOf,
-  type SourceRun,
+  type MemorySourcePage,
   writing,
 } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
@@ -22,13 +23,15 @@ import { nonEmpty } from '@/lib/non-empty';
 type ProposedMemoryFactsProps = {
   memory: ProposedMemory;
   failure: MemoryDraftFailure | null;
-  run: SourceRun;
+  source: MemorySourcePage;
   bodyId: string;
 };
 
 const messageOf = (memory: ProposedMemory) => {
   if (memory.forgets) {
-    return 'inbox.proposedMemoryFacts.forget';
+    return fromAnAnswer(memory)
+      ? 'inbox.proposedMemoryFacts.forgetFromAnswer'
+      : 'inbox.proposedMemoryFacts.forget';
   }
   if (!nonEmpty(memory.repository)) {
     return 'inbox.proposedMemoryFacts.remember';
@@ -54,6 +57,58 @@ function TargetFile({ memory }: { memory: ProposedMemory }) {
         parts={{ file: <span className="text-foreground" /> }}
       />
     </p>
+  );
+}
+
+function Answer({ memory }: { memory: ProposedMemory }) {
+  const [answer] = memory.notes;
+
+  if (!fromAnAnswer(memory) || !answer) {
+    return null;
+  }
+
+  const name = answer.author?.name;
+
+  return (
+    <figure className="flex flex-col gap-1">
+      <figcaption className="text-muted-foreground text-xs leading-5">
+        {nonEmpty(name)
+          ? t('inbox.proposedMemoryFacts.wrote', { name })
+          : t('inbox.proposedMemoryFacts.unknownWrote')}
+      </figcaption>
+      <ExpandableText what={t('shared.expandableText.answer')}>
+        <blockquote className="whitespace-pre-wrap break-words text-sm leading-6">
+          {answer.text}
+        </blockquote>
+      </ExpandableText>
+    </figure>
+  );
+}
+
+function AlikeMemories({ memory }: { memory: ProposedMemory }) {
+  if (memory.alike.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted-foreground text-xs leading-5">
+        {t('inbox.proposedMemoryFacts.alike')}
+      </p>
+      <ul className="flex flex-col gap-1.5">
+        {memory.alike.map((each) => (
+          <li
+            key={each.key}
+            className="flex flex-col items-start text-sm leading-6"
+          >
+            <span className="break-words">{each.body}</span>
+            <span className="text-muted-foreground text-xs leading-5 [overflow-wrap:anywhere]">
+              {each.key}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -108,7 +163,7 @@ function Acceptance({
 export function ProposedMemoryFacts({
   memory,
   failure,
-  run,
+  source,
   bodyId,
 }: ProposedMemoryFactsProps) {
   const docked = use(DockedContext) !== null;
@@ -142,8 +197,8 @@ export function ProposedMemoryFacts({
               </Mention>
             ),
             run: (
-              <Mention to={run.path} title={run.title}>
-                {run.title}
+              <Mention to={source.path} title={source.title}>
+                {source.title}
               </Mention>
             ),
           }}
@@ -161,6 +216,10 @@ export function ProposedMemoryFacts({
       {memory.forgets && (
         <Sentence className="leading-6">{memory.forgets.reason}</Sentence>
       )}
+
+      <Answer memory={memory} />
+
+      <AlikeMemories memory={memory} />
 
       <TargetFile memory={memory} />
 

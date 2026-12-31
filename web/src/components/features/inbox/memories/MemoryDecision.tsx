@@ -4,10 +4,12 @@ import { useRejectMemory } from '@/hooks/api/useRejectMemory';
 import {
   decisionBlockOf,
   draftFailureOf,
+  fromAnAnswer,
   type MemoryDraftFailure,
   type ProposedMemory,
 } from '@/lib/memory';
 import { runPath } from '@/lib/run';
+import { taskPath } from '@/lib/task';
 
 type MemoryDecisionProps = {
   slug: string;
@@ -40,7 +42,12 @@ export function MemoryDecision({
       memory={memory}
       failure={draftFailureOf(memory, failures)}
       position={position}
-      run={{ path: runPath(slug, teamId, runId), title: runTitle }}
+      source={{
+        path: fromAnAnswer(memory)
+          ? taskPath(slug, teamId, taskId)
+          : runPath(slug, teamId, runId),
+        title: runTitle,
+      }}
       pending={accept.isPending || reject.isPending}
       blocked={decisionBlockOf(mayDecide)}
       onAccept={() =>

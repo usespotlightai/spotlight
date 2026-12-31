@@ -56,6 +56,8 @@ const memory = (over: Partial<ProposedMemory>): ProposedMemory => ({
   harness: null,
   steps: [],
   notes: [],
+  restsOn: 'run',
+  alike: [],
   ...over,
 });
 

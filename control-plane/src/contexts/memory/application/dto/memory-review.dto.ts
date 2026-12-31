@@ -33,6 +33,17 @@ export interface MemoryProvenanceNoteDto {
   readonly text: string;
 }
 
+/** A run that worked on the task, or what a person answered the agent that looks after it. */
+export const MEMORY_SOURCE_NAMES = ['run', 'answer'] as const;
+
+export type MemorySourceName = (typeof MEMORY_SOURCE_NAMES)[number];
+
+/** A memory of the team about something alike. */
+export interface AlikeMemoryDto {
+  readonly key: string;
+  readonly body: string;
+}
+
 export interface ForgettingDto {
   readonly key: string;
   readonly reason: string;
@@ -77,6 +88,8 @@ export interface ProposedMemoryDto {
   readonly harness: string | null;
   readonly steps: readonly MemoryProvenanceStepDto[];
   readonly notes: readonly MemoryProvenanceNoteDto[];
+  readonly restsOn: MemorySourceName;
+  readonly alike: readonly AlikeMemoryDto[];
 }
 
 export interface MemoryDraftFailureDto {

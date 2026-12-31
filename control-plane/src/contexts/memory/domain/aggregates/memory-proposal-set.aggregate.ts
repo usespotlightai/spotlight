@@ -5,6 +5,7 @@ import type {
 } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
+import { AnswerAlreadyTaughtError } from '@memory/domain/exceptions/answer-already-taught.error';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
@@ -23,6 +24,7 @@ import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo'
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -276,6 +278,52 @@ export class MemoryProposalSet
     );
 
     return remembered;
+  }
+
+  /**
+   * Takes in what a run learned from one answer of a person: a memory, one to forget, or both where the first replaces
+   * the second. An answer teaches once, so nobody has to decide on it again.
+   */
+  learn(lesson: readonly MemoryProposal[]): MemoryProposalSet {
+    const notes = [
+      ...new Set(lesson.flatMap((each) => each.provenance.notes)),
+    ];
+    const note = firstOf(notes);
+
+    if (
+      note === undefined ||
+      notes.length > 1 ||
+      lesson.some((each) => !each.provenance.onlyNotes)
+    ) {
+      throw InvalidMemoryError.ofSet('learns from one answer at a time');
+    }
+
+    const earlier = this.taughtBy(note);
+
+    if (earlier.length === 0) {
+      return lesson.reduce<MemoryProposalSet>(
+        (set, each) => set.remember(each),
+        this,
+      );
+    }
+
+    if (
+      earlier.length === lesson.length &&
+      lesson.every((each) =>
+        earlier.some((one) => one.undecided && one.matches(each)),
+      )
+    ) {
+      return this;
+    }
+
+    throw new AnswerAlreadyTaughtError();
+  }
+
+  /** What was proposed from that note of the task, also what a person decided on since. */
+  taughtBy(note: number): readonly MemoryProposal[] {
+    return this.proposals.filter((each) =>
+      each.provenance.notes.includes(note),
+    );
   }
 
   findProposal(proposal: MemoryProposal): MemoryProposal | null {

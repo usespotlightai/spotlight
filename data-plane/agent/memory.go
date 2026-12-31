@@ -75,6 +75,10 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 	scope := flags.String("scope", "", "where it applies: team, line or station")
 	var about paths
 	flags.Var(&about, "path", "a file or folder it is about")
+	answer := flags.String("answer", "", "the person's answer that it rests on")
+	replaces := flags.String("replaces", "", "the memory that it takes the place of")
+	var beside repeated
+	flags.Var(&beside, "beside", "a memory about something alike that stays true")
 
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%v\n%s", err, rememberHelp.Synopsis())
@@ -86,6 +90,16 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 	where := strings.TrimSpace(*scope)
 	if where != "" && !slices.Contains(scopes, where) {
 		return fmt.Errorf("--scope is team, line or station, not %q\n%s", where, rememberHelp.Synopsis())
+	}
+
+	from := strings.TrimSpace(*answer)
+	if from == "" && (*replaces != "" || len(beside) > 0) {
+		return fmt.Errorf("--replaces and --beside need --answer\n%s", rememberHelp.Synopsis())
+	}
+	for _, key := range append(slices.Clone(beside), *replaces) {
+		if key != "" && !protocol.IsMemoryKey(key) {
+			return fmt.Errorf("name a memory by its key, like delivery/upload-retries, not %q\n%s", key, rememberHelp.Synopsis())
+		}
 	}
 
 	memory, err := prose(*body, in)
@@ -107,10 +121,13 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 
 	cwd, _ := os.Getwd()
 	answered, err := memoryCall(protocol.AgentAPIRememberPath, protocol.RememberRequest{
-		Body:  memory,
-		Scope: where,
-		Paths: absolute,
-		Cwd:   cwd,
+		Body:     memory,
+		Scope:    where,
+		Paths:    absolute,
+		Cwd:      cwd,
+		Answer:   from,
+		Replaces: *replaces,
+		Beside:   beside,
 	}, "remember")
 	if err != nil {
 		return err
@@ -121,6 +138,9 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("Spotlight answered with %q", answered)
 	}
 
+	if *replaces != "" {
+		fmt.Fprintf(out, "Proposed to forget %s, which the new memory replaces.\n", *replaces)
+	}
 	fmt.Fprintf(out, "Proposed %s for the %s: %s\n", proposed.Draft.Key, appliesTo(proposed.Scope, proposed.Repository, proposed.Paths), flat(proposed.Body))
 	if into := pullRequestRepository(proposed.Draft); into != "" {
 		fmt.Fprintf(out, "It waits in the inbox. A person chooses Remember or Dismiss before it goes into a pull request in %s. Later runs get the memory when a person merges it.\n", into)
@@ -136,6 +156,7 @@ func forget(args []string, in io.Reader, out io.Writer) error {
 	flags.SetOutput(io.Discard)
 
 	because := flags.String("because", "", "why the memory is wrong")
+	answer := flags.String("answer", "", "the person's answer that it rests on")
 
 	key, rest := "", args
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
@@ -162,7 +183,7 @@ func forget(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("--because is required\n%s", forgetHelp.Synopsis())
 	}
 
-	answered, err := memoryCall(protocol.AgentAPIForgetPath, protocol.ForgetRequest{Key: key, Because: reason}, "forget")
+	answered, err := memoryCall(protocol.AgentAPIForgetPath, protocol.ForgetRequest{Key: key, Because: reason, Answer: strings.TrimSpace(*answer)}, "forget")
 	if err != nil {
 		return err
 	}

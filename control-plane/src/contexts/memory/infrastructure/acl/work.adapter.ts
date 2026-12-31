@@ -5,6 +5,7 @@ import type {
   RememberedRun,
   RememberedTask,
   TaskNote,
+  TaughtAnswer,
   WorkPort,
 } from '@memory/application/ports/work.port';
 import { MEMORY_FOLDER } from '@memory/domain/services/memory-folder';
@@ -16,8 +17,24 @@ import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo'
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import type { WorkRunLookupPort } from '@work/application/ports/work-run-lookup.port';
+import type {
+  TaskLesson,
+  TaskLessonsPort,
+} from '@work/application/ports/task-lessons.port';
+import type {
+  RunLocation,
+  WorkRunLookupPort,
+} from '@work/application/ports/work-run-lookup.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
+
+const contextAt = (at: RunLocation): NamedStationContext => ({
+  teamId: at.teamId,
+  lineId: LineId.of(at.lineId),
+  lineName: at.lineName,
+  stationId: StationId.of(at.stationId),
+  stationName: at.stationName,
+  repositories: at.repositories,
+});
 
 const MEMORY_FILES = { folder: MEMORY_FOLDER, extension: '.md' };
 
@@ -25,6 +42,7 @@ export class Work implements WorkPort {
   constructor(
     private readonly work: WorkRunLookupPort,
     private readonly tasks: WorkTaskLookupPort,
+    private readonly lessons: TaskLessonsPort,
   ) {}
 
   async run(runId: RunId): Promise<RememberedRun | null> {
@@ -88,16 +106,7 @@ export class Work implements WorkPort {
   async stationContextOf(runId: RunId): Promise<NamedStationContext | null> {
     const runContext = await this.work.locationOf(runId);
 
-    return (
-      runContext && {
-        teamId: runContext.teamId,
-        lineId: LineId.of(runContext.lineId),
-        lineName: runContext.lineName,
-        stationId: StationId.of(runContext.stationId),
-        stationName: runContext.stationName,
-        repositories: runContext.repositories,
-      }
-    );
+    return runContext && contextAt(runContext);
   }
 
   async task(taskId: TaskId): Promise<RememberedTask | null> {
@@ -136,6 +145,25 @@ export class Work implements WorkPort {
         text: each.text,
       })) ?? null
     );
+  }
+
+  async taughtTo(
+    runId: RunId,
+    answer: string,
+  ): Promise<
+    TaughtAnswer | Extract<TaskLesson, { readonly kind: 'refused' }> | null
+  > {
+    const lesson = await this.lessons.taughtTo(runId, answer);
+
+    return lesson?.kind === 'taught'
+      ? {
+          kind: 'taught',
+          taskId: lesson.taskId,
+          workspaceId: lesson.workspaceId,
+          note: lesson.note,
+          runContext: contextAt(lesson.at),
+        }
+      : lesson;
   }
 
   async harnessOf(runId: RunId): Promise<string | null> {

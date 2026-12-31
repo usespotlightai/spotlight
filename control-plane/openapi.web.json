@@ -23232,6 +23232,23 @@
           "text"
         ]
       },
+      "AlikeMemoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "delivery/upload-retries"
+          },
+          "body": {
+            "type": "string",
+            "example": "Uploads retry in the request, not from a queue."
+          }
+        },
+        "required": [
+          "key",
+          "body"
+        ]
+      },
       "ProposedMemoryResponseDto": {
         "type": "object",
         "properties": {
@@ -23356,6 +23373,21 @@
             "items": {
               "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
             }
+          },
+          "restsOn": {
+            "type": "string",
+            "enum": [
+              "run",
+              "answer"
+            ],
+            "description": "What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note"
+          },
+          "alike": {
+            "description": "What the team already remembers about something alike, for a proposal from a person’s answer that waits for a decision",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlikeMemoryResponseDto"
+            }
           }
         },
         "required": [
@@ -23374,7 +23406,9 @@
           "ending",
           "harness",
           "steps",
-          "notes"
+          "notes",
+          "restsOn",
+          "alike"
         ]
       },
       "MemoryDraftFailureResponseDto": {

@@ -15,6 +15,12 @@ type RememberRequest struct {
 	Scope string   `json:"scope,omitempty"`
 	Paths []string `json:"paths,omitempty"`
 	Cwd   string   `json:"cwd,omitempty"`
+	// The person's answer on a task that the memory rests on.
+	Answer string `json:"answer,omitempty"`
+	// The memory that it takes the place of.
+	Replaces string `json:"replaces,omitempty"`
+	// Memories about something alike that stay true.
+	Beside []string `json:"beside,omitempty"`
 }
 
 type Memory struct {
@@ -83,6 +89,7 @@ type MemoryFile struct {
 type ForgetRequest struct {
 	Key     string `json:"key"`
 	Because string `json:"because"`
+	Answer  string `json:"answer,omitempty"`
 }
 
 type TouchedRequest struct {

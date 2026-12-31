@@ -74,6 +74,7 @@ const endingsOf = async (
               .map((key) => partial<StandingMemory>({ key }))
           : [],
     }),
+    { standingLike: async () => [] },
   );
   const set = MemoryProposalSet.rehydrate({
     id: MemoryProposalSetId.of('proposals_1'),

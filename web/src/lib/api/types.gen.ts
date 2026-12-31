@@ -8007,6 +8007,11 @@ export type MemoryProvenanceNoteResponseDto = {
   text: string;
 };
 
+export type AlikeMemoryResponseDto = {
+  key: string;
+  body: string;
+};
+
 export type ProposedMemoryResponseDto = {
   id: string;
   body: string;
@@ -8042,6 +8047,14 @@ export type ProposedMemoryResponseDto = {
   harness: string | null;
   steps: Array<MemoryProvenanceStepResponseDto>;
   notes: Array<MemoryProvenanceNoteResponseDto>;
+  /**
+   * What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note
+   */
+  restsOn: 'run' | 'answer';
+  /**
+   * What the team already remembers about something alike, for a proposal from a person’s answer that waits for a decision
+   */
+  alike: Array<AlikeMemoryResponseDto>;
 };
 
 export type MemoryDraftFailureResponseDto = {
@@ -8273,6 +8286,18 @@ export type RememberRequestDto = {
    * Paths it is about, relative to the run’s working copy, each starting with the checkout folder
    */
   paths?: Array<string>;
+  /**
+   * The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent
+   */
+  answer?: string | null;
+  /**
+   * With an answer: the memory that this one takes the place of, by its key. Spotlight proposes to forget that one
+   */
+  replaces?: string | null;
+  /**
+   * With an answer: memories about something alike that stay true beside this one, by their keys
+   */
+  beside?: Array<string>;
 };
 
 export type ForgetRequestDto = {
@@ -8284,6 +8309,10 @@ export type ForgetRequestDto = {
    * Why the memory is wrong, for the person who reviews it
    */
   because: string;
+  /**
+   * The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent
+   */
+  answer?: string | null;
 };
 
 export type MemoryFileRepositoryResponseDto = {
@@ -27357,11 +27386,11 @@ export type RememberErrors = {
    */
   404: unknown;
   /**
-   * The run is isolated from the team or set at a past time, and remembers nothing for the team
+   * The run is isolated from the team or set at a past time, and remembers nothing for the team. With an answer: a memory was already proposed from it, or the team remembers something alike that the request does not name
    */
   409: unknown;
   /**
-   * An unknown scope, a path outside the run’s repositories, or a chat run
+   * An unknown scope, a path outside the run’s repositories, a chat run without an answer, or an answer that teaches the agent nothing
    */
   422: unknown;
 };
@@ -27395,7 +27424,7 @@ export type ForgetErrors = {
    */
   409: unknown;
   /**
-   * Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run
+   * Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, a chat run without an answer, or an answer that teaches the agent nothing
    */
   422: unknown;
 };

@@ -32,6 +32,8 @@ const KEPT: ProposedMemory = {
   harness: null,
   steps: [],
   notes: [],
+  restsOn: 'run',
+  alike: [],
 };
 
 const meta = {

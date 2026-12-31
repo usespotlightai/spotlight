@@ -1,7 +1,9 @@
 import {
   MEMORY_PULL_REQUEST_STATE_NAMES,
   MEMORY_ENDING_NAMES,
+  MEMORY_SOURCE_NAMES,
   MEMORY_STATE_NAMES,
+  type AlikeMemoryDto,
   type ForgettingDto,
   type MemoryDraftDto,
   type MemoryDraftFailureDto,
@@ -57,6 +59,19 @@ export class MemoryPersonResponseDto {
     this.id = person.id;
     this.name = person.name;
     this.image = person.image;
+  }
+}
+
+export class AlikeMemoryResponseDto {
+  @ApiProperty({ example: 'delivery/upload-retries' })
+  readonly key: string;
+
+  @ApiProperty({ example: 'Uploads retry in the request, not from a queue.' })
+  readonly body: string;
+
+  constructor(memory: AlikeMemoryDto) {
+    this.key = memory.key;
+    this.body = memory.body;
   }
 }
 
@@ -268,6 +283,21 @@ export class ProposedMemoryResponseDto {
   @ApiProperty({ type: MemoryProvenanceNoteResponseDto, isArray: true })
   readonly notes: MemoryProvenanceNoteResponseDto[];
 
+  @ApiProperty({
+    enum: MEMORY_SOURCE_NAMES,
+    description:
+      'What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note',
+  })
+  readonly restsOn: ProposedMemoryDto['restsOn'];
+
+  @ApiProperty({
+    type: AlikeMemoryResponseDto,
+    isArray: true,
+    description:
+      'What the team already remembers about something alike, for a proposal from a person’s answer that waits for a decision',
+  })
+  readonly alike: AlikeMemoryResponseDto[];
+
   constructor(memory: ProposedMemoryDto) {
     this.id = memory.id;
     this.body = memory.body;
@@ -297,6 +327,8 @@ export class ProposedMemoryResponseDto {
     this.notes = memory.notes.map(
       (each) => new MemoryProvenanceNoteResponseDto(each),
     );
+    this.restsOn = memory.restsOn;
+    this.alike = memory.alike.map((each) => new AlikeMemoryResponseDto(each));
   }
 }
 

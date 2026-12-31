@@ -344,7 +344,7 @@ export const ChatBriefing = {
         folder: input.memoryFolder,
         briefed: input.memories.length > 0,
       }),
-      SpotlightCli.inChat,
+      input.agent ? SpotlightCli.inAgentsChat : SpotlightCli.inChat,
       ConfiguringSpotlight.section,
       proposing,
       changing,

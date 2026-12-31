@@ -13,6 +13,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
+import { Learned } from '@work/application/rendering/learned';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
@@ -38,6 +39,7 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { type AgentTurn, AgentTurns } from '@work/domain/services/agent-turns';
+import { Lessons } from '@work/domain/services/lessons';
 import {
   type PlannedIn,
   QuestionPlaces,
@@ -48,6 +50,7 @@ import { FIRST_RESPONSE_MINUTES } from '@work/domain/value-objects/first-respond
 import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskNoteReference } from '@work/domain/value-objects/task-note-reference.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -312,6 +315,15 @@ export class TaskQuestions {
     }
 
     const writer = await this.writerOf(note);
+    const told = ChatMessageBody.of(
+      `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value})${event.what === 'stopped' ? `. ${ONLY_PEOPLE}` : ':'}\n\n${note.body.value}`,
+    );
+    const lesson = Lessons.teaches(task.notes, note.position, event.agent)
+      ? Learned.fromAPerson(
+          TaskNoteReference.of(task.id, note.position).value,
+          writer,
+        )
+      : null;
 
     await this.transaction.inTransaction(async () => {
       const chat =
@@ -321,9 +333,9 @@ export class TaskQuestions {
       if (chat) {
         await this.chats.save(
           chat.noted(
-            ChatMessageBody.of(
-              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value})${event.what === 'stopped' ? `. ${ONLY_PEOPLE}` : ':'}\n\n${note.body.value}`,
-            ),
+            lesson !== null && lesson.length <= told.room
+              ? told.withNotice(lesson)
+              : told,
             event.at,
           ),
         );
