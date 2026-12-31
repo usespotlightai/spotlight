@@ -19,6 +19,7 @@ import {
   TaskNote,
   type TaskNoteForm,
   type TaskNoteKind,
+  canBeWrittenByAnybody,
 } from '@work/domain/entities/task-note.entity';
 import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
@@ -283,12 +284,9 @@ export interface NewNote {
   // Why Spotlight asks it itself.
   readonly raisedFor?: SpotlightQuestion | null;
   readonly tagged?: readonly SpeakingAgent[];
-  // Whether anybody can have written it. Where it is not said, the world speaks from outside, and nobody else does.
+  // Whether anybody can have written it.
   readonly fromOutside?: boolean;
 }
-
-const isFromOutside = ({ fromOutside, voice }: NewNote): boolean =>
-  fromOutside ?? voice.isWorld;
 
 export interface HandMove {
   readonly mover: UserId;
@@ -373,9 +371,14 @@ export class Task extends EventRecorder {
     readonly firstResponder: FirstResponder | null = null,
     // The goal that its agent started it for.
     readonly goal: GoalId | null = null,
-    // Text from outside led its follower to propose it. So the follower may only read, propose and answer for it, until a
-    // person hands the task to an agent.
+    // Text from outside led to the task. So the follower may only read, propose and answer for it, until a person hands the
+    // task to an agent.
     readonly followerOnlyAnswers: boolean = false,
+    // Its agent is the default agent of the line, and nobody chose that agent for this task.
+    readonly isFollowedForLine = false,
+    // Something outside opened it, or text from outside led to its proposal or to the chat that opened it. This never changes,
+    // whoever follows the task. Null where nobody recorded it.
+    readonly isLedFromOutside: boolean | null = false,
   ) {
     super();
   }
@@ -392,11 +395,9 @@ export class Task extends EventRecorder {
     filedByMaintenance?: boolean;
     startedByAgent?: AgentStart | null;
     // The agent that proposed it, where a person accepted that. It answers for the task, which stays that person's.
-    proposedBy?: {
-      readonly agent: SpeakingAgent;
-      // Text from outside led it to propose the task.
-      readonly fromOutside: boolean;
-    } | null;
+    proposedBy?: SpeakingAgent | null;
+    // Whether text from outside led to it. A proposal that does not say so counts as led by such text.
+    ledFromOutside?: boolean;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -430,6 +431,10 @@ export class Task extends EventRecorder {
     const createdBy = input.createdBy ?? null;
     const receivedFrom = input.receivedFrom ?? null;
     const startedByAgent = input.startedByAgent ?? null;
+    const proposedIn = input.proposedIn ?? null;
+    const isLedFromOutside =
+      receivedFrom !== null ||
+      (input.ledFromOutside ?? (proposedIn ? null : false));
 
     const task = new Task(
       id,
@@ -458,7 +463,7 @@ export class Task extends EventRecorder {
       null,
       createdBy ?? startedByAgent?.askedBy ?? null,
       input.attachments ?? [],
-      input.proposedIn ?? null,
+      proposedIn,
       DraftGeneration.first(),
       TaskRevision.first(),
       0,
@@ -473,10 +478,14 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
-      startedByAgent?.agent ?? input.proposedBy?.agent ?? null,
+      startedByAgent?.agent ?? input.proposedBy ?? null,
       null,
       startedByAgent?.goal ?? null,
-      !startedByAgent && (input.proposedBy?.fromOutside ?? false),
+      !startedByAgent &&
+        (input.proposedBy ?? null) !== null &&
+        isLedFromOutside !== false,
+      false,
+      isLedFromOutside,
     );
 
     task.record(
@@ -489,7 +498,7 @@ export class Task extends EventRecorder {
         createdBy,
         input.now,
         receivedFrom !== null,
-        input.proposedIn ?? null,
+        proposedIn,
       ),
     );
 
@@ -508,6 +517,7 @@ export class Task extends EventRecorder {
     by: UserId;
     members: TeamMembers;
     chat: ChatId;
+    ledFromOutside: boolean;
     hold: HoldId;
     now: Date;
     newId: () => string;
@@ -525,6 +535,7 @@ export class Task extends EventRecorder {
       description: input.description,
       rank: input.rank,
       createdBy: input.by,
+      ledFromOutside: input.ledFromOutside,
       branch: input.branch,
       base: input.base
         ? RequestedBase.of(input.base, [input.defaultBranch])
@@ -611,6 +622,9 @@ export class Task extends EventRecorder {
     firstResponder?: FirstResponder | null;
     goal?: GoalId | null;
     followerOnlyAnswers?: boolean;
+    isFollowedForLine?: boolean;
+    // Null where nobody recorded it.
+    isLedFromOutside: boolean | null;
   }): Task {
     if (input.followerOnlyAnswers && !input.follower) {
       throw new InconsistentStateError(
@@ -797,7 +811,16 @@ export class Task extends EventRecorder {
       input.firstResponder ?? null,
       input.goal ?? null,
       input.followerOnlyAnswers ?? false,
+      input.isFollowedForLine ?? false,
+      input.isLedFromOutside,
     );
+
+    if (task.isFollowedForLine && !task.follower) {
+      throw new InconsistentStateError(
+        'task',
+        'is followed for its line, yet no agent follows it',
+      );
+    }
 
     if (task.firstResponder && !task.awaitingReview) {
       throw new InconsistentStateError(
@@ -992,7 +1015,7 @@ export class Task extends EventRecorder {
         hold.chat,
         newNote.body.value,
         false,
-        isFromOutside(newNote),
+        canBeWrittenByAnybody(newNote),
         newNote.at,
       ),
     );
@@ -2420,15 +2443,33 @@ export class Task extends EventRecorder {
   callsForALookBack(line: LineMap | null): boolean {
     return (
       this.finished &&
-      !this.endsQuietly &&
+      !this.isProposedFromOutside &&
       this.ownedPullRequests.some((each) => each.knownMerged) &&
       !(line && this.awaitsMoveOnMerge(line))
     );
   }
 
-  // Text from outside led to it, so its end wakes no agent: that run would not be kept to answering.
+  // Text from outside led its agent to propose it, and nobody handed it to an agent since.
+  private get isProposedFromOutside(): boolean {
+    return this.followerOnlyAnswers && !this.isFollowedForLine;
+  }
+
+  // Its end wakes no agent. The default agent of the line runs only for what a task asks. And where text from outside led to the
+  // task, that run would not be kept to answering.
   get endsQuietly(): boolean {
-    return this.followerOnlyAnswers;
+    return this.followerOnlyAnswers || this.isFollowedForLine;
+  }
+
+  // An agent that gets it counts what nobody recorded as text from outside.
+  private get canBeLedFromOutside(): boolean {
+    return this.isLedFromOutside !== false;
+  }
+
+  // Whether its run can have read text from outside: what led to the task, or what was noted on it since.
+  get tellsTextFromOutside(): boolean {
+    return (
+      this.canBeLedFromOutside || this.notes.some((note) => note.isFromOutside)
+    );
   }
 
   // Its ending said nothing of such a merge. A merge that completed it came before.
@@ -2930,7 +2971,9 @@ export class Task extends EventRecorder {
           reason: more.reason?.value ?? null,
           station: more.station ?? null,
           by: more.by ?? null,
-          fromOutside: this.followerOnlyAnswers,
+          fromOutside:
+            this.followerOnlyAnswers ||
+            (this.follower === null && this.isLedFromOutside === true),
         }),
         at,
       ),
@@ -3535,7 +3578,7 @@ export class Task extends EventRecorder {
           chat,
           newNote.body.value,
           true,
-          isFromOutside(newNote),
+          canBeWrittenByAnybody(newNote),
           newNote.at,
         ),
       );
@@ -4270,6 +4313,22 @@ export class Task extends EventRecorder {
       : this;
   }
 
+  // The default agent of its line looks after it, unless an agent does already.
+  followedForLine(agent: SpeakingAgent): Task {
+    return this.follower
+      ? this
+      : this.with({
+          follower: agent,
+          followerOnlyAnswers: this.canBeLedFromOutside,
+          isFollowedForLine: true,
+        });
+  }
+
+  // The agent that started or proposed it, or that somebody gave it to.
+  get ownAgent(): SpeakingAgent | null {
+    return this.isFollowedForLine ? null : this.follower;
+  }
+
   // A person asks an agent to take care of the questions of a task, also of the one it asks now.
   handedTo(agent: SpeakingAgent, at: Date): Task {
     const handed = this.followedBy(agent);
@@ -4281,7 +4340,20 @@ export class Task extends EventRecorder {
 
   // A person wants this agent on the task, so nothing limits it there any more.
   private followedBy(agent: SpeakingAgent): Task {
-    return this.with({ follower: agent, followerOnlyAnswers: false });
+    return this.with({
+      follower: agent,
+      followerOnlyAnswers: false,
+      isFollowedForLine: false,
+    });
+  }
+
+  // The default agent of the line that takes it over on its own follows it already, and still nobody chose it.
+  private takenBy(agent: SpeakingAgent): Task {
+    return this.isFollowedForLine &&
+      this.follower?.id.equals(agent.id) === true &&
+      !this.wasTagged(agent)
+      ? this
+      : this.followedBy(agent);
   }
 
   // The question is still open, and this agent has not dealt with it. One that said something without having the question
@@ -4312,12 +4384,12 @@ export class Task extends EventRecorder {
     const own = first?.is(agent.id) ? first.until : null;
 
     if (!has) {
-      return this.followedBy(agent);
+      return this.takenBy(agent);
     }
 
     return has.isOver(at) || this.isLate(agent.id, at)
-      ? this.leftToPeople(null, at, 'too-late').followedBy(agent)
-      : this.followedBy(agent).with({
+      ? this.leftToPeople(null, at, 'too-late').takenBy(agent)
+      : this.takenBy(agent).with({
           firstResponder: has.followedBy(agent, own),
         });
   }
@@ -4431,7 +4503,7 @@ export class Task extends EventRecorder {
 
     if (this.followerOnlyAnswers && !this.wasTagged(agent)) {
       throw new InvalidTaskTransitionError(
-        `Text from outside led you to propose task ${this.id.value}, so it isn’t yours to take over. To hand it to you, a person must tag you on the task.`,
+        `Task ${this.id.value} isn’t yours to take over. To hand it to you, a person must tag you on the task.`,
       );
     }
 
@@ -4644,7 +4716,7 @@ export class Task extends EventRecorder {
       !((this.follower?.id.equals(agent.id) ?? false) || this.wasTagged(agent))
     ) {
       throw new InvalidTaskTransitionError(
-        `Task ${this.id.value} is not yours. You can answer a task that you started, most tasks that you proposed, and any task where somebody tagged you.`,
+        `Task ${this.id.value} is not yours. You can answer a task that you started, a task that you proposed or look after for your line, and any task where somebody tagged you.`,
       );
     }
 
@@ -5262,6 +5334,7 @@ export class Task extends EventRecorder {
     follower?: SpeakingAgent;
     followerOnlyAnswers?: boolean;
     firstResponder?: FirstResponder | null;
+    isFollowedForLine?: boolean;
     // Spotlight writes the note then, so the note itself does not say that a person did it.
     startedOverByAPerson?: true;
   }): Task {
@@ -5315,6 +5388,8 @@ export class Task extends EventRecorder {
         : this.firstResponder,
       this.goal,
       part.followerOnlyAnswers ?? this.followerOnlyAnswers,
+      part.isFollowedForLine ?? this.isFollowedForLine,
+      this.isLedFromOutside,
     );
 
     next.inheritEvents(this);

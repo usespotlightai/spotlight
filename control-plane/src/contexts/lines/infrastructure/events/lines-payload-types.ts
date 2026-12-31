@@ -4,6 +4,7 @@ import { LineUpdated } from '@lines/domain/events/line-updated.event';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
 import { CanaryPolicy } from '@lines/domain/value-objects/canary-policy.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LinePlan } from '@lines/domain/value-objects/line-plan.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
@@ -36,6 +37,7 @@ export const LINES_PAYLOAD_TYPES = [
   LineUpdated,
   AgentPrompt,
   ConfigSource,
+  DefaultAgent,
   DefaultAssignee,
   LinePlan,
   LineRepositories,

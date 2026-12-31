@@ -215,6 +215,7 @@ const mapped = (input: {
   reviews?: ReviewIntake | null;
   repositories?: readonly RepositorySpec[];
   defaultAssignee?: string | null;
+  defaultAgent?: string | null;
 }): LineMap => {
   const ids = new Map(
     input.stations.map((each) => [each.key, StationId.of(input.newId())]),
@@ -241,6 +242,7 @@ const mapped = (input: {
     reviews: input.reviews ?? null,
     repositories: LineRepositories.of(input.repositories ?? [], null),
     defaultAssignee: input.defaultAssignee ?? null,
+    defaultAgent: input.defaultAgent ?? null,
     stations: input.stations.map((each, position) =>
       Station.of({
         id: idOf(each.key),

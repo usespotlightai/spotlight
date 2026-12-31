@@ -171,6 +171,7 @@ const heldTask = (name: Name): Task => {
 
   if (chat) {
     return Task.openedInChat({
+      ledFromOutside: false,
       line,
       at: station.id,
       title: TaskTitle.of(name),

@@ -136,6 +136,8 @@ export const line = pgTable(
     workingCopyStore: text('working_copy_store'),
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),
+    // The key of an agent, which its team may not have.
+    defaultAgent: text('default_agent'),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')

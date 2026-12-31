@@ -76,9 +76,9 @@ export class LookBackAtTasks {
       return;
     }
 
-    // The one that follows it can be gone.
+    // The one that follows it can be gone. A default agent does not look at every task of its line.
     const agent =
-      (task.follower && (await this.agents.find(task.follower.id))) ??
+      (task.ownAgent && (await this.agents.find(task.ownAgent.id))) ??
       (line && (await this.agents.oldestOfTeam(line.teamId)));
 
     if (!agent) {

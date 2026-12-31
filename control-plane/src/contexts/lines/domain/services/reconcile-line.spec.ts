@@ -2,6 +2,7 @@ import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineInUseError } from '@lines/domain/exceptions/line-in-use.error';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { reconcileLine } from '@lines/domain/services/reconcile-line';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import {
   LinePlan,
@@ -153,6 +154,24 @@ describe('reconciling a line with the plan describing it', () => {
     const dropped = named.ok ? reconciling(plan, named.line).result : null;
 
     expect(dropped?.ok === true && dropped.line.defaultAssignee).toBeNull();
+  });
+
+  it('takes the default agent the plan names, and drops it where the plan names none', () => {
+    const plan = asPlan(existingLine());
+    const named = reconciling(
+      LinePlan.of({
+        key: plan.key,
+        name: plan.name,
+        stations: plan.stations,
+        defaultAgent: DefaultAgent.of('juno'),
+      }),
+    ).result;
+
+    expect(named.ok && named.line.defaultAgent?.key).toBe('juno');
+
+    const dropped = named.ok ? reconciling(plan, named.line).result : null;
+
+    expect(dropped?.ok === true && dropped.line.defaultAgent).toBeNull();
   });
 
   it('keeps every station that is still described', () => {

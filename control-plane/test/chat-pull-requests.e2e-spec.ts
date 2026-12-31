@@ -171,6 +171,7 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
       newId: () => chatId,
     }).assignRun(run, NOW);
     const task = Task.openedInChat({
+      ledFromOutside: false,
       defaultBranch: Branch.of('main'),
       line: team.line,
       at: team.shipId,
@@ -244,6 +245,7 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
       newId: () => randomUUID(),
     });
     const task = Task.openedInChat({
+      ledFromOutside: false,
       defaultBranch: Branch.of('main'),
       line: team.line,
       at: team.shipId,

@@ -310,6 +310,11 @@ describe('renderLine', () => {
     expect(rendered()).not.toHaveProperty('defaultAssignee');
   });
 
+  it('renders the default agent of a line only where it names one', () => {
+    expect(rendered({ defaultAgent: 'juno' }).defaultAgent).toBe('juno');
+    expect(rendered()).not.toHaveProperty('defaultAgent');
+  });
+
   it('renders where a line and its stations may run, and leaves it out when anywhere', () => {
     const definition = rendered({
       runners: ['vpc-internal'],

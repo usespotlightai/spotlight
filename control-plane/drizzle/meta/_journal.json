@@ -1849,6 +1849,13 @@
       "when": 1798652884305,
       "tag": "20261230174804_agents_only_answer_after_text_from_outside",
       "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "7",
+      "when": 1798714468175,
+      "tag": "20261231105428_default_agent_of_a_line",
+      "breakpoints": true
     }
   ]
 }

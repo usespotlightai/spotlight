@@ -4,6 +4,7 @@ import { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -36,6 +37,7 @@ const lineAssignedTo = (email: string, source: ConfigSource | null = null) => {
     stations: created.stations,
     reactions: created.reactions,
     defaultAssignee: DefaultAssignee.of(email),
+    defaultAgent: DefaultAgent.of('juno'),
     source,
     version: 1,
   });
@@ -78,6 +80,7 @@ describe('ClearDefaultAssignees', () => {
     const saved = save.mock.calls[0]?.[0];
 
     expect(saved.defaultAssignee).toBeNull();
+    expect(saved.defaultAgent).toEqual(line.defaultAgent);
     expect(saved.version).toBe(1);
     expect(saved.stations).toEqual(line.stations);
     expect(saved.name).toEqual(line.name);

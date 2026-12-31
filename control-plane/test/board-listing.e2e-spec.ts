@@ -172,6 +172,7 @@ describe('the pull requests of a task', () => {
 
     await tasks.add(
       Task.rehydrate({
+        isLedFromOutside: false,
         id: work.id,
         workspaceId: work.workspaceId,
         stationId: work.stationId,

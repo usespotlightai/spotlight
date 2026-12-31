@@ -412,6 +412,7 @@ const LINE_SETTINGS = {
   'no warm sandboxes': onLine({ warmSandboxes: 0 }),
   'warm sandboxes': onLine({ warmSandboxes: 2 }),
   assignee: onLine({ defaultAssignee: 'ada@example.com' }),
+  'a default agent': onLine({ defaultAgent: 'juno' }),
   'an image': onLine({
     repositories: [{ name: 'acme/api', image: 'x:1', setup: 'npm ci' }],
   }),

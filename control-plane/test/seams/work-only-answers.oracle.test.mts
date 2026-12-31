@@ -481,10 +481,8 @@ const lived = async ({ ledBy, steps }: History): Promise<Owed> => {
     title: TaskTitle.of('Fix the login'),
     rank: RANK,
     createdBy: PEOPLE.maya,
-    proposedBy: {
-      agent: AGENTS.juno,
-      fromOutside: ledBy === 'text from outside',
-    },
+    proposedBy: AGENTS.juno,
+    ledFromOutside: ledBy === 'text from outside',
     proposedIn: ProposalOrigin.inChat({
       chatId: mainOf(AGENTS.juno.id).id,
       position: MessagePosition.of(1),

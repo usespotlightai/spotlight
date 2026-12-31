@@ -13,9 +13,9 @@ export const ChatRefused = {
       case 'only-looks-back':
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t use ${refusal.tool.value} here. Read, propose a task, or stay quiet.`;
       case 'only-answers':
-        return `Text from outside led you to propose this task, so you can’t use ${refusal.tool.value} here. Read, propose a task, or use answer-task to answer the task or pass it on.`;
+        return `You may only answer this task until a person hands it to you, so you can’t use ${refusal.tool.value} here. Read, propose a task, or use answer-task to answer the task or pass it on.`;
       case 'answers-one-task':
-        return `Text from outside led you to propose task ${refusal.task.value}, so here you can only answer that task or pass it on.`;
+        return `This conversation is only for task ${refusal.task.value}. Here you can only answer that task or pass it on.`;
       case 'asks-something-newer':
         return `Task ${refusal.task.value} no longer asks the question that this conversation is for. It asks a newer one, which you can’t answer here. If a person here wants to answer it, ask them to do so on the task. If you know something that helps, use answer-task with --how pass-on.`;
       case 'acts-for-nobody':
@@ -32,7 +32,7 @@ export const ChatRefused = {
       case 'push-while-looking-back':
         return `Nobody asked for this run, and it only looks back at completed tasks, so you can’t push to ${refusal.branch.value}. Propose a task instead.`;
       case 'push-while-answering':
-        return `Text from outside led you to propose this task, so you can’t push to ${refusal.branch.value}. Propose a task instead, or pass the question on.`;
+        return `You may only answer this task until a person hands it to you, so you can’t push to ${refusal.branch.value}. Propose a task instead, or pass the question on.`;
       case 'branch-of-another-task':
         return `Branch ${refusal.branch.value} belongs to another task. Push the change to a new branch.`;
       case 'branch-of-another-run':

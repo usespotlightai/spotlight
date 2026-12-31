@@ -55,7 +55,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
       RepositorySettingsPort,
       'defaultBranchNameOf'
     >,
-    private readonly tasks: Pick<TaskRepository, 'blockersAmong'>,
+    private readonly tasks: Pick<TaskRepository, 'blockersAmong' | 'find'>,
     private readonly transaction: TransactionPort,
     private readonly agents: Pick<AgentsPort, 'find'>,
   ) {}
@@ -80,7 +80,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     );
 
     const base = await requestedBase(this.settings, line, event.base);
-    const proposedBy = await this.proposerOf(event.origin, line);
+    const proposed = await this.proposed(event.origin, line);
 
     try {
       await this.transaction.inTransaction(async () => {
@@ -108,7 +108,8 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
             ),
             createdBy: event.acceptedBy,
             startedByAgent: event.startedByAgent,
-            proposedBy,
+            proposedBy: proposed.by,
+            ledFromOutside: proposed.fromOutside,
             proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),
@@ -156,27 +157,32 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     }
   }
 
-  // Nobody, where the agent is gone or could not answer a task of this line, or where text from outside led to the proposal in
-  // a private chat. The run of a task is no named agent.
-  private async proposerOf(
+  // By nobody, where the agent is gone or could not answer a task of this line, or where text from outside led to the proposal
+  // in a private chat. The run of a task is no named agent. Where the chat or the task is gone, nothing tells that no such text
+  // led to it.
+  private async proposed(
     origin: ProposalOrigin,
     line: LineMap,
   ): Promise<{
-    readonly agent: SpeakingAgent;
+    readonly by: SpeakingAgent | null;
     readonly fromOutside: boolean;
-  } | null> {
-    const proposer =
-      origin.kind === 'chat'
-        ? (await this.chats.find(origin.chatId))?.proposerAt(origin.position)
-        : null;
+  }> {
+    if (origin.kind === 'task') {
+      const proposing = await this.tasks.find(origin.taskId);
+
+      return { by: null, fromOutside: proposing?.tellsTextFromOutside ?? true };
+    }
+
+    const chat = await this.chats.find(origin.chatId);
+    const proposer = chat?.proposerAt(origin.position) ?? null;
     const agent = proposer ? await this.agents.find(proposer.agent) : null;
 
-    return proposer && agent?.teamId.equals(line.teamId)
-      ? {
-          agent: SpeakingAgent.of({ id: agent.id.value, name: agent.name }),
-          fromOutside: proposer.fromOutside,
-        }
-      : null;
+    return {
+      by: agent?.teamId.equals(line.teamId)
+        ? SpeakingAgent.of({ id: agent.id.value, name: agent.name })
+        : null,
+      fromOutside: chat?.isLedToFromOutside(origin.position) ?? true,
+    };
   }
 
   private async stillAccepted(origin: ProposalOrigin): Promise<boolean> {

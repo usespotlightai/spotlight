@@ -53,6 +53,7 @@ import { describe, expect, it } from 'vitest';
 
 const withNotes = (task: Task, ...notes: TaskNote[]) =>
   Task.rehydrate({
+    isLedFromOutside: false,
     revision: TaskRevision.first(),
     id: task.id,
     workspaceId: task.workspaceId,

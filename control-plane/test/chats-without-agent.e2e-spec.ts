@@ -197,6 +197,7 @@ describe('deleting the chats without an agent (e2e)', () => {
         chat: ChatId.of(chatId),
         hold: HoldId.of(randomUUID()),
         now: NOW,
+        ledFromOutside: false,
         newId: () => id,
       }),
     );

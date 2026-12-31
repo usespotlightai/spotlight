@@ -97,25 +97,19 @@ const questionsOf = (
   teamId: TeamId = TEAM_ID,
   origin: Chat | null = null,
   fromOutside = false,
+  forLine = false,
 ) => {
   const works = LINE.stations.find((each) => each.harness) ?? LINE.backlog;
-  const asked = Task.add({
+  const juno = SpeakingAgent.of({ id: JUNO.value, name: 'Juno' });
+  const added = Task.add({
     line: LINE,
     at: works.id,
     title: TaskTitle.of('Fix the login'),
     rank: TaskRank.of('i'),
-    ...(fromOutside
-      ? {
-          proposedBy: {
-            agent: SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
-            fromOutside: true,
-          },
-        }
-      : {
-          startedByAgent: AgentStart.onItsOwn(
-            SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
-          ),
-        }),
+    ...(forLine || fromOutside
+      ? { proposedBy: forLine ? null : juno, ledFromOutside: fromOutside }
+      : { startedByAgent: AgentStart.onItsOwn(juno) }),
+    ...(origin && !fromOutside && { ledFromOutside: false }),
     proposedIn:
       origin &&
       ProposalOrigin.inChat({
@@ -124,7 +118,8 @@ const questionsOf = (
       }),
     now: START,
     newId: () => 'task_1',
-  }).askedAbout(
+  });
+  const asked = (forLine ? added.followedForLine(juno) : added).askedAbout(
     {
       line: LINE,
       body: TaskNoteBody.of('Which table?'),
@@ -553,6 +548,72 @@ describe('TaskQuestions', () => {
       expect(origin()?.missedWakeUp).toBe(missed);
     },
   );
+
+  it('wakes the default agent of a line for a question, and not for the end of the task', async () => {
+    const { asks, questions, request, stored } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      null,
+      false,
+      true,
+    );
+
+    await asks();
+    await questions.onEnded(
+      partial<TaskEndingReported>({
+        taskId: stored().id,
+        ending: partial<TaskEnding>({ state: 'completed' }),
+        at: START,
+      }),
+    );
+
+    expect(request.mock.calls.map(([each]) => each.cause.kind)).toEqual([
+      'task-asked',
+    ]);
+  });
+
+  it('tells the default agent of a line the title of a task that a person opened', async () => {
+    const { changes, chat } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      null,
+      false,
+      true,
+    );
+
+    await changes((task) => task.runStoppedByAPerson(START));
+
+    expect(lastOf(chat().messages)?.body.value).toContain('Fix the login');
+  });
+
+  it('tells the default agent of a line what a person answered, without the title where text from outside led to the task', async () => {
+    const { changes, chat } = questionsOf('waiting', TEAM_ID, null, true, true);
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+
+    const told = lastOf(chat().messages)?.body.value;
+
+    expect(told).toContain('The users table.');
+    expect(told).toContain('task_1');
+    expect(told).not.toContain('Fix the login');
+  });
+
+  it('tells the default agent of a line that a person stopped the run, without what the task says where text from outside led to it', async () => {
+    const { changes, chat } = questionsOf('waiting', TEAM_ID, null, true, true);
+
+    await changes((task) => task.runStoppedByAPerson(START));
+
+    const told = lastOf(chat().messages)?.body.value;
+
+    expect(told).toContain('task_1');
+    expect(told).not.toMatch(/Which table|login|People read this/);
+  });
 
   it('tells the thread of a task, not the team chat, what a person answered', async () => {
     const { changes, chat, origin } = questionsOf(

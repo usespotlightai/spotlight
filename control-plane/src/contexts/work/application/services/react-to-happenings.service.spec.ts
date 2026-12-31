@@ -39,6 +39,7 @@ import type {
   ChannelChats,
 } from '@work/application/services/channel-chats.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
@@ -77,6 +78,7 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NO_TAGS = { tagged: async () => null };
+const NO_LINE_AGENTS = new LineAgents({ ofTeam: async () => [] });
 
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),
@@ -289,6 +291,7 @@ const news = (
 
 const heldForAChat = () => {
   const task = Task.openedInChat({
+    ledFromOutside: false,
     defaultBranch: Branch.of('main'),
     line: line(),
     at: StationId.of('station_2'),
@@ -331,6 +334,7 @@ const receive = (
     NO_REVIEW_LOCKS,
     NO_COMMENTS,
     NO_TAGS,
+    NO_LINE_AGENTS,
   ).react(
     WorkspaceId.of('ws_1'),
     null,
@@ -372,6 +376,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -412,6 +417,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -469,6 +475,7 @@ describe('ReactToHappenings', () => {
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       );
 
       for (const happened of [first, second]) {
@@ -505,6 +512,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -534,6 +542,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -573,6 +582,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
     const happened = {
       ...news(COMMENTED, 'Still retries.'),
@@ -696,6 +706,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     expect(saved?.notes.map((each) => each.kind)).toEqual([
@@ -740,6 +751,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -819,6 +831,7 @@ describe('ReactToHappenings', () => {
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       ).react(
         WorkspaceId.of('ws_1'),
         null,
@@ -902,6 +915,7 @@ describe('ReactToHappenings', () => {
           },
           TEAMMATES,
         ),
+        NO_LINE_AGENTS,
       ).react(
         WorkspaceId.of('ws_1'),
         null,
@@ -1035,6 +1049,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1120,6 +1135,7 @@ describe('ReactToHappenings', () => {
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     it('takes a reply that is only a file as the answer, and keeps the file', async () => {
@@ -1189,6 +1205,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1228,6 +1245,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1290,6 +1308,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1345,6 +1364,7 @@ describe('ReactToHappenings', () => {
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       ).react(WorkspaceId.of('ws_1'), null, [happened], 'received-as');
 
     const closedUnmerged: Happened = {
@@ -1435,6 +1455,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1738,6 +1759,7 @@ describe('ReactToHappenings', () => {
             NO_REVIEW_LOCKS,
             NO_COMMENTS,
             NO_TAGS,
+            NO_LINE_AGENTS,
           ).react(
             WorkspaceId.of('ws_1'),
             null,
@@ -1809,6 +1831,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [news(MERGED, null)], 'received-as');
 
     expect(stored.findByCorrelation).toHaveBeenCalledWith(
@@ -1903,6 +1926,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -2002,6 +2026,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -2105,6 +2130,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -2199,6 +2225,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(added?.assignee).toBeNull();
@@ -2296,6 +2323,7 @@ describe('ReactToHappenings', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -2412,6 +2440,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
       return added?.assignee?.value ?? null;
@@ -2523,6 +2552,7 @@ describe('ReactToHappenings with a word for a chat', () => {
       NO_REVIEW_LOCKS,
       NO_COMMENTS,
       NO_TAGS,
+      NO_LINE_AGENTS,
     );
 
     return { reactions, chatting, refusal };
@@ -2760,6 +2790,7 @@ describe('a happening for a task whose run’s turn is still being decided (R18)
         NO_REVIEW_LOCKS,
         NO_COMMENTS,
         NO_TAGS,
+        NO_LINE_AGENTS,
       ),
     };
   };

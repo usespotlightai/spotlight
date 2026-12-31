@@ -50,6 +50,7 @@ export class ClearDefaultAssignees {
         placement: line.placement,
         warmSandboxes: line.warmSandboxes,
         defaultAssignee: null,
+        defaultAgent: line.defaultAgent,
         replayCheck: line.replayCheck,
         search: line.search,
         source: line.source,

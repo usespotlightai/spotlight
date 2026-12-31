@@ -165,10 +165,15 @@ export const task = pgTable(
       .default(sql`'{}'::text[]`),
     followerAgentId: text('follower_agent_id'),
     followerAgentName: text('follower_agent_name'),
-    // Text from outside led its agent to propose it, so the agent may only answer there.
+    // Text from outside led to it, so its agent may only answer there.
     followerOnlyAnswers: boolean('follower_only_answers')
       .notNull()
       .default(false),
+    // It follows the task as the default agent of the line.
+    followerForLine: boolean('follower_for_line').notNull().default(false),
+    // Something outside opened it, or text from outside led to its proposal. Null for a task that is older than this column, or that
+    // a server opened that does not know it.
+    ledFromOutside: boolean('led_from_outside'),
     // The goal that its agent started it for.
     goalId: text('goal_id'),
     // The agent started it, and nobody asked for it.
@@ -216,6 +221,10 @@ export const task = pgTable(
     check(
       'task_follower_only_answers_when_it_follows',
       sql`not ${table.followerOnlyAnswers} or ${table.followerAgentId} is not null`,
+    ),
+    check(
+      'task_follower_for_line_when_it_follows',
+      sql`not ${table.followerForLine} or ${table.followerAgentId} is not null`,
     ),
     check(
       'task_agent_answers_when_it_follows',
@@ -296,6 +305,8 @@ export const taskNote = pgTable(
     // The agent that had the question first, and until when.
     askedFirst: text('asked_first'),
     askedFirstUntil: timestamptz('asked_first_until'),
+    // Whether anybody can have written it. Null for a note that is older than this column, or that a server wrote that does not know it.
+    fromOutside: boolean('from_outside'),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
     readBy: text('read_by'),

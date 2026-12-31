@@ -356,6 +356,7 @@ describe('TaskViews', () => {
     it('tells the chat that holds the task its words as text from outside', async () => {
       const { hooks, current } = viewing({
         task: Task.openedInChat({
+          ledFromOutside: false,
           defaultBranch: Branch.of('main'),
           line: DELIVERY,
           at: StationId.of('station_1'),

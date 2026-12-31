@@ -66,6 +66,18 @@ export const ownWordsOf = (body: string, notice: string | null): string =>
     ? body.slice(0, -(notice.length + 2))
     : body;
 
+/** Where nobody said who can have written a note, an integration and a hook speak from outside. */
+export const canBeWrittenByAnybody = (note: {
+  readonly fromOutside?: boolean | null;
+  readonly voice: Voice;
+  readonly form?: TaskNoteForm;
+  readonly failure?: TaskFailure | null;
+}): boolean =>
+  note.fromOutside ??
+  (note.voice.source !== null ||
+    note.form === 'reported' ||
+    (note.failure?.hook ?? null) !== null);
+
 export class TaskNote {
   private constructor(
     readonly position: NotePosition,
@@ -100,6 +112,8 @@ export class TaskNote {
     readonly raisedFor: SpotlightQuestion | null,
     // The agent that had the question first. Null where people had it at once, and where Spotlight did not note it yet.
     readonly askedFirst: FirstTurn | null,
+    // Whether anybody can have written it.
+    readonly isFromOutside: boolean,
   ) {}
 
   static of(input: {
@@ -129,6 +143,8 @@ export class TaskNote {
     stoppedAfter?: NotePosition | null;
     raisedFor?: SpotlightQuestion | null;
     askedFirst?: FirstTurn | null;
+    // Where nobody noted it, what an integration or a hook says counts as from outside.
+    fromOutside?: boolean | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -292,6 +308,7 @@ export class TaskNote {
       input.stoppedAfter ?? null,
       input.raisedFor ?? null,
       input.askedFirst ?? null,
+      canBeWrittenByAnybody(input),
     );
   }
 
@@ -439,6 +456,7 @@ export class TaskNote {
           this.stoppedAfter,
           this.raisedFor,
           this.askedFirst,
+          this.isFromOutside,
         )
       : this;
   }
@@ -515,6 +533,7 @@ export class TaskNote {
       part.stoppedAfter ?? this.stoppedAfter,
       this.raisedFor,
       part.askedFirst ?? this.askedFirst,
+      this.isFromOutside,
     );
   }
 }

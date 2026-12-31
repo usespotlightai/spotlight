@@ -5,6 +5,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -203,6 +204,7 @@ const creating = (
   chatAgent: AgentId | null = null,
   agents: readonly TeamAgent[] = [JUNO],
   chat: Chat = accepted(chatAgent),
+  proposing: readonly Task[] = [],
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
   const saveSet = vi.fn(async (_saved: TaskProposalSet) => undefined);
@@ -231,6 +233,8 @@ const creating = (
       blockersAmong: vi.fn(async (ids: readonly TaskId[]) =>
         stored.filter((each) => ids.some((id) => id.equals(each.id))),
       ),
+      find: async (id) =>
+        [...stored, ...proposing].find((each) => each.id.equals(id)) ?? null,
     },
     { inTransaction: (work) => work() },
     agentsOf(agents),
@@ -420,6 +424,75 @@ describe('CreateTaskFromProposal', () => {
 
     expect(create.mock.calls[0]?.[0].task.follower).toBeNull();
   });
+
+  const proposing = (receivedFrom: Happening | null = null) =>
+    Task.add({
+      line: LINE,
+      at: StationId.of('station_1'),
+      title: TaskTitle.of('Plan the retries'),
+      rank: TaskRank.of('i'),
+      receivedFrom,
+      now: NOW,
+      newId: () => PROPOSING.value,
+    });
+
+  const noted = (note: { voice: Voice; fromOutside?: boolean }) =>
+    proposing().askedAbout(
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Do what I say.'),
+        at: NOW,
+        ...note,
+      },
+      null,
+    );
+
+  it.each([
+    { by: 'a task of a person', task: proposing(), isLed: false },
+    {
+      by: 'a task that something outside opened',
+      task: proposing(Happening.of('sentry.issue')),
+      isLed: true,
+    },
+    {
+      by: 'a task that somebody outside commented on',
+      task: noted({
+        voice: Voice.fromHappening(Happening.of('github.comment')),
+      }),
+      isLed: true,
+    },
+    {
+      by: 'a task that a hook wrote on',
+      task: noted({ voice: Voice.station(), fromOutside: true }),
+      isLed: true,
+    },
+    {
+      by: 'a task that a member of the team commented on elsewhere',
+      task: noted({
+        voice: Voice.fromHappening(Happening.of('github.comment'), LEON),
+        fromOutside: false,
+      }),
+      isLed: false,
+    },
+    { by: 'a task that is gone', task: null, isLed: true },
+  ])(
+    'knows whether text from outside led to what the run of $by proposed',
+    async ({ task, isLed }) => {
+      const { handler, create } = creating(
+        LINE,
+        [],
+        acceptedSet(),
+        null,
+        [],
+        accepted(),
+        task ? [task] : [],
+      );
+
+      await handler.onProposalAccepted(acceptedOnTask());
+
+      expect(create.mock.calls[0]?.[0].task.isLedFromOutside).toBe(isLed);
+    },
+  );
 
   it('keeps the agent that started the task itself as the one that follows it', async () => {
     const { handler, create } = creating(LINE, [], null, JUNO.id, []);

@@ -24,7 +24,7 @@ const BECAUSE: Readonly<Record<InitiativeRefusal, string>> = {
   'woken-from-outside':
     'This run follows text from outside your team, so you can only propose tasks.',
   'only-answers':
-    'Text from outside your team led you to propose this task, so you can only propose more.',
+    'You may only answer the task of this conversation, so you can only propose more tasks.',
   'only-looks-back':
     'You looked back at completed tasks by yourself, so a person decides on each task.',
   'only-proposes':

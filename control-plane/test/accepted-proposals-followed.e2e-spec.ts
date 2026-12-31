@@ -27,6 +27,7 @@ import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service'
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
@@ -45,7 +46,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
-import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -170,7 +171,12 @@ afterAll(async () => {
 
 const juno = () =>
   agentsOf([
-    partial<TeamAgent>({ id: JUNO, teamId: line.teamId, name: 'Juno' }),
+    partial<TeamAgent>({
+      id: JUNO,
+      teamId: line.teamId,
+      key: 'juno',
+      name: 'Juno',
+    }),
   ]);
 
 const acceptances = () =>
@@ -179,9 +185,16 @@ const acceptances = () =>
     partial<TaskProposalSetRepository>({}),
     lines(),
     { placementsAt: async () => [] },
-    new CreateTask(tasks, dispatch, context, new FilesLoader(noFiles), {
-      noteTask: async () => undefined,
-    }),
+    new CreateTask(
+      tasks,
+      dispatch,
+      context,
+      new FilesLoader(noFiles),
+      {
+        noteTask: async () => undefined,
+      },
+      new LineAgents(juno()),
+    ),
     new AttachmentCopies(noFiles),
     { generate: () => randomUUID() },
     clock,
@@ -357,12 +370,12 @@ describe('a task that an agent proposed and a person accepted', () => {
     expect(await wakeUpsIn(main)).toEqual([]);
   });
 
-  const ledFromOutside = () =>
+  const ledFromOutside = (agent: AgentId = JUNO) =>
     Chat.openThread({
       id: ChatId.of(randomUUID()),
       workspaceId: line.workspaceId,
       teamId: line.teamId,
-      agent: JUNO,
+      agent,
       title: ChatTitle.of('An alert'),
       now: NOW,
     }).heard({
@@ -404,6 +417,50 @@ describe('a task that an agent proposed and a person accepted', () => {
         proposal ? [proposal.fromOutside] : [],
       ),
     ).toEqual([true]);
+  });
+
+  describe('where no other agent looks after it', () => {
+    const forLine = async (chat: Chat) => {
+      const without = line;
+
+      line = LineMap.of({ ...without, defaultAgent: 'juno' });
+
+      try {
+        return await asks(await acceptedIn(chat));
+      } finally {
+        line = without;
+      }
+    };
+
+    it('lets the default agent only answer when text from outside led to the proposal', async () => {
+      const asked = await forLine(ledFromOutside(AgentId.of(randomUUID())));
+      const opened = present(
+        await chats.find(ChatId.of(present(wakeUpIds[0]))),
+      ).assignRun(RunId.of(randomUUID()), NOW, SETUP);
+
+      expect(asked).toMatchObject({
+        isFollowedForLine: true,
+        isLedFromOutside: true,
+        followerOnlyAnswers: true,
+      });
+      expect(opened.scope.question?.task).toEqual(asked.id);
+      expect(opened.limit).toBe('only-answers');
+      expect(await wakeUpsIn(main)).toEqual([]);
+    });
+
+    it('asks the default agent of the line, which has all its tools', async () => {
+      const asked = await forLine(withoutAgent(privateChat(JUNO)));
+
+      expect(asked).toMatchObject({
+        isFollowedForLine: true,
+        isLedFromOutside: false,
+        followerOnlyAnswers: false,
+      });
+      expect(asked.firstResponder?.is(JUNO)).toBe(true);
+      expect(await wakeUpsIn(main)).toEqual([
+        expect.stringContaining('Which table?'),
+      ]);
+    });
   });
 
   it('keeps the limit through other changes, until the agent takes the task over for a person who tagged it', async () => {

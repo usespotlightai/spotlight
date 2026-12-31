@@ -75,6 +75,7 @@ const line = lineMapOf({
 
 const heldBy = (chat: ChatId) =>
   Task.openedInChat({
+    ledFromOutside: false,
     defaultBranch: Branch.of('main'),
     line,
     at: REVIEW,

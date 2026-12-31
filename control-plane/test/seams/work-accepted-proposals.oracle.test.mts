@@ -715,7 +715,7 @@ oracleProperty({
       { generate: () => 'task_1' },
       { now: () => START, sleep: async () => {} },
       { defaultBranchNameOf: async () => 'main' },
-      { blockersAmong: async () => [] },
+      { blockersAmong: async () => [], find: async () => null },
       {
         inTransaction: async (work) => {
           const stored = created.length;

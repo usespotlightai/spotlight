@@ -62,6 +62,7 @@ describe('tasks that a member without access holds from a chat (e2e)', () => {
     const task =
       from === 'a chat'
         ? Task.openedInChat({
+            ledFromOutside: false,
             line,
             at,
             title,

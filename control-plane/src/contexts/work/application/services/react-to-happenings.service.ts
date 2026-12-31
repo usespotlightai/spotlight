@@ -46,6 +46,7 @@ import {
   HELD,
   REACTED,
 } from '@work/application/services/happenings-reaction';
+import type { LineAgents } from '@work/application/services/line-agents.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import {
   type OpeningCandidates,
@@ -197,6 +198,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly reviewLocks: PullRequestReviewLocksPort,
     private readonly pullRequests: Pick<PullRequestPort, 'comment'>,
     private readonly tags: Pick<AgentTags, 'tagged'>,
+    private readonly lineAgents: Pick<LineAgents, 'lookAfter'>,
   ) {}
 
   async react(
@@ -951,7 +953,13 @@ export class ReactToHappenings implements HappeningReactionsPort {
       ? added.assignedOnOpening(assignee.candidates, assignee.members)
       : added;
 
-    await this.tasks.add(await handedToRun(this.dispatch, opened, line));
+    await this.tasks.add(
+      await handedToRun(
+        this.dispatch,
+        await this.lineAgents.lookAfter(opened, line),
+        line,
+      ),
+    );
   }
 
   private async assigneeOn(

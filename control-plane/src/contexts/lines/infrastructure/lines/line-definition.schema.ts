@@ -200,6 +200,7 @@ export const lineSchema = z.object({
   workingCopies: z.object({ store: z.string() }).strict().optional(),
   warmSandboxes: z.number().optional(),
   defaultAssignee: z.string().optional(),
+  defaultAgent: z.string().optional(),
   maintenance: maintenanceSchema.optional(),
 });
 

@@ -197,6 +197,23 @@ describe('how a task ended, for the chat that proposed it', () => {
     expect(reported(finished.deleted(LINE, LATER))).toEqual([]);
   });
 
+  it.each([
+    { recorded: null, withheld: false },
+    { recorded: false, withheld: false },
+    { recorded: true, withheld: true },
+  ])(
+    'keeps its title and reason from the chat only where text from outside is known to have led to it, with $recorded recorded and no agent on it',
+    ({ recorded, withheld }) => {
+      const open = Task.rehydrate({ ...task(), isLedFromOutside: recorded });
+
+      expect(
+        reported(open.deleted(LINE, LATER)).map(
+          ({ ending }) => ending.fromOutside,
+        ),
+      ).toEqual([withheld]);
+    },
+  );
+
   it('tells nobody of a task that no chat proposed', () => {
     const byTask = ProposalOrigin.byTask({
       taskId: TaskId.of('task_0'),
