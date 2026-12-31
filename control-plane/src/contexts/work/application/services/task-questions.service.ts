@@ -76,28 +76,39 @@ const TOLD: Record<TaskToldAgent['what'], string> = {
 };
 
 const ONLY_PEOPLE =
-  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on.';
+  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there.';
 
-// What the agent reads of a task in its main chat. Where text from outside led to the task, its title and its question can
-// repeat that text, so the agent reads only the id and the words of the person.
+const HELPS_THEM =
+  'If you know something that helps them, use answer-task with --how pass-on.';
+
+// What the agent reads of a task in its main chat. Where text from outside led to the task, its title, its question and a
+// request that a person approved can repeat that text. So the agent reads only the id and what a person wrote themself.
 const toldOf = (
   task: Task,
   what: TaskToldAgent['what'],
   writer: string,
-  words: string,
+  note: TaskNote,
 ): string => {
-  const named = task.followerOnlyAnswers
-    ? task.id.value
-    : `“${task.title.value}” (${task.id.value})`;
-  const told = `${writer} ${TOLD[what]} ${named}`;
+  const told = `${writer} ${TOLD[what]}`;
+  const words = note.body.value;
 
-  if (what !== 'stopped') {
-    return `${told}:\n\n${words}`;
+  if (task.followerOnlyAnswers) {
+    const named = `${told} ${task.id.value}`;
+
+    if (what === 'stopped') {
+      return `${named}. ${ONLY_PEOPLE}`;
+    }
+
+    return note.byAPerson && note.tellsInWords
+      ? `${named}:\n\n${words}`
+      : `${named}.`;
   }
 
-  return task.followerOnlyAnswers
-    ? `${told}. ${ONLY_PEOPLE}`
-    : `${told}. ${ONLY_PEOPLE} People read this on the task:\n\n${words}`;
+  const named = `${told} “${task.title.value}” (${task.id.value})`;
+
+  return what === 'stopped'
+    ? `${named}. ${ONLY_PEOPLE} ${HELPS_THEM} People read this on the task:\n\n${words}`
+    : `${named}:\n\n${words}`;
 };
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
@@ -343,9 +354,7 @@ export class TaskQuestions {
       if (chat) {
         await this.chats.save(
           chat.noted(
-            ChatMessageBody.of(
-              toldOf(task, event.what, writer, note.body.value),
-            ),
+            ChatMessageBody.of(toldOf(task, event.what, writer, note)),
             event.at,
           ),
         );

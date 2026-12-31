@@ -22,7 +22,7 @@ export class TaskEnding {
     readonly station: StationName | null,
     // The person who completed or deleted it by hand.
     readonly by: UserId | null,
-    // Text from outside led to the task, and nobody handed it to an agent since. The title and the reason can repeat that text.
+    // Its agent may only answer there, as text from outside led to the task. The title and the reason can repeat that text.
     readonly fromOutside: boolean,
   ) {}
 

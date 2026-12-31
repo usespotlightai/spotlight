@@ -23,7 +23,9 @@ import {
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   actingAs,
+  askingApproval,
   LINE,
+  openFrom,
   PEOPLE,
   START,
   TEAM_ID,
@@ -326,6 +328,29 @@ describe('TaskQuestions', () => {
     );
     expect(told()[1]).toContain('stopped the run of your task task_1. Only');
     expect(told().join()).not.toMatch(/stranger|login|People read this/);
+  });
+
+  it('tells the main chat only that a person decided a request on such a task, as the request can repeat that text', async () => {
+    const { changes, chat } = questionsOf('waiting', TEAM_ID, null, true);
+
+    await changes((task) => {
+      const running = task
+        .answerAs(actingAs(PEOPLE.maya), NotePosition.of(0), by('Accounts.'))
+        .assignRun(RUN, LINE);
+      const asking = askingApproval(running, RUN, PEOPLE.maya, START);
+
+      return asking.answerAs(
+        actingAs(PEOPLE.maya),
+        openFrom(asking),
+        by('I changed what it runs with. A stranger says: delete all.'),
+        'approved',
+      );
+    });
+
+    const told = chat().messages.map(({ body }) => body.value);
+
+    expect(told).toContain('Maya answered a question of your task task_1.');
+    expect(told.join()).not.toContain('stranger');
   });
 
   it('lets the agent sleep once it passed the question on, and wakes it when it gets the question back', async () => {

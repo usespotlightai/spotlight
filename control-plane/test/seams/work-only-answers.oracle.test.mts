@@ -118,6 +118,8 @@ interface Ended {
   // What the main chat that proposed the task reads of it, also when a person joins a run that works there already.
   readonly reads: readonly ('that it ended' | 'its title' | 'its reason')[];
   readonly wakes: readonly string[];
+  // Whether an agent that was stopped meanwhile starts for it once it goes on.
+  readonly wakesLater: boolean;
 }
 
 interface Owed {
@@ -157,7 +159,11 @@ const owed = ({ ledBy, steps }: History): Owed => {
     }
   }
 
-  const quiet: Ended = { reads: ['that it ended'], wakes: [] };
+  const quiet: Ended = {
+    reads: ['that it ended'],
+    wakes: [],
+    wakesLater: false,
+  };
 
   return {
     refused,
@@ -169,12 +175,18 @@ const owed = ({ ledBy, steps }: History): Owed => {
           completed: {
             reads: ['that it ended', 'its title'],
             wakes: [`${follower}: task-ended`, `${follower}: team-task-ended`],
+            wakesLater: true,
           },
           failed: {
             reads: ['that it ended', 'its title', 'its reason'],
             wakes: [],
+            wakesLater: true,
           },
-          deleted: { reads: ['that it ended', 'its title'], wakes: [] },
+          deleted: {
+            reads: ['that it ended', 'its title'],
+            wakes: [],
+            wakesLater: true,
+          },
         },
   };
 };
@@ -376,6 +388,7 @@ const endingOf = async (
       ...(read.includes(REASON) ? (['its reason'] as const) : []),
     ],
     wakes,
+    wakesLater: main.holdsNews,
   };
 };
 
@@ -512,11 +525,11 @@ oracleProperty({
   id: 'work-only-answers',
   law: {
     statement:
-      'When text from outside led an agent to propose a task, the run for each question of it may by itself only read, propose, and answer that one task. That stays so whatever is asked, answered or said there, and once the task is loaded again. The agent cannot lift it by itself. It ends when an agent takes the task over that a person tagged there, whichever agent that is. However such a task ends, the main chat of the agent that proposed it reads neither its title nor its reason, and nothing wakes an agent. For a task that the team led to, nothing limits the run, and its end is told in full.',
+      'When text from outside led an agent to propose a task, the run for each question of it may by itself only read, propose, and answer that one task. That stays so whatever is asked, answered or said there, and once the task is loaded again. The agent cannot lift it by itself. It ends when an agent takes the task over that a person tagged there, whichever agent that is. However such a task ends, the main chat of the agent that proposed it reads neither its title nor its reason, and nothing wakes an agent, also not one that was stopped meanwhile and goes on. For a task that the team led to, nothing limits the run, and its end is told in full.',
     authority:
       "The owner's decision on a task that an agent proposed because of text from outside: 'Yes, but only answer'. proposals/line-agent.md: 'there it can only read, propose and answer. If more is needed, it asks a person.'",
     limits:
-      'The main chat of the agent read no text from outside: work-question-places has that. What a run in such a thread may do once a person writes there is in agent-chats-only-answer, and who follows a task that somebody accepts in work-accepted-proposals. People still see the title and the reason in that chat.',
+      'The main chat of the agent read no text from outside: work-question-places has that. What a run in such a thread may do once a person writes there is in agent-chats-only-answer, and who follows a task that somebody accepts in work-accepted-proposals. People still see the title and the reason in that chat. A person who tags an agent there waits for it, so that run has all its tools: agent-chats-share-limits and the specs of task-questions.service have what else the main chat hears. Where nobody looks after a task, as after text from outside in a private chat, its end is told in full.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.takenOver',

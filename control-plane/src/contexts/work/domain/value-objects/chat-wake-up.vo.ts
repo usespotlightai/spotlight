@@ -71,7 +71,7 @@ export class ChatWakeUp {
       input.quiet ?? null,
       input.tookTooLong ?? false,
       input.onlyAnswers ?? false,
-      input.taskFromOutside ?? input.onlyAnswers ?? false,
+      (input.taskFromOutside || input.onlyAnswers) ?? false,
     );
 
     if (

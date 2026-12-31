@@ -41,7 +41,7 @@ import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 // What an agent reads later when it could not start for it.
 const NEWS: ReadonlySet<string> = new Set(['task-ended', 'resumed']);
 
-const unlimited = (trust: WakeUpTrust): WakeUpLimits => ({
+const asAdmitted = (trust: WakeUpTrust): WakeUpLimits => ({
   trust,
   onlyAnswers: false,
   taskFromOutside: false,
@@ -72,7 +72,7 @@ export class AgentWakeUps {
       }
 
       const limits = known
-        ? unlimited(event.trust)
+        ? asAdmitted(event.trust)
         : await this.limitsOf(chat, event.trust);
 
       if (!limits) {
@@ -256,7 +256,7 @@ export class AgentWakeUps {
           main: await this.chats.find(await this.standIns.holderOf(chat)),
           trust,
         })
-      : unlimited(trust);
+      : asAdmitted(trust);
   }
 
   // A question's thread takes its limit from the main chat and shares its branches, and only the main chat hears of its
