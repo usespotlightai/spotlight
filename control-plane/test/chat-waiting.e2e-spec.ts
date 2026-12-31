@@ -4,6 +4,7 @@ import type { PersonReaderPort } from '@identity/application/ports/person-reader
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -49,6 +50,7 @@ const START = new Date('2026-10-20T09:00:00.000Z');
 
 const startedBy = (viewer: string) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of(WORKSPACE),
     teamId: TEAM,
@@ -159,6 +161,7 @@ describe('searching a person’s chats (e2e)', () => {
     await chats.add(retries);
     await chats.add(
       Chat.start({
+        agent: AgentId.of('agent_juno'),
         lines: [],
         workspaceId: WorkspaceId.of(WORKSPACE),
         teamId: TEAM,

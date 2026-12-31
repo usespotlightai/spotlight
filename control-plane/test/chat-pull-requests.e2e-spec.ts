@@ -116,6 +116,7 @@ const chatFor = (
   pullRequest: ChatPullRequest,
 ) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: team.workspaceId,
     teamId: team.teamId,
@@ -158,6 +159,7 @@ describe('pull requests an agent chat opened, stored in the database (e2e)', () 
     const url = PullRequestUrl.of('https://github.com/acme/web/pull/7');
     const chatId = randomUUID();
     const start = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: team.workspaceId,
       teamId: team.teamId,

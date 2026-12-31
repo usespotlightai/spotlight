@@ -6,6 +6,7 @@ import type {
 } from '@runs/application/ports/run-leases.port';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -68,6 +69,7 @@ const chatMessage = (position: number, body: string): ChatMessage =>
   partial<ChatMessage>({
     position: MessagePosition.of(position),
     body: ChatMessageBody.of(body),
+    at: NOW,
     attachments: [],
   });
 
@@ -134,7 +136,10 @@ const works = (over: {
       find: async () =>
         over.chat === undefined || over.chat === null
           ? null
-          : partial<Chat>({ scope: ChatScope.private(), ...over.chat }),
+          : partial<Chat>({
+              scope: ChatScope.private(AgentId.of('agent_juno')),
+              ...over.chat,
+            }),
     }),
     partial<LineMapsPort>({
       findByStation: async () => null,
@@ -186,7 +191,13 @@ describe('RunWorks, handing a runner the messages sent to its run', () => {
           othersWaitingBeside: () => [],
         },
       }).pendingFor('run_1', 'runner_1'),
-    ).toEqual([{ position: 1, body: 'And the retries?', attachments: [] }]);
+    ).toEqual([
+      {
+        position: 1,
+        body: 'Saturday, 7 November 2026 at 09:00 (UTC)\n\nAnd the retries?',
+        attachments: [],
+      },
+    ]);
   });
 
   it('hands nothing to a run that works no task or chat', async () => {

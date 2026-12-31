@@ -7,6 +7,7 @@ import type { RepositoryGitPort } from '@github/application/ports/repository-git
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -161,6 +162,7 @@ const owed = (history: History): string => {
 };
 
 const CHAT = Chat.start({
+  agent: AgentId.of('agent_juno'),
   lines: [],
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),

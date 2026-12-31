@@ -2112,7 +2112,7 @@ export const startTaskOver = <ThrowOnError extends boolean = false>(options: Opt
 export const listChats = <ThrowOnError extends boolean = false>(options: Options<ListChatsData, ThrowOnError>): RequestResult<ListChatsResponses, ListChatsErrors, ThrowOnError> => (options.client ?? client).get<ListChatsResponses, ListChatsErrors, ThrowOnError>({ url: '/teams/{teamId}/chats', ...options });
 
 /**
- * Start planning with the team’s agent
+ * Start a private chat with an agent of the team
  */
 export const startChat = <ThrowOnError extends boolean = false>(options: Options<StartChatData, ThrowOnError>): RequestResult<StartChatResponses, StartChatErrors, ThrowOnError> => (options.client ?? client).post<StartChatResponses, StartChatErrors, ThrowOnError>({
   url: '/teams/{teamId}/chats',
@@ -2391,6 +2391,8 @@ export const addAgent = <ThrowOnError extends boolean = false>(options: Options<
 
 /**
  * Delete an agent
+ *
+ * Also deletes its team chat, everyone’s private chats with it, and its goals, notebook and artifacts. You can’t undo this.
  */
 export const deleteTeamAgent = <ThrowOnError extends boolean = false>(options: Options<DeleteTeamAgentData, ThrowOnError>): RequestResult<DeleteTeamAgentResponses, DeleteTeamAgentErrors, ThrowOnError> => (options.client ?? client).delete<DeleteTeamAgentResponses, DeleteTeamAgentErrors, ThrowOnError>({ url: '/agents/{agentId}', ...options });
 

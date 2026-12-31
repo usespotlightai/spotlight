@@ -3,6 +3,7 @@ import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -31,6 +32,7 @@ import { describe, expect, it, vi } from 'vitest';
 const NOW = new Date('2026-11-07T09:00:00.000Z');
 
 const chat = Chat.start({
+  agent: AgentId.of('agent_juno'),
   lines: [],
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),

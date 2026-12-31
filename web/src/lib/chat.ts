@@ -192,8 +192,6 @@ export type ChatMoment =
       readonly renewal: ChatRenewal;
     };
 
-export const CHAT_KEEPS_REPOSITORIES = t('common.chat.keepsRepositories');
-
 export const chatPath = (
   slug: string,
   teamId: string,

@@ -689,6 +689,7 @@ const RUNNING = (): StoredRun[] => [
 const CHATS = (): StoredChat[] => [
   {
     kind: 'chat',
+    agentId: 'juno',
     id: 'chat_retries',
     teamId: PLATFORM_ID,
     title: 'Why do retries pile up?',
@@ -701,6 +702,7 @@ const CHATS = (): StoredChat[] => [
   },
   {
     kind: 'chat',
+    agentId: 'juno',
     id: 'chat_rate_limits',
     teamId: PLATFORM_ID,
     title: 'Rate limiting for the public API',
@@ -713,6 +715,7 @@ const CHATS = (): StoredChat[] => [
   },
   {
     kind: 'chat',
+    agentId: 'juno',
     id: 'chat_quarter',
     teamId: PLATFORM_ID,
     title: 'What should the platform team take on next quarter?',

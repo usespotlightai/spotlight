@@ -2223,10 +2223,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           access,
           launch,
           launch.defaultHarness(),
-          chatDispatch,
           channelNotices,
-          clock,
-          ids,
           logger,
           new AgentThreads(
             agents,

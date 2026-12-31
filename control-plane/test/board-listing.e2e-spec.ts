@@ -48,9 +48,13 @@ beforeAll(async () => {
   tasks = new DrizzleTaskRepository(new DrizzleContext(db), {
     dispatch: async () => {},
   });
-  board = new DrizzleTaskReader(db, new DrizzlePersonReader(db), {
-    progressOf: async () => [],
-  });
+  board = new DrizzleTaskReader(
+    db,
+    new DrizzlePersonReader(new DrizzleContext(db)),
+    {
+      progressOf: async () => [],
+    },
+  );
 }, 60_000);
 
 afterAll(async () => {

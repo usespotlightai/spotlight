@@ -472,7 +472,7 @@ const scopeOf = (origin: Origin): ChatScope | null => {
     case 'in private with milo':
       return ChatScope.private(MILO.id);
     case 'in private with no named agent':
-      return ChatScope.private(null);
+      return ChatScope.rehydrate('private', null);
   }
 };
 

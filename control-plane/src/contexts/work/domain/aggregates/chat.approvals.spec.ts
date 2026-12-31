@@ -238,6 +238,7 @@ describe('an approval in a chat', () => {
 
   it('is decided in a private chat only by its person', () => {
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
       startedBy: ADA,

@@ -26,7 +26,7 @@ interface ArtifactState {
   // The chat it belongs to: the main chat, also when a thread of it published the artifact. A team artifact can outlive
   // it.
   readonly chatId: ChatId;
-  // Null once the agent is deleted and the artifact stays with its person.
+  // Null only for one whose agent was deleted while private chats still outlived their agent.
   readonly agent: AgentId | null;
   readonly title: ArtifactTitle;
   readonly audience: ArtifactAudience;
@@ -173,11 +173,6 @@ export class Artifact extends EventRecorder {
     return shared;
   }
 
-  // Null when the artifact goes with its agent. A private one stays with its person.
-  withoutAgent(): Artifact | null {
-    return this.audience.isTeam ? null : this.with({ agent: null });
-  }
-
   // A private artifact goes with its chat. The team keeps what was shared with it.
   get goesWithChat(): boolean {
     return !this.audience.isTeam;
@@ -215,7 +210,7 @@ export class Artifact extends EventRecorder {
   }
 
   private with(
-    part: Partial<Pick<ArtifactState, 'agent' | 'audience' | 'versions'>>,
+    part: Partial<Pick<ArtifactState, 'audience' | 'versions'>>,
   ): Artifact {
     const next = new Artifact({ ...this.state, ...part });
     next.inheritEvents(this);

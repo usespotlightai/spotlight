@@ -68,14 +68,6 @@ describe('Artifact', () => {
     expect(() => anArtifact().shareWithTeam(BEA)).toThrow(UnknownArtifactError);
   });
 
-  it('stays with its person when the agent is deleted, and goes with the agent once shared', () => {
-    const kept = anArtifact().withoutAgent();
-
-    expect(kept?.agent).toBeNull();
-    expect(kept?.audience.person).toBe(ADA);
-    expect(anArtifact().shareWithTeam(ADA).withoutAgent()).toBeNull();
-  });
-
   it('goes with its chat only while it is private', () => {
     expect(anArtifact().goesWithChat).toBe(true);
     expect(anArtifact().shareWithTeam(ADA).goesWithChat).toBe(false);

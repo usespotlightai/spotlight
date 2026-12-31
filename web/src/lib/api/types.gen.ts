@@ -3582,6 +3582,10 @@ export type InboxChatResponseDto = {
   kind: 'chat';
   id: string;
   teamId: string;
+  /**
+   * The agent the chat is with. Null only for one from before every chat had an agent
+   */
+  agentId: string | null;
   title: string;
   /**
    * How far the run on the chat has come; null when none runs
@@ -4512,7 +4516,7 @@ export type ArtifactResponseDto = {
   id: string;
   title: string;
   /**
-   * The agent that published it. Null once that agent is deleted
+   * The agent that published it. Null only for an older artifact whose agent was deleted
    */
   agentId: string | null;
   /**
@@ -5631,9 +5635,9 @@ export type StartChatRequestDto = {
    */
   targetStation?: string;
   /**
-   * The named agent to talk to. It sets the harness, the model and the effort
+   * The agent to talk to. It sets the harness, the model and the effort
    */
-  agentId?: string;
+  agentId: string;
   /**
    * The time zone of the sender. An agent plans what the sender asks for in it
    */
@@ -24093,7 +24097,7 @@ export type StartChatData = {
 
 export type StartChatErrors = {
   /**
-   * A model or effort that is not text
+   * No agent, or a model or effort that is not text
    */
   400: unknown;
   /**
@@ -24101,7 +24105,7 @@ export type StartChatErrors = {
    */
   401: unknown;
   /**
-   * No such team for this caller
+   * No such team or agent for this caller
    */
   404: unknown;
   /**

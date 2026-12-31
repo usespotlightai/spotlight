@@ -237,7 +237,7 @@ const chatOf = (
   waiting: null,
   waitingForYou: false,
   scope: 'private',
-  agentId: null,
+  agentId: 'juno',
   startedFrom: null,
   unread: false,
   runId: null,
@@ -764,6 +764,7 @@ const onboardingChat = (): ChatRecord => {
   return {
     chat: chatOf({
       id: 'chat_onboarding',
+      agentId: 'nova',
       title: 'Shorten the onboarding checklist',
       repositories: ['acme/web'],
       createdAt: sentAt,

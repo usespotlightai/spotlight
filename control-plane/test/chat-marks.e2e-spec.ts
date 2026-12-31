@@ -7,6 +7,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { ChatMarkTakenError } from '@work/domain/exceptions/chat-mark-taken.error';
@@ -51,6 +52,7 @@ const CHANNEL = Mark.of('slack.channel', 'C1');
 
 const startedIn = (thread: Mark, workspaceId = WORKSPACE) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId,
     teamId: TeamId.of('team_1'),
@@ -221,9 +223,11 @@ describe('chat marks, stored in the database (e2e)', () => {
       }),
     );
     const ofPerson = await added(
-      startedIn(
-        Mark.of('slack.thread', `C1:${randomUUID()}`),
-        line.workspaceId,
+      withoutAgent(
+        startedIn(
+          Mark.of('slack.thread', `C1:${randomUUID()}`),
+          line.workspaceId,
+        ),
       ),
     );
 
