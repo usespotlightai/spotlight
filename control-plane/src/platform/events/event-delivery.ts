@@ -498,7 +498,15 @@ export class EventDelivery {
       const current = await this.released(held);
 
       outcome = await this.context
-        .inTransaction(() => this.failed(due, error, current))
+        .inTransaction(async () => {
+          const failed = await this.failed(due, error, current);
+
+          if (failed === 'dead_lettered') {
+            await this.undone(due);
+          }
+
+          return failed;
+        })
         .catch((written: unknown) => {
           this.reported(due, error);
           throw written;
@@ -825,6 +833,27 @@ export class EventDelivery {
     }
 
     return next ? 'retried' : 'dead_lettered';
+  }
+
+  // Tells the subscriber that its last attempt failed.
+  private async undone(due: Due): Promise<void> {
+    const subscriber = this.subscribers.named(due.subscriber);
+    const event = subscriber?.onDeadLetter ? this.readable(due) : null;
+
+    if (event) {
+      await this.causes.runWith(due.cause, async () =>
+        subscriber?.onDeadLetter?.(event),
+      );
+    }
+  }
+
+  // Null for an event that this instance cannot read. Its delivery is dead-lettered with nothing undone, as an error here would repeat it without end.
+  private readable(due: Due): DomainEvent | null {
+    try {
+      return this.outbox.decode(due.payload);
+    } catch {
+      return null;
+    }
   }
 
   private awaitsNewer(due: Due, error: unknown): boolean {

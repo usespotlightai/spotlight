@@ -495,13 +495,24 @@ export class DrizzleChatRepository implements ChatRepository {
     return found ? this.whole(found) : null;
   }
 
-  async findUnchanging(id: ChatId): Promise<Chat | null> {
+  findUnchanging(id: ChatId): Promise<Chat | null> {
+    return this.locked(id, 'share');
+  }
+
+  findToChange(id: ChatId): Promise<Chat | null> {
+    return this.locked(id, 'update');
+  }
+
+  private async locked(
+    id: ChatId,
+    how: 'share' | 'update',
+  ): Promise<Chat | null> {
     const found = firstOf(
       await this.context.db
         .select()
         .from(chat)
         .where(eq(chat.id, id.value))
-        .for('share'),
+        .for(how),
     );
 
     return found ? this.whole(found) : null;

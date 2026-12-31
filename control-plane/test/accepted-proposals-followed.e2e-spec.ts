@@ -58,6 +58,7 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
+import { DrizzleProposedTasks } from '@work/infrastructure/persistence/drizzle/readers/proposed-tasks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
@@ -189,6 +190,7 @@ const acceptances = () =>
     tasks,
     context,
     juno(),
+    new DrizzleProposedTasks(context),
   );
 
 const questions = (

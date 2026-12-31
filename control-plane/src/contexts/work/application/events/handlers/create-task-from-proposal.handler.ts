@@ -5,6 +5,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { ProposedTasksPort } from '@work/application/ports/proposed-tasks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { blockersOf } from '@work/application/services/blockers';
@@ -14,6 +15,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import { DispatchVersionConflictError } from '@work/domain/exceptions/dispatch-version-conflict.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -38,6 +40,8 @@ const refusedForGood = (error: unknown): error is DomainError =>
 export interface ProposalAcceptances {
   onProposalAccepted(event: ProposalAccepted): Promise<void>;
 
+  onAcceptanceDeadLetter(event: ProposalAccepted): Promise<void>;
+
   onTaskOpened(event: TaskOpened): Promise<void>;
 }
 
@@ -58,6 +62,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     private readonly tasks: Pick<TaskRepository, 'blockersAmong'>,
     private readonly transaction: TransactionPort,
     private readonly agents: Pick<AgentsPort, 'find'>,
+    private readonly proposedTasks: ProposedTasksPort,
   ) {}
 
   async onProposalAccepted(event: ProposalAccepted): Promise<void> {
@@ -115,6 +120,9 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
           }),
           line,
         });
+
+        // Last, so that it keeps the chat or the proposals only for a moment.
+        await this.assertKeptAccepted(event.origin);
       });
     } catch (error) {
       if (error instanceof ProposalAlreadyOpenedError) {
@@ -127,6 +135,19 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
 
       await this.reopen(event.origin);
     }
+  }
+
+  // The last attempt failed, whichever step it was. Open again, a person can accept or dismiss the proposal. An attempt
+  // can have stored the task and failed after that: then the proposal still becomes that task.
+  async onAcceptanceDeadLetter({ origin }: ProposalAccepted): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      // Waits for an attempt that is storing the task right now.
+      await this.keepToChange(origin);
+
+      if (!(await this.proposedTasks.hasTaskFrom(origin))) {
+        await this.reopen(origin);
+      }
+    });
   }
 
   async onTaskOpened(event: TaskOpened): Promise<void> {
@@ -189,6 +210,28 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     const set = await this.proposalSets.find(origin.taskId);
 
     return set?.entryOf(origin.number).proposal.awaitsTask ?? false;
+  }
+
+  // Another attempt can have opened the proposal again since this one began. Then this one must not leave a task.
+  private async assertKeptAccepted(origin: ProposalOrigin): Promise<void> {
+    const accepted =
+      origin.kind === 'chat'
+        ? (await this.chats.findUnchanging(origin.chatId))?.proposalAt(
+            origin.position,
+          ).awaitsTask
+        : (await this.proposalSets.findLocked(origin.taskId))?.entryOf(
+            origin.number,
+          ).proposal.awaitsTask;
+
+    if (accepted !== true) {
+      throw new InvalidTaskProposalError('Proposal is no longer accepted.');
+    }
+  }
+
+  private async keepToChange(origin: ProposalOrigin): Promise<void> {
+    await (origin.kind === 'chat'
+      ? this.chats.findToChange(origin.chatId)
+      : this.proposalSets.findLocked(origin.taskId));
   }
 
   private async reopen(origin: ProposalOrigin): Promise<void> {

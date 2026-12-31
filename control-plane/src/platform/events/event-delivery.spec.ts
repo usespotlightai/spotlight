@@ -737,6 +737,114 @@ describe('EventDelivery', () => {
       );
     });
 
+    describe('with something to undo once its last attempt failed', () => {
+      const failing = (
+        onDeadLetter: (event: DomainEvent) => Promise<void>,
+        attempts = DEFAULT_RETRY.maxAttempts - 1,
+        decode?: EventOutbox['decode'],
+      ) =>
+        delivering(
+          async () => {
+            throw new Error('nobody home');
+          },
+          attempts,
+          { callsOut: true, onDeadLetter },
+          undefined,
+          null,
+          decode,
+        );
+
+      it('undoes it in the transaction that dead-letters the delivery', async () => {
+        const steps: string[] = [];
+        const { delivery, context } = failing(async () => {
+          steps.push(...context.steps);
+        });
+
+        await delivery.processDue('contexts');
+
+        expect(steps.slice(-2)).toEqual(['begin', 'update']);
+        expect(context.updates).toEqual([
+          LEASED,
+          expect.objectContaining({ deadLetteredAt: NOW }),
+        ]);
+      });
+
+      it('undoes nothing while attempts are left', async () => {
+        const onDeadLetter = vi.fn(async () => undefined);
+        const { delivery } = failing(
+          onDeadLetter,
+          DEFAULT_RETRY.maxAttempts - 2,
+        );
+
+        await delivery.processDue('contexts');
+
+        expect(onDeadLetter).not.toHaveBeenCalled();
+      });
+
+      it('undoes nothing where another instance took the delivery over', async () => {
+        const onDeadLetter = vi.fn(async () => undefined);
+        const { delivery, context } = failing(onDeadLetter);
+        context.settledElsewhere = true;
+
+        await delivery.processDue('contexts');
+
+        expect(onDeadLetter).not.toHaveBeenCalled();
+      });
+
+      it('commits no dead letter when it cannot be undone, and reports why the attempt failed', async () => {
+        const { delivery, context, reports } = failing(async () => {
+          throw new Error('connection terminated');
+        });
+
+        await expect(delivery.processDue('contexts')).rejects.toThrow(
+          'connection terminated',
+        );
+
+        expect(context.steps.slice(-3)).toEqual(['begin', 'update', 'logged']);
+        expect(reports.report).toHaveBeenCalledExactlyOnceWith(
+          new Error('nobody home'),
+          { source: 'test.door' },
+        );
+      });
+
+      it('dead-letters an event that it cannot read, with nothing undone', async () => {
+        const onDeadLetter = vi.fn(async () => undefined);
+        const { delivery, context } = failing(
+          onDeadLetter,
+          DEFAULT_RETRY.maxAttempts - 1,
+          () => {
+            throw new Error('not an event');
+          },
+        );
+
+        await delivery.processDue('contexts');
+
+        expect(onDeadLetter).not.toHaveBeenCalled();
+        expect(context.updates).toEqual([
+          LEASED,
+          expect.objectContaining({ deadLetteredAt: NOW }),
+        ]);
+      });
+    });
+
+    it('undoes nothing after a call that worked and could not be recorded', async () => {
+      const onDeadLetter = vi.fn(async () => undefined);
+      const { delivery, context } = delivering(
+        async () => undefined,
+        DEFAULT_RETRY.maxAttempts - 1,
+        { callsOut: true, onDeadLetter },
+      );
+      context.failingUpdateAt = 1;
+
+      await delivery.processDue('contexts');
+
+      expect(context.updates).toEqual([
+        LEASED,
+        expect.objectContaining({ deadLetteredAt: NOW }),
+      ]);
+      expect(onDeadLetter).not.toHaveBeenCalled();
+    });
+
     it('counts and reports nothing where another instance took the delivery over', async () => {
       const { delivery, context, logger, reports, telemetry } = delivering(
         async () => undefined,
