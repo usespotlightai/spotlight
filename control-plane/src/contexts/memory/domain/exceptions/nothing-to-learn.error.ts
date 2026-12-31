@@ -16,7 +16,7 @@ const BECAUSE: Readonly<Record<NothingToLearnBecause, string>> = {
   'with-people-from-outside':
     'This conversation has people from outside the team in it, so nothing here becomes a memory. You can propose it in your main chat.',
   'follows-text-from-outside':
-    'This run follows text from outside, so it proposes no memory. You can propose it in a later run.',
+    'Text from outside led to this run or this chat, so nothing here becomes a memory. You can propose it in your main chat, after a person writes there.',
   'task-from-outside':
     'Text from outside led to this task, so nothing on it becomes a memory until a person hands the task to an agent.',
   'teaches-nothing':

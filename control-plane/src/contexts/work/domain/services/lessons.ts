@@ -8,10 +8,10 @@ import {
   ANSWERS_A_QUESTION,
   lastAskIn,
 } from '@work/domain/services/conversations';
-import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import type { LessonRefusal } from '@work/domain/value-objects/lesson-refusal';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 
+type LearningChat = Pick<Chat, 'scope' | 'hasWokenFromOutside'>;
 type TaughtOn = Pick<Task, 'notes' | 'followerOnlyAnswers'>;
 
 const QUOTED = /^\s*>/;
@@ -81,11 +81,13 @@ export const Lessons = {
   },
 
   // What people say in a private chat stays there, and the words of a proposal are its agent's own.
-  refusalOf(
-    scope: ChatScope,
-  ): Exclude<
+  // A chat that text from outside woke can put that text into them, as into a task that it proposes.
+  refusalOf({
+    scope,
+    hasWokenFromOutside,
+  }: LearningChat): Exclude<
     LessonRefusal,
-    'task-from-outside' | 'teaches-nothing' | 'follows-text-from-outside'
+    'task-from-outside' | 'teaches-nothing'
   > | null {
     if (scope.agent === null) {
       return 'not-in-an-agents-chat';
@@ -95,7 +97,11 @@ export const Lessons = {
       return 'in-a-private-chat';
     }
 
-    return scope.staysInTeam ? null : 'with-people-from-outside';
+    if (!scope.staysInTeam) {
+      return 'with-people-from-outside';
+    }
+
+    return hasWokenFromOutside ? 'follows-text-from-outside' : null;
   },
 
   // A run that looks back may propose a memory too, as a person decides on it.
@@ -108,7 +114,7 @@ export const Lessons = {
     }
 
     return (
-      Lessons.refusalOf(chat.scope) ??
+      Lessons.refusalOf(chat) ??
       (chat.followsTextFromOutside ? 'follows-text-from-outside' : null)
     );
   },

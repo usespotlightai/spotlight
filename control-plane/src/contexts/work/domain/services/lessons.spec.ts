@@ -49,11 +49,13 @@ const chatOf = (over: {
   scope?: ChatScope;
   runs?: boolean;
   outside?: boolean;
+  woken?: boolean;
 }): Chat =>
   partial<Chat>({
     scope: over.scope ?? ChatScope.main(JUNO),
     hasCurrentRun: () => over.runs ?? true,
     followsTextFromOutside: over.outside ?? false,
+    hasWokenFromOutside: over.woken ?? false,
   });
 
 describe('Lessons', () => {
@@ -65,6 +67,14 @@ describe('Lessons', () => {
     expect(
       Lessons.refusalIn(chatOf({ scope: ChatScope.private(JUNO) }), RUN),
     ).toBe('in-a-private-chat');
+  });
+
+  it('proposes nothing in a chat that text from outside woke, also after a person wrote there', () => {
+    const woken = chatOf({ woken: true });
+
+    expect(woken.followsTextFromOutside).toBe(false);
+    expect(Lessons.refusalIn(woken, RUN)).toBe('follows-text-from-outside');
+    expect(Lessons.refusalOf(woken)).toBe('follows-text-from-outside');
   });
 
   it('says why another run may not', () => {

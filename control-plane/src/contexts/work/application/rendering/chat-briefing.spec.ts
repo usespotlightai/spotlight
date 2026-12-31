@@ -457,6 +457,8 @@ describe('ChatBriefing, for a named agent', () => {
       newId: () => 'chat_2',
     });
 
+    expect(briefed(main())).toContain('spotlight remember --answer');
+    expect(briefed(own)).not.toContain('spotlight remember');
     expect(briefed(main())).toContain('spotlight artifact publish <file>');
     expect(briefed(main())).toContain('The team can open it from this chat.');
     expect(briefed(own)).toContain(

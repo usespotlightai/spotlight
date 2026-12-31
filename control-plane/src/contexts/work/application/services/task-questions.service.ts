@@ -365,7 +365,7 @@ export class TaskQuestions {
         await this.chats.save(
           chat.noted(
             lesson !== null &&
-              Lessons.refusalOf(chat.scope) === null &&
+              Lessons.refusalOf(chat) === null &&
               lesson.length <= told.room
               ? told.withNotice(lesson)
               : told,

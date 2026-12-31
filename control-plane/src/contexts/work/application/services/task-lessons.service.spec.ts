@@ -38,32 +38,38 @@ const said = (words: string, voice: Voice) => ({
   voice,
 });
 
-const passedOn = Task.add({
-  line: LINE,
-  at: present(stationAt('implementation')).id,
-  title: TaskTitle.of('Fix the login'),
-  rank: RANK,
-  startedByAgent: AgentStart.onItsOwn(JUNO),
-  now: START,
-  newId: () => 'task_1',
-})
-  .askedAbout(said('Which table?', Voice.station()), null)
-  .passedToPeople(said('I do not know.', Voice.agent(JUNO)));
-const TASK = passedOn.answerAs(
-  actingAs(PEOPLE.maya),
-  openFrom(passedOn),
-  said('The accounts table.', Voice.person(PEOPLE.maya)),
-);
+const answered = (led: Partial<Parameters<typeof Task.add>[0]>) => {
+  const passedOn = Task.add({
+    line: LINE,
+    at: present(stationAt('implementation')).id,
+    title: TaskTitle.of('Fix the login'),
+    rank: RANK,
+    ...led,
+    now: START,
+    newId: () => 'task_1',
+  })
+    .askedAbout(said('Which table?', Voice.station()), null)
+    .passedToPeople(said('I do not know.', Voice.agent(JUNO)));
+
+  return passedOn.answerAs(
+    actingAs(PEOPLE.maya),
+    openFrom(passedOn),
+    said('The accounts table.', Voice.person(PEOPLE.maya)),
+  );
+};
+const TASK = answered({ startedByAgent: AgentStart.onItsOwn(JUNO) });
 const REFERENCE = `${TASK.id.value}:${TASK.notes.length - 1}`;
 
 const lessonFor = ({
   agent = 'agent_juno',
   team = LINE.teamId,
   chat = true,
+  task = TASK,
 }: {
   readonly agent?: string;
   readonly team?: TeamId;
   readonly chat?: boolean;
+  readonly task?: Task;
 } = {}) =>
   new TaskLessons(
     partial({
@@ -83,11 +89,12 @@ const lessonFor = ({
           scope: ChatScope.main(AgentId.of(agent)),
           hasCurrentRun: () => true,
           followsTextFromOutside: false,
+          hasWokenFromOutside: false,
           isOf: (other) => other.equals(team),
         }),
     }),
     partial<TaskRepository>({
-      find: async (id) => (id.equals(TASK.id) ? TASK : null),
+      find: async (id) => (id.equals(task.id) ? task : null),
     }),
     partial<LineMapsPort>({ findByStation: async () => LINE }),
   ).taughtTo(RUN, REFERENCE);
@@ -109,6 +116,15 @@ describe('TaskLessons', () => {
 
   it('does not say that a task of another team exists', async () => {
     expect(await lessonFor({ team: TeamId.of('team_other') })).toBeNull();
+  });
+
+  it('teaches nothing on a task that text from outside led to', async () => {
+    const task = answered({ proposedBy: { agent: JUNO, fromOutside: true } });
+
+    expect(await lessonFor({ task })).toEqual({
+      kind: 'refused',
+      why: 'task-from-outside',
+    });
   });
 
   it('teaches nothing to the run of a task', async () => {

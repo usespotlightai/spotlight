@@ -345,7 +345,7 @@ export const ChatBriefing = {
         folder: input.memoryFolder,
         briefed: input.memories.length > 0,
       }),
-      Lessons.refusalOf(input.chat.scope) === null
+      Lessons.refusalOf(input.chat) === null
         ? SpotlightCli.inAgentsChat
         : SpotlightCli.inChat,
       ConfiguringSpotlight.section,

@@ -237,7 +237,7 @@ oracleProperty({
     statement:
       'What a person of the team writes teaches an agent only when they answer a question that the agent had, or correct its answer, in words of their own. Nothing on a task that text from outside led to teaches.',
     authority:
-      "The plan for agents of a line: 'It learns only from what team members write, never from quoted text.' Lessons.teaches: 'Words from another tool, quoted words and a decision on an approval teach nothing.'",
+      "The plan for agents of a line: 'It learns only from what team members write, never from quoted text.' Lessons.teaches: 'Words from another tool, quoted words and a decision on an approval teach nothing.' The rule that goes with spotlight#1894: 'a task with followerOnlyAnswers teaches nothing.'",
     limits:
       'A person can hand over a task that text from outside led to, which is not here. Only lines that start with > count as quoted. One task with one agent, whose questions are all put into words. Which run may propose something from it, and what the team already remembers, is not here.',
   },
