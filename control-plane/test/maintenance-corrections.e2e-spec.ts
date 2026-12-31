@@ -453,6 +453,7 @@ let recording: RecordCorrections;
 let grouping: GroupCorrections;
 let corrections: CorrectionRepository;
 let readCauses: () => Promise<void>;
+let attribute: () => Promise<void>;
 let lineId: string;
 
 const gate = () => {
@@ -639,6 +640,15 @@ const ranBefore = async (at: Date): Promise<void> => {
   });
 };
 
+const takenFromWorker = (job: {
+  processDue(): Promise<void>;
+}): (() => Promise<void>) => {
+  const processDue = job.processDue.bind(job);
+  job.processDue = async () => {};
+
+  return processDue;
+};
+
 beforeAll(async () => {
   work = new FakeWork();
   lines = new FakeLines();
@@ -716,10 +726,8 @@ beforeAll(async () => {
   recording = app.get(RecordCorrections);
   grouping = app.get(GroupCorrections);
   corrections = app.get(CORRECTIONS);
-  // Only the tests read causes: the background worker would take a correction off the queue between their steps.
-  const reading = app.get(ReadOutsideCauses);
-  readCauses = reading.processDue.bind(reading);
-  reading.processDue = async () => {};
+  readCauses = takenFromWorker(app.get(ReadOutsideCauses));
+  attribute = takenFromWorker(app.get(AttributeCorrections));
 });
 
 afterAll(async () => {
@@ -1815,11 +1823,8 @@ describe('maintenance from corrections', () => {
     built(first);
     built(second);
     withdrawals.length = 0;
-    // Two passes at once, as the worker's own tick may come between.
-    await Promise.allSettled([
-      app.get(AttributeCorrections).processDue(),
-      app.get(AttributeCorrections).processDue(),
-    ]);
+    // Two passes at once, as the workers of two servers may run them.
+    await Promise.allSettled([attribute(), attribute()]);
 
     expect(
       (await corrections.ofTasks([first, second]))
@@ -1978,7 +1983,7 @@ describe('maintenance from corrections', () => {
       to: implementation,
       at: new Date(AT.getTime() + 60_000),
     });
-    await app.get(AttributeCorrections).processDue();
+    await attribute();
     expect(await placed(relayed)).toEqual([
       [`build-of-${relayed.value}`, implementation.value],
     ]);
