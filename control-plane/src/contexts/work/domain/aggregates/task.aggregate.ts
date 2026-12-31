@@ -392,9 +392,11 @@ export class Task extends EventRecorder {
     filedByMaintenance?: boolean;
     startedByAgent?: AgentStart | null;
     // The agent that proposed it, where a person accepted that. It answers for the task, which stays that person's.
-    proposedByAgent?: SpeakingAgent | null;
-    // Text from outside led that agent to propose it.
-    proposedFromOutside?: boolean;
+    proposedBy?: {
+      readonly agent: SpeakingAgent;
+      // Text from outside led it to propose the task.
+      readonly fromOutside: boolean;
+    } | null;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -471,12 +473,10 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
-      startedByAgent?.agent ?? input.proposedByAgent ?? null,
+      startedByAgent?.agent ?? input.proposedBy?.agent ?? null,
       null,
       startedByAgent?.goal ?? null,
-      !startedByAgent &&
-        Boolean(input.proposedByAgent) &&
-        (input.proposedFromOutside ?? false),
+      !startedByAgent && (input.proposedBy?.fromOutside ?? false),
     );
 
     task.record(
@@ -2420,9 +2420,15 @@ export class Task extends EventRecorder {
   callsForALookBack(line: LineMap | null): boolean {
     return (
       this.finished &&
+      !this.endsQuietly &&
       this.ownedPullRequests.some((each) => each.knownMerged) &&
       !(line && this.awaitsMoveOnMerge(line))
     );
+  }
+
+  // Text from outside led to it, so its end wakes no agent: that run would not be kept to answering.
+  get endsQuietly(): boolean {
+    return this.followerOnlyAnswers;
   }
 
   // Its ending said nothing of such a merge. A merge that completed it came before.
@@ -2924,6 +2930,7 @@ export class Task extends EventRecorder {
           reason: more.reason?.value ?? null,
           station: more.station ?? null,
           by: more.by ?? null,
+          fromOutside: this.followerOnlyAnswers,
         }),
         at,
       ),
@@ -4424,7 +4431,7 @@ export class Task extends EventRecorder {
 
     if (this.followerOnlyAnswers && !this.wasTagged(agent)) {
       throw new InvalidTaskTransitionError(
-        `Text from outside led you to propose task ${this.id.value}, so only a person can hand it to you. Ask one to tag you on the task.`,
+        `Text from outside led you to propose task ${this.id.value}, so it isn’t yours to take over. To hand it to you, a person must tag you on the task.`,
       );
     }
 
@@ -5252,7 +5259,7 @@ export class Task extends EventRecorder {
     base?: Branch | null;
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
-    follower?: SpeakingAgent | null;
+    follower?: SpeakingAgent;
     followerOnlyAnswers?: boolean;
     firstResponder?: FirstResponder | null;
     // Spotlight writes the note then, so the note itself does not say that a person did it.
@@ -5302,7 +5309,7 @@ export class Task extends EventRecorder {
       part.blockedBy ?? this.blockedBy,
       part.completedBlockers ?? this.completedBlockers,
       this.agentCommands,
-      part.follower !== undefined ? part.follower : this.follower,
+      part.follower ?? this.follower,
       part.firstResponder !== undefined
         ? part.firstResponder
         : this.firstResponder,

@@ -378,7 +378,9 @@ export const ChatBriefing = {
         nonEmpty(author) ? writtenBy(author) : null,
         message.skippedLook
           ? SkippedLooks.told([message.skippedLook])
-          : message.body.value,
+          : message.taskEnding
+            ? TaskEndings.told(message.taskEnding)
+            : message.body.value,
         stillWaiting(message, chat, people),
       ]
         .filter(Boolean)

@@ -80,7 +80,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     );
 
     const base = await requestedBase(this.settings, line, event.base);
-    const proposer = await this.proposerOf(event.origin, line);
+    const proposedBy = await this.proposerOf(event.origin, line);
 
     try {
       await this.transaction.inTransaction(async () => {
@@ -108,8 +108,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
             ),
             createdBy: event.acceptedBy,
             startedByAgent: event.startedByAgent,
-            proposedByAgent: proposer?.agent ?? null,
-            proposedFromOutside: proposer?.fromOutside ?? false,
+            proposedBy,
             proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),
@@ -157,7 +156,8 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
     }
   }
 
-  // Nobody, where the agent is gone or could not answer a task of this line. The run of a task is no named agent.
+  // Nobody, where the agent is gone or could not answer a task of this line, or where text from outside led to the proposal in
+  // a private chat. The run of a task is no named agent.
   private async proposerOf(
     origin: ProposalOrigin,
     line: LineMap,

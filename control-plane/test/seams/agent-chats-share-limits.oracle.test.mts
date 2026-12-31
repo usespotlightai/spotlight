@@ -1,3 +1,13 @@
+// Something reaches an agent's main chat, and then a task asks it something in a thread of its own.
+// What may its run do there by itself?
+//
+//   the main chat was told text from outside, then the question    // → it reads and proposes, and people answer
+//   ... and a person wrote in the main chat before the question    // → all that it may do
+//   that text waits there, and no run read it yet                  // → all that it may do: it can't know the text
+//   the question, and then the text                                // → the thread goes on as it began
+//   the main chat reads such text later and speaks of it           // → a run of the thread doesn't find that
+//   text from outside led to the task, and the thread says something // → a run of the main chat doesn't find that
+//   a person writes in the thread                                  // → all that it may do, for that person
 import type { AgentSpendingPort } from '@agents/application/ports/agent-spending.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -15,15 +25,6 @@ import type { AgentToolContext } from '@work/application/services/agent-tools/ag
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
-// Something reaches an agent's main chat, and then a task asks it something in a thread of its own.
-// What may its run do there by itself?
-//
-//   the main chat was told text from outside, then the question    // → it reads and proposes, and people answer
-//   ... and a person wrote in the main chat before the question    // → all that it may do
-//   that text waits there, and no run read it yet                  // → all that it may do: it can't know the text
-//   the question, and then the text                                // → the thread goes on as it began
-//   the main chat reads such text later and speaks of it           // → a run of the thread doesn't find that
-//   a person writes in the thread                                  // → all that it may do, for that person
 import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import {
   mainsAmong,
@@ -73,7 +74,13 @@ const WORDS = [
 
 const PROPOSALS = ['proposed before', 'proposed later'] as const;
 
-const PLACES = ['question', 'outside', 'private'] as const;
+const PLACES = [
+  'question',
+  // Its agent proposed the task because of text from outside.
+  'question of a task from outside',
+  'outside',
+  'private',
+] as const;
 
 type MainStep = (typeof MAIN_STEPS)[number];
 type LaterStep = (typeof LATER_STEPS)[number];
@@ -131,13 +138,28 @@ const AFTER: Record<MainStep, (world: MainWorld) => MainWorld> = {
   }),
 };
 
-const isLimitedAt = ({ place, before }: History): boolean =>
-  place === 'outside' ||
-  (place === 'question' &&
-    before.reduce<MainWorld>((world, step) => AFTER[step](world), {
-      waits: false,
-      limited: false,
-    }).limited);
+const isForQuestion = (place: Place): boolean =>
+  place === 'question' || place === 'question of a task from outside';
+
+const mainWasLimited = ({ before }: History): boolean =>
+  before.reduce<MainWorld>((world, step) => AFTER[step](world), {
+    waits: false,
+    limited: false,
+  }).limited;
+
+const isLimitedAt = (history: History): boolean =>
+  history.place === 'outside' ||
+  history.place === 'question of a task from outside' ||
+  (history.place === 'question' && mainWasLimited(history));
+
+// The stricter limit of the two holds.
+const aloneIn = (history: History): readonly string[] =>
+  !isLimitedAt(history)
+    ? ALL
+    : history.place === 'question of a task from outside' &&
+        !mainWasLimited(history)
+      ? [...LIMITED, 'answer the task']
+      : LIMITED;
 
 interface Now {
   readonly may: readonly string[];
@@ -151,7 +173,7 @@ interface Now {
 // What the run there may do, and whose words it finds, once the wake-up started it and after each later step.
 const owed = (history: History): readonly Now[] => {
   const { place, before, later } = history;
-  const alone = isLimitedAt(history) ? LIMITED : ALL;
+  const alone = aloneIn(history);
   let forAPerson = false;
   // A person wrote to a limited run, which takes nobody in. The next run works for them.
   let personWaits = false;
@@ -168,7 +190,7 @@ const owed = (history: History): readonly Now[] => {
     learns: PROPOSALS.filter(
       (each) =>
         proposed.has(each) &&
-        (each === 'proposed before' || place !== 'question' || forAPerson),
+        (each === 'proposed before' || !isForQuestion(place) || forAPerson),
     ),
     may: forAPerson ? ALL : alone,
     mainFinds: WORDS.filter(
@@ -178,7 +200,7 @@ const owed = (history: History): readonly Now[] => {
       (each) =>
         said.has(each) &&
         (each === 'here' ||
-          (place === 'question' && (each === 'main, before' || forAPerson))),
+          (isForQuestion(place) && (each === 'main, before' || forAPerson))),
     ),
   });
 
@@ -245,6 +267,10 @@ const CAUSE = {
 
 const PLACED: Record<Place, WakeUpAdmittedIntegrationEvent['place']> = {
   question: { kind: 'question', reference: 'task_asking:1' },
+  'question of a task from outside': {
+    kind: 'question',
+    reference: 'task_asking:1',
+  },
   outside: { kind: 'outside', reference: 'routine_1' },
   private: { kind: 'private', reference: 'private' },
 };
@@ -352,7 +378,9 @@ const lived = async ({ place, before, later }: History) => {
     { inTransaction: (work) => work() },
     { now, sleep: async () => {} },
     { hasMain: async () => true },
-    tasksFollowedBy(AgentId.of('juno')),
+    tasksFollowedBy(AgentId.of('juno'), {
+      onlyAnswers: place === 'question of a task from outside',
+    }),
   );
   const goes = () =>
     waking.onAdmitted({
@@ -493,15 +521,15 @@ oracleProperty({
   id: 'agent-chats-share-limits',
   law: {
     statement:
-      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. The same goes for the proposals that the team turned down, wherever they were made. A run for a person finds all of it, also once the person joins a run that woke by itself. A limited run takes nobody in, and the next one works for them. A run of the main chat finds all that was said in the threads of questions. A thread about something outside is always limited, and a private chat never is because of the main chat.',
+      'When a task asks an agent something in a thread of its own, the run there may do by itself what the main chat may do by itself at that moment. If the agent read text from outside in its main chat and no person wrote there since, it only reads and proposes, so people answer the task. Text that it has not read there yet does not count, and neither does what the main chat reads later. A run for a person who writes in the thread may do all. A run there that nobody asked for finds what was said in the main chat and in the threads of other questions only from before the thread opened, as they can speak of text from outside later. The same goes for the proposals that the team turned down, wherever they were made. A run for a person finds all of it, also once the person joins a run that woke by itself. A limited run takes nobody in, and the next one works for them. Where text from outside led to the task that asks, the run may at most read, propose and answer, and people answer where the main chat is limited too. A run of the main chat finds all that was said in the threads of questions, but never what was said in the thread of such a task. A thread about something outside is always limited, and a private chat never is because of the main chat.',
     authority:
-      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' Chat.joiningRun: 'One that reads text from outside stays closed to people.' AgentWakeUps.trustIn: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsFromElsewhereUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
+      "Chat.followsTextFromOutside: 'Whether the run in progress has only text from outside to go by. The session keeps that text, so this is so for each later run too, until a person asks for something: that run works for them, with their access.' Chat.joiningRun: 'One that reads text from outside stays closed to people.' QuestionThreads.limitsFor: 'A question’s thread stands in for the main chat, so its run may do by itself what the main chat may do.' Chat.toldFromOutsideSinceAPerson: 'People go first, so what they wrote after it can be read before it.' Chat.findsFromElsewhereUntil: 'A run here that nobody asked for would find that without a limit.' UnattendedLimit: why a run may only read and propose.",
     limits:
       'One agent with one question, four tools, and runs in the main chat that end before the question comes. Of the other ways to read what a chat left behind, as artifacts, open tasks and the notebook, nothing is said here. What a push may do is a matter of the specs of chat-push. That people get the question when it is not answered is a matter of agent-wake-ups and the specs.',
   },
   owns: [
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.onAdmitted',
-    'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.trustIn',
+    'src/contexts/work/domain/services/question-threads.ts#QuestionThreads.limitsFor',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.hasReadTextFromOutside',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.findsFromElsewhereUntil',
   ],

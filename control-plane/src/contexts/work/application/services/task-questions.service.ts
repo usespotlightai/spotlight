@@ -361,8 +361,7 @@ export class TaskQuestions {
     return person?.name ?? 'A person';
   }
 
-  // It carries on with what it started. Where text from outside led to the task, its end wakes nobody: that run would have all
-  // its tools.
+  // It carries on with what it started.
   async onEnded(event: TaskEndingReported): Promise<void> {
     if (event.ending.state !== 'completed') {
       return;
@@ -370,7 +369,7 @@ export class TaskQuestions {
 
     const task = await this.tasks.find(event.taskId);
 
-    if (task?.follower && !task.followerOnlyAnswers) {
+    if (task?.follower && !task.endsQuietly) {
       const answer = await this.wakeUps.request({
         agentId: task.follower.id,
         place: await this.placeOf(task, task.follower.id),
@@ -645,25 +644,23 @@ export class TaskQuestions {
     );
   }
 
-  // Where it answers what the task asked by itself. Only a thread of its own keeps an agent to answering.
+  // Where it answers what the task asked by itself.
   private async questionPlaceOf(
     task: Task,
     turn: AgentTurn,
   ): Promise<WakeUpPlaceView> {
-    const own: WakeUpPlaceView = {
-      kind: 'question',
-      question: TaskQuestion.of(task.id, turn.ask.position).reference,
-    };
-
-    if (task.followerOnlyAnswers) {
-      return own;
-    }
-
     const place = await this.answeringPlaceOf(task, turn.responder.agent.id);
 
-    return place.kind === 'main' &&
-      QuestionPlaces.getsThread(turn, await this.plannedIn(task))
-      ? own
+    return QuestionPlaces.getsThread({
+      task,
+      turn,
+      planned: await this.plannedIn(task),
+      inMain: place.kind === 'main',
+    })
+      ? {
+          kind: 'question',
+          question: TaskQuestion.of(task.id, turn.ask.position).reference,
+        }
       : place;
   }
 

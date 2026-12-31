@@ -104,8 +104,10 @@ const questionsOf = (
     rank: TaskRank.of('i'),
     ...(fromOutside
       ? {
-          proposedByAgent: SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
-          proposedFromOutside: true,
+          proposedBy: {
+            agent: SpeakingAgent.of({ id: JUNO.value, name: 'Juno' }),
+            fromOutside: true,
+          },
         }
       : {
           startedByAgent: AgentStart.onItsOwn(

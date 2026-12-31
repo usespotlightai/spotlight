@@ -33,7 +33,7 @@ export const mainsAmong = (
     questionThreadsOf: async (_team, agent) =>
       of(agent).flatMap((each) =>
         each.scope.question &&
-        !each.messages.some(({ wakeUp }) => wakeUp?.onlyAnswers)
+        !each.messages.some(({ wakeUp }) => wakeUp?.taskFromOutside)
           ? [each.id]
           : [],
       ),

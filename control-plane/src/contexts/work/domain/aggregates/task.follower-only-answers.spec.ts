@@ -26,10 +26,9 @@ const said = (voice: Voice) => ({
 });
 
 const added = (
-  by: Pick<
-    Parameters<typeof Task.add>[0],
-    'proposedByAgent' | 'startedByAgent'
-  > = { proposedByAgent: JUNO },
+  by: Pick<Parameters<typeof Task.add>[0], 'proposedBy' | 'startedByAgent'> = {
+    proposedBy: { agent: JUNO, fromOutside: true },
+  },
 ): Task =>
   Task.add({
     line: LINE,
@@ -37,7 +36,6 @@ const added = (
     title: TaskTitle.of('Fix the login'),
     rank: RANK,
     ...by,
-    proposedFromOutside: true,
     now: START,
     newId: () => 'task_1',
   });
@@ -64,7 +62,7 @@ describe('Task that text from outside led its agent to propose', () => {
 
   it('is not handed over by the agent itself', () => {
     expect(() => added().takenOver(said(Voice.agent(JUNO)))).toThrow(
-      /only a person can hand it to you/,
+      /a person must tag you on the task/,
     );
   });
 

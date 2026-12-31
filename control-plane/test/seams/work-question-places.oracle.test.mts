@@ -713,8 +713,7 @@ class World {
         ...(ledBy === 'text from outside'
           ? {
               createdBy: PEOPLE.maya,
-              proposedByAgent: JUNO,
-              proposedFromOutside: true,
+              proposedBy: { agent: JUNO, fromOutside: true },
             }
           : { startedByAgent: AgentStart.onItsOwn(JUNO) }),
         proposedIn: proposedIn(origin),
@@ -1117,9 +1116,9 @@ oracleProperty({
   },
   owns: [
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.questionPlaceOf',
-    'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.wasPlannedInPrivate',
+    'src/contexts/work/domain/services/question-places.ts#QuestionPlaces.getsThread',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.hasWhatItStandsInFor',
-    'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.openingOf',
+    'src/contexts/work/domain/services/question-threads.ts#QuestionThreads.limitsFor',
     'src/contexts/work/application/services/agent-chats.service.ts#AgentChats.hasMain',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.keptFromAnswering',
     'src/contexts/work/domain/services/agent-turns.ts#AgentTurns.of',

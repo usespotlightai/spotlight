@@ -437,6 +437,7 @@ describe('AgentWakeUps', () => {
 
       expect(opened?.limit).toBe(limit);
       expect(chat()).toBe(opened);
+      expect(opened?.messages[0]?.wakeUp?.taskFromOutside).toBe(onlyAnswers);
     },
   );
 
