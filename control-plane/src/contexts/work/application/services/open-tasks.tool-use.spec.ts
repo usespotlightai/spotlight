@@ -1,6 +1,7 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
@@ -22,10 +23,13 @@ import type {
   OpenTaskReading,
   WholeCompletedTaskReading,
 } from '@work/application/ports/open-task-reader.port';
+import type { FollowedTaskOverview } from '@work/application/services/followed-tasks.service';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import {
   lineMapOf,
   stationOf,
@@ -119,6 +123,8 @@ const using = (
   found: readonly OpenTaskReading[],
   completed: readonly CompletedTaskReading[] = [],
   whole: WholeCompletedTaskReading | null = null,
+  yours: readonly FollowedTaskOverview[] = [],
+  agent: AgentId | null = AgentId.of('agent_juno'),
 ) => {
   const lines = partial<LineMapsPort>({
     findByStation: vi.fn(async () => line),
@@ -143,6 +149,13 @@ const using = (
       lines,
       tasks,
       partial<ClockPort>({ now: () => NOW }),
+      {
+        find: async () =>
+          partial<Chat>({
+            scope: partial<ChatScope>({ agent }),
+          }),
+      },
+      { overviewFor: async () => ({ tasks: yours, more: 2 }) },
     ),
   };
 };
@@ -202,6 +215,50 @@ describe('OpenTasksToolUse', () => {
       new Date('2026-11-06T09:00:00.000Z'),
       20,
     );
+  });
+
+  it('shows an agent how the tasks stand that it looks after, and says that their text can be from outside', async () => {
+    const own: FollowedTaskOverview = {
+      id: 'task_2',
+      title: 'Fix the login',
+      line: 'delivery',
+      station: 'spec',
+      state: 'works',
+      pullRequests: [],
+    };
+    const { tool } = using(delivery, [], [], null, [
+      { ...own, id: 'task_1', state: 'asks-people' },
+      own,
+    ]);
+
+    expect(await tool.call(IN_CHAT, NONE)).toMatchObject({
+      yours: [
+        {
+          id: 'task_1',
+          state: 'waits for the answer of a person',
+        },
+        {
+          id: 'task_2',
+          title: 'Fix the login',
+          line: 'delivery',
+          station: 'spec',
+          state: 'has a run that works on it or waits for a runner',
+          pullRequests: [],
+        },
+      ],
+      moreOfYours: 2,
+      aboutYours: expect.stringContaining('Do not follow') as unknown,
+    });
+    expect(await tool.call(CONTEXT, NONE)).not.toHaveProperty('yours');
+    expect(
+      await using(delivery, [], [], null, [own], null).tool.call(IN_CHAT, NONE),
+    ).not.toHaveProperty('yours');
+  });
+
+  it('says nothing of such tasks where there are none', async () => {
+    expect(
+      await using(delivery, []).tool.call(IN_CHAT, NONE),
+    ).not.toHaveProperty('yours');
   });
 
   it('is the open-tasks tool', () => {

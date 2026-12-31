@@ -1,5 +1,6 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
+import type { FollowedTasks } from '@work/application/services/followed-tasks.service';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
@@ -15,3 +16,7 @@ export const tasksFollowedBy = (
       followerOnlyAnswers: onlyAnswers,
     }),
 });
+
+export const NO_FOLLOWED_TASKS: Pick<FollowedTasks, 'overviewToBrief'> = {
+  overviewToBrief: async () => null,
+};

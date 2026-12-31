@@ -13,6 +13,7 @@ import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { PassOnTasksOfDeletedAgent } from '@work/application/events/handlers/pass-on-tasks-of-deleted-agent.handler';
+import type { FollowedTask } from '@work/application/ports/followed-tasks-reader.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { lineAgentsOf } from '@work/application/services/line-agents.fake-spec';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
@@ -194,7 +195,7 @@ oracleProperty({
     stored.pullEvents();
 
     await new PassOnTasksOfDeletedAgent(
-      { openOf: async () => [stored.id] },
+      { openOf: async () => [partial<FollowedTask>({ id: stored.id })] },
       {
         find: async () => stored,
         save: async (task) => {
