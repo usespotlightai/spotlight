@@ -232,9 +232,9 @@ oracleProperty({
     statement:
       'What a person of the team writes teaches an agent only when they answer a question that the agent had, or correct its answer, in words of their own.',
     authority:
-      "The plan for agents of a line: 'Only what team members write counts. Quoted text and text from outside never does.' Lessons.teaches: 'Words from another tool, quoted words and a decision on an approval teach nothing.'",
+      "The plan for agents of a line: 'It learns only from what team members write, never from quoted text.' Lessons.teaches: 'Words from another tool, quoted words and a decision on an approval teach nothing.'",
     limits:
-      'One task with one agent, whose questions are all put into words. Which run may propose something from it, and what the team already remembers, is not here.',
+      'Only lines that start with > count as quoted. One task with one agent, whose questions are all put into words. Which run may propose something from it, and what the team already remembers, is not here.',
   },
   owns: [
     'src/contexts/work/domain/services/lessons.ts#Lessons.teaches',

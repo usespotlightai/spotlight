@@ -1,6 +1,5 @@
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
-/** Why a run may not propose a memory from what a person wrote on a task. */
 export type NothingToLearnBecause =
   | 'not-in-an-agents-chat'
   | 'with-people-from-outside'

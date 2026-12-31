@@ -53,32 +53,38 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
         RunId.of(command.runId),
         RunnerId.of(command.runnerId),
       );
-      const taught = await this.work.taughtTo(run.id, command.answer);
 
-      if (!taught) {
-        throw new UnknownAnswerError(command.answer);
-      }
+      return await onceMore(async () => {
+        const taught = await this.taughtTo(run.id, command.answer);
+        const remembering = Remembering.of({
+          taskId: taught.taskId,
+          runId: run.id,
+          asOf: run.asOf,
+          isolated: run.isolated,
+          trial: run.trial,
+        });
 
-      if (taught.kind === 'refused') {
-        throw new NothingToLearnError(taught.why);
-      }
-
-      const remembering = Remembering.of({
-        taskId: taught.taskId,
-        runId: run.id,
-        asOf: run.asOf,
-        isolated: run.isolated,
-        trial: run.trial,
-      });
-
-      return await onceMore(() =>
-        this.transaction.inTransaction(() =>
+        return this.transaction.inTransaction(() =>
           this.learned(remembering, taught, command.lesson),
-        ),
-      );
+        );
+      });
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async taughtTo(runId: RunId, answer: string): Promise<TaughtAnswer> {
+    const taught = await this.work.taughtTo(runId, answer);
+
+    if (!taught) {
+      throw new UnknownAnswerError(answer);
+    }
+
+    if (taught.kind === 'refused') {
+      throw new NothingToLearnError(taught.why);
+    }
+
+    return taught;
   }
 
   private async learned(

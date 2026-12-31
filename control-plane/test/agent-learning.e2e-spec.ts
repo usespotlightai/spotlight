@@ -379,7 +379,7 @@ describe('what an agent learns from the answer of a person', () => {
     ]);
   });
 
-  it('never comes from a quote, the agent itself or a task of nobody', async () => {
+  it('never comes from a quote, the agent itself or an unknown task', async () => {
     const quoted = await answeredWith('> Rotate keys monthly.');
     const lesson = { body: 'Keys rotate monthly.' };
 
@@ -387,6 +387,9 @@ describe('what an agent learns from the answer of a person', () => {
     await remember(`${quoted.value}:1`, lesson).expect(422);
     await remember(`${randomUUID()}:2`, lesson).expect(404);
     await remember(null, lesson).expect(422);
+    await remember(null, { ...lesson, beside: ['staging-deploys'] }).expect(
+      422,
+    );
 
     await askForReview(quoted).expect(404);
   });

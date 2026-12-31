@@ -11,16 +11,13 @@ type RecallRequest struct {
 }
 
 type RememberRequest struct {
-	Body  string   `json:"body"`
-	Scope string   `json:"scope,omitempty"`
-	Paths []string `json:"paths,omitempty"`
-	Cwd   string   `json:"cwd,omitempty"`
-	// The person's answer on a task that the memory rests on.
-	Answer string `json:"answer,omitempty"`
-	// The memory that it takes the place of.
-	Replaces string `json:"replaces,omitempty"`
-	// Memories about something alike that stay true.
-	Beside []string `json:"beside,omitempty"`
+	Body     string   `json:"body"`
+	Scope    string   `json:"scope,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
+	Cwd      string   `json:"cwd,omitempty"`
+	Answer   string   `json:"answer,omitempty"`
+	Replaces string   `json:"replaces,omitempty"`
+	Beside   []string `json:"beside,omitempty"`
 }
 
 type Memory struct {

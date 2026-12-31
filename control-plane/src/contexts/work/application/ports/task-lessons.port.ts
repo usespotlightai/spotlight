@@ -11,7 +11,6 @@ export type TaskLesson =
       readonly kind: 'taught';
       readonly taskId: TaskId;
       readonly workspaceId: WorkspaceId;
-      // The position of the note on its task.
       readonly note: number;
       // Where the task was when the person wrote it.
       readonly at: RunLocation;

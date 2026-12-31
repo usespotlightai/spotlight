@@ -1,6 +1,9 @@
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
-import type { WorkPort } from '@memory/application/ports/work.port';
+import type {
+  RememberedRun,
+  WorkPort,
+} from '@memory/application/ports/work.port';
 import type { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { MemoryReviews } from '@memory/application/services/memory-reviews.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
@@ -46,11 +49,13 @@ const wish = (id: string, key: string): MemoryProposal =>
     recordedAt: NOTED,
   }).accepted(ADA, NOTED);
 
-const endingsOf = async (
+const reviewed = (
   proposals: readonly MemoryProposal[],
-): Promise<unknown> => {
+  workedOn: TaskId | null = TASK,
+) => {
   const reviews = new MemoryReviews(
     partial<WorkPort>({
+      run: async (id) => partial<RememberedRun>({ id, taskId: workedOn }),
       reasoning: async () => [],
       notesOf: async () => [],
       harnessOf: async () => null,
@@ -74,7 +79,14 @@ const endingsOf = async (
               .map((key) => partial<StandingMemory>({ key }))
           : [],
     }),
-    { standingLike: async () => [] },
+    {
+      standingLike: async () => [
+        partial<StandingMemory>({
+          key: MemoryKey.parse('uploads'),
+          body: MemoryBody.of('Uploads retry.'),
+        }),
+      ],
+    },
   );
   const set = MemoryProposalSet.rehydrate({
     id: MemoryProposalSetId.of('proposals_1'),
@@ -88,12 +100,27 @@ const endingsOf = async (
     failures: [],
   });
 
-  return (await reviews.proposals(set, set.proposals, RUN)).map((each) => [
-    each.id,
-    each.state,
-    each.ending,
-  ]);
+  return reviews.proposals(set, set.proposals, RUN);
 };
+
+const endingsOf = async (
+  proposals: readonly MemoryProposal[],
+): Promise<unknown> =>
+  (await reviewed(proposals)).map((each) => [each.id, each.state, each.ending]);
+
+const fromNotes = (...notes: readonly number[]): MemoryProposal =>
+  MemoryProposal.remembering({
+    id: MemoryProposalId.of('from_notes'),
+    body: MemoryBody.of('Uploads retry twice.'),
+    scope: MemoryScope.of({ teamId: TEAM }),
+    provenance: MemoryProvenance.of({
+      taskId: TASK,
+      runId: RUN,
+      steps: [],
+      notes,
+    }),
+    recordedAt: NOTED,
+  });
 
 describe('MemoryReviews', () => {
   it('says whether the team changed or removed a memory first by whether it stood when Spotlight let the wish go', async () => {
@@ -119,6 +146,15 @@ describe('MemoryReviews', () => {
   it('asks nothing of the memories for one that still waits', async () => {
     expect(await endingsOf([wish('waiting', 'queues')])).toEqual([
       ['waiting', 'accepted', null],
+    ]);
+  });
+
+  it('names the answer, and what the team has on it, only when an agent proposed it in a chat', async () => {
+    expect(await reviewed([fromNotes(4)], null)).toMatchObject([
+      { restsOn: 'answer', alike: [{ key: 'uploads' }] },
+    ]);
+    expect(await reviewed([fromNotes(2, 4)])).toMatchObject([
+      { restsOn: 'run', alike: [] },
     ]);
   });
 });

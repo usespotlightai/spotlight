@@ -1,7 +1,6 @@
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 
-/** One note of a task, by a name that fits in one word. */
 export class TaskNoteReference {
   private constructor(
     readonly task: TaskId,
@@ -12,7 +11,6 @@ export class TaskNoteReference {
     return new TaskNoteReference(task, note);
   }
 
-  /** Reads what `value` wrote. Null for anything else. */
   static parsed(raw: string): TaskNoteReference | null {
     const at = raw.lastIndexOf(':');
     const digits = raw.slice(at + 1);

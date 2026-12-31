@@ -1,10 +1,3 @@
-import { LearnHandler } from '@memory/application/commands/handlers/learn.handler';
-import {
-  LearnCommand,
-  type MemoryLesson,
-} from '@memory/application/commands/learn.command';
-import type { MemoryRelevancePort } from '@memory/application/ports/memory-relevance.port';
-import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 // What an agent proposes to the team from the answers of a person, and what a person decides on it.
 //
 //   first: new; first: new            // → one proposal, as the agent only tried again
@@ -12,6 +5,13 @@ import type { StandingMemoriesPort } from '@memory/application/ports/standing-me
 //   first: new; second: new           // → no, the team already has the same proposal
 //   first: alike                      // → no, the agent must say how it goes with what the team remembers
 //   first: replaces the old one       // → the new memory, and to forget the old one
+import { LearnHandler } from '@memory/application/commands/handlers/learn.handler';
+import {
+  LearnCommand,
+  type MemoryLesson,
+} from '@memory/application/commands/learn.command';
+import type { MemoryRelevancePort } from '@memory/application/ports/memory-relevance.port';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import type { LeasedRun, WorkPort } from '@memory/application/ports/work.port';
 import { AlikeMemories } from '@memory/application/services/alike-memories.service';
 import { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
@@ -317,9 +317,9 @@ oracleProperty({
     statement:
       'An answer of a person leads to at most one lesson, also after the team dismissed it. A lesson that is like a memory of the team says whether it replaces that memory or stands beside it, and nothing is proposed twice at the same time.',
     authority:
-      "MemoryProposalSet.learn: 'An answer teaches once, so nobody has to decide on it again.' AlikeMemoriesError: 'Else name each one: as replaced when it is now wrong or incomplete, or as beside the new memory when both are true.' The plan for agents of a line: 'A memory that says the same or the opposite is updated or named, not duplicated.'",
+      "MemoryProposalSet.learn: 'An answer teaches once, so nobody has to decide on it again.' AlikeMemoriesError: 'Else name each one: as replaced when it is now wrong or incomplete, or as beside the new memory when both are true.' The plan for agents of a line: 'After a person answers an escalated question or corrects an answer, the agent proposes a memory if the answer holds beyond the task.'",
     limits:
-      'One task, one memory that stands all the time, and words that are compared without their base forms. Postgres finds those in the database tests. Pull requests are not here.',
+      'One task and one run at a time: two tasks that propose the same at the same moment are not kept apart, and a pattern of corrections can cite an answer again. One memory that stands all the time, and words that are compared without their base forms. Postgres finds those in the database tests. Pull requests are not here.',
   },
   owns: [
     'src/contexts/memory/application/commands/handlers/learn.handler.ts#LearnHandler.execute',

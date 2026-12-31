@@ -60,7 +60,8 @@ export class MemoryReviews {
       .filter(
         (teamId, at, all) => all.findIndex((one) => one.equals(teamId)) === at,
       );
-    const [steps, notes, harness, teams] = await Promise.all([
+    const [run, steps, notes, harness, teams] = await Promise.all([
+      this.work.run(runId),
       this.work.reasoning(runId),
       this.work.notesOf(set.taskId),
       this.work.harnessOf(runId),
@@ -68,6 +69,7 @@ export class MemoryReviews {
     ]);
     const placements = await this.drafts.placementsOf(set, proposals, teams);
     const person = lookUpOnce(this.people);
+    const workedOnATask = Boolean(run?.taskId);
 
     return Promise.all(
       proposals.map(async (proposal) => {
@@ -121,8 +123,8 @@ export class MemoryReviews {
             proposal.provenance.notes,
             person,
           ),
-          restsOn: proposal.provenance.onlyNotes ? 'answer' : 'run',
-          alike: await this.alikeOf(proposal, set),
+          restsOn: workedOnATask ? 'run' : 'answer',
+          alike: workedOnATask ? [] : await this.alikeOf(proposal, set),
         };
       }),
     );
@@ -134,11 +136,7 @@ export class MemoryReviews {
     proposal: MemoryProposal,
     set: MemoryProposalSet,
   ): Promise<readonly AlikeMemoryDto[]> {
-    if (
-      !proposal.undecided ||
-      proposal.forgets ||
-      !proposal.provenance.onlyNotes
-    ) {
+    if (!proposal.undecided || proposal.forgets) {
       return [];
     }
 
@@ -146,7 +144,10 @@ export class MemoryReviews {
       .filter(
         ({ key }) =>
           !set.proposals.some(
-            (each) => each.pending && each.forgets?.key.equals(key),
+            (each) =>
+              each.pending &&
+              each.provenance.runId.equals(proposal.provenance.runId) &&
+              each.forgets?.key.equals(key),
           ),
       )
       .map(({ key, body }) => ({ key: key.value, body: body.value }));

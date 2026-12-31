@@ -204,7 +204,6 @@ export class Remembering {
     });
   }
 
-  /** The proposal to forget what a new memory takes the place of. */
   replacedBy(
     next: MemoryProposal,
     input: {

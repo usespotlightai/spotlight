@@ -812,4 +812,19 @@ describe('learning from an answer', () => {
     );
     expect(() => waiting().learn([])).toThrow(InvalidMemoryError);
   });
+
+  it('takes nothing for another task or for a deleted one', () => {
+    const elsewhere = MemoryProposalSet.create({
+      id: MemoryProposalSetId.of('set_other'),
+      taskId: TaskId.of('task_other'),
+      workspaceId: WorkspaceId.of('workspace_1'),
+    });
+
+    expect(() => elsewhere.learn([taught('one')])).toThrow(InvalidMemoryError);
+    expect(() =>
+      waiting()
+        .discard(AT)
+        .learn([taught('one')]),
+    ).toThrow(InvalidMemoryError);
+  });
 });

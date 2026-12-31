@@ -27,6 +27,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
@@ -199,6 +200,15 @@ export class RunnerMemoryController {
       paths: texts(body?.paths),
     };
     const answer = optional(body?.answer);
+    const replaces = optional(body?.replaces);
+    const beside = texts(body?.beside);
+
+    if (answer === null && (replaces !== null || beside.length > 0)) {
+      throw new UnprocessableEntityException(
+        'Name the memories that this one replaces or stands beside only with the person’s answer that it rests on.',
+      );
+    }
+
     const memoryId =
       answer === null
         ? await this.commandBus.execute<RememberCommand, string>(
@@ -207,8 +217,8 @@ export class RunnerMemoryController {
         : await this.learned(runId, runnerId, answer, {
             kind: 'remember',
             ...remembering,
-            replaces: optional(body?.replaces),
-            beside: texts(body?.beside),
+            replaces,
+            beside,
           });
 
     return this.proposed(runId, runnerId, memoryId);

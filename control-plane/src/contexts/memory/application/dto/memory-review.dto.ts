@@ -38,7 +38,6 @@ export const MEMORY_SOURCE_NAMES = ['run', 'answer'] as const;
 
 type MemorySourceName = (typeof MEMORY_SOURCE_NAMES)[number];
 
-/** A memory of the team about something alike. */
 export interface AlikeMemoryDto {
   readonly key: string;
   readonly body: string;

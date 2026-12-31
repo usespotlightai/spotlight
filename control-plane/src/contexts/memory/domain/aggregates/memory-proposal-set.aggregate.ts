@@ -245,21 +245,7 @@ export class MemoryProposalSet
   }
 
   remember(proposal: MemoryProposal): MemoryProposalSet {
-    if (this.isDiscarded) {
-      throw InvalidMemoryError.ofSet(
-        'takes in nothing once its task is deleted',
-      );
-    }
-
-    if (proposal.state !== 'proposed') {
-      throw InvalidMemoryError.ofSet('takes in only what a run just proposed');
-    }
-
-    if (!proposal.provenance.taskId.equals(this.taskId)) {
-      throw InvalidMemoryError.ofSet(
-        'takes in only a proposal that cites its own task',
-      );
-    }
+    this.assertTakesIn([proposal]);
 
     if (this.twinOf(proposal)) {
       return this;
@@ -270,9 +256,11 @@ export class MemoryProposalSet
 
   /**
    * Takes in what a run learned from one answer of a person: a memory, one to forget, or both where the first replaces
-   * the second. An answer teaches once, so nobody has to decide on it again.
+   * the second. An answer teaches once, so nobody has to decide on it again. A pattern of corrections can still cite it.
    */
   learn(lesson: readonly MemoryProposal[]): MemoryProposalSet {
+    this.assertTakesIn(lesson);
+
     const notes = [...new Set(lesson.flatMap((each) => each.provenance.notes))];
     const note = firstOf(notes);
     const runId = firstOf(lesson)?.provenance.runId;
@@ -727,6 +715,26 @@ export class MemoryProposalSet
 
   private redrafting(): MemoryProposalSet {
     return this.with({ job: PendingJob.fresh() });
+  }
+
+  private assertTakesIn(proposals: readonly MemoryProposal[]): void {
+    if (this.isDiscarded) {
+      throw InvalidMemoryError.ofSet(
+        'takes in nothing once its task is deleted',
+      );
+    }
+
+    if (proposals.some(({ state }) => state !== 'proposed')) {
+      throw InvalidMemoryError.ofSet('takes in only what a run just proposed');
+    }
+
+    if (
+      proposals.some(({ provenance }) => !provenance.taskId.equals(this.taskId))
+    ) {
+      throw InvalidMemoryError.ofSet(
+        'takes in only a proposal that cites its own task',
+      );
+    }
   }
 
   private awaitingReviewOf(
