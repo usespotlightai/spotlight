@@ -1297,6 +1297,15 @@ export class InboxChatResponseDto {
   @ApiProperty({ example: '9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84' })
   readonly teamId: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '5b0d7c1e-3a92-4f6d-8e47-0c9a1b2d3e4f',
+    description:
+      'The agent the chat is with. Null only for one from before every chat had an agent',
+  })
+  readonly agentId: string | null;
+
   @ApiProperty({ example: 'Why does the queue stall?' })
   readonly title: string;
 
@@ -1364,6 +1373,7 @@ export class InboxChatResponseDto {
   constructor(entry: InboxChatDto) {
     this.id = entry.id;
     this.teamId = entry.teamId;
+    this.agentId = entry.agentId;
     this.title = entry.title;
     this.progress = entry.progress;
     this.waiting = RunWaitingResponseDto.of(entry.waiting);

@@ -2,6 +2,7 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -21,6 +22,7 @@ const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
 
 const chatOf = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),

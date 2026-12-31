@@ -20,6 +20,9 @@ export const ChannelReplies = {
   notTheStarter:
     'Only the person who started this chat can reply. Mention Spotlight in a new message to start your own chat.',
 
+  noAgent:
+    'This team doesn’t have an agent yet. Create one in Spotlight, then mention Spotlight again.',
+
   nothingSaid: 'Add your question after the mention.',
 
   taskCompleted:
@@ -28,12 +31,6 @@ export const ChannelReplies = {
   failed: 'Couldn’t finish the reply. Try again.',
 
   alreadyMerged: 'Spotlight can’t review a merged pull request.',
-
-  mixedImages:
-    'No single line includes all team repositories, and the lines use different images. Ask a workspace admin to use the same image across lines or add all repositories to one line.',
-
-  mixedWorkingCopyStores:
-    'No single line includes all team repositories, and the lines use different working copy stores. Ask a workspace admin to use the same store across lines or add all repositories to one line.',
 
   noneOpen: 'There are no open proposals in this chat.',
 

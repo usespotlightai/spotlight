@@ -127,6 +127,7 @@ const chat = (over: Record<string, unknown> = {}) =>
     kind: 'chat',
     id: 'chat_1',
     teamId: 'team_1',
+    agentId: 'agent_1',
     title: 'Why do retries pile up?',
     progress: null,
     openProposals: 0,
@@ -139,6 +140,10 @@ const chat = (over: Record<string, unknown> = {}) =>
   });
 
 const markChatRead = vi.fn();
+
+const agents = vi.fn((): readonly object[] => []);
+
+vi.mock('@/hooks/api/useAgents', () => ({ useAgentsOfTeam: () => agents() }));
 
 vi.mock('@/hooks/api/useMarkInboxChatRead', () => ({
   useMarkInboxChatRead: () => ({ mutate: markChatRead }),
@@ -182,6 +187,36 @@ describe('Inbox', () => {
         screen.getByText('2 task proposals waiting for you.'),
       ).toBeVisible();
       expect(screen.getByText('Unread')).toBeInTheDocument();
+    });
+
+    it('shows the face of the agent that the chat is with, at work while it is', () => {
+      agents.mockReturnValue(
+        ['agent_0', 'agent_1'].map((id) => ({
+          id,
+          look: { shape: 'flower', color: 'amber' },
+        })),
+      );
+      waiting.mockReturnValue([
+        chat(),
+        chat({
+          id: 'chat_2',
+          title: 'Plan the queue',
+          progress: 'in-progress',
+        }),
+        chat({ id: 'chat_3', title: 'From another', agentId: 'agent_gone' }),
+      ]);
+      renderAt('/w/acme/inbox');
+
+      const moodIn = (name: RegExp) =>
+        screen
+          .getByRole('link', { name })
+          .querySelector('[data-slot=agent-avatar]')
+          ?.getAttribute('data-mood');
+
+      expect(moodIn(/Why do retries/)).toBe('idle');
+      expect(moodIn(/Plan the queue/)).toBe('working');
+      expect(moodIn(/From another/)).toBeUndefined();
+      agents.mockReturnValue([]);
     });
 
     it('lists a chat with a run under Running, saying how far it is', async () => {

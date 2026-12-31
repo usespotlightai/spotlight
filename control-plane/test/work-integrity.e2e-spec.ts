@@ -4,6 +4,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -350,6 +351,7 @@ describe('a file handed over twice', () => {
     await tasks.add(added(line, stationId, { attachments: [attachment] }));
 
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId,
       teamId,
@@ -376,6 +378,7 @@ describe('a chat dispatched to a run', () => {
     );
     const chats = new DrizzleChatRepository(context, quiet);
     const started = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId,
       teamId,

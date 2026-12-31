@@ -3,6 +3,7 @@ import type {
   TeamAgent,
 } from '@agents/application/ports/agents.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
@@ -60,6 +61,7 @@ const MARKS = [
 
 const started = (marks: readonly ChatMark[] = MARKS) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
@@ -180,7 +182,7 @@ describe('NotifyChannel', () => {
         proposals: [],
         chatId: 'chat_1',
         taskId: null,
-        agent: null,
+        agent: { id: 'agent_juno', name: 'Juno' },
       },
       'chat.replied',
     );

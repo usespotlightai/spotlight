@@ -6,6 +6,7 @@ import type {
 export class StartChatCommand {
   constructor(
     readonly teamId: string,
+    readonly agentId: string,
     readonly startedBy: string,
     readonly harness: string,
     readonly model: string | null,
@@ -15,7 +16,6 @@ export class StartChatCommand {
     readonly attachments: readonly string[] = [],
     readonly traces: readonly string[] = [],
     readonly targetStation: string | null = null,
-    readonly agentId: string | null = null,
     readonly timeZone: string | null = null,
   ) {}
 }

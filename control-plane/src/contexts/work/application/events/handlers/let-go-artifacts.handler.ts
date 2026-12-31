@@ -1,4 +1,5 @@
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { eachOnItsOwn } from '@shared-kernel/application/services/each-on-its-own';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Artifact } from '@work/domain/aggregates/artifact.aggregate';
@@ -25,15 +26,8 @@ export class LetGoArtifacts {
   }
 
   async ofAgent(agentId: AgentId): Promise<void> {
-    await this.each(
-      await this.artifacts.idsOfAgent(agentId),
-      async (artifact) => {
-        const kept = artifact.withoutAgent();
-
-        await (kept
-          ? this.artifacts.save(kept)
-          : this.artifacts.remove(artifact.deleted()));
-      },
+    await this.each(await this.artifacts.idsOfAgent(agentId), (artifact) =>
+      this.artifacts.remove(artifact.deleted()),
     );
   }
 
@@ -47,14 +41,17 @@ export class LetGoArtifacts {
     ids: readonly ArtifactId[],
     settle: (artifact: Artifact) => Promise<void>,
   ): Promise<void> {
-    for (const id of ids) {
-      await this.transaction.inTransaction(async () => {
-        const artifact = await this.artifacts.find(id);
+    await eachOnItsOwn(
+      ids,
+      (id) =>
+        this.transaction.inTransaction(async () => {
+          const artifact = await this.artifacts.find(id);
 
-        if (artifact) {
-          await settle(artifact);
-        }
-      });
-    }
+          if (artifact) {
+            await settle(artifact);
+          }
+        }),
+      'Could not delete some artifacts',
+    );
   }
 }

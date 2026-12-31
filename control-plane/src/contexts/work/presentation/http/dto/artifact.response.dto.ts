@@ -69,7 +69,8 @@ export class ArtifactResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The agent that published it. Null once that agent is deleted',
+    description:
+      'The agent that published it. Null only for an older artifact whose agent was deleted',
   })
   readonly agentId: string | null;
 

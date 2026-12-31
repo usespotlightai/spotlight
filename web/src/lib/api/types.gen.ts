@@ -3582,6 +3582,10 @@ export type InboxChatResponseDto = {
   kind: 'chat';
   id: string;
   teamId: string;
+  /**
+   * The agent the chat is with. Null only for one from before every chat had an agent
+   */
+  agentId: string | null;
   title: string;
   /**
    * How far the run on the chat has come; null when none runs
@@ -4512,7 +4516,7 @@ export type ArtifactResponseDto = {
   id: string;
   title: string;
   /**
-   * The agent that published it. Null once that agent is deleted
+   * The agent that published it. Null only for an older artifact whose agent was deleted
    */
   agentId: string | null;
   /**
@@ -5631,9 +5635,9 @@ export type StartChatRequestDto = {
    */
   targetStation?: string;
   /**
-   * The named agent to talk to. It sets the harness, the model and the effort
+   * The agent to talk to. It sets the harness, the model and the effort
    */
-  agentId?: string;
+  agentId: string;
   /**
    * The time zone of the sender. An agent plans what the sender asks for in it
    */
@@ -6098,6 +6102,60 @@ export type AgentPresenceResponseDto = {
    * Whether something in its main chat is new to the caller
    */
   unread: boolean;
+};
+
+export type DeleteChatsWithoutAgentRequestDto = {
+  /**
+   * The `next` cursor of the call before. Without it, the call starts at the first chat
+   */
+  after?: string;
+  /**
+   * At most this many chats in one call, 50 by default, up to 200
+   */
+  limit?: number;
+  /**
+   * Whether to delete the chats. Without it, the call only counts them. You can’t undo this
+   */
+  delete?: boolean;
+};
+
+export type ChatsWithoutAgentResponseDto = {
+  /**
+   * How many chats without an agent this call read
+   */
+  chats: number;
+  /**
+   * How many of them have a run. Deleting the chat stops it
+   */
+  running: number;
+  /**
+   * The open task proposals that go with the chats
+   */
+  openProposals: number;
+  /**
+   * The artifacts that go with the chats. Those shared with a team stay
+   */
+  privateArtifacts: number;
+  /**
+   * The tasks that came from the chats. They stay
+   */
+  keptTasks: number;
+  /**
+   * Those of the kept tasks that are on hold for one of the chats. They stay on hold until the person who holds them sends them to the line
+   */
+  heldTasks: number;
+  /**
+   * How many chats this call deleted. 0 when it only counts them
+   */
+  deleted: number;
+  /**
+   * How many chats this call could not delete. The log names each with its error. Call again without after to retry them
+   */
+  failed: number;
+  /**
+   * Pass as `after` to read the next chats; null after the last
+   */
+  next: string | null;
 };
 
 export type RepositoryResponseDto = {
@@ -24126,7 +24184,7 @@ export type StartChatData = {
 
 export type StartChatErrors = {
   /**
-   * A model or effort that is not text
+   * No agent, or a model or effort that is not text
    */
   400: unknown;
   /**
@@ -24134,7 +24192,7 @@ export type StartChatErrors = {
    */
   401: unknown;
   /**
-   * No such team for this caller
+   * No such team or agent for this caller
    */
   404: unknown;
   /**
@@ -24784,6 +24842,34 @@ export type ListAgentPresenceResponses = {
 };
 
 export type ListAgentPresenceResponse = ListAgentPresenceResponses[keyof ListAgentPresenceResponses];
+
+export type DeleteChatsWithoutAgentData = {
+  body: DeleteChatsWithoutAgentRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/chats-without-agent/deletion';
+};
+
+export type DeleteChatsWithoutAgentErrors = {
+  /**
+   * A body with an after, a limit or a delete that is not valid
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+};
+
+export type DeleteChatsWithoutAgentResponses = {
+  200: ChatsWithoutAgentResponseDto;
+};
+
+export type DeleteChatsWithoutAgentResponse = DeleteChatsWithoutAgentResponses[keyof DeleteChatsWithoutAgentResponses];
 
 export type ListRepositoriesData = {
   body?: never;

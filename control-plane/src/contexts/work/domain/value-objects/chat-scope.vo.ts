@@ -11,7 +11,7 @@ export type ChatScopeKind = (typeof CHAT_SCOPES)[number];
 export class ChatScope {
   private constructor(
     readonly kind: ChatScopeKind,
-    // The named agent in the chat. Null for a chat with the team's unnamed agent.
+    // The agent in the chat. Null only for a private chat from before every chat had one.
     readonly agent: AgentId | null,
     // The message of the main chat that a person started the thread from.
     readonly startedFrom: MessagePosition | null = null,
@@ -19,7 +19,7 @@ export class ChatScope {
     readonly question: TaskQuestion | null = null,
   ) {}
 
-  static private(agent: AgentId | null = null): ChatScope {
+  static private(agent: AgentId): ChatScope {
     return new ChatScope('private', agent);
   }
 

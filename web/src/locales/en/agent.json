@@ -20,14 +20,6 @@
     "working": "The agent is working…",
     "step": "{{doing}}…"
   },
-  "chatComposer": {
-    "label": "Message the agent",
-    "placeholder": "Reply…"
-  },
-  "chatEmpty": {
-    "description": "Describe your plan. The agent will help you turn it into tasks.",
-    "title": "No messages yet"
-  },
   "chatPullRequest": {
     "handToLineError": "Couldn’t send the task to the line"
   },

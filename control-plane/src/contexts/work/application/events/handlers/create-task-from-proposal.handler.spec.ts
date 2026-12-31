@@ -24,6 +24,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -104,9 +105,9 @@ const LINE = lineMapOf({
   repositories: [repositoryOf(Repository.of('acme/api'))],
 });
 
-const accepted = (agent: AgentId | null = null) =>
-  Chat.start({
-    agent,
+const accepted = (agent: AgentId | null = null) => {
+  const started = Chat.start({
+    agent: agent ?? JUNO.id,
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -115,7 +116,9 @@ const accepted = (agent: AgentId | null = null) =>
     body: ChatMessageBody.of('Plan the retries.'),
     now: NOW,
     newId: () => 'chat_1',
-  })
+  });
+
+  return (agent ? started : withoutAgent(started))
     .assignRun(RunId.of('run_1'), NOW)
     .propose({
       runId: RunId.of('run_1'),
@@ -126,6 +129,7 @@ const accepted = (agent: AgentId | null = null) =>
       at: NOW,
     })
     .accept(SECOND, LEON, NOW);
+};
 
 const acceptedWith = (
   attachments: readonly Attachment[],

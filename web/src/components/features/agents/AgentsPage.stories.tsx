@@ -62,7 +62,7 @@ export const WithAQueuedAgent: Story = {
 };
 
 export const NoAgentsYet: Story = {
-  ...pageStory({ at: agentsPath(SLUG) }),
+  ...pageStory({ at: agentsPath(SLUG), world: () => withAgents([]) }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No agents yet')).toBeVisible();
     await expect(

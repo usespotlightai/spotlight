@@ -31,6 +31,7 @@ const CHAT = {
   kind: 'chat',
   id: 'chat_1',
   teamId: 'team_1',
+  agentId: 'agent_1',
   title: 'Plan the release',
   progress: null,
   waiting: null,

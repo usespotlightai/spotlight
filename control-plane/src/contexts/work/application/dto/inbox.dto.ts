@@ -272,6 +272,8 @@ export interface InboxChatDto {
   readonly kind: 'chat';
   readonly id: string;
   readonly teamId: string;
+  // Null only for one from before every chat had an agent.
+  readonly agentId: string | null;
   readonly title: string;
   readonly progress: Progress | null;
   readonly waiting: RunWaitingDto | null;

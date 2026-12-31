@@ -2,6 +2,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -14,6 +15,7 @@ import { processedEventsInMemory } from '@work/application/ports/processed-event
 import type { ChatLoader } from '@work/application/services/chat-loader.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { TracesLoader } from '@work/application/services/traces-loader.service';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -23,6 +25,7 @@ const NOW = new Date('2026-10-03T09:00:00.000Z');
 
 const chatOnOpus = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -40,11 +43,12 @@ const sendMessage = async (
   effort?: string | null,
   messageId: string | null = null,
   processed = processedEventsInMemory(),
+  chat = withoutAgent(chatOnOpus()),
 ) => {
   const saved: Chat[] = [];
 
   await new SendChatMessageHandler(
-    partial<ChatLoader>({ openedBy: async () => chatOnOpus() }),
+    partial<ChatLoader>({ openedBy: async () => chat }),
     partial<ChatRepository>({
       save: async (chat: Chat) => {
         saved.push(chat);
@@ -75,15 +79,21 @@ const sendMessage = async (
     ),
   );
 
-  const chat = firstOf(saved);
+  const sent = firstOf(saved);
   return {
     saves: saved.length,
-    model: chat?.model?.value ?? null,
-    effort: chat?.effort?.value ?? null,
+    model: sent?.model?.value ?? null,
+    effort: sent?.effort?.value ?? null,
   };
 };
 
 describe('SendChatMessageHandler', () => {
+  it('leaves the model and effort to the agent in the chat', async () => {
+    expect(
+      await sendMessage('sonnet', 'low', null, undefined, chatOnOpus()),
+    ).toMatchObject({ saves: 1, model: 'opus', effort: 'high' });
+  });
+
   it('keeps the chat’s model and effort where the message names none', async () => {
     expect(await sendMessage()).toMatchObject({
       model: 'opus',

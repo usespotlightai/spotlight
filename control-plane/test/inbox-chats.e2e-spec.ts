@@ -4,6 +4,7 @@ import type { PersonReaderPort } from '@identity/application/ports/person-reader
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -73,6 +74,7 @@ const startedBy = (
   extra: { marks?: ChatMark[]; now?: Date } = {},
 ) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of(WORKSPACE),
     teamId: TeamId.of('team_1'),
@@ -243,6 +245,7 @@ describe('agent chats in the inbox, read from the database (e2e)', () => {
     await chats.add(chat);
 
     expect(chatEntry(await open(viewer), chat)).toMatchObject({
+      agentId: 'agent_juno',
       section: 'open',
       progress: null,
       unread: false,

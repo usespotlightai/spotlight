@@ -40,6 +40,7 @@ import { WatchRunStream } from '@runs/application/services/watch-run-stream.serv
 import { InMemoryRunStream } from '@runs/infrastructure/streaming/in-memory-run-stream';
 import { RunStreamController } from '@runs/presentation/http/controllers/run-stream.controller';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -398,7 +399,7 @@ const workIn = (world: World) => {
   );
   const chat = {
     startedBy: BEA,
-    scope: ChatScope.private(),
+    scope: ChatScope.private(AgentId.of('agent_juno')),
     teamId: TEAM,
     workspaceId: WORKSPACE,
   };

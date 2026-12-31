@@ -21,7 +21,6 @@
   },
   "chat": {
     "proposalReplacedBy": "Replaced by “{{replacement}}”",
-    "keepsRepositories": "Start a new chat to use different repositories.",
     "proposalTitle": {
       "open": "Create this task?",
       "accepted": "Creating task…",

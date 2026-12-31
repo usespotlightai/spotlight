@@ -180,7 +180,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId;
-    agent?: AgentId | null;
+    agent: AgentId;
     harness: HarnessId;
     model?: HarnessModel | null;
     effort?: Effort | null;
@@ -195,13 +195,12 @@ export class Chat extends EventRecorder {
     now: Date;
     newId: () => string;
   }): Chat {
-    return Chat.begun(ChatScope.private(input.agent ?? null), input);
+    return Chat.begun(ChatScope.private(input.agent), input);
   }
 
   // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
   static startThread(
-    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
-      agent: AgentId;
+    input: Parameters<typeof Chat.start>[0] & {
       startedFrom?: MessagePosition | null;
       // The message it starts from. Without one, its first message names it.
       about?: string | null;
@@ -399,7 +398,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId | null;
-    scope?: ChatScope;
+    scope: ChatScope;
     title: ChatTitle;
     harness: HarnessId | null;
     model: HarnessModel | null;
@@ -423,7 +422,7 @@ export class Chat extends EventRecorder {
     missedWakeUp?: boolean;
     version: number;
   }): Chat {
-    const scope = input.scope ?? ChatScope.private();
+    const { scope } = input;
 
     if (!scope.isShared && input.startedBy === null) {
       throw new InconsistentStateError('chat', 'is private but nobody’s');
@@ -2434,13 +2433,6 @@ export class Chat extends EventRecorder {
     next.inheritEvents(this);
 
     return next;
-  }
-
-  // Its agent was deleted. The person keeps the chat.
-  withoutAgent(): Chat {
-    return this.scope.isShared || this.scope.agent === null
-      ? this
-      : this.with({ scope: ChatScope.private() });
   }
 
   deleted(): Chat {
