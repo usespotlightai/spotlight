@@ -281,6 +281,7 @@ import {
   DismissTaskProposalCommand,
   RestoreTaskProposalCommand,
 } from '@work/application/commands/decide-task-proposal.command';
+import { DeleteChatsWithoutAgentCommand } from '@work/application/commands/delete-chats-without-agent.command';
 import { DeleteTaskCommand } from '@work/application/commands/delete-task.command';
 import { ForwardServerCommand } from '@work/application/commands/forward-server.command';
 import { GrantAttachmentUploadCommand } from '@work/application/commands/grant-attachment-upload.command';
@@ -299,6 +300,7 @@ import { ConnectEditorHandler } from '@work/application/commands/handlers/connec
 import { DecideChatApprovalHandler } from '@work/application/commands/handlers/decide-chat-approval.handler';
 import { DecideGoalHandler } from '@work/application/commands/handlers/decide-goal.handler';
 import { DeleteArtifactHandler } from '@work/application/commands/handlers/delete-artifact.handler';
+import { DeleteChatsWithoutAgentHandler } from '@work/application/commands/handlers/delete-chats-without-agent.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
 import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
@@ -451,6 +453,10 @@ import {
 } from '@work/application/ports/chat-replies.port';
 import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
+import {
+  CHATS_WITHOUT_AGENT,
+  type ChatsWithoutAgentPort,
+} from '@work/application/ports/chats-without-agent.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
 import {
   CONTENT_HASH,
@@ -614,6 +620,7 @@ import {
   TASK_HISTORY,
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import { TASK_LESSONS } from '@work/application/ports/task-lessons.port';
 import {
   TASK_LINE_RUNS,
   type TaskLineRunsPort,
@@ -867,6 +874,7 @@ import { ConnectionsMade } from '@work/application/services/connections-made.ser
 import { ContinueChat } from '@work/application/services/continue-chat.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
+import { DeleteChatsWithoutAgent } from '@work/application/services/delete-chats-without-agent.service';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
 import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
@@ -933,6 +941,7 @@ import { StationSkills } from '@work/application/services/station-skills.service
 import { StationTrials } from '@work/application/services/station-trials.service';
 import { SteerGoalTasks } from '@work/application/services/steer-goal-tasks.service';
 import { TakeTurn } from '@work/application/services/take-turn.service';
+import { TaskLessons } from '@work/application/services/task-lessons.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
@@ -1026,6 +1035,7 @@ import { DrizzleBoardChanges } from '@work/infrastructure/persistence/drizzle/re
 import { DrizzleChatHolds } from '@work/infrastructure/persistence/drizzle/readers/chat-holds.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
+import { DrizzleChatsWithoutAgent } from '@work/infrastructure/persistence/drizzle/readers/chats-without-agent.reader';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/readers/dispatched-runs.reader';
 import { DrizzleGoalProgress } from '@work/infrastructure/persistence/drizzle/readers/goal-progress.reader';
@@ -1070,6 +1080,7 @@ import { TaskDraftCollab } from '@work/presentation/collab/task-draft.collab';
 import { workStationSubscribers } from '@work/presentation/events/work-stations.subscribers';
 import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
+import { AdminChatsWithoutAgentController } from '@work/presentation/http/controllers/admin-chats-without-agent.controller';
 import { AgentPresenceController } from '@work/presentation/http/controllers/agent-presence.controller';
 import {
   ARTIFACT_CONTENT_PATH,
@@ -1119,6 +1130,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   ServerStartController,
   OnboardingController,
   AgentPresenceController,
+  AdminChatsWithoutAgentController,
 ];
 
 export const WORK_PROVIDERS: readonly Provider[] = [
@@ -1202,6 +1214,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tasks: TaskRepository,
       lines: LineMapsPort,
     ) => new WorkTaskLookup(readings, tasks, lines),
+  },
+
+  {
+    provide: TASK_LESSONS,
+    inject: [DISPATCHED_RUNS, CHAT_REPOSITORY, TASK_REPOSITORY, LINE_MAPS],
+    useFactory: (
+      dispatches: DispatchedRunsPort,
+      chats: ChatRepository,
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+    ) => new TaskLessons(dispatches, chats, tasks, lines),
   },
 
   {
@@ -2023,6 +2046,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TASK_PLACEMENTS, useClass: DrizzleTaskPlacements },
   { provide: CHAT_HOLDS, useClass: DrizzleChatHolds },
+  { provide: CHATS_WITHOUT_AGENT, useClass: DrizzleChatsWithoutAgent },
 
   { provide: TASK_BLOCKING, useClass: DrizzleTaskBlocking },
 
@@ -2227,10 +2251,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           access,
           launch,
           launch.defaultHarness(),
-          chatDispatch,
           channelNotices,
-          clock,
-          ids,
           logger,
           new AgentThreads(
             agents,
@@ -3234,6 +3255,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       AgentChats,
+      TASK_REPOSITORY,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -3245,6 +3267,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       agentChats: AgentChats,
+      tasks: TaskRepository,
     ) =>
       new AgentWakeUps(
         chats,
@@ -3256,6 +3279,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         agentChats,
+        tasks,
       ),
   },
 
@@ -3955,6 +3979,23 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     GrantRunAttachmentUploadCommand,
     GrantRunAttachmentUploadHandler,
     [RUN_LEASES, ATTACHMENT_STORE, ID_GENERATOR],
+  ),
+
+  {
+    provide: DeleteChatsWithoutAgent,
+    inject: [CHATS_WITHOUT_AGENT, CHAT_REPOSITORY, TRANSACTION, LOGGER],
+    useFactory: (
+      found: ChatsWithoutAgentPort,
+      chats: ChatRepository,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) => new DeleteChatsWithoutAgent(found, chats, transaction, logger),
+  },
+
+  ...bindCommandHandler(
+    DeleteChatsWithoutAgentCommand,
+    DeleteChatsWithoutAgentHandler,
+    [DeleteChatsWithoutAgent],
   ),
 
   ...bindCommandHandler(DeleteTaskCommand, DeleteTaskHandler, [

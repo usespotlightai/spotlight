@@ -15,7 +15,7 @@ import type { AgentEntry, AgentMoment } from '@/lib/agent-entries';
 import type { ArtifactResponseDto } from '@/lib/api';
 import type { Chat } from '@/lib/chat';
 import { t } from '@/lib/i18n';
-import type { TeamAgent } from '@/lib/team-agent';
+import { agentChatPath, type TeamAgent } from '@/lib/team-agent';
 
 type AgentEntryItemProps = {
   ref?: Ref<HTMLElement>;
@@ -137,6 +137,11 @@ export function AgentEntryItem({
               key={artifactId}
               artifact={artifact}
               version={version}
+              pageAt={
+                chat.scope === 'private'
+                  ? agentChatPath(slug, teamId, agent.id, chat.id)
+                  : undefined
+              }
               threadId={threadId}
             />
           )

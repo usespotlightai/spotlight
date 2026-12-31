@@ -60,12 +60,12 @@ export class StartChatRequestDto {
   })
   readonly targetStation?: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     type: String,
     description:
-      'The named agent to talk to. It sets the harness, the model and the effort',
+      'The agent to talk to. It sets the harness, the model and the effort',
   })
-  readonly agentId?: string;
+  readonly agentId!: string;
 
   @ApiPropertyOptional({
     type: String,

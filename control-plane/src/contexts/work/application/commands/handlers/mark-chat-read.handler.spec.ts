@@ -29,6 +29,7 @@ const clock: ClockPort = { now: () => NOW, sleep: async () => {} };
 
 const chatOf = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),

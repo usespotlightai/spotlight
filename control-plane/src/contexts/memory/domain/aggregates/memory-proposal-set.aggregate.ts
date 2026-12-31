@@ -5,6 +5,7 @@ import type {
 } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
+import { AnswerAlreadyTaughtError } from '@memory/domain/exceptions/answer-already-taught.error';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
@@ -12,6 +13,7 @@ import {
   type MemoryDraftFailure,
   memoryDraftFailureOf,
 } from '@memory/domain/value-objects/memory-draft-failure.vo';
+import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
@@ -23,6 +25,7 @@ import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo'
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -243,39 +246,67 @@ export class MemoryProposalSet
   }
 
   remember(proposal: MemoryProposal): MemoryProposalSet {
-    if (this.isDiscarded) {
-      throw InvalidMemoryError.ofSet(
-        'takes in nothing once its task is deleted',
-      );
-    }
-
-    if (proposal.state !== 'proposed') {
-      throw InvalidMemoryError.ofSet('takes in only what a run just proposed');
-    }
-
-    if (!proposal.provenance.taskId.equals(this.taskId)) {
-      throw InvalidMemoryError.ofSet(
-        'takes in only a proposal that cites its own task',
-      );
-    }
+    this.assertTakesIn([proposal]);
 
     if (this.twinOf(proposal)) {
       return this;
     }
 
-    const remembered = this.with({
-      proposals: [...this.proposals, proposal],
-    });
+    return this.awaitingReviewOf([proposal], proposal.provenance.runId);
+  }
 
-    remembered.record(
-      new MemoryReviewRequested(
-        this.id,
-        this.taskId,
-        proposal.provenance.runId,
-      ),
+  /**
+   * Takes in what a run learned from one answer of a person: a memory, one to forget, or both where the first replaces
+   * the second. An answer teaches once, so nobody has to decide on it again. A pattern of corrections can still cite it.
+   */
+  learn(lesson: readonly MemoryProposal[]): MemoryProposalSet {
+    this.assertTakesIn(lesson);
+
+    const notes = [...new Set(lesson.flatMap((each) => each.provenance.notes))];
+    const note = firstOf(notes);
+    const runId = firstOf(lesson)?.provenance.runId;
+
+    if (
+      note === undefined ||
+      runId === undefined ||
+      notes.length > 1 ||
+      lesson.some((each) => !each.provenance.fromAnswer)
+    ) {
+      throw InvalidMemoryError.ofSet('learns from one answer at a time');
+    }
+
+    const earlier = this.taughtBy(note);
+
+    if (earlier.length === 0) {
+      return this.awaitingReviewOf(lesson, runId);
+    }
+
+    if (
+      earlier.length === lesson.length &&
+      lesson.every((each) =>
+        earlier.some((one) => one.undecidedIn(runId) && one.matches(each)),
+      )
+    ) {
+      return this;
+    }
+
+    throw new AnswerAlreadyTaughtError();
+  }
+
+  /** What was proposed from that note of the task, also what a person decided on since. */
+  taughtBy(note: number): readonly MemoryProposal[] {
+    return this.proposals.filter((each) =>
+      each.provenance.notes.includes(note),
     );
+  }
 
-    return remembered;
+  /** The memory that the team forgets when it takes in this one, both learned from the same answer. */
+  replacedWith(proposal: MemoryProposal): MemoryKey | null {
+    return proposal.forgets || !proposal.provenance.fromAnswer
+      ? null
+      : (this.proposals.find(
+          (each) => each.forgets && each.provenance.equals(proposal.provenance),
+        )?.forgets?.key ?? null);
   }
 
   findProposal(proposal: MemoryProposal): MemoryProposal | null {
@@ -694,6 +725,37 @@ export class MemoryProposalSet
 
   private redrafting(): MemoryProposalSet {
     return this.with({ job: PendingJob.fresh() });
+  }
+
+  private assertTakesIn(proposals: readonly MemoryProposal[]): void {
+    if (this.isDiscarded) {
+      throw InvalidMemoryError.ofSet(
+        'takes in nothing once its task is deleted',
+      );
+    }
+
+    if (proposals.some(({ state }) => state !== 'proposed')) {
+      throw InvalidMemoryError.ofSet('takes in only what a run just proposed');
+    }
+
+    if (
+      proposals.some(({ provenance }) => !provenance.taskId.equals(this.taskId))
+    ) {
+      throw InvalidMemoryError.ofSet(
+        'takes in only a proposal that cites its own task',
+      );
+    }
+  }
+
+  private awaitingReviewOf(
+    added: readonly MemoryProposal[],
+    runId: RunId,
+  ): MemoryProposalSet {
+    const next = this.with({ proposals: [...this.proposals, ...added] });
+
+    next.record(new MemoryReviewRequested(this.id, this.taskId, runId));
+
+    return next;
   }
 
   private twinOf(proposal: MemoryProposal): MemoryProposal | null {

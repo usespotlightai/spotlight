@@ -11,10 +11,13 @@ type RecallRequest struct {
 }
 
 type RememberRequest struct {
-	Body  string   `json:"body"`
-	Scope string   `json:"scope,omitempty"`
-	Paths []string `json:"paths,omitempty"`
-	Cwd   string   `json:"cwd,omitempty"`
+	Body     string   `json:"body"`
+	Scope    string   `json:"scope,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
+	Cwd      string   `json:"cwd,omitempty"`
+	Answer   string   `json:"answer,omitempty"`
+	Replaces string   `json:"replaces,omitempty"`
+	Beside   []string `json:"beside,omitempty"`
 }
 
 type Memory struct {
@@ -61,6 +64,7 @@ type ProposedMemory struct {
 	Repository  *string            `json:"repository"`
 	Paths       []string           `json:"paths"`
 	Forgets     *Forgetting        `json:"forgets"`
+	Replaces    string             `json:"replaces"`
 	Draft       MemoryDraft        `json:"draft"`
 	PullRequest *MemoryPullRequest `json:"pullRequest"`
 }
@@ -83,6 +87,7 @@ type MemoryFile struct {
 type ForgetRequest struct {
 	Key     string `json:"key"`
 	Because string `json:"because"`
+	Answer  string `json:"answer,omitempty"`
 }
 
 type TouchedRequest struct {

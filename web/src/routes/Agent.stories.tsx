@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, waitFor, within } from 'storybook/test';
 
+import { withAgents } from '@/mocks/world/agents';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 const AT = '/w/acme/team/team_platform/agent';
@@ -37,6 +38,7 @@ const meta = {
     at: ({ arrival }) =>
       arrival === 'none' ? AT : { pathname: AT, state: ARRIVALS[arrival] },
     args: { arrival: 'none' },
+    world: () => withAgents([]),
     argTypes: {
       arrival: choice('Opened with', {
         none: 'Nothing',

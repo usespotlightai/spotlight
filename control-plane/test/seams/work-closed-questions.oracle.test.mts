@@ -405,6 +405,7 @@ class Working {
     { inTransaction: (work) => work() },
     { now: () => this.agents.now, sleep: async () => {} },
     { hasMain: async () => true },
+    this.tasks,
   );
 
   private readonly unordered = new DropUnorderedRun(

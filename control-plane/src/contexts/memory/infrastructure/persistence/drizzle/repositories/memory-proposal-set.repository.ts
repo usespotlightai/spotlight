@@ -248,6 +248,20 @@ export class DrizzleMemoryProposalSetRepository implements MemoryProposalSetRepo
     return this.allOf(ids.map((each) => each.id));
   }
 
+  async pendingIn(teamId: TeamId): Promise<readonly MemoryProposalSet[]> {
+    const ids = await this.context.db
+      .selectDistinct({ id: memoryProposal.setId })
+      .from(memoryProposal)
+      .where(
+        and(
+          eq(memoryProposal.teamId, teamId.value),
+          inArray(memoryProposal.state, ['proposed', 'accepted', 'opened']),
+        ),
+      );
+
+    return this.allOf(ids.map((each) => each.id));
+  }
+
   async withOpenPullRequests(): Promise<readonly MemoryProposalSet[]> {
     const ids = await this.context.db
       .selectDistinct({ id: memoryPullRequest.setId })

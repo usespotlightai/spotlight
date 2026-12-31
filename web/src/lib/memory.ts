@@ -40,7 +40,19 @@ export const suppliedMemories = (memories: RunMemoriesData): Memory[] => {
 export const hasNoMemories = (memories: RunMemoriesData): boolean =>
   suppliedMemories(memories).length === 0 && memories.proposed.length === 0;
 
-export type SourceRun = { readonly path: string; readonly title: string };
+/** The run that proposed a memory, or the task with the answer that it rests on. */
+export type MemorySourcePage = {
+  readonly path: string;
+  readonly title: string;
+};
+
+export const fromAnAnswer = (memory: ProposedMemory): boolean =>
+  memory.restsOn === 'answer';
+
+// A server from before this does not say.
+export const alikeOf = (
+  memory: Partial<Pick<ProposedMemory, 'alike'>>,
+): ProposedMemory['alike'] => memory.alike ?? [];
 
 const SCOPE_LABELS: Record<ProposedMemory['scope'], string> = {
   team: t('memory.memory.scope.team'),

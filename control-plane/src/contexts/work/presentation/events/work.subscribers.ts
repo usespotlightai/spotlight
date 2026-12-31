@@ -122,6 +122,7 @@ import {
   type DomainEventSubscriber,
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { eachOnItsOwn } from '@shared-kernel/application/services/each-on-its-own';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -398,13 +399,26 @@ export const workSubscribers = (reactions: {
   subscribing<AgentDeletedIntegrationEvent>(
     'work.let-go-chats-of-deleted-agent',
     [AGENT_DELETED],
-    // The chats first: after that nobody can publish for the agent.
     async (event) => {
-      await reactions.agentChats.letGo(AgentId.of(event.agentId));
-      await reactions.artifacts.ofAgent(AgentId.of(event.agentId));
-      await reactions.goals.ofAgent(AgentId.of(event.agentId));
+      const agent = AgentId.of(event.agentId);
+
+      await eachOnItsOwn(
+        [
+          // The chats first: after that nobody can publish for the agent.
+          () => reactions.agentChats.letGo(agent),
+          () => reactions.artifacts.ofAgent(agent),
+          () => reactions.goals.ofAgent(agent),
+        ],
+        (letGo) => letGo(),
+        'Could not delete all that belongs to a deleted agent',
+      );
     },
     { callsOut: true },
+  ),
+  subscribing<ChatStarted>(
+    'work.let-go-chat-started-with-deleted-agent',
+    ['chat.started'],
+    (event) => reactions.agentChats.letGoOfLateStart(event.chatId),
   ),
   subscribing<ChatDeleted>(
     'work.delete-artifacts-of-deleted-chat',

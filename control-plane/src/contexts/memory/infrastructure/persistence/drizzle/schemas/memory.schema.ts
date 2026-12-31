@@ -209,6 +209,7 @@ export const memoryProposal = pgTable(
     runId: text('run_id').notNull(),
     steps: jsonb('steps').$type<number[]>().notNull(),
     notes: jsonb('notes').$type<number[]>().notNull(),
+    fromAnswer: boolean('from_answer').notNull().default(false),
     forgets: text('forgets'),
     forgetReason: text('forget_reason'),
     recordedAt: timestamptz('recorded_at').notNull(),
@@ -227,6 +228,10 @@ export const memoryProposal = pgTable(
   },
   (table) => [
     check('memory_proposal_position_not_negative', sql`${table.position} >= 0`),
+    check(
+      'memory_proposal_from_one_answer',
+      sql`not ${table.fromAnswer} or (jsonb_array_length(${table.steps}) = 0 and jsonb_array_length(${table.notes}) = 1)`,
+    ),
     check(
       'memory_proposal_forgets_with_reason',
       sql`(${table.forgets} is null) = (${table.forgetReason} is null)`,

@@ -8,6 +8,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { eachOnItsOwn } from '@shared-kernel/application/services/each-on-its-own';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -203,9 +204,29 @@ export class AgentChats {
     });
   }
 
-  // The team's chats go with the agent. Each private chat stays with its person.
+  // Every chat goes with its agent, private ones too.
   async letGo(agentId: AgentId): Promise<void> {
-    // First, as whoever starts a thread keeps the main chat: a thread that starts now is there afterwards, and none starts later.
+    await eachOnItsOwn(
+      [
+        // First, as whoever starts a thread keeps the main chat: a thread that starts now is there afterwards, and none starts later.
+        () => this.letGoOfMain(agentId),
+        () => this.letGoOfAll(agentId),
+      ],
+      (step) => step(),
+      'Could not delete some chats of a deleted agent',
+    );
+  }
+
+  // Its agent was deleted while somebody started it, too late for that deletion to see it.
+  async letGoOfLateStart(id: ChatId): Promise<void> {
+    const agent = (await this.chats.find(id))?.scope.agent;
+
+    if (agent && !(await this.agents.exists(agent))) {
+      await this.transaction.inTransaction(() => this.letGoOf(id));
+    }
+  }
+
+  private async letGoOfMain(agentId: AgentId): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const main = await this.chats.mainOf(agentId);
 
@@ -213,10 +234,14 @@ export class AgentChats {
         await this.letGoOf(main.id);
       }
     });
+  }
 
-    for (const id of await this.chats.idsOfAgent(agentId)) {
-      await this.transaction.inTransaction(() => this.letGoOf(id));
-    }
+  private async letGoOfAll(agentId: AgentId): Promise<void> {
+    await eachOnItsOwn(
+      await this.chats.idsOfAgent(agentId),
+      (id) => this.transaction.inTransaction(() => this.letGoOf(id)),
+      'Could not delete some chats of a deleted agent',
+    );
   }
 
   private async letGoOf(id: ChatId): Promise<void> {
@@ -226,11 +251,7 @@ export class AgentChats {
       return;
     }
 
-    if (chat.scope.isShared) {
-      await this.chats.remove(chat.deleted());
-      this.logger.debug({ chatId: id.value }, 'Deleted a chat of an agent');
-    } else {
-      await this.chats.save(chat.withoutAgent());
-    }
+    await this.chats.remove(chat.deleted());
+    this.logger.debug({ chatId: id.value }, 'Deleted a chat of an agent');
   }
 }

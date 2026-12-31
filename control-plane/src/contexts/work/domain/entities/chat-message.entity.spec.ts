@@ -75,23 +75,25 @@ describe('ChatMessage', () => {
     ).toThrow(InconsistentStateError);
   });
 
-  it('has a notice only under what a person sent', () => {
-    expect(() =>
+  it('has a notice only under what a person sent or Spotlight noted', () => {
+    const noticed = (kind: 'noted' | 'failed') =>
       ChatMessage.rehydrate({
         position: MessagePosition.of(0),
-        kind: 'noted',
+        kind,
         body: ChatMessageBody.of('Merged.').withNotice('Also tagged here.'),
         at: NOW,
         author: null,
-        runId: null,
+        runId: kind === 'failed' ? RUN : null,
         attachments: [],
         traces: [],
         proposal: null,
         acknowledgedAt: null,
         acknowledgedBy: null,
         pullRequest: null,
-      }),
-    ).toThrow(InconsistentStateError);
+      });
+
+    expect(noticed('noted').body.notice).toBe('Also tagged here.');
+    expect(() => noticed('failed')).toThrow(InconsistentStateError);
   });
 
   it('is a message only when a person sent it', () => {

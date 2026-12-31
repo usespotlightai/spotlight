@@ -87,6 +87,7 @@ import {
   type OwnedPullRequestRow,
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
+import { speakingAgentOf } from '@work/infrastructure/persistence/drizzle/mappers/speaking-agent.mapper';
 import {
   type ConnectionAskRow,
   type NoteMoveRow,
@@ -258,12 +259,6 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
         : null,
   });
 
-const speakingAgentOf = (
-  id: string | null,
-  name: string | null,
-): SpeakingAgent | null =>
-  nonEmpty(id) ? SpeakingAgent.of({ id, name: name ?? '' }) : null;
-
 const followerOf = (row: Row): SpeakingAgent | null =>
   speakingAgentOf(row.followerAgentId, row.followerAgentName);
 
@@ -275,10 +270,16 @@ const firstResponderOf = (row: Row): FirstResponder | null => {
     : null;
 };
 
-const followerRow = ({ follower, firstResponder, openedFrom }: Task) => ({
+const followerRow = ({
+  follower,
+  followerOnlyAnswers,
+  firstResponder,
+  openedFrom,
+}: Task) => ({
   agentOnItsOwn: openedFrom.isAgentsOwn,
   followerAgentId: follower?.id.value ?? null,
   followerAgentName: follower?.name ?? null,
+  followerOnlyAnswers,
   agentAnswersUntil: firstResponder?.until ?? null,
 });
 
@@ -373,6 +374,7 @@ const toTask = (
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
     agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
     follower: followerOf(row),
+    followerOnlyAnswers: row.followerOnlyAnswers,
     firstResponder: firstResponderOf(row),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });

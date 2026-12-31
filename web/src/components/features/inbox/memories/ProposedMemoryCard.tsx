@@ -22,7 +22,7 @@ import {
   proposalStatusOf,
   proposalTitleOf,
   undecided,
-  type SourceRun,
+  type MemorySourcePage,
 } from '@/lib/memory';
 import { NOT_DECIDED, SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
@@ -31,7 +31,7 @@ type ProposedMemoryCardProps = {
   memory: ProposedMemory;
   failure: MemoryDraftFailure | null;
   position: number;
-  run: SourceRun;
+  source: MemorySourcePage;
   pending: boolean;
   blocked: string | null;
   onAccept: () => void;
@@ -63,7 +63,7 @@ export function ProposedMemoryCard({
   memory,
   failure,
   position,
-  run,
+  source,
   pending,
   blocked,
   onAccept,
@@ -130,7 +130,7 @@ export function ProposedMemoryCard({
           <ProposedMemoryFacts
             memory={memory}
             failure={failure}
-            run={run}
+            source={source}
             bodyId={bodyId}
           />
         </div>

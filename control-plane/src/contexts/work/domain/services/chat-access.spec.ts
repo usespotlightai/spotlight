@@ -31,8 +31,11 @@ const OUTSIDE = TeamStanding.of({
 
 describe('ChatAccess', () => {
   it.each([
-    ['with the unnamed agent', ChatScope.private()],
-    ['with a named agent', ChatScope.private(JUNO)],
+    [
+      'from before every chat had an agent',
+      ChatScope.rehydrate('private', null),
+    ],
+    ['with an agent', ChatScope.private(JUNO)],
   ])('opens a private chat %s only to who started it', (_, scope) => {
     const chat = { startedBy: ADA, scope };
 
@@ -43,7 +46,7 @@ describe('ChatAccess', () => {
   it('keeps a chat closed to its starter once they no longer see its team', () => {
     expect(
       ChatAccess.opensTo(
-        { startedBy: ADA, scope: ChatScope.private() },
+        { startedBy: ADA, scope: ChatScope.private(AgentId.of('agent_juno')) },
         ADA,
         OUTSIDE,
       ),

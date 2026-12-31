@@ -68,11 +68,9 @@ export class StartChatHandler implements CommandHandlerPort<
       }
 
       const { workspaceId, teamId } = member;
-      const agent = nonEmpty(command.agentId)
-        ? await this.agentOf(teamId, command.agentId)
-        : null;
+      const agent = await this.agentOf(teamId, command.agentId);
       const harness =
-        agent?.harness ??
+        agent.harness ??
         HarnessCatalogue.of(
           this.launch.catalogue().map((each) => HarnessId.of(each.id)),
         ).chosen(command.harness);
@@ -90,10 +88,10 @@ export class StartChatHandler implements CommandHandlerPort<
         teamId,
         lines: await this.lines.ofTeam(teamId),
         startedBy,
-        agent: agent?.id ?? null,
+        agent: agent.id,
         harness,
-        model: agent?.harness ? agent.model : modelOf(command.model),
-        effort: agent?.harness ? agent.effort : effortOf(command.effort),
+        model: agent.harness ? agent.model : modelOf(command.model),
+        effort: agent.harness ? agent.effort : effortOf(command.effort),
         repositories: command.repositories.map((each) => Repository.of(each)),
         body: ChatMessageBody.fromInput(
           command.body,

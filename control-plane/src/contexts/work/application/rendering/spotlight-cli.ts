@@ -1,6 +1,10 @@
 const REMEMBER =
   '- `spotlight remember`: propose a memory for later runs, which a person approves first;';
 
+// Without a task of its own, a run can only pass on what a person wrote on one.
+const REMEMBER_AN_ANSWER =
+  '- `spotlight remember --answer`: propose a memory from a person’s answer or correction on a task that you look after. Spotlight gives you the reference with it. A person approves the memory first;';
+
 const sectionWith = (memories: readonly string[]): string =>
   [
     '## What the `spotlight` CLI can do',
@@ -20,6 +24,6 @@ const sectionWith = (memories: readonly string[]): string =>
 
 export const SpotlightCli = {
   section: sectionWith([REMEMBER]),
-  // Only the run of a task can propose a memory.
   inChat: sectionWith([]),
+  inAgentsChat: sectionWith([REMEMBER_AN_ANSWER]),
 };

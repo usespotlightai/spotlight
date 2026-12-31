@@ -18,13 +18,40 @@ const refuses = async () => {
   throw new Error('403');
 };
 
+const reviewOf = (taskId: string) => {
+  const review = seedMemoryReviews()[OF.runId];
+
+  return {
+    ...review,
+    taskId,
+    memories: review.memories.map((each) => ({
+      ...each,
+      body: `Learned on ${taskId}.`,
+    })),
+    mayDecide,
+  };
+};
+
+const decided = async (taskId: string, state: 'accepted' | 'closed') => {
+  const review = reviewOf(taskId);
+
+  return {
+    data: {
+      ...review,
+      memories: review.memories.map((each) => ({ ...each, state })),
+    },
+  };
+};
+
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  readMemoryReview: async () => ({
-    data: { ...seedMemoryReviews()[OF.runId], mayDecide },
+  readMemoryReview: async ({ path }: { path: { taskId: string } }) => ({
+    data: reviewOf(path.taskId),
   }),
-  acceptMemory: () => refuses(),
-  rejectMemory: () => refuses(),
+  acceptMemory: ({ path }: { path: { taskId: string } }) =>
+    path.taskId === OF.taskId ? refuses() : decided(path.taskId, 'accepted'),
+  rejectMemory: ({ path }: { path: { taskId: string } }) =>
+    path.taskId === OF.taskId ? refuses() : decided(path.taskId, 'closed'),
 }));
 
 const deciding = (useDecision: typeof useAcceptMemory) => {
@@ -64,6 +91,61 @@ describe('a decision on a memory that the server refuses', () => {
       expect(
         page.current.review?.memories.find((each) => each.id === MEMORY)?.state,
       ).toBe('proposed');
+    },
+  );
+});
+
+describe('one run that proposed on two tasks', () => {
+  const ONE = { ...OF, taskId: 'task_one' };
+  const OTHER = { ...OF, taskId: 'task_other' };
+  const isIt = ({ id }: { id: string }) => id === MEMORY;
+
+  beforeEach(() => {
+    mayDecide = true;
+  });
+
+  it.each([
+    ['accepting', useAcceptMemory, 'accepted'],
+    ['dismissing', useRejectMemory, 'closed'],
+  ])(
+    'keeps the memories of each task apart, also after %s one',
+    async (_name, useDecision, state) => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const page = renderHook(
+        () => ({
+          one: useMemoryReview(ONE).data?.memories.find(isIt),
+          other: useMemoryReview(OTHER).data?.memories.find(isIt),
+          decision: useDecision(),
+        }),
+        {
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={client}>
+              {children}
+            </QueryClientProvider>
+          ),
+        },
+      ).result;
+
+      await waitFor(() => {
+        expect(page.current.one?.body).toBe('Learned on task_one.');
+        expect(page.current.other?.body).toBe('Learned on task_other.');
+      });
+
+      act(() =>
+        page.current.decision.mutate({
+          slug: 'acme',
+          ...ONE,
+          memoryId: MEMORY,
+        }),
+      );
+
+      await waitFor(() => expect(page.current.one?.state).toBe(state));
+      expect(page.current.other).toMatchObject({
+        body: 'Learned on task_other.',
+        state: 'proposed',
+      });
     },
   );
 });

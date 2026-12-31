@@ -26,6 +26,7 @@ import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
 import { DrizzleSandboxRepository } from '@runners/infrastructure/persistence/drizzle/repositories/sandbox.repository';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
@@ -54,6 +55,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { agentOn } from './support/agent';
 import { openApp } from './support/app';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
@@ -332,6 +334,9 @@ describe('the sandbox of work that is finished and then reopened (e2e)', () => {
   it('stays open after the editor of a person who has the reopened chat open leaves', async () => {
     const chats = app.get(DrizzleChatRepository);
     const chat = Chat.start({
+      agent: AgentId.of(
+        await agentOn(app, team.teamId.value, team.owner.value),
+      ),
       lines: [],
       workspaceId: team.workspaceId,
       teamId: team.teamId,

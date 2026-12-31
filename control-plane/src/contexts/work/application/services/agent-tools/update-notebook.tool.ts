@@ -45,7 +45,7 @@ export class UpdateNotebookTool extends AgentTool {
       nonEmpty(notebook?.body)
         ? `This is revision ${notebook.revision}:\n\n${notebook.body}`
         : 'It is empty. This is revision 0.',
-      'You see it in each new session, so keep in it what you need to go on: what is open, what people decided, and what you learned about your work. Keep it short, and remove what is no longer true. Facts for the whole team belong in the team’s memory, not here. Rewrite it with:',
+      'You see it in each new session, so keep in it what you need to go on: what is open, what people decided, and what you learned about your work. Keep it short, and remove what is no longer true. Facts and decisions that hold for more than your own work belong in the team’s memory, not here. When the two disagree, the team’s memory is right. Rewrite it with:',
       '```\nspotlight tools call update-notebook --revision <number> < notes.md\n```',
     ].join('\n\n');
   }

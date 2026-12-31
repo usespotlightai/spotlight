@@ -1,4 +1,5 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -22,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 const NOW = new Date('2026-11-27T09:00:00.000Z');
 
 const CHAT = Chat.start({
+  agent: AgentId.of('agent_juno'),
   lines: [],
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),

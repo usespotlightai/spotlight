@@ -436,13 +436,14 @@ describe('deleting an artifact', () => {
       .set(TEST_USER_HEADER, team.owner.value)
       .expect(204);
 
+    await letGo.ofChat(ChatId.of(own.chatId));
+
+    const kept = await onlyOne(own);
+    expect(kept.title).toBe('Shared');
+
     await letGo.ofAgent(AgentId.of(agentId));
 
     expect(await ofChat(main, mate)).toEqual([]);
-    const kept = await onlyOne(own);
-    expect([kept.title, kept.agentId]).toEqual(['Mine', null]);
-
-    await letGo.ofChat(ChatId.of(own.chatId));
     expect(await ofChat(own, team.owner.value)).toEqual([]);
   });
 

@@ -50,13 +50,13 @@ describe('LetGoArtifacts', () => {
     expect(saved()).toEqual([]);
   });
 
-  it('deletes the team artifacts of a deleted agent, and leaves private ones to their person', async () => {
+  it('deletes every artifact of a deleted agent', async () => {
     const { handler, removed, saved } = letting();
 
     await handler.ofAgent(AgentId.of('agent_1'));
 
-    expect(removed()).toEqual(['team']);
-    expect(saved()).toEqual([['own', null]]);
+    expect(removed()).toEqual(['own', 'team']);
+    expect(saved()).toEqual([]);
   });
 
   it('deletes every artifact of a deleted team', async () => {

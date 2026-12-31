@@ -415,7 +415,11 @@ export class ChatMessage {
     fromOutside?: boolean;
     skippedLook?: SkippedLook | null;
   }): ChatMessage {
-    if (input.body.notice !== null && input.kind !== 'message') {
+    if (
+      input.body.notice !== null &&
+      input.kind !== 'message' &&
+      input.kind !== 'noted'
+    ) {
       throw new InconsistentStateError(
         'chat message',
         `is a ${input.kind} message with a notice`,
@@ -629,10 +633,14 @@ export class ChatMessage {
     );
   }
 
-  // Whether an agent that may start again is to read it. What it skipped stays skipped until a person asks.
+  // Whether an agent that may start again is to read it. What it skipped stays skipped until a person asks, and so does the end
+  // of a task that text from outside led to.
   get isNewsToAgent(): boolean {
     return (
-      this.unacknowledged && !this.waitsForRun && this.kind !== 'look-skipped'
+      this.unacknowledged &&
+      !this.waitsForRun &&
+      this.kind !== 'look-skipped' &&
+      !this.taskEnding?.fromOutside
     );
   }
 

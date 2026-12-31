@@ -12,6 +12,7 @@ import { AgentChats } from '@work/application/services/agent-chats.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatWakeUpMissed } from '@work/domain/events/chat-wake-up-missed.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
@@ -47,6 +48,7 @@ const chatsOf = (paused = false, others: readonly Chat[] = []) => {
   let stopped = paused;
   let exists = true;
   const request = vi.fn(async () => 'waiting' as const);
+  const removed: string[] = [];
   const keep = async (chat: Chat) => {
     stored = chat;
   };
@@ -54,7 +56,18 @@ const chatsOf = (paused = false, others: readonly Chat[] = []) => {
     partial<ChatRepository>({
       mainOf: async () => stored,
       idsOwedWakeUpBy: async () => others.map((each) => each.id),
-      find: async (id) => others.find((each) => each.id.equals(id)) ?? null,
+      idsOfAgent: async () => [
+        ChatId.of('chat_unreadable'),
+        ...others.map((each) => each.id),
+      ],
+      find: async (id) => {
+        if (id.value === 'chat_unreadable') {
+          throw new Error('unreadable');
+        }
+
+        return others.find((each) => each.id.equals(id)) ?? null;
+      },
+      remove: async (chat) => void removed.push(chat.id.value),
       add: keep,
       save: keep,
     }),
@@ -81,6 +94,7 @@ const chatsOf = (paused = false, others: readonly Chat[] = []) => {
     chats,
     request,
     main: () => stored,
+    removed,
     remove: () => {
       exists = false;
     },
@@ -325,5 +339,27 @@ describe('AgentChats', () => {
     expect(main()?.messages.map((each) => each.body.value)).toContain(
       'Ada cancelled Weekly check.',
     );
+  });
+});
+
+describe('AgentChats, once an agent is deleted', () => {
+  const own = chatIn(ChatScope.private(JUNO.id));
+
+  it('deletes its chats, private ones too, also after one it cannot read', async () => {
+    const { chats, removed } = chatsOf(false, [own]);
+
+    await expect(chats.letGo(JUNO.id)).rejects.toThrow('some chats');
+    expect(removed).toEqual([own.id.value]);
+  });
+
+  it('deletes a chat that somebody started meanwhile, and no other', async () => {
+    const { chats, removed, remove } = chatsOf(false, [own]);
+
+    await chats.letGoOfLateStart(own.id);
+    expect(removed).toEqual([]);
+
+    remove();
+    await chats.letGoOfLateStart(own.id);
+    expect(removed).toEqual([own.id.value]);
   });
 });

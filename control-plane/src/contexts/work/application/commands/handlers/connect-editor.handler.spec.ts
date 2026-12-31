@@ -1,6 +1,7 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { EditorLeasesPort } from '@runners/application/ports/editor-leases.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -32,6 +33,7 @@ const CHAT: EditorTarget = { kind: 'chat', id: 'chat_1' };
 
 const setUp = () => {
   const chat = Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),

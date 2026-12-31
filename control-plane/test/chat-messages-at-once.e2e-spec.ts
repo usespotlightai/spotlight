@@ -13,6 +13,7 @@ import type { TaskResponseDto } from '@work/presentation/http/dto/task.response.
 import { Client, type Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { agentOn } from './support/agent';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
@@ -29,6 +30,7 @@ describe('chat messages sent at once (e2e)', () => {
   let app: INestApplication;
   let team: Awaited<ReturnType<typeof createTeam>>;
   let task: string;
+  let agentId: string;
 
   const post = (path: string, body: object) =>
     served(app)
@@ -43,6 +45,7 @@ describe('chat messages sent at once (e2e)', () => {
       app.get(DrizzleTaskRepository),
       `chats-${randomUUID().slice(0, 8)}`,
     );
+    agentId = await agentOn(app, team.teamId.value, team.owner.value);
     task = bodyOf<TaskResponseDto>(
       await post(
         `lines/${team.line.id.value}/stations/${team.stationId.value}/tasks`,
@@ -58,6 +61,7 @@ describe('chat messages sent at once (e2e)', () => {
   const chatStarted = async (): Promise<string> =>
     bodyOf<Identified>(
       await post('chats', {
+        agentId,
         harness: 'claude-code',
         body: 'Why do retries fail?',
       }).expect(201),

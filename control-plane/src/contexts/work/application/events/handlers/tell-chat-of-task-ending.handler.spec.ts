@@ -1,5 +1,6 @@
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -25,6 +26,7 @@ const ADA = UserId.of('user_1');
 
 const idle = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -113,9 +115,10 @@ describe('TellChatOfTaskEnding', () => {
       ),
     ).toBe(
       [
+        'Sunday, 27 December 2026 at 09:00 (UTC)',
         'From Spotlight: the task “Back off” (task_1) that you proposed is completed.',
         'Its pull requests: https://github.com/acme/web/pull/7',
-        'What is next?',
+        'Sunday, 27 December 2026 at 09:00 (UTC)\n\nWhat is next?',
       ].join('\n\n'),
     );
   });

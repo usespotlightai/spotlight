@@ -74,6 +74,8 @@ export interface TaskEndingRow {
   readonly reason: string | null;
   readonly station: string | null;
   readonly by: string | null;
+  // Absent for each other task, and on rows from before it was kept.
+  readonly fromOutside?: true;
 }
 
 export interface WakeUpRow {
@@ -85,6 +87,8 @@ export interface WakeUpRow {
   readonly tookTooLong?: boolean;
   // Absent for each other wake-up. A server that doesn't know it still limits the run, by its trust.
   readonly onlyAnswers?: true;
+  // Absent for each other wake-up, and on rows from before it was kept.
+  readonly taskFromOutside?: true;
 }
 
 export interface RenewalRow {
@@ -232,8 +236,8 @@ export const chatMessage = pgTable(
       sql`(${table.kind}::text = 'opened') = (${table.pullRequest} is not null)`,
     ),
     check(
-      'chat_message_only_a_message_has_a_notice',
-      sql`${table.notice} is null or ${table.kind}::text = 'message'`,
+      'chat_message_only_a_message_or_a_note_has_a_notice',
+      sql`${table.notice} is null or ${table.kind}::text in ('message', 'noted')`,
     ),
     check(
       'chat_message_only_a_task_tells_from_outside',

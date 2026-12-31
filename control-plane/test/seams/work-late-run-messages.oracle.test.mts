@@ -35,6 +35,7 @@ import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fa
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
@@ -283,6 +284,7 @@ const becomes = async (
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
     { hasMain: async () => true },
+    partial<TaskRepository>({}),
   );
   const outcomes = new ChatOutcomes(
     chats,

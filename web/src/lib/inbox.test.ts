@@ -626,6 +626,7 @@ describe('chatPreviewOf', () => {
     kind: 'chat',
     id: 'chat_1',
     teamId: 'team_1',
+    agentId: 'agent_1',
     title: 'Why do retries pile up?',
     progress: null,
     waiting: null,

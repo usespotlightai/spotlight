@@ -11,7 +11,7 @@ export type ChatScopeKind = (typeof CHAT_SCOPES)[number];
 export class ChatScope {
   private constructor(
     readonly kind: ChatScopeKind,
-    // The named agent in the chat. Null for a chat with the team's unnamed agent.
+    // The agent in the chat. Null only for a private chat from before every chat had one.
     readonly agent: AgentId | null,
     // The message of the main chat that a person started the thread from.
     readonly startedFrom: MessagePosition | null = null,
@@ -21,7 +21,7 @@ export class ChatScope {
     readonly startedInTeam: boolean = false,
   ) {}
 
-  static private(agent: AgentId | null = null): ChatScope {
+  static private(agent: AgentId): ChatScope {
     return new ChatScope('private', agent);
   }
 
@@ -118,6 +118,10 @@ export class ChatScope {
     return this.isOfPeople || this.standsInForMain;
   }
 
+  get isPrivate(): boolean {
+    return this.kind === 'private';
+  }
+
   // Only people of the team are in it.
   get staysInTeam(): boolean {
     return this.kind !== 'thread' || this.sharesWithMain;
@@ -125,7 +129,7 @@ export class ChatScope {
 
   // Whether its agent hears here of the tasks that came from it. It hears of all others in the main chat.
   get hearsOfItsTasks(): boolean {
-    return this.kind === 'private' || this.isOfPeople;
+    return this.isPrivate || this.isOfPeople;
   }
 
   equals(other: ChatScope): boolean {

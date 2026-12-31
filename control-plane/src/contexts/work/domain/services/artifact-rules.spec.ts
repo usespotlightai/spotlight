@@ -104,7 +104,9 @@ describe('ArtifactPublishing', () => {
 
   it('refuses a chat without an agent, and a run that may only read and propose', () => {
     expect(() =>
-      ArtifactPublishing.allowedFor(place(ChatScope.private())),
+      ArtifactPublishing.allowedFor(
+        place(ChatScope.rehydrate('private', null)),
+      ),
     ).toThrow(ArtifactNotPublishableError);
 
     for (const limit of ['woken-from-outside', 'only-looks-back'] as const) {

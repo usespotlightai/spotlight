@@ -51,6 +51,10 @@ const ApiAccess = lazyPage(
   (module) => module.ApiAccess,
 );
 
+const InboxChat = lazyPage(
+  () => import('./routes/InboxChat.tsx'),
+  (module) => module.InboxChat,
+);
 const InboxIndex = lazyPage(
   () => import('./routes/InboxIndex.tsx'),
   (module) => module.InboxIndex,
@@ -192,7 +196,7 @@ export const workspacePages = (
       <Route path=":itemId" element={<InboxItem />} />
       <Route path="notices/:noticeId" element={<InboxNotice />} />
       <Route path="teams/:teamId/runs/:runId" element={<Run />} />
-      <Route path="teams/:teamId/chats/:chatId" element={<AgentChat />} />
+      <Route path="teams/:teamId/chats/:chatId" element={<InboxChat />} />
     </Route>
 
     <Route path="settings">

@@ -23,6 +23,8 @@ export class MemoryProvenance {
     readonly runId: RunId,
     readonly steps: readonly number[],
     readonly notes: readonly number[],
+    // An agent learned it from one answer of a person, in its chat.
+    readonly fromAnswer: boolean,
   ) {}
 
   static of(input: {
@@ -30,7 +32,9 @@ export class MemoryProvenance {
     runId: RunId;
     steps: readonly number[];
     notes: readonly number[];
+    fromAnswer?: boolean;
   }): MemoryProvenance {
+    const fromAnswer = input.fromAnswer ?? false;
     const steps = cited(input.steps, 'steps of the run that proposed it');
     const notes = cited(input.notes, 'notes of its task');
 
@@ -40,11 +44,19 @@ export class MemoryProvenance {
       );
     }
 
-    return new MemoryProvenance(input.taskId, input.runId, steps, notes);
-  }
+    if (fromAnswer && (steps.length > 0 || notes.length !== 1)) {
+      throw new InvalidMemoryError(
+        'cites only the answer that an agent learned it from',
+      );
+    }
 
-  get onlyNotes(): boolean {
-    return this.steps.length === 0;
+    return new MemoryProvenance(
+      input.taskId,
+      input.runId,
+      steps,
+      notes,
+      fromAnswer,
+    );
   }
 
   equals(other: MemoryProvenance): boolean {
@@ -52,7 +64,8 @@ export class MemoryProvenance {
       this.taskId.equals(other.taskId) &&
       this.runId.equals(other.runId) &&
       this.steps.join() === other.steps.join() &&
-      this.notes.join() === other.notes.join()
+      this.notes.join() === other.notes.join() &&
+      this.fromAnswer === other.fromAnswer
     );
   }
 }

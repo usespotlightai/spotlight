@@ -30,6 +30,9 @@ const MEMORY: ProposedMemory = {
   harness: null,
   steps: [],
   notes: [],
+  restsOn: 'run',
+  replaces: null,
+  alike: [],
 };
 
 afterEach(() => {
@@ -48,7 +51,7 @@ describe('ProposedMemoryFacts', () => {
         <ProposedMemoryFacts
           memory={MEMORY}
           failure={null}
-          run={RUN}
+          source={RUN}
           bodyId="memory-body"
         />
       </MemoryRouter>,
@@ -65,7 +68,7 @@ describe('ProposedMemoryFacts', () => {
         <ProposedMemoryFacts
           failure={null}
           memory={{ ...MEMORY, draft: { ...MEMORY.draft, writable: true } }}
-          run={RUN}
+          source={RUN}
           bodyId="memory-body"
         />
       </MemoryRouter>,
@@ -81,7 +84,7 @@ describe('ProposedMemoryFacts', () => {
         <ProposedMemoryFacts
           memory={MEMORY}
           failure={null}
-          run={RUN}
+          source={RUN}
           bodyId="memory-body"
         />
       </MemoryRouter>,
@@ -113,7 +116,7 @@ describe('ProposedMemoryFacts', () => {
               },
             ],
           }}
-          run={RUN}
+          source={RUN}
           bodyId="memory-body"
         />
       </MemoryRouter>,

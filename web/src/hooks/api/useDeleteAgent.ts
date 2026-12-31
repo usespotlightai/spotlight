@@ -14,7 +14,7 @@ import { refreshAfterWrite } from '@/lib/live-writes';
 
 type DeleteAgentInput = { slug: string; agentId: string };
 
-/** Deletes an agent with its team chat, goals, notebook and artifacts. */
+/** Deletes an agent with its chats, goals, notebook and artifacts. */
 export function useDeleteAgent(): UseMutationResult<
   void,
   Error,

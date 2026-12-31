@@ -1,3 +1,4 @@
+import type { MeaningfulWords } from '@memory/domain/services/resemblance';
 import type { BriefingAbout } from '@memory/domain/value-objects/briefing-about.vo';
 import type { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import type { RecallWords } from '@memory/domain/value-objects/recall-words.vo';
@@ -22,6 +23,9 @@ export interface MemoryRelevancePort {
     texts: readonly string[],
     words: RecallWords,
   ): Promise<readonly number[]>;
+
+  /** The words that carry the meaning of each text, by position. */
+  wordsOf(texts: readonly string[]): Promise<readonly MeaningfulWords[]>;
 
   recall(
     teamId: TeamId,

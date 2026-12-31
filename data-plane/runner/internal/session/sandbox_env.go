@@ -246,6 +246,7 @@ func (r redactingJournal) Forget(
 ) (json.RawMessage, error) {
 	forgotten.Key = r.redactor.Text(forgotten.Key)
 	forgotten.Because = r.redactor.Text(forgotten.Because)
+	forgotten.Answer = r.redactor.Text(forgotten.Answer)
 	return r.Journal.Forget(ctx, runID, forgotten)
 }
 
@@ -253,6 +254,13 @@ func (r redactingJournal) Remember(
 	ctx context.Context, runID string, remembered protocol.RememberRequest,
 ) (json.RawMessage, error) {
 	remembered.Body = r.redactor.Text(remembered.Body)
+	remembered.Answer = r.redactor.Text(remembered.Answer)
+	remembered.Replaces = r.redactor.Text(remembered.Replaces)
+	beside := make([]string, 0, len(remembered.Beside))
+	for _, key := range remembered.Beside {
+		beside = append(beside, r.redactor.Text(key))
+	}
+	remembered.Beside = beside
 	return r.Journal.Remember(ctx, runID, remembered)
 }
 

@@ -81,6 +81,7 @@ import {
   listChangesOf,
   SINCE_QUERY,
 } from '@work/presentation/http/list-changes';
+import { agentInput } from '@work/presentation/http/mappers/agent-input';
 import { ChatHttpMapper } from '@work/presentation/http/mappers/chat.http.mapper';
 import { choiceInput } from '@work/presentation/http/mappers/choice-input';
 import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
@@ -158,13 +159,13 @@ export class ChatController {
   @Post()
   @ApiOperation({
     operationId: 'startChat',
-    summary: 'Start planning with the team’s agent',
+    summary: 'Start a private chat with an agent of the team',
   })
   @ApiCreatedResponse({ type: ChatResponseDto })
   @ApiBadRequestResponse({
-    description: 'A model or effort that is not text',
+    description: 'No agent, or a model or effort that is not text',
   })
-  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  @ApiNotFoundResponse({ description: 'No such team or agent for this caller' })
   @ApiUnprocessableEntityResponse({
     description: 'An unknown harness, model, effort or repository',
   })
@@ -179,6 +180,7 @@ export class ChatController {
     >(
       new StartChatCommand(
         teamId,
+        agentInput(body.agentId),
         user.id,
         body.harness,
         choiceInput(body.model, 'model') ?? null,
@@ -189,9 +191,6 @@ export class ChatController {
         idsInput(body.traces),
         typeof body.targetStation === 'string' && body.targetStation.trim()
           ? body.targetStation.trim()
-          : null,
-        typeof body.agentId === 'string' && body.agentId.trim()
-          ? body.agentId.trim()
           : null,
         timeZoneInput(body.timeZone),
       ),

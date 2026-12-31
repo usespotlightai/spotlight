@@ -153,6 +153,7 @@ const wakeUpRowOf = (wakeUp: ChatWakeUp | null): WakeUpRow | null =>
     quiet: wakeUp.quiet,
     tookTooLong: wakeUp.tookTooLong,
     ...(wakeUp.onlyAnswers && { onlyAnswers: true as const }),
+    ...(wakeUp.taskFromOutside && { taskFromOutside: true as const }),
   };
 
 const bodyOf = ({ body, notice }: MessageRow): ChatMessageBody => {
@@ -205,6 +206,7 @@ const toMessage = (
             ? StationName.of(row.taskEnding.station)
             : null,
           by: nonEmpty(row.taskEnding.by) ? UserId.of(row.taskEnding.by) : null,
+          fromOutside: row.taskEnding.fromOutside,
         })
       : null,
     wakeUp: row.wakeUp ? ChatWakeUp.of(row.wakeUp) : null,
@@ -697,6 +699,9 @@ export class DrizzleChatRepository implements ChatRepository {
                 reason: message.taskEnding.reason,
                 station: message.taskEnding.station?.value ?? null,
                 by: message.taskEnding.by?.value ?? null,
+                ...(message.taskEnding.fromOutside && {
+                  fromOutside: true as const,
+                }),
               }
             : null,
           wakeUp: wakeUpRowOf(message.wakeUp),

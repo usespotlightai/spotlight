@@ -1,5 +1,7 @@
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import { AnswerAlreadyTaughtError } from '@memory/domain/exceptions/answer-already-taught.error';
+import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
@@ -755,5 +757,92 @@ describe('a task’s memory proposal set', () => {
           .pullRequests.isHeld(HANDBOOK),
       ).toBe(true);
     });
+  });
+});
+
+describe('learning from an answer', () => {
+  const taught = (
+    id: string,
+    { run = RUN, note = 4, body = 'Staging deploys on Monday.' } = {},
+  ) =>
+    MemoryProposal.remembering({
+      id: MemoryProposalId.of(id),
+      body: MemoryBody.of(body),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+      provenance: MemoryProvenance.of({
+        taskId: TASK,
+        runId: run,
+        steps: [],
+        notes: [note],
+        fromAnswer: true,
+      }),
+      recordedAt: AT,
+    });
+  const learned = () => waiting().learn([taught('one')]);
+
+  it('asks for one review', () => {
+    const set = waiting().learn([taught('one')]);
+
+    expect(set.proposals.map(({ id }) => id.value)).toEqual(['one']);
+    expect(set.pullEvents()).toHaveLength(1);
+  });
+
+  it('takes the same lesson again in the same run for the first one', () => {
+    const set = stored(learned());
+
+    expect(set.learn([taught('two')])).toBe(set);
+  });
+
+  it('takes nothing more from an answer', () => {
+    const set = stored(learned());
+
+    expect(() =>
+      set.learn([taught('two', { body: 'Staging has two workers.' })]),
+    ).toThrow(AnswerAlreadyTaughtError);
+    expect(() =>
+      set.learn([taught('two', { run: RunId.of('run_2') })]),
+    ).toThrow(AnswerAlreadyTaughtError);
+  });
+
+  it('takes one answer at a time, and no step of a run', () => {
+    expect(() =>
+      waiting().learn([taught('one'), taught('two', { note: 5 })]),
+    ).toThrow(InvalidMemoryError);
+    expect(() => waiting().learn([proposalOf('one')])).toThrow(
+      InvalidMemoryError,
+    );
+    expect(() => waiting().learn([])).toThrow(InvalidMemoryError);
+  });
+
+  it('takes no notes that no agent learned from', () => {
+    const pattern = MemoryProposal.remembering({
+      id: MemoryProposalId.of('pattern'),
+      body: MemoryBody.of('Staging deploys on Monday.'),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+      provenance: MemoryProvenance.of({
+        taskId: TASK,
+        runId: RUN,
+        steps: [],
+        notes: [4],
+      }),
+      recordedAt: AT,
+    });
+
+    expect(() => waiting().learn([pattern])).toThrow(InvalidMemoryError);
+  });
+
+  it('takes nothing for another task or for a deleted one', () => {
+    const elsewhere = MemoryProposalSet.create({
+      id: MemoryProposalSetId.of('set_other'),
+      taskId: TaskId.of('task_other'),
+      workspaceId: WorkspaceId.of('workspace_1'),
+    });
+
+    expect(() => elsewhere.learn([taught('one')])).toThrow(InvalidMemoryError);
+    expect(() =>
+      waiting()
+        .discard(AT)
+        .learn([taught('one')]),
+    ).toThrow(InvalidMemoryError);
   });
 });

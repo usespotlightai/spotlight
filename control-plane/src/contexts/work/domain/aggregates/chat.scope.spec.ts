@@ -6,6 +6,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { AgentChatOpened } from '@work/domain/events/agent-chat-opened.event';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
@@ -58,7 +59,7 @@ const answered = (chat: Chat, run: RunId) =>
 // The agent has said hello, so nothing waits.
 const greeted = () => answered(main().assignRun(RUN, NOW, setup(CLAUDE)), RUN);
 
-const privateWith = (agent: AgentId | null) =>
+const privateWith = (agent: AgentId) =>
   Chat.start({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -153,7 +154,7 @@ describe('a private chat with an agent', () => {
     );
   });
 
-  it('takes no model of its own, unlike a chat with the unnamed agent', () => {
+  it('takes no model of its own, unlike one from before every chat had an agent', () => {
     const pick = {
       by: ADA,
       body: ChatMessageBody.of('Think harder'),
@@ -162,16 +163,9 @@ describe('a private chat with an agent', () => {
     };
 
     expect(privateWith(JUNO).addMessage(pick).model?.value).toBe('first-model');
-    expect(privateWith(null).addMessage(pick).model?.value).toBe(
+    expect(withoutAgent(privateWith(JUNO)).addMessage(pick).model?.value).toBe(
       'another-model',
     );
-  });
-
-  it('stays with its person when the agent is deleted', () => {
-    const kept = privateWith(JUNO).withoutAgent();
-
-    expect(kept.scope.agent).toBeNull();
-    expect(kept.isStartedBy(ADA)).toBe(true);
   });
 });
 
