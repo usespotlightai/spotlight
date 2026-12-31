@@ -1,17 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { TaskMark } from '@work/application/contracts/happenings.contract';
 import type { AgentCausedTasksPort } from '@work/application/ports/agent-caused-tasks.port';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
+import { correlatedWith } from '@work/infrastructure/persistence/drizzle/readers/correlated-with';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import {
-  task,
-  taskMark,
-} from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, eq, inArray, isNotNull, isNull, not, or, sql } from 'drizzle-orm';
+import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import { and, eq, isNotNull, isNull, not, or, sql } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
@@ -22,31 +19,9 @@ export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
     branch: string | null,
     marks: readonly TaskMark[],
   ): Promise<boolean> {
-    const named = nonEmpty(branch) ? eq(task.branch, branch) : undefined;
-    const marked =
-      marks.length > 0
-        ? inArray(
-            task.id,
-            this.db
-              .select({ id: taskMark.taskId })
-              .from(taskMark)
-              .where(
-                and(
-                  eq(taskMark.workspaceId, workspaceId.value),
-                  or(
-                    ...marks.map((mark) =>
-                      and(
-                        eq(taskMark.kind, mark.kind),
-                        eq(taskMark.value, mark.value),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          )
-        : undefined;
+    const correlated = correlatedWith(this.db, workspaceId, branch, marks);
 
-    if (!named && !marked) {
+    if (!correlated) {
       return false;
     }
 
@@ -66,7 +41,7 @@ export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
               (each) => sql`starts_with(${task.openedFrom}, ${each})`,
             ),
           ),
-          or(named, marked),
+          correlated,
         ),
       )
       .limit(1);

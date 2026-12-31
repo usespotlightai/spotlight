@@ -18,6 +18,8 @@ export type CauseKind = (typeof WAKE_UP_CAUSES)[number];
 export interface OutsideEvent {
   readonly event: string;
   readonly facts: Readonly<Record<string, string>>;
+  // The open tasks of the team that it is about. Absent on those stored before it was kept.
+  readonly tasks?: readonly string[];
 }
 
 /** One thing that wakes an agent. Its key names the occurrence, so the same one wakes the agent only once. */
@@ -82,7 +84,11 @@ export class WakeUpCause {
       this.late === other.late &&
       this.routine?.value === other.routine?.value &&
       this.happened?.event === other.happened?.event &&
-      sameJson({ ...this.happened?.facts }, { ...other.happened?.facts })
+      sameJson({ ...this.happened?.facts }, { ...other.happened?.facts }) &&
+      sameJson(
+        [...(this.happened?.tasks ?? [])],
+        [...(other.happened?.tasks ?? [])],
+      )
     );
   }
 }

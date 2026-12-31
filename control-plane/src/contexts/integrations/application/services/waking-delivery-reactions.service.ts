@@ -6,18 +6,39 @@ import type { DeliveryReactionsPort } from '@integrations/application/ports/deli
 import { HappeningFacts } from '@integrations/domain/services/happening-facts';
 import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { sameJson } from '@shared-kernel/domain/json-value';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { Happened } from '@work/application/contracts/happenings.contract';
+import {
+  type Happened,
+  PULL_REQUEST_MARK,
+} from '@work/application/contracts/happenings.contract';
 import type { HappeningOriginsPort } from '@work/application/ports/happening-origins.port';
 
 interface News {
   readonly happened: Happened;
+  // All that it names, also where it tells the same to another task.
+  readonly about: readonly Happened['correlationKeys'][];
   readonly facts: Readonly<Record<string, string>>;
 }
+
+// A request for a review names only the review: the task that made the pull request has its branch or its mark.
+const keysIn = ({ correlationKeys, opens }: Happened): News['about'] => {
+  const review = opens?.review;
+
+  return review
+    ? [
+        correlationKeys,
+        {
+          branch: review.branch,
+          marks: [{ kind: PULL_REQUEST_MARK, value: review.pullRequest }],
+        },
+      ]
+    : [correlationKeys];
+};
 
 // One delivery can tell the same to a task and to a review: the agents hear it once. Whom a message asks by name is asked already.
 const newsIn = (happenings: readonly Happened[]): readonly News[] => {
@@ -25,14 +46,22 @@ const newsIn = (happenings: readonly Happened[]): readonly News[] => {
     .filter((each) => each.asksAgent?.role !== 'asks')
     .map((happened) => ({ happened, facts: HappeningFacts.of(happened) }));
 
-  return news.filter(
-    ({ happened, facts }, at) =>
-      news.findIndex(
-        (other) =>
-          other.happened.happening === happened.happening &&
-          sameJson(other.facts, facts),
-      ) === at,
-  );
+  return news.flatMap((each) => {
+    const same = news.filter(
+      (other) =>
+        other.happened.happening === each.happened.happening &&
+        sameJson(other.facts, each.facts),
+    );
+
+    return firstOf(same) === each
+      ? [
+          {
+            ...each,
+            about: same.flatMap(({ happened }) => keysIn(happened)),
+          },
+        ]
+      : [];
+  });
 };
 
 /** Tells the agents what happened, after work reacted to it, so that a routine can wake one. */
@@ -99,7 +128,7 @@ export class WakingDeliveryReactions implements DeliveryReactionsPort {
   private async newsOf(
     workspaceId: WorkspaceId,
     teamId: TeamId | null,
-    { happened, facts }: News,
+    { happened, facts, about }: News,
     receivedAs: string | null,
   ): Promise<Happening | null> {
     const occurrence =
@@ -128,6 +157,7 @@ export class WakingDeliveryReactions implements DeliveryReactionsPort {
         workspaceId,
         happened.correlationKeys,
       ),
+      openTasks: () => this.origins.openTasksOf(workspaceId, about),
     };
   }
 }

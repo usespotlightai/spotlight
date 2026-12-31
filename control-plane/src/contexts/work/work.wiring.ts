@@ -461,6 +461,7 @@ import {
   CONTENT_HASH,
   type ContentHashPort,
 } from '@work/application/ports/content-hash.port';
+import type { CorrelatedTasksPort } from '@work/application/ports/correlated-tasks.port';
 import {
   DISMISSED_PROPOSAL_READER,
   type DismissedProposalReaderPort,
@@ -1043,6 +1044,7 @@ import { DrizzleChatHolds } from '@work/infrastructure/persistence/drizzle/reade
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
 import { DrizzleChatsWithoutAgent } from '@work/infrastructure/persistence/drizzle/readers/chats-without-agent.reader';
+import { DrizzleCorrelatedTasks } from '@work/infrastructure/persistence/drizzle/readers/correlated-tasks.reader';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/readers/dispatched-runs.reader';
 import { DrizzleFollowedTasksReader } from '@work/infrastructure/persistence/drizzle/readers/followed-tasks.reader';
@@ -2179,12 +2181,16 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HAPPENING_ORIGINS,
-    inject: [DrizzleAgentCausedTasks, LINE_MAPS],
-    useFactory: (tasks: AgentCausedTasksPort, lines: LineMapsPort) =>
-      new HappeningOrigins(tasks, lines),
+    inject: [DrizzleAgentCausedTasks, DrizzleCorrelatedTasks, LINE_MAPS],
+    useFactory: (
+      tasks: AgentCausedTasksPort,
+      correlated: CorrelatedTasksPort,
+      lines: LineMapsPort,
+    ) => new HappeningOrigins(tasks, correlated, lines),
   },
 
   DrizzleAgentCausedTasks,
+  DrizzleCorrelatedTasks,
 
   {
     provide: HAPPENING_REACTIONS,

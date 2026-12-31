@@ -22,6 +22,7 @@ import {
 } from '@agents/domain/value-objects/wake-up-place.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const FAILURES_UNTIL_PAUSED = 3;
@@ -331,6 +332,8 @@ export class Routine extends EventRecorder {
   causeFor(
     happened: { event: string; facts: Readonly<Record<string, string>> },
     occurrence: string,
+    // The open tasks of its team that the event is about.
+    tasks: readonly TaskId[],
   ): WakeUpCause {
     return WakeUpCause.of({
       kind: 'routine',
@@ -338,7 +341,11 @@ export class Routine extends EventRecorder {
       subject: this.task.title,
       instruction: this.task.instruction,
       routine: this.id,
-      happened: { event: happened.event, facts: { ...happened.facts } },
+      happened: {
+        event: happened.event,
+        facts: { ...happened.facts },
+        tasks: tasks.map(({ value }) => value),
+      },
     });
   }
 

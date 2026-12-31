@@ -1,3 +1,4 @@
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -15,6 +16,11 @@ export interface Happening {
   readonly key: string;
   // It comes from a task that an agent started, so it wakes no agent.
   readonly causedByTask: boolean;
+  // The open tasks that it is about, also one that a line has just made of it.
+  // Asked only when a routine waits for it.
+  openTasks(): Promise<
+    readonly { readonly id: TaskId; readonly teamId: TeamId }[]
+  >;
 }
 
 export interface HappeningsPort {

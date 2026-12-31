@@ -17,22 +17,32 @@ export class OutsideHappenings implements HappeningsPort {
       return;
     }
 
-    const waiting = await this.routines.waitingFor(
-      happening.event,
-      happening.teamIds,
+    const waiting = (
+      await this.routines.waitingFor(happening.event, happening.teamIds)
+    ).filter(
+      (routine) =>
+        routine.agent.workspaceId.equals(happening.workspaceId) &&
+        routine.schedule.matches(happening.event, happening.facts),
     );
 
+    if (waiting.length === 0) {
+      return;
+    }
+
+    const tasks = await happening.openTasks();
+
     for (const routine of waiting) {
-      if (
-        routine.agent.workspaceId.equals(happening.workspaceId) &&
-        routine.schedule.matches(happening.event, happening.facts)
-      ) {
-        await this.requests.request(
-          routine.agent.id,
-          routine.place,
-          routine.causeFor(happening, happening.key),
-        );
-      }
+      await this.requests.request(
+        routine.agent.id,
+        routine.place,
+        routine.causeFor(
+          happening,
+          happening.key,
+          tasks
+            .filter(({ teamId }) => teamId.equals(routine.agent.teamId))
+            .map(({ id }) => id),
+        ),
+      );
     }
   }
 }
