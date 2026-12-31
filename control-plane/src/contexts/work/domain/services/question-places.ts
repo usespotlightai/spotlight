@@ -1,4 +1,5 @@
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { AgentTurn } from '@work/domain/services/agent-turns';
 
 /** Where a task was planned. Null for a chat that is gone. */
@@ -11,12 +12,23 @@ const wasPrivate = (planned: PlannedIn): boolean =>
 
 export const QuestionPlaces = {
   /**
-   * Whether a question that the agent would answer in its main chat gets a thread for itself, so that it waits behind nothing
-   * else there. One that the agent took over still waits behind the run that did so: beside it, two runs would work on the
-   * same question.
+   * Whether a question gets a thread for itself. One that the agent would answer in its main chat does, so that it waits
+   * behind nothing else there. One that the agent took over still waits behind the run that did so: beside it, two runs would
+   * work on the same question. Where the agent may only answer the task, only a thread of its own keeps it to that, so there
+   * each question gets one.
    */
-  getsThread: (
-    turn: Pick<AgentTurn, 'isTakenOver'>,
-    planned: PlannedIn,
-  ): boolean => !turn.isTakenOver && !wasPrivate(planned),
+  getsThread: ({
+    task,
+    turn,
+    planned,
+    inMain,
+  }: {
+    readonly task: Pick<Task, 'followerOnlyAnswers'>;
+    readonly turn: Pick<AgentTurn, 'isTakenOver'>;
+    readonly planned: PlannedIn;
+    // Whether the agent would answer in its main chat otherwise.
+    readonly inMain: boolean;
+  }): boolean =>
+    task.followerOnlyAnswers ||
+    (inMain && !turn.isTakenOver && !wasPrivate(planned)),
 };

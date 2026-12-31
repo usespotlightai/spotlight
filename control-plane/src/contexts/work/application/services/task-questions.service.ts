@@ -76,7 +76,40 @@ const TOLD: Record<TaskToldAgent['what'], string> = {
 };
 
 const ONLY_PEOPLE =
-  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. People read this on the task:';
+  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there.';
+
+const HELPS_THEM =
+  'If you know something that helps them, use answer-task with --how pass-on.';
+
+// What the agent reads of a task in its main chat. Where text from outside led to the task, its title, its question and a
+// request that a person approved can repeat that text. So the agent reads only the id and what a person wrote themself.
+const toldOf = (
+  task: Task,
+  what: TaskToldAgent['what'],
+  writer: string,
+  note: TaskNote,
+): string => {
+  const told = `${writer} ${TOLD[what]}`;
+  const words = note.body.value;
+
+  if (task.followerOnlyAnswers) {
+    const named = `${told} ${task.id.value}`;
+
+    if (what === 'stopped') {
+      return `${named}. ${ONLY_PEOPLE}`;
+    }
+
+    return note.byAPerson && note.tellsInWords
+      ? `${named}:\n\n${words}`
+      : `${named}.`;
+  }
+
+  const named = `${told} “${task.title.value}” (${task.id.value})`;
+
+  return what === 'stopped'
+    ? `${named}. ${ONLY_PEOPLE} ${HELPS_THEM} People read this on the task:\n\n${words}`
+    : `${named}:\n\n${words}`;
+};
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 
@@ -321,9 +354,7 @@ export class TaskQuestions {
       if (chat) {
         await this.chats.save(
           chat.noted(
-            ChatMessageBody.of(
-              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value})${event.what === 'stopped' ? `. ${ONLY_PEOPLE}` : ':'}\n\n${note.body.value}`,
-            ),
+            ChatMessageBody.of(toldOf(task, event.what, writer, note)),
             event.at,
           ),
         );
@@ -347,7 +378,7 @@ export class TaskQuestions {
 
     const task = await this.tasks.find(event.taskId);
 
-    if (task?.follower) {
+    if (task?.follower && !task.endsQuietly) {
       const answer = await this.wakeUps.request({
         agentId: task.follower.id,
         place: await this.placeOf(task, task.follower.id),
@@ -629,8 +660,12 @@ export class TaskQuestions {
   ): Promise<WakeUpPlaceView> {
     const place = await this.answeringPlaceOf(task, turn.responder.agent.id);
 
-    return place.kind === 'main' &&
-      QuestionPlaces.getsThread(turn, await this.plannedIn(task))
+    return QuestionPlaces.getsThread({
+      task,
+      turn,
+      planned: await this.plannedIn(task),
+      inMain: place.kind === 'main',
+    })
       ? {
           kind: 'question',
           question: TaskQuestion.of(task.id, turn.ask.position).reference,

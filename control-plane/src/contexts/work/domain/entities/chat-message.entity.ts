@@ -629,10 +629,14 @@ export class ChatMessage {
     );
   }
 
-  // Whether an agent that may start again is to read it. What it skipped stays skipped until a person asks.
+  // Whether an agent that may start again is to read it. What it skipped stays skipped until a person asks, and so does the end
+  // of a task that text from outside led to.
   get isNewsToAgent(): boolean {
     return (
-      this.unacknowledged && !this.waitsForRun && this.kind !== 'look-skipped'
+      this.unacknowledged &&
+      !this.waitsForRun &&
+      this.kind !== 'look-skipped' &&
+      !this.taskEnding?.fromOutside
     );
   }
 

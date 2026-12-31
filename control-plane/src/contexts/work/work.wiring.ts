@@ -3229,6 +3229,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       AgentChats,
+      TASK_REPOSITORY,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -3240,6 +3241,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       agentChats: AgentChats,
+      tasks: TaskRepository,
     ) =>
       new AgentWakeUps(
         chats,
@@ -3251,6 +3253,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         agentChats,
+        tasks,
       ),
   },
 

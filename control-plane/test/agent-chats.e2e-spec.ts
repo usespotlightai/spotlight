@@ -23,6 +23,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentChats } from '@work/application/services/agent-chats.service';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
@@ -44,6 +45,7 @@ import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
+import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
@@ -400,9 +402,34 @@ describe('the chats of an agent', () => {
     expect((await chats.find(own.id))?.scope.agent).toBeNull();
   });
 
+  it('keeps that text from outside led to a task that ended', async () => {
+    const ending = (id: string, fromOutside: boolean) =>
+      TaskEnding.of({
+        task: TaskId.of(id),
+        title: TaskTitle.of('Fix the login'),
+        state: 'completed',
+        pullRequests: [],
+        fromOutside,
+      });
+    const chat = main()
+      .heardEnding(ending('task_1', true), NOW)
+      .heardEnding(ending('task_2', false), NOW);
+
+    await chats.add(chat);
+
+    expect(
+      present(await chats.find(chat.id)).messages.flatMap(({ taskEnding }) =>
+        taskEnding ? [taskEnding.fromOutside] : [],
+      ),
+    ).toEqual([true, false]);
+  });
+
   it('keeps that a thread may only answer, and lets no other chat search it', async () => {
     const agent = AgentId.of(randomUUID());
-    const threadFor = async (onlyAnswers: boolean): Promise<Chat> => {
+    const threadFor = async (
+      onlyAnswers: boolean,
+      taskFromOutside = onlyAnswers,
+    ): Promise<Chat> => {
       const thread = Chat.openThread({
         id: ChatId.of(randomUUID()),
         workspaceId: WORKSPACE,
@@ -425,6 +452,7 @@ describe('the chats of an agent', () => {
             },
           ],
           onlyAnswers,
+          taskFromOutside,
         }),
         NOW,
       );
@@ -435,9 +463,11 @@ describe('the chats of an agent', () => {
     };
     const limited = await threadFor(false);
     const answering = await threadFor(true);
+    const limitedByBoth = await threadFor(false, true);
 
     expect(limited.limit).toBe('woken-from-outside');
     expect(answering.limit).toBe('only-answers');
+    expect(limitedByBoth.limit).toBe('woken-from-outside');
     expect(await reader.questionThreadsOf(TEAM, agent)).toEqual([limited.id]);
 
     // However large it is, nobody goes on there, so it needs no summary.
@@ -890,6 +920,7 @@ describe('the chats of an agent', () => {
       const chats = new DrizzleChatRepository(context, {
         dispatch: async () => {},
       });
+      let asked: AgentId | null = null;
       const waking = new AgentWakeUps(
         chats,
         {
@@ -903,9 +934,12 @@ describe('the chats of an agent', () => {
         context,
         { now: () => NOW, sleep: async () => {} },
         { hasMain: async () => true },
+        { find: (id) => tasksFollowedBy(present(asked)).find(id) },
       );
       const limitOf = async (agent: AgentId) => {
         const wakeUpId = randomUUID();
+
+        asked = agent;
 
         await waking.onAdmitted({
           kind: WAKE_UP_ADMITTED,

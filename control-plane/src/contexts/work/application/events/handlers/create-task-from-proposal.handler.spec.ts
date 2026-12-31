@@ -198,6 +198,7 @@ const creating = (
   set: TaskProposalSet | null = acceptedSet(),
   chatAgent: AgentId | null = null,
   agents: readonly TeamAgent[] = [JUNO],
+  chat: Chat = accepted(chatAgent),
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
   const saveSet = vi.fn(async (_saved: TaskProposalSet) => undefined);
@@ -205,7 +206,7 @@ const creating = (
   const copy = vi.fn(async () => undefined);
   const handler = new CreateTaskFromProposal(
     partial<ChatRepository>({
-      find: vi.fn(async () => accepted(chatAgent)),
+      find: vi.fn(async () => chat),
       save,
     }),
     partial<TaskProposalSetRepository>({
@@ -290,7 +291,7 @@ describe('CreateTaskFromProposal', () => {
     }
   });
 
-  it('has nobody follow a task that text from outside led to', () => {
+  it('has the agent follow a task that text from outside led to, but only to answer', async () => {
     const run = RunId.of('run_2');
     const woken = Chat.openThread({
       id: ChatId.of('chat_1'),
@@ -326,11 +327,29 @@ describe('CreateTaskFromProposal', () => {
         at: NOW,
       });
 
-    expect(woken.proposerAt(SECOND)).toBeNull();
-    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual(JUNO.id);
+    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual({
+      agent: JUNO.id,
+      fromOutside: false,
+    });
+
+    const { handler, create } = creating(
+      LINE,
+      [],
+      null,
+      null,
+      [JUNO],
+      woken.accept(SECOND, LEON, NOW),
+    );
+
+    await handler.onProposalAccepted(event);
+
+    expect(create.mock.calls[0]?.[0].task).toMatchObject({
+      follower: { id: JUNO.id },
+      followerOnlyAnswers: true,
+    });
   });
 
-  it('has nobody follow what replaces a proposal that text from outside led to, however often and whoever asked', () => {
+  it('lets the agent only answer for what replaces a proposal that text from outside led to, however often and whoever asked', () => {
     const minute = (n: number) => new Date(+NOW + n * 60_000);
     const proposed = (chat: Chat, n: number, replaces: readonly number[]) =>
       chat.assignRun(RunId.of(`run_${n}`), minute(n)).propose({
@@ -376,11 +395,18 @@ describe('CreateTaskFromProposal', () => {
     const second = proposed(first, 2, [1]);
 
     expect(second.followsTextFromOutside).toBe(false);
-    expect(proposerOfTheLast(second)).toBeNull();
-    expect(
-      proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2])),
-    ).toBeNull();
-    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual(JUNO.id);
+    expect(proposerOfTheLast(second)).toEqual({
+      agent: JUNO.id,
+      fromOutside: true,
+    });
+    expect(proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2]))).toEqual({
+      agent: JUNO.id,
+      fromOutside: true,
+    });
+    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual({
+      agent: JUNO.id,
+      fromOutside: false,
+    });
   });
 
   it('has nobody follow a task that the run of another task proposed', async () => {

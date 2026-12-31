@@ -22,6 +22,8 @@ export class TaskEnding {
     readonly station: StationName | null,
     // The person who completed or deleted it by hand.
     readonly by: UserId | null,
+    // Its agent may only answer there, as text from outside led to the task. The title and the reason can repeat that text.
+    readonly fromOutside: boolean,
   ) {}
 
   static of(input: {
@@ -32,6 +34,8 @@ export class TaskEnding {
     reason?: string | null;
     station?: StationName | null;
     by?: UserId | null;
+    // Absent on endings from before it was kept.
+    fromOutside?: boolean;
   }): TaskEnding {
     if (
       input.state !== 'failed' &&
@@ -51,6 +55,7 @@ export class TaskEnding {
       nonEmpty(input.reason) ? input.reason : null,
       input.station ?? null,
       input.by ?? null,
+      input.fromOutside ?? false,
     );
   }
 
