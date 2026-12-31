@@ -243,7 +243,7 @@ describe('ChatBriefing', () => {
     const followed = followingUp(started(), []);
 
     expect(followed).toBe(
-      'Saturday, 26 September 2026 at 09:00 (UTC)\n\nAnd this one?',
+      'Message 1, Saturday, 26 September 2026 at 09:00 (UTC)\n\nAnd this one?',
     );
   });
 
@@ -620,7 +620,7 @@ describe('ChatBriefing, for a named agent', () => {
     });
   });
 
-  it('says when each message came, also to a run that works already', () => {
+  it('says when each message came, and which one it is, also to a run that works already', () => {
     const chat = main().addMessage({
       by: LEON,
       body: ChatMessageBody.of('What broke?'),
@@ -629,7 +629,7 @@ describe('ChatBriefing, for a named agent', () => {
     });
     const people = new Map([[LEON.value, 'Leon']]);
     const told =
-      'Saturday, 26 September 2026 at 11:00 (Europe/Luxembourg)\n\nFrom Leon:\n\nWhat broke?';
+      'Message 1, Saturday, 26 September 2026 at 11:00 (Europe/Luxembourg)\n\nFrom Leon:\n\nWhat broke?';
 
     expect(briefed(chat, people)).toContain(told);
     expect(

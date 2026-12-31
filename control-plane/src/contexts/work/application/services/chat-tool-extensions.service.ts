@@ -1,4 +1,5 @@
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type {
   ChatToolExtension,
@@ -35,16 +36,20 @@ const declaredOf = (extension: ChatToolExtension): DeclaredTool =>
     })),
   });
 
-const contextOf = (chat: Chat): ChatToolExtensionContext => {
+const contextOf = (
+  chat: Chat,
+  runId: RunId | null,
+): ChatToolExtensionContext => {
   const target = chat.targetStation;
 
   return {
     workspaceId: chat.workspaceId.value,
     chatId: chat.id.value,
     teamId: chat.teamId.value,
-    requester: chat.requester?.value ?? null,
+    requester:
+      (runId ? chat.requesterOf(runId) : chat.requester)?.value ?? null,
     agentId: chat.scope.agent?.value ?? null,
-    runId: chat.currentRunId?.value ?? null,
+    runId: runId?.value ?? null,
     target: target && {
       teamId: target.teamId.value,
       lineId: target.lineId.value,
@@ -67,7 +72,7 @@ export class ChatToolExtensions implements ChatToolExtensionsPort {
   }
 
   async offeredTo(chat: Chat): Promise<readonly OfferedChatTool[]> {
-    const context = contextOf(chat);
+    const context = contextOf(chat, chat.currentRunId);
     const offers: {
       readonly extension: ChatToolExtension;
       readonly offer: ChatToolOffer;
@@ -98,7 +103,7 @@ export class ChatToolExtensions implements ChatToolExtensionsPort {
           call: async (inputs) => ({
             outcome: 'answered',
             output: await extension.call(
-              contextOf(await this.chatOf(context)),
+              contextOf(await this.chatOf(context), context.runId),
               inputs.values,
             ),
           }),

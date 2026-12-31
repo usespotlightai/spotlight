@@ -326,7 +326,7 @@ describe('DispatchChat', () => {
     );
 
     expect(ordering?.run.spec.resume.followUp).toBe(
-      'Wednesday, 23 September 2026 at 09:00 (UTC)\n\nSplit it.\n\nWednesday, 23 September 2026 at 09:00 (UTC)\n\nThen the docs.',
+      'Message 1, Wednesday, 23 September 2026 at 09:00 (UTC)\n\nSplit it.\n\nMessage 2, Wednesday, 23 September 2026 at 09:00 (UTC)\n\nThen the docs.',
     );
     expect(ordering?.run.spec.briefing).toMatch(/^You are working together/);
     expect(ordering?.run.spec.briefing).toContain('Then the docs.');

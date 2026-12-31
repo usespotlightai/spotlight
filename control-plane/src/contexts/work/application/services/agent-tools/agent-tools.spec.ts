@@ -13,6 +13,7 @@ import type { ChatRepliesPort } from '@work/application/ports/chat-replies.port'
 import type { ChatToolExtensionContext } from '@work/application/ports/chat-tool-extensions.port';
 import type { DismissedProposalReaderPort } from '@work/application/ports/dismissed-proposal-reader.port';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
+import { ChangeTaskTool } from '@work/application/services/agent-tools/change-task.tool';
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import { PlanWakeUpTool } from '@work/application/services/agent-tools/plan-wake-up.tool';
 import { SearchConversationTool } from '@work/application/services/agent-tools/search-conversation.tool';
@@ -391,5 +392,53 @@ describe('answer-task', () => {
       tool.call(context(), { task: 'task_1', words: 'Users.' }),
     ).rejects.toThrow(UnknownChatError);
     expect(answer).not.toHaveBeenCalled();
+  });
+});
+
+describe('change-task', () => {
+  it('changes the task as the message that it names says', async () => {
+    const change = vi.fn();
+
+    await expect(
+      new ChangeTaskTool({ change }).call(context(), {
+        task: 'task_1',
+        how: 'move',
+        station: 'backlog',
+        message: 'message 12',
+      }),
+    ).resolves.toEqual({ task: 'task_1', done: 'moved' });
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: TaskId.of('task_1'),
+        change: 'move',
+        station: 'backlog',
+        message: MessagePosition.of(12),
+      }),
+    );
+  });
+
+  it('needs the number of a message', async () => {
+    const change = vi.fn();
+
+    await expect(
+      new ChangeTaskTool({ change }).call(context(), {
+        task: 'task_1',
+        how: 'stop',
+        message: 'Ada',
+      }),
+    ).rejects.toThrow('needs --message to be a number');
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('knows no other change', async () => {
+    const change = vi.fn();
+
+    await expect(
+      new ChangeTaskTool({ change }).call(context(), {
+        task: 'task_1',
+        how: 'delete',
+      }),
+    ).rejects.toThrow('stop, hold, resume, move, close');
+    expect(change).not.toHaveBeenCalled();
   });
 });

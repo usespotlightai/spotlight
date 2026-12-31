@@ -1,6 +1,6 @@
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
-export type TeamAction = 'answer' | 'resolve' | 'reopen' | 'hold';
+export type TeamAction = 'answer' | 'resolve' | 'reopen' | 'hold' | 'have-held';
 
 const BECAUSE: Record<TeamAction, string> = {
   answer:
@@ -8,6 +8,8 @@ const BECAUSE: Record<TeamAction, string> = {
   resolve:
     'Only team members can resolve this request. Resolving it assigns the task to you.',
   reopen: 'Only team members can reopen this request.',
+  'have-held':
+    'Only team members can ask for a hold. It assigns the task to them.',
   hold: 'Only team members can send messages. Sending a message puts the task on hold and assigns it to you.',
 };
 

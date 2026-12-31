@@ -7,6 +7,8 @@ import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 
 const GAP = '\n\n';
 
+const QUOTE = '>';
+
 export class ChatMessageBody {
   static readonly MAX_LENGTH = 20_000;
 
@@ -22,6 +24,21 @@ export class ChatMessageBody {
     return this.notice === null
       ? this.words
       : `${this.words}${GAP}${this.notice}`;
+  }
+
+  // Text of others as a notice shows it, so that the agent and quotesOthers tell it from the rest.
+  static quoted(text: string): string {
+    return text
+      .split('\n')
+      .map((line) => `${QUOTE} ${line}`.trimEnd())
+      .join('\n');
+  }
+
+  // Spotlight put words under it that its writer did not say, and that can come from outside the team.
+  get quotesOthers(): boolean {
+    return (
+      this.notice?.split('\n').some((line) => line.startsWith(QUOTE)) ?? false
+    );
   }
 
   // How long a notice under it can be.
