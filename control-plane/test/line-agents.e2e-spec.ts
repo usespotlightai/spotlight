@@ -1,13 +1,26 @@
 import { randomUUID } from 'node:crypto';
 
 import { Agent } from '@agents/domain/aggregates/agent.aggregate';
+import { Routine } from '@agents/domain/aggregates/routine.aggregate';
 import { AGENT_REPOSITORY } from '@agents/domain/repositories/agent.repository';
+import {
+  ROUTINE_REPOSITORY,
+  type RoutineRepository,
+} from '@agents/domain/repositories/routine.repository';
 import { AgentName } from '@agents/domain/value-objects/agent-name.vo';
 import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
+import { RoutineDefinition } from '@agents/domain/value-objects/routine-definition.vo';
+import { RoutineId } from '@agents/domain/value-objects/routine-id.vo';
+import { RoutineTrigger } from '@agents/domain/value-objects/routine-trigger.vo';
+import { CronRoutineCalendar } from '@agents/infrastructure/calendar/cron-routine-calendar';
 import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
 import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { teamAccess } from '@identity/application/ports/workspace-access.fake-spec';
+import {
+  DELIVERY_REACTIONS,
+  type DeliveryReactionsPort,
+} from '@integrations/application/ports/delivery-reactions.port';
 import { ChooseDefaultAgentCommand } from '@lines/application/commands/choose-default-agent.command';
 import { ChooseDefaultAgentHandler } from '@lines/application/commands/handlers/choose-default-agent.handler';
 import {
@@ -41,7 +54,16 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import {
+  type Happened,
+  REVIEW_MARK,
+  REVIEW_ROLE,
+} from '@work/application/contracts/happenings.contract';
 import { PassOnTasksOfDeletedAgent } from '@work/application/events/handlers/pass-on-tasks-of-deleted-agent.handler';
+import {
+  HAPPENING_ORIGINS,
+  type HappeningOriginsPort,
+} from '@work/application/ports/happening-origins.port';
 import {
   HAPPENING_REACTIONS,
   type HappeningReactionsPort,
@@ -144,44 +166,46 @@ const teamWithLine = async (defaultAgent: string | null) => {
   return { team, line };
 };
 
-const openedFromOutside = async (team: CreatedTeam, thread: string) => {
+const issueOf = (thread: string): Happened => {
   const marks = [{ kind: 'sentry.issue', value: thread }];
 
-  const reaction = await app
-    .get<HappeningReactionsPort>(HAPPENING_REACTIONS)
-    .react(
-      team.workspaceId,
-      team.teamId,
-      [
-        {
-          happening: 'sentry.issue.created',
-          summary: 'Sentry has a new issue.',
-          answers: false,
-          state: 'raised',
-          correlationKeys: { branch: null, marks },
-          message: null,
-          ourOwn: false,
-          opens: {
-            lineRole: 'delivery',
-            station: null,
-            title: 'Uploads fail',
-            description: null,
-            assignEmail: null,
-            marks,
-          },
-        },
-      ],
-      randomUUID(),
-    );
+  return {
+    happening: 'sentry.issue.created',
+    summary: 'Sentry has a new issue.',
+    answers: false,
+    state: 'raised',
+    correlationKeys: { branch: null, marks },
+    facts: { issue: thread },
+    message: null,
+    ourOwn: false,
+    opens: {
+      lineRole: 'delivery',
+      station: null,
+      title: 'Uploads fail',
+      description: null,
+      assignEmail: null,
+      marks,
+    },
+  };
+};
 
-  expect(reaction).toEqual(REACTED);
-
+const taskOfIssue = async (thread: string): Promise<Task> => {
   const [row] = await db()
     .select({ id: schema.taskMark.taskId })
     .from(schema.taskMark)
     .where(eq(schema.taskMark.value, thread));
 
   return present(await tasks.find(TaskId.of(present(row).id)));
+};
+
+const openedFromOutside = async (team: CreatedTeam, thread: string) => {
+  expect(
+    await app
+      .get<HappeningReactionsPort>(HAPPENING_REACTIONS)
+      .react(team.workspaceId, team.teamId, [issueOf(thread)], randomUUID()),
+  ).toEqual(REACTED);
+
+  return taskOfIssue(thread);
 };
 
 beforeAll(async () => {
@@ -357,6 +381,116 @@ describe('the default agent of a line (e2e)', () => {
       ),
     ).rejects.toThrow(TranslatedDomainError);
     expect(await stored()).toEqual([{ repository: 'not a repository' }]);
+  });
+
+  it('hears in a routine which open task of its team an outside event is about', async () => {
+    const { team } = await teamWithLine('juno');
+    const elsewhere = await teamWithLine(null);
+    const agent = await juno(team);
+    const thread = randomUUID();
+    const waitsFor = (event: string) =>
+      app.get<RoutineRepository>(ROUTINE_REPOSITORY).save(
+        Routine.declare({
+          id: RoutineId.of(randomUUID()),
+          agent: {
+            id: AgentId.of(agent.id.value),
+            workspaceId: team.workspaceId,
+            teamId: team.teamId,
+          },
+          definition: RoutineDefinition.of({
+            key: event.replaceAll(/[._]/gu, '-'),
+            trigger: RoutineTrigger.event({ event }),
+            instruction: 'Look for the cause.',
+          }),
+          version: 1,
+          at: new Date(),
+          calendar: new CronRoutineCalendar(),
+        }),
+      );
+    const delivered = async (happened: Happened) => {
+      expect(
+        await app
+          .get<DeliveryReactionsPort>(DELIVERY_REACTIONS)
+          .react(team.workspaceId, team.teamId, [happened], randomUUID()),
+      ).toBeNull();
+    };
+    const heard = async () =>
+      (
+        await db()
+          .select({ happened: schema.wakeUpCause.happened })
+          .from(schema.wakeUpCause)
+          .where(eq(schema.wakeUpCause.agentId, agent.id.value))
+      ).map(({ happened }) => [happened?.event, happened?.tasks]);
+
+    await waitsFor('sentry.issue.created');
+    await waitsFor('github.pull_request.opened');
+    await delivered(issueOf(thread));
+
+    const opened = await taskOfIssue(thread);
+
+    expect(await heard()).toEqual([
+      ['sentry.issue.created', [opened.id.value]],
+    ]);
+
+    const pullRequest = `https://github.com/acme/api/pull/${thread}`;
+
+    await delivered({
+      happening: 'github.pull_request.opened',
+      summary: 'A pull request opened.',
+      answers: false,
+      state: 'raised',
+      correlationKeys: {
+        branch: null,
+        marks: [{ kind: REVIEW_MARK, value: pullRequest }],
+      },
+      message: null,
+      ourOwn: true,
+      opens: {
+        lineRole: REVIEW_ROLE,
+        station: null,
+        title: 'Fix uploads',
+        description: null,
+        assignEmail: null,
+        marks: [{ kind: REVIEW_MARK, value: pullRequest }],
+        review: {
+          trigger: 'opened',
+          pullRequest,
+          author: null,
+          outside: false,
+          draft: false,
+          branch: opened.branch.value,
+        },
+      },
+    });
+
+    expect(await heard()).toContainEqual([
+      'github.pull_request.opened',
+      [opened.id.value],
+    ]);
+
+    const origins = app.get<HappeningOriginsPort>(HAPPENING_ORIGINS);
+    const { correlationKeys } = issueOf(thread);
+
+    expect(
+      await origins.openTasksOf(team.workspaceId, [correlationKeys]),
+    ).toEqual([{ id: opened.id, teamId: team.teamId }]);
+    expect(
+      await origins.openTasksOf(elsewhere.team.workspaceId, [correlationKeys]),
+    ).toEqual([]);
+    expect(
+      await origins.openTasksOf(team.workspaceId, [
+        { branch: null, marks: [] },
+      ]),
+    ).toEqual([]);
+
+    await db()
+      .update(schema.task)
+      .set({ finishedAt: new Date() })
+      .where(eq(schema.task.id, opened.id.value));
+
+    expect(
+      await origins.openTasksOf(team.workspaceId, [correlationKeys]),
+    ).toEqual([]);
   });
 
   it('gets the open tasks of a deleted agent, and leaves its finished ones', async () => {

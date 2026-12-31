@@ -20,6 +20,8 @@ export type WakeUpCause = {
   readonly happened: {
     readonly event: string;
     readonly facts: Readonly<Record<string, string>>;
+    // The open tasks of the team that it is about. Missing where the event is older than this field.
+    readonly tasks?: readonly string[];
   } | null;
 };
 

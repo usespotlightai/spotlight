@@ -10,6 +10,7 @@ import { RoutineSchedule } from '@agents/domain/value-objects/routine-schedule.v
 import { RoutineTask } from '@agents/domain/value-objects/routine-task.vo';
 import { RunPrice } from '@agents/domain/value-objects/run-price.vo';
 import { SpendingMonth } from '@agents/domain/value-objects/spending-month.vo';
+import { WakeUpCause } from '@agents/domain/value-objects/wake-up-cause.vo';
 import { WakeUpId } from '@agents/domain/value-objects/wake-up-id.vo';
 import { WakeUpPlace } from '@agents/domain/value-objects/wake-up-place.vo';
 import {
@@ -72,6 +73,34 @@ describe('AGENTS_EVENT_MAPPERS', () => {
         trust: WakeUpPlace.main.trust,
       },
     ]);
+  });
+
+  it('publishes which open tasks an outside event is about', () => {
+    const happened = {
+      event: 'sentry.issue.created',
+      facts: { issue: 'ABC-1' },
+      tasks: ['task_1'],
+    };
+
+    expect(
+      published(
+        WakeUp.request({
+          id: WakeUpId.of('wake_1'),
+          agent: JUNO,
+          place: WakeUpPlace.main,
+          cause: WakeUpCause.of({
+            kind: 'routine',
+            key: 'issues',
+            subject: 'issues',
+            instruction: null,
+            happened,
+          }),
+          at: NOON,
+        })
+          .admit(0, NOON)
+          .pullEvents(),
+      ),
+    ).toMatchObject([{ causes: [{ happened }] }]);
   });
 
   it('publishes why a wake-up was refused', () => {

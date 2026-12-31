@@ -4,9 +4,15 @@ import { WakingDeliveryReactions } from '@integrations/application/services/waki
 import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { Happened } from '@work/application/contracts/happenings.contract';
+import {
+  type Happened,
+  PULL_REQUEST_MARK,
+  REVIEW_MARK,
+  REVIEW_ROLE,
+} from '@work/application/contracts/happenings.contract';
 import type { HappeningOriginsPort } from '@work/application/ports/happening-origins.port';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -34,16 +40,20 @@ const waking = (fromAgent = false) => {
     TEAM,
     OTHER,
   ]);
+  const openTasksOf = vi.fn<HappeningOriginsPort['openTasksOf']>(
+    async () => [],
+  );
 
   return {
     reactions: new WakingDeliveryReactions(
       { react },
       { arrived },
-      { isFromAgent: async () => fromAgent, teamsIn },
+      { isFromAgent: async () => fromAgent, openTasksOf, teamsIn },
       partial<LoggerPort>({ warn: vi.fn() }),
     ),
     react,
     arrived,
+    openTasksOf,
     teamsIn,
   };
 };
@@ -64,6 +74,7 @@ describe('WakingDeliveryReactions', () => {
           facts: { state: 'raised', repository: 'acme/api', branch: 'main' },
           key: 'github.checks.failed\ndelivery_1\n{"state":"raised","repository":"acme/api","branch":"main"}',
           causedByTask: false,
+          openTasks: arrived.mock.calls[0]?.[0].openTasks,
         },
       ],
     ]);
@@ -120,6 +131,73 @@ describe('WakingDeliveryReactions', () => {
     await reactions.react(WORKSPACE, TEAM, [failed()], 'delivery_1');
 
     expect(arrived.mock.calls[0]?.[0].causedByTask).toBe(true);
+  });
+
+  it('asks for the open tasks of all that the same news names, and only when somebody waits for it', async () => {
+    const { reactions, arrived, openTasksOf } = waking();
+    const review = { branch: null, marks: [{ kind: 'review', value: 'pr' }] };
+    const task = { id: TaskId.of('task_1'), teamId: TEAM };
+
+    openTasksOf.mockResolvedValue([task]);
+
+    await reactions.react(
+      WORKSPACE,
+      TEAM,
+      [failed(), failed({ correlationKeys: review })],
+      'delivery_1',
+    );
+
+    expect(openTasksOf).not.toHaveBeenCalled();
+    expect(await arrived.mock.calls[0]?.[0].openTasks()).toEqual([task]);
+    expect(openTasksOf.mock.calls).toEqual([
+      [WORKSPACE, [failed().correlationKeys, review]],
+    ]);
+  });
+
+  it('looks for the task that made a pull request also where only a review is asked for', async () => {
+    const { reactions, arrived, openTasksOf } = waking();
+    const pullRequest = 'https://github.com/acme/api/pull/7';
+    const correlationKeys = {
+      branch: null,
+      marks: [{ kind: REVIEW_MARK, value: pullRequest }],
+    };
+
+    await reactions.react(
+      WORKSPACE,
+      TEAM,
+      [
+        failed({
+          happening: 'github.pull_request.opened',
+          correlationKeys,
+          opens: {
+            lineRole: REVIEW_ROLE,
+            station: null,
+            title: 'Fix the login',
+            description: null,
+            assignEmail: null,
+            marks: correlationKeys.marks,
+            review: {
+              trigger: 'opened',
+              pullRequest,
+              author: null,
+              outside: false,
+              draft: false,
+              branch: 'fix/login-12345678',
+            },
+          },
+        }),
+      ],
+      'delivery_1',
+    );
+    await arrived.mock.calls[0]?.[0].openTasks();
+
+    expect(openTasksOf).toHaveBeenCalledWith(WORKSPACE, [
+      correlationKeys,
+      {
+        branch: 'fix/login-12345678',
+        marks: [{ kind: PULL_REQUEST_MARK, value: pullRequest }],
+      },
+    ]);
   });
 
   it('leaves what asks an agent by name', async () => {

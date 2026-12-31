@@ -12,6 +12,7 @@ import type {
   WholeCompletedTaskReading,
 } from '@work/application/ports/open-task-reader.port';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { isOpenOnALine } from '@work/infrastructure/persistence/drizzle/readers/open-on-a-line';
 import {
   task,
   taskNote,
@@ -25,7 +26,6 @@ import {
   gte,
   inArray,
   isNotNull,
-  isNull,
   ne,
   type SQL,
 } from 'drizzle-orm';
@@ -155,14 +155,7 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       })
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
-      .where(
-        and(
-          where,
-          ne(workStation.kind, 'completed'),
-          isNull(task.finishedAt),
-          eq(task.isSetup, false),
-        ),
-      )
+      .where(and(where, isOpenOnALine))
       .$dynamic();
   }
 

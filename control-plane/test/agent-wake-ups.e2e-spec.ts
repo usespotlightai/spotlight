@@ -622,6 +622,7 @@ describe('what an agent starts by itself (e2e)', () => {
         facts: { branch, check: 'build' },
         key,
         causedByTask,
+        openTasks: async () => [],
       });
     const all = () =>
       db

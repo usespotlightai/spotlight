@@ -41,6 +41,8 @@ export interface WakeUpCauseView {
   readonly happened: {
     readonly event: string;
     readonly facts: Readonly<Record<string, string>>;
+    // The open tasks of the team that it is about. Absent on those stored before it was kept.
+    readonly tasks?: readonly string[];
   } | null;
 }
 
