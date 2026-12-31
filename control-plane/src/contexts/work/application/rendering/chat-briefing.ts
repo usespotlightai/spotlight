@@ -16,6 +16,7 @@ import { Traced } from '@work/application/rendering/traced';
 import { WakingUp } from '@work/application/rendering/waking-up';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import { Lessons } from '@work/domain/services/lessons';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
@@ -344,7 +345,9 @@ export const ChatBriefing = {
         folder: input.memoryFolder,
         briefed: input.memories.length > 0,
       }),
-      input.agent ? SpotlightCli.inAgentsChat : SpotlightCli.inChat,
+      Lessons.refusalOf(input.chat.scope) === null
+        ? SpotlightCli.inAgentsChat
+        : SpotlightCli.inChat,
       ConfiguringSpotlight.section,
       proposing,
       changing,
@@ -378,7 +381,9 @@ export const ChatBriefing = {
         nonEmpty(author) ? writtenBy(author) : null,
         message.skippedLook
           ? SkippedLooks.told([message.skippedLook])
-          : message.body.value,
+          : message.taskEnding
+            ? TaskEndings.told(message.taskEnding)
+            : message.body.value,
         stillWaiting(message, chat, people),
       ]
         .filter(Boolean)

@@ -47,14 +47,19 @@ import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamActors } from '@work/domain/value-objects/team-actors.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleMainChats } from '@work/infrastructure/persistence/drizzle/ledgers/main-chats.ledger';
 import { DrizzleRunMarks } from '@work/infrastructure/persistence/drizzle/ledgers/run-marks.ledger';
 import { DrizzleAgentTasksReader } from '@work/infrastructure/persistence/drizzle/readers/agent-tasks.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -81,6 +86,7 @@ let line: LineMap;
 let owner: UserId;
 let main: Chat;
 const committed: DomainEvent[] = [];
+const wakeUpIds: string[] = [];
 
 const recording = {
   dispatch: async (events: readonly DomainEvent[]) =>
@@ -154,6 +160,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   committed.length = 0;
+  wakeUpIds.length = 0;
 });
 
 afterAll(async () => {
@@ -194,6 +201,9 @@ const questions = (
         return answer;
       }
 
+      const wakeUpId = randomUUID();
+
+      wakeUpIds.push(wakeUpId);
       await new AgentWakeUps(
         chats,
         { takenUp: async (chat) => chat },
@@ -204,15 +214,21 @@ const questions = (
         context,
         clock,
         { hasMain: async () => true },
+        tasks,
       ).onAdmitted({
         kind: WAKE_UP_ADMITTED,
-        wakeUpId: randomUUID(),
+        wakeUpId,
         agentId: agentId.value,
         workspaceId: line.workspaceId.value,
         teamId: line.teamId.value,
         place: {
           kind: place.kind,
-          reference: place.kind === 'private' ? place.chatId : null,
+          reference:
+            place.kind === 'private'
+              ? place.chatId
+              : place.kind === 'question'
+                ? place.question
+                : null,
         },
         trust: 'internal',
         causes: [{ ...cause, late: false, happened: null }],
@@ -340,8 +356,8 @@ describe('a task that an agent proposed and a person accepted', () => {
     expect(await wakeUpsIn(main)).toEqual([]);
   });
 
-  it('asks people when text from outside led to the proposal, also once a person has written since', async () => {
-    const thread = Chat.openThread({
+  const ledFromOutside = () =>
+    Chat.openThread({
       id: ChatId.of(randomUUID()),
       workspaceId: line.workspaceId,
       teamId: line.teamId,
@@ -355,6 +371,9 @@ describe('a task that an agent proposed and a person accepted', () => {
       fromOutside: true,
       at: NOW,
     });
+
+  it('asks the agent in a thread where it may only answer when text from outside led to the proposal, also once a person has written since', async () => {
+    const thread = ledFromOutside();
     const asked = await asks(
       await acceptedIn(thread, (chat) =>
         chat.addMessage({
@@ -367,14 +386,74 @@ describe('a task that an agent proposed and a person accepted', () => {
     );
     const stored = present(await chats.find(thread.id));
 
-    expect(asked.follower).toBeNull();
-    expect(asked.firstResponder).toBeNull();
-    expect(asked.waitsOnAQuestion).toBe(true);
+    expect(asked.follower?.id).toEqual(JUNO);
+    expect(asked.followerOnlyAnswers).toBe(true);
+    expect(asked.firstResponder?.is(JUNO)).toBe(true);
+    expect(wakeUpIds).toHaveLength(1);
+
+    const opened = present(
+      await chats.find(ChatId.of(present(wakeUpIds[0]))),
+    ).assignRun(RunId.of(randomUUID()), NOW, SETUP);
+
+    expect(opened.scope.question?.task).toEqual(asked.id);
+    expect(opened.limit).toBe('only-answers');
+    expect(await wakeUpsIn(main)).toEqual([]);
     expect(
       stored.messages.flatMap(({ proposal }) =>
         proposal ? [proposal.fromOutside] : [],
       ),
     ).toEqual([true]);
+  });
+
+  it('keeps the limit through other changes, until the agent takes the task over for a person who tagged it', async () => {
+    const agent = SpeakingAgent.of({ id: JUNO.value, name: 'Juno' });
+    const said = (voice: Voice) => ({
+      line,
+      body: TaskNoteBody.of('Take it.'),
+      at: NOW,
+      voice,
+    });
+    const saved = async (task: Task): Promise<Task> => {
+      await tasks.save(task);
+
+      return present(await tasks.find(task.id));
+    };
+    const asked = await asks(await acceptedIn(ledFromOutside()));
+    const tagged = await saved(
+      asked.tagAgents(
+        [agent],
+        said(Voice.person(owner)),
+        {
+          person: owner,
+          team: TeamStanding.of({
+            seesTeam: true,
+            actsOnTeam: true,
+            memberOfTeam: true,
+          }),
+          actors: TeamActors.of([owner]),
+        },
+        TeamMembers.of([owner]),
+      ),
+    );
+
+    expect(tagged.followerOnlyAnswers).toBe(true);
+    expect(
+      (await saved(tagged.takenOver(said(Voice.agent(agent)))))
+        .followerOnlyAnswers,
+    ).toBe(false);
+  });
+
+  it('cannot limit an agent where none follows the task', async () => {
+    const task = await acceptedIn(privateChat(null));
+
+    await expect(
+      database.db
+        .update(schema.task)
+        .set({ followerOnlyAnswers: true })
+        .where(eq(schema.task.id, task.id.value)),
+    ).rejects.toMatchObject({
+      cause: { constraint: 'task_follower_only_answers_when_it_follows' },
+    });
   });
 
   it('does not count as one that the agent started on its own', async () => {

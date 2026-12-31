@@ -46,8 +46,10 @@ export class TaskLessons implements TaskLessonsPort {
       return null;
     }
 
-    if (!Lessons.teaches(task.notes, note.position, agent)) {
-      return refused('teaches-nothing');
+    if (!Lessons.teaches(task, note.position, agent)) {
+      return refused(
+        task.followerOnlyAnswers ? 'task-from-outside' : 'teaches-nothing',
+      );
     }
 
     const station =

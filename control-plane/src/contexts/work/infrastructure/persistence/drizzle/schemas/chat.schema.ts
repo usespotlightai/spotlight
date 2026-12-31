@@ -74,6 +74,8 @@ export interface TaskEndingRow {
   readonly reason: string | null;
   readonly station: string | null;
   readonly by: string | null;
+  // Absent for each other task, and on rows from before it was kept.
+  readonly fromOutside?: true;
 }
 
 export interface WakeUpRow {
@@ -85,6 +87,8 @@ export interface WakeUpRow {
   readonly tookTooLong?: boolean;
   // Absent for each other wake-up. A server that doesn't know it still limits the run, by its trust.
   readonly onlyAnswers?: true;
+  // Absent for each other wake-up, and on rows from before it was kept.
+  readonly taskFromOutside?: true;
 }
 
 export interface RenewalRow {

@@ -4,6 +4,7 @@
 //   it asks; juno answers; maya corrects it       // → so does the correction
 //   it asks; maya only quotes somebody            // → nothing, as these are not maya's words
 //   it asks; somebody answers in another tool     // → nothing
+//   text from outside led to the task             // → nothing, whoever answers
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -46,8 +47,8 @@ const STEPS = [
 type Step = (typeof STEPS)[number];
 
 interface History {
-  // Whose task it is. Nobody's is a task that a person made.
-  readonly of: 'juno' | 'nobody';
+  // Whose task it is. Nobody's is a task that a person made. Text from outside led juno to propose the third.
+  readonly of: 'juno' | 'nobody' | 'juno from outside';
   readonly steps: readonly Step[];
 }
 
@@ -77,7 +78,7 @@ const TEACHES: ReadonlySet<Step> = new Set([
 
 // A step that cannot happen then changes nothing.
 const after =
-  (junos: boolean) =>
+  (junos: boolean, teaches: boolean) =>
   (said: Said, step: Step): Said => {
     const wrote = { ...said, notes: said.notes + 1 };
 
@@ -102,7 +103,7 @@ const after =
               asks: false,
               withJuno: false,
               teaching:
-                junos && TEACHES.has(step)
+                teaches && TEACHES.has(step)
                   ? [...said.teaching, said.notes]
                   : said.teaching,
             }
@@ -113,14 +114,16 @@ const after =
               ...wrote,
               asks: false,
               withJuno: false,
-              teaching: [...said.teaching, said.notes],
+              teaching: teaches
+                ? [...said.teaching, said.notes]
+                : said.teaching,
             }
           : said;
     }
   };
 
 const owed = ({ of, steps }: History): Said =>
-  steps.reduce(after(of === 'juno'), BEGUN);
+  steps.reduce(after(of !== 'nobody', of === 'juno'), BEGUN);
 
 // ---- What the code does ----
 
@@ -188,7 +191,7 @@ const possible = (task: Task, step: Step, of: History['of']): boolean => {
     case 'juno answers':
       return task.awaitingReview && task.firstResponder !== null;
     case 'juno passes it on':
-      return of === 'juno';
+      return of !== 'nobody';
     case 'time runs out':
       return true;
     case 'maya corrects the answer':
@@ -204,7 +207,7 @@ const possible = (task: Task, step: Step, of: History['of']): boolean => {
 const taughtTo = (task: Task, agent: SpeakingAgent): readonly number[] =>
   task.notes
     .filter(({ position }) =>
-      Lessons.teaches(task.notes, position, AgentId.of(agent.id.value)),
+      Lessons.teaches(task, position, AgentId.of(agent.id.value)),
     )
     .map(({ position }) => position.value);
 
@@ -218,6 +221,8 @@ const lived = ({ of, steps }: History): Task =>
       rank: RANK,
       createdBy: of === 'nobody' ? PEOPLE.maya : null,
       startedByAgent: of === 'juno' ? AgentStart.onItsOwn(JUNO) : null,
+      proposedBy:
+        of === 'juno from outside' ? { agent: JUNO, fromOutside: true } : null,
       now: START,
       newId: () => 'task_1',
     }),
@@ -230,18 +235,18 @@ oracleProperty({
   id: 'agent-lessons',
   law: {
     statement:
-      'What a person of the team writes teaches an agent only when they answer a question that the agent had, or correct its answer, in words of their own.',
+      'What a person of the team writes teaches an agent only when they answer a question that the agent had, or correct its answer, in words of their own. Nothing on a task that text from outside led to teaches.',
     authority:
       "The plan for agents of a line: 'It learns only from what team members write, never from quoted text.' Lessons.teaches: 'Words from another tool, quoted words and a decision on an approval teach nothing.'",
     limits:
-      'Only lines that start with > count as quoted. One task with one agent, whose questions are all put into words. Which run may propose something from it, and what the team already remembers, is not here.',
+      'A person can hand over a task that text from outside led to, which is not here. Only lines that start with > count as quoted. One task with one agent, whose questions are all put into words. Which run may propose something from it, and what the team already remembers, is not here.',
   },
   owns: [
     'src/contexts/work/domain/services/lessons.ts#Lessons.teaches',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.corrected',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.passedToPeople',
   ],
-  histories: (['juno', 'nobody'] as const).flatMap((of) =>
+  histories: (['juno', 'nobody', 'juno from outside'] as const).flatMap((of) =>
     sequences(STEPS, 4).map((steps): History => ({ of, steps })),
   ),
   label: ({ of, steps }) =>

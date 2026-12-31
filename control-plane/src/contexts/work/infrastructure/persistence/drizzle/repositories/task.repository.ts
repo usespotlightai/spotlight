@@ -270,10 +270,16 @@ const firstResponderOf = (row: Row): FirstResponder | null => {
     : null;
 };
 
-const followerRow = ({ follower, firstResponder, openedFrom }: Task) => ({
+const followerRow = ({
+  follower,
+  followerOnlyAnswers,
+  firstResponder,
+  openedFrom,
+}: Task) => ({
   agentOnItsOwn: openedFrom.isAgentsOwn,
   followerAgentId: follower?.id.value ?? null,
   followerAgentName: follower?.name ?? null,
+  followerOnlyAnswers,
   agentAnswersUntil: firstResponder?.until ?? null,
 });
 
@@ -368,6 +374,7 @@ const toTask = (
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
     agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
     follower: followerOf(row),
+    followerOnlyAnswers: row.followerOnlyAnswers,
     firstResponder: firstResponderOf(row),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });

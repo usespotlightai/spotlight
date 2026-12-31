@@ -320,6 +320,7 @@ export class Questions {
     { inTransaction: (work) => work() },
     this.clock,
     { hasMain: async () => true },
+    this.tasks,
   );
 
   protected readonly questions = new TaskQuestions(

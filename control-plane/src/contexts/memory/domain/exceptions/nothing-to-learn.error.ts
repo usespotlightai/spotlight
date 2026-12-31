@@ -5,6 +5,7 @@ export type NothingToLearnBecause =
   | 'in-a-private-chat'
   | 'with-people-from-outside'
   | 'follows-text-from-outside'
+  | 'task-from-outside'
   | 'teaches-nothing';
 
 const BECAUSE: Readonly<Record<NothingToLearnBecause, string>> = {
@@ -16,6 +17,8 @@ const BECAUSE: Readonly<Record<NothingToLearnBecause, string>> = {
     'This conversation has people from outside the team in it, so nothing here becomes a memory. You can propose it in your main chat.',
   'follows-text-from-outside':
     'This run follows text from outside, so it proposes no memory. You can propose it in a later run.',
+  'task-from-outside':
+    'Text from outside led to this task, so nothing on it becomes a memory until a person hands the task to an agent.',
   'teaches-nothing':
     'A memory comes only from what a person of the team wrote themself when they answered a question that you had, or corrected your answer.',
 };

@@ -373,6 +373,9 @@ export class Task extends EventRecorder {
     readonly firstResponder: FirstResponder | null = null,
     // The goal that its agent started it for.
     readonly goal: GoalId | null = null,
+    // Text from outside led its follower to propose it. So the follower may only read, propose and answer for it, until a
+    // person hands the task to an agent.
+    readonly followerOnlyAnswers: boolean = false,
   ) {
     super();
   }
@@ -389,7 +392,11 @@ export class Task extends EventRecorder {
     filedByMaintenance?: boolean;
     startedByAgent?: AgentStart | null;
     // The agent that proposed it, where a person accepted that. It answers for the task, which stays that person's.
-    proposedByAgent?: SpeakingAgent | null;
+    proposedBy?: {
+      readonly agent: SpeakingAgent;
+      // Text from outside led it to propose the task.
+      readonly fromOutside: boolean;
+    } | null;
     agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
@@ -466,9 +473,10 @@ export class Task extends EventRecorder {
       blockers,
       [],
       Task.distinct(input.agentCommands ?? []),
-      startedByAgent?.agent ?? input.proposedByAgent ?? null,
+      startedByAgent?.agent ?? input.proposedBy?.agent ?? null,
       null,
       startedByAgent?.goal ?? null,
+      !startedByAgent && (input.proposedBy?.fromOutside ?? false),
     );
 
     task.record(
@@ -602,7 +610,14 @@ export class Task extends EventRecorder {
     follower?: SpeakingAgent | null;
     firstResponder?: FirstResponder | null;
     goal?: GoalId | null;
+    followerOnlyAnswers?: boolean;
   }): Task {
+    if (input.followerOnlyAnswers && !input.follower) {
+      throw new InconsistentStateError(
+        'task',
+        'has an agent that may only answer, yet none follows it',
+      );
+    }
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
     }
@@ -781,6 +796,7 @@ export class Task extends EventRecorder {
       input.follower ?? null,
       input.firstResponder ?? null,
       input.goal ?? null,
+      input.followerOnlyAnswers ?? false,
     );
 
     if (task.firstResponder && !task.awaitingReview) {
@@ -2404,9 +2420,15 @@ export class Task extends EventRecorder {
   callsForALookBack(line: LineMap | null): boolean {
     return (
       this.finished &&
+      !this.endsQuietly &&
       this.ownedPullRequests.some((each) => each.knownMerged) &&
       !(line && this.awaitsMoveOnMerge(line))
     );
+  }
+
+  // Text from outside led to it, so its end wakes no agent: that run would not be kept to answering.
+  get endsQuietly(): boolean {
+    return this.followerOnlyAnswers;
   }
 
   // Its ending said nothing of such a merge. A merge that completed it came before.
@@ -2908,6 +2930,7 @@ export class Task extends EventRecorder {
           reason: more.reason?.value ?? null,
           station: more.station ?? null,
           by: more.by ?? null,
+          fromOutside: this.followerOnlyAnswers,
         }),
         at,
       ),
@@ -4249,11 +4272,16 @@ export class Task extends EventRecorder {
 
   // A person asks an agent to take care of the questions of a task, also of the one it asks now.
   handedTo(agent: SpeakingAgent, at: Date): Task {
-    const handed = this.with({ follower: agent });
+    const handed = this.followedBy(agent);
 
     return handed.awaitingReview && !handed.firstResponder?.is(agent.id)
       ? handed.askedAgentFirst(at)
       : handed;
+  }
+
+  // A person wants this agent on the task, so nothing limits it there any more.
+  private followedBy(agent: SpeakingAgent): Task {
+    return this.with({ follower: agent, followerOnlyAnswers: false });
   }
 
   // The question is still open, and this agent has not dealt with it. One that said something without having the question
@@ -4284,13 +4312,12 @@ export class Task extends EventRecorder {
     const own = first?.is(agent.id) ? first.until : null;
 
     if (!has) {
-      return this.with({ follower: agent });
+      return this.followedBy(agent);
     }
 
     return has.isOver(at) || this.isLate(agent.id, at)
-      ? this.leftToPeople(null, at, 'too-late').with({ follower: agent })
-      : this.with({
-          follower: agent,
+      ? this.leftToPeople(null, at, 'too-late').followedBy(agent)
+      : this.followedBy(agent).with({
           firstResponder: has.followedBy(agent, own),
         });
   }
@@ -4401,6 +4428,12 @@ export class Task extends EventRecorder {
   // It goes first on every later question.
   takenOver(newNote: NewNote): Task {
     const agent = this.assertAsked(newNote.voice);
+
+    if (this.followerOnlyAnswers && !this.wasTagged(agent)) {
+      throw new InvalidTaskTransitionError(
+        `Text from outside led you to propose task ${this.id.value}, so it isn’t yours to take over. To hand it to you, a person must tag you on the task.`,
+      );
+    }
 
     if (this.finished) {
       throw new InvalidTaskTransitionError(
@@ -4608,12 +4641,7 @@ export class Task extends EventRecorder {
 
     if (
       !agent ||
-      !(
-        (this.follower?.id.equals(agent.id) ?? false) ||
-        this.notes.some((note) =>
-          note.tagged.some((each) => each.id.equals(agent.id)),
-        )
-      )
+      !((this.follower?.id.equals(agent.id) ?? false) || this.wasTagged(agent))
     ) {
       throw new InvalidTaskTransitionError(
         `Task ${this.id.value} is not yours. You can answer a task that you started, most tasks that you proposed, and any task where somebody tagged you.`,
@@ -4621,6 +4649,13 @@ export class Task extends EventRecorder {
     }
 
     return agent;
+  }
+
+  // Only a person can tag an agent.
+  private wasTagged(agent: SpeakingAgent): boolean {
+    return this.notes.some((note) =>
+      note.tagged.some((each) => each.id.equals(agent.id)),
+    );
   }
 
   private assertAgentAnswers({ voice, at }: NewNote): void {
@@ -5224,7 +5259,8 @@ export class Task extends EventRecorder {
     base?: Branch | null;
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
-    follower?: SpeakingAgent | null;
+    follower?: SpeakingAgent;
+    followerOnlyAnswers?: boolean;
     firstResponder?: FirstResponder | null;
     // Spotlight writes the note then, so the note itself does not say that a person did it.
     startedOverByAPerson?: true;
@@ -5273,11 +5309,12 @@ export class Task extends EventRecorder {
       part.blockedBy ?? this.blockedBy,
       part.completedBlockers ?? this.completedBlockers,
       this.agentCommands,
-      part.follower !== undefined ? part.follower : this.follower,
+      part.follower ?? this.follower,
       part.firstResponder !== undefined
         ? part.firstResponder
         : this.firstResponder,
       this.goal,
+      part.followerOnlyAnswers ?? this.followerOnlyAnswers,
     );
 
     next.inheritEvents(this);

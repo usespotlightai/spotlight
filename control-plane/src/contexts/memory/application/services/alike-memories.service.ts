@@ -23,7 +23,7 @@ export class AlikeMemories {
   async standingLike(
     proposal: MemoryProposal,
   ): Promise<readonly StandingMemory[]> {
-    const standing = await this.standingOf(proposal.scope.teamId);
+    const standing = await this.standingNear(proposal);
 
     return LessonNovelty.alike(await this.wordedOne(proposal), standing);
   }
@@ -32,7 +32,7 @@ export class AlikeMemories {
     proposal: MemoryProposal,
     named: readonly MemoryKey[],
   ): Promise<void> {
-    const standing = await this.standingOf(proposal.scope.teamId);
+    const standing = await this.standingNear(proposal);
 
     LessonNovelty.assertNamesAlike(
       await this.wordedOne(proposal),
@@ -55,10 +55,12 @@ export class AlikeMemories {
     );
   }
 
-  private async standingOf(
-    teamId: TeamId,
-  ): Promise<readonly Worded<StandingMemory>[]> {
-    return this.worded(await this.standing.ofTeam(teamId, null));
+  private async standingNear({
+    scope,
+  }: MemoryProposal): Promise<readonly Worded<StandingMemory>[]> {
+    const standing = await this.standing.ofTeam(scope.teamId, null);
+
+    return this.worded(standing.filter((each) => each.scope.overlaps(scope)));
   }
 
   private async wordedOne(

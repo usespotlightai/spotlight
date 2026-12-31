@@ -104,7 +104,7 @@ describe('Lessons', () => {
       });
 
       return Lessons.teaches(
-        answered.notes,
+        answered,
         NotePosition.of(answered.notes.length - 1),
         JUNO,
       );
@@ -112,6 +112,34 @@ describe('Lessons', () => {
 
     expect(teaches('')).toBe(false);
     expect(teaches('The accounts table, see the report.')).toBe(true);
+  });
+
+  it('takes nothing on a task that text from outside led to, until a person hands it over', () => {
+    const answered = (task: Task) => {
+      const asks = task
+        .askedAbout(said('Which table?', Voice.station()), null)
+        .passedToPeople(said('I do not know.', Voice.agent(SPEAKING)));
+
+      return asks.answerAs(
+        actingAs(PEOPLE.maya),
+        openFrom(asks),
+        said('The accounts table.', Voice.person(PEOPLE.maya)),
+      );
+    };
+    const marked = Task.add({
+      line: LINE,
+      at: present(stationAt('implementation')).id,
+      title: TaskTitle.of('Fix the login'),
+      rank: RANK,
+      proposedBy: { agent: SPEAKING, fromOutside: true },
+      now: START,
+      newId: () => 'task_1',
+    });
+    const teaches = (task: Task) =>
+      Lessons.teaches(task, NotePosition.of(task.notes.length - 1), JUNO);
+
+    expect(teaches(answered(marked))).toBe(false);
+    expect(teaches(answered(marked.handedTo(SPEAKING, START)))).toBe(true);
   });
 
   it('takes no decision on an approval for something to learn', () => {
@@ -134,11 +162,7 @@ describe('Lessons', () => {
     );
 
     expect(
-      Lessons.teaches(
-        decided.notes,
-        NotePosition.of(decided.notes.length - 1),
-        JUNO,
-      ),
+      Lessons.teaches(decided, NotePosition.of(decided.notes.length - 1), JUNO),
     ).toBe(false);
   });
 });

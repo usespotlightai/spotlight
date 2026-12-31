@@ -165,6 +165,10 @@ export const task = pgTable(
       .default(sql`'{}'::text[]`),
     followerAgentId: text('follower_agent_id'),
     followerAgentName: text('follower_agent_name'),
+    // Text from outside led its agent to propose it, so the agent may only answer there.
+    followerOnlyAnswers: boolean('follower_only_answers')
+      .notNull()
+      .default(false),
     // The goal that its agent started it for.
     goalId: text('goal_id'),
     // The agent started it, and nobody asked for it.
@@ -208,6 +212,10 @@ export const task = pgTable(
     check(
       'task_follower_has_a_name',
       sql`(${table.followerAgentId} is null) = (${table.followerAgentName} is null)`,
+    ),
+    check(
+      'task_follower_only_answers_when_it_follows',
+      sql`not ${table.followerOnlyAnswers} or ${table.followerAgentId} is not null`,
     ),
     check(
       'task_agent_answers_when_it_follows',

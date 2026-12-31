@@ -269,7 +269,7 @@ export class DrizzleChatReader implements ChatReaderPort {
               .where(
                 and(
                   eq(chatMessage.chatId, chat.id),
-                  sql`${chatMessage.wakeUp}->>'onlyAnswers' = 'true'`,
+                  sql`${chatMessage.wakeUp}->>'taskFromOutside' = 'true'`,
                 ),
               ),
           ),

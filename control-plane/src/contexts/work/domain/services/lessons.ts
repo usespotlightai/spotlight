@@ -1,6 +1,7 @@
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import { ConversationAudience } from '@work/domain/services/conversation-audience';
 import {
@@ -10,6 +11,8 @@ import {
 import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import type { LessonRefusal } from '@work/domain/value-objects/lesson-refusal';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
+
+type TaughtOn = Pick<Task, 'notes' | 'followerOnlyAnswers'>;
 
 const QUOTED = /^\s*>/;
 
@@ -58,8 +61,9 @@ const correctsIt = (
 export const Lessons = {
   // Whether a person teaches the agent something in that note: they answer a question that it had, or correct its answer.
   // Words from another tool, quoted words and a decision on an approval teach nothing.
+  // Neither does a task that text from outside led to, until a person hands it to an agent.
   teaches(
-    notes: readonly TaskNote[],
+    { notes, followerOnlyAnswers }: TaughtOn,
     at: NotePosition,
     agent: AgentId,
   ): boolean {
@@ -67,6 +71,7 @@ export const Lessons = {
     const before = notes.slice(0, at.value);
 
     return (
+      !followerOnlyAnswers &&
       note !== undefined &&
       note.voice.isPerson &&
       note.tellsInWords &&
@@ -80,7 +85,7 @@ export const Lessons = {
     scope: ChatScope,
   ): Exclude<
     LessonRefusal,
-    'teaches-nothing' | 'follows-text-from-outside'
+    'task-from-outside' | 'teaches-nothing' | 'follows-text-from-outside'
   > | null {
     if (scope.agent === null) {
       return 'not-in-an-agents-chat';
@@ -97,7 +102,7 @@ export const Lessons = {
   refusalIn(
     chat: Chat,
     runId: RunId,
-  ): Exclude<LessonRefusal, 'teaches-nothing'> | null {
+  ): Exclude<LessonRefusal, 'task-from-outside' | 'teaches-nothing'> | null {
     if (!chat.hasCurrentRun(runId)) {
       return 'not-in-an-agents-chat';
     }

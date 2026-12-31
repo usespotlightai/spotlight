@@ -1,5 +1,5 @@
 {
-  "id": "e6f378b4-eedd-454f-9dd3-7371719c6a68",
+  "id": "c6fee697-d9a5-4943-a70d-524f077c88a6",
   "prevId": "4e09a333-8ce4-45f8-93d0-268593ff4da5",
   "version": "7",
   "dialect": "postgresql",
@@ -14400,13 +14400,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "from_answer": {
-          "name": "from_answer",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "forgets": {
           "name": "forgets",
           "type": "text",
@@ -14643,10 +14636,6 @@
         "memory_proposal_position_not_negative": {
           "name": "memory_proposal_position_not_negative",
           "value": "\"memory_proposal\".\"position\" >= 0"
-        },
-        "memory_proposal_from_one_answer": {
-          "name": "memory_proposal_from_one_answer",
-          "value": "not \"memory_proposal\".\"from_answer\" or (jsonb_array_length(\"memory_proposal\".\"steps\") = 0 and jsonb_array_length(\"memory_proposal\".\"notes\") = 1)"
         },
         "memory_proposal_forgets_with_reason": {
           "name": "memory_proposal_forgets_with_reason",
@@ -25992,9 +25981,9 @@
           "name": "chat_message_opened_names_a_pull_request",
           "value": "(\"chat_message\".\"kind\"::text = 'opened') = (\"chat_message\".\"pull_request\" is not null)"
         },
-        "chat_message_only_a_message_or_a_note_has_a_notice": {
-          "name": "chat_message_only_a_message_or_a_note_has_a_notice",
-          "value": "\"chat_message\".\"notice\" is null or \"chat_message\".\"kind\"::text in ('message', 'noted')"
+        "chat_message_only_a_message_has_a_notice": {
+          "name": "chat_message_only_a_message_has_a_notice",
+          "value": "\"chat_message\".\"notice\" is null or \"chat_message\".\"kind\"::text = 'message'"
         },
         "chat_message_only_a_task_tells_from_outside": {
           "name": "chat_message_only_a_task_tells_from_outside",
@@ -28150,6 +28139,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "follower_only_answers": {
+          "name": "follower_only_answers",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "goal_id": {
           "name": "goal_id",
           "type": "text",
@@ -28463,6 +28459,10 @@
         "task_follower_has_a_name": {
           "name": "task_follower_has_a_name",
           "value": "(\"task\".\"follower_agent_id\" is null) = (\"task\".\"follower_agent_name\" is null)"
+        },
+        "task_follower_only_answers_when_it_follows": {
+          "name": "task_follower_only_answers_when_it_follows",
+          "value": "not \"task\".\"follower_only_answers\" or \"task\".\"follower_agent_id\" is not null"
         },
         "task_agent_answers_when_it_follows": {
           "name": "task_agent_answers_when_it_follows",
