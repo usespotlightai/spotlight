@@ -61,7 +61,7 @@ function TargetFile({ memory }: { memory: ProposedMemory }) {
 }
 
 function Answer({ memory }: { memory: ProposedMemory }) {
-  const [answer] = memory.notes;
+  const answer = memory.notes.at(0);
 
   if (!fromAnAnswer(memory) || !answer) {
     return null;

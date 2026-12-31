@@ -8,7 +8,6 @@ import {
 } from '@memory/domain/services/resemblance';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
-
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 
 type Said = Pick<MemoryProposal, 'body' | 'scope'>;
@@ -29,18 +28,25 @@ export class AlikeMemories {
     );
   }
 
-  async pendingInTheWordsOf(
-    proposal: Said,
-  ): Promise<readonly MemoryProposal[]> {
+  /** Whether the team already has the same proposal: to forget that memory, or to remember this in the same words. */
+  async alreadyProposed(proposal: MemoryProposal): Promise<boolean> {
     const { teamId } = proposal.scope;
     const pending = (await this.proposals.pendingIn(teamId))
       .flatMap((set) => set.proposals)
-      .filter(
-        (each) =>
-          each.pending && !each.forgets && each.scope.teamId.equals(teamId),
-      );
+      .filter((each) => each.pending && each.scope.teamId.equals(teamId));
+    const forgotten = proposal.forgets?.key;
 
-    return this.like(proposal, pending, Resemblance.inTheSameWords);
+    if (forgotten) {
+      return pending.some((each) => each.forgets?.key.equals(forgotten));
+    }
+
+    const said = await this.like(
+      proposal,
+      pending.filter((each) => !each.forgets),
+      Resemblance.inTheSameWords,
+    );
+
+    return said.length > 0;
   }
 
   private async like<
@@ -56,16 +62,15 @@ export class AlikeMemories {
       return [];
     }
 
-    const [mine, theirs] = await Promise.all([
-      this.relevance.wordsOf([proposal.body.value]),
-      this.relevance.wordsOf(near.map((each) => each.body.value)),
-    ]);
-    const words = firstOf(mine);
+    const words = await this.relevance.wordsOf(
+      [proposal, ...near].map((each) => each.body.value),
+    );
 
     return near.filter((_, at) => {
-      const other = itemAt(theirs, at);
+      const mine = firstOf(words);
+      const other = itemAt(words, at + 1);
 
-      return words !== undefined && other !== undefined && holds(words, other);
+      return mine !== undefined && other !== undefined && holds(mine, other);
     });
   }
 }

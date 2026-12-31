@@ -224,8 +224,8 @@ export const chatMessage = pgTable(
       sql`(${table.kind}::text = 'opened') = (${table.pullRequest} is not null)`,
     ),
     check(
-      'chat_message_only_a_message_has_a_notice',
-      sql`${table.notice} is null or ${table.kind}::text = 'message'`,
+      'chat_message_only_a_message_or_a_note_has_a_notice',
+      sql`${table.notice} is null or ${table.kind}::text in ('message', 'noted')`,
     ),
     check(
       'chat_message_only_a_task_tells_from_outside',

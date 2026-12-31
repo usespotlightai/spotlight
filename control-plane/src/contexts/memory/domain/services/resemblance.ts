@@ -1,7 +1,7 @@
 /** The words that carry the meaning of a text, each in its base form. */
 export type MeaningfulWords = ReadonlySet<string>;
 
-const ENOUGH_IN_COMMON = 3;
+const ENOUGH_IN_COMMON = 2;
 const ENOUGH_OF_THE_SHORTER = 0.5;
 
 const inCommon = (one: MeaningfulWords, other: MeaningfulWords): number =>

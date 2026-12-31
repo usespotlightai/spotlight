@@ -327,11 +327,16 @@ export const ProposedMemories = opens(MEMORIES_REQUEST_ID, 'Remember this?');
 export const MemoryFromAnAnswer: Story = {
   args: { opened: MEMORIES_REQUEST_ID },
   beforeEach: () => {
-    for (const entry of inboxStore().entries) {
-      if (entry.kind === 'task' && entry.id === MEMORIES_REQUEST_ID) {
-        entry.inboxRequest = { form: 'memories', about: LEARNING_RUN_ID };
-      }
-    }
+    const store = inboxStore();
+
+    store.entries = store.entries.map((each) =>
+      each.kind === 'task' && each.id === MEMORIES_REQUEST_ID
+        ? {
+            ...each,
+            inboxRequest: { form: 'memories', about: LEARNING_RUN_ID },
+          }
+        : each,
+    );
   },
   play: async ({ canvas }) => {
     await expect(

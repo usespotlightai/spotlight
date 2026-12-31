@@ -102,8 +102,10 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
 
     if (next !== set) {
       if (lesson.kind === 'remember') {
-        await this.assertNew(main, lesson);
+        await this.assertNamesAlike(main, lesson);
       }
+
+      await this.assertNotProposed(all);
 
       await (found ? this.sets.save(next) : this.sets.add(next));
     }
@@ -167,16 +169,17 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
     };
   }
 
-  private async assertNew(
+  private async assertNamesAlike(
     proposal: MemoryProposal,
     { replaces, beside }: NewMemory,
   ): Promise<void> {
     const { teamId } = proposal.scope;
-    const named = await Promise.all(
-      [...(replaces === null ? [] : [replaces]), ...beside].map((key) =>
-        this.standingWith(teamId, key),
-      ),
-    );
+    const named: StandingMemory[] = [];
+
+    for (const key of [...(replaces === null ? [] : [replaces]), ...beside]) {
+      named.push(await this.standingWith(teamId, key));
+    }
+
     const unnamed = (await this.alike.standingLike(proposal)).filter(
       ({ key }) => !named.some((each) => each.key.equals(key)),
     );
@@ -184,11 +187,15 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
     if (unnamed.length > 0) {
       throw new AlikeMemoriesError(unnamed);
     }
+  }
 
-    const pending = firstOf(await this.alike.pendingInTheWordsOf(proposal));
-
-    if (pending) {
-      throw new MemoryAwaitsDecisionError(pending.body);
+  private async assertNotProposed(
+    lesson: readonly MemoryProposal[],
+  ): Promise<void> {
+    for (const each of lesson) {
+      if (await this.alike.alreadyProposed(each)) {
+        throw new MemoryAwaitsDecisionError();
+      }
     }
   }
 

@@ -728,8 +728,13 @@ const memoryReviewOf = (
   runId: string,
 ): MemoryReviewResponseDto | undefined => {
   const store = inboxStore();
+  // The run of an agent's chat has a review, and no task of its own.
+  const task =
+    runId in store.memoryReviews
+      ? store.memoryReviews[runId].taskId
+      : taskOfAnyRun(runId);
 
-  if (taskOfAnyRun(runId) !== taskId) {
+  if (task !== taskId) {
     return undefined;
   }
   store.memoryReviews[runId] ??= {

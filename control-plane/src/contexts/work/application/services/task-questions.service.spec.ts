@@ -1155,8 +1155,29 @@ describe('TaskQuestions', () => {
         ),
     );
 
-    expect(lastOf(chat().messages)?.body.value).toBe(
+    const told = lastOf(chat().messages)?.body;
+
+    expect(told?.words).toBe(
       'Maya corrected your answer on the task “Fix the login” (task_1):\n\nNo, the accounts table.',
     );
+    expect(told?.notice).toContain('spotlight remember --answer task_1:2');
+    expect(told?.notice).toContain('Take the fact only from what Maya wrote');
+  });
+
+  it('offers no memory from an answer that only quotes', async () => {
+    const { changes, chat } = questionsOf();
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('> The accounts table.'),
+      ),
+    );
+
+    const told = lastOf(chat().messages)?.body;
+
+    expect(told?.words).toContain('> The accounts table.');
+    expect(told?.notice).toBeNull();
   });
 });

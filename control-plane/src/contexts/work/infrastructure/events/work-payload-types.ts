@@ -212,8 +212,8 @@ import { TaskDescription } from '@work/domain/value-objects/task-description.vo'
 import { TaskEnding } from '@work/domain/value-objects/task-ending.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
-import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskNoteReference } from '@work/domain/value-objects/task-note-reference.vo';
+import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';

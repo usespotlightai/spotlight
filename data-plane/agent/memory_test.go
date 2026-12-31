@@ -434,3 +434,56 @@ func TestTheHookSaysNothingWhereThereIsNothingToShow(t *testing.T) {
 		t.Errorf("output %q", out.String())
 	}
 }
+
+func TestRememberPassesOnTheAnswerItRestsOnAndTheMemoriesItNames(t *testing.T) {
+	seen := remembering(t, nil, writableDraft())
+	out := new(bytes.Buffer)
+
+	if err := run([]string{
+		"remember", "--answer", "task_1:4", "--body", "Uploads retry twice.",
+		"--replaces", "delivery/upload-retries", "--beside", "queues", "--beside", "delivery/limits",
+	}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if len(seen.remembered) != 1 {
+		t.Fatalf("received %+v", seen.remembered)
+	}
+	got := seen.remembered[0]
+	if got.Answer != "task_1:4" || got.Replaces != "delivery/upload-retries" || !slices.Equal(got.Beside, []string{"queues", "delivery/limits"}) {
+		t.Errorf("received %+v", got)
+	}
+	if !strings.Contains(out.String(), "Proposed to forget delivery/upload-retries") {
+		t.Errorf("output %q", out.String())
+	}
+}
+
+func TestRememberNamesOtherMemoriesOnlyWithAnAnswerAndByTheirKeys(t *testing.T) {
+	seen := remembering(t, nil, writableDraft())
+
+	for _, args := range [][]string{
+		{"remember", "--body", "x", "--replaces", "queues"},
+		{"remember", "--body", "x", "--beside", "queues"},
+		{"remember", "--answer", "task_1:4", "--body", "x", "--beside", "Not A Key"},
+	} {
+		if err := run(args, strings.NewReader(""), new(bytes.Buffer)); err == nil {
+			t.Errorf("%v was accepted", args)
+		}
+	}
+	if len(seen.remembered) != 0 {
+		t.Errorf("received %+v", seen.remembered)
+	}
+}
+
+func TestForgetPassesOnTheAnswerItRestsOn(t *testing.T) {
+	seen := forgetting(t, writableDraft())
+
+	err := run([]string{"forget", "delivery/upload-retries", "--because", "The queue was removed.", "--answer", "task_1:4"}, strings.NewReader(""), new(bytes.Buffer))
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if len(*seen) != 1 || (*seen)[0].Answer != "task_1:4" {
+		t.Errorf("received %+v", *seen)
+	}
+}

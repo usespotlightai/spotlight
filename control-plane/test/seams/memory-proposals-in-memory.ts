@@ -126,7 +126,7 @@ export interface StoredProposals {
 }
 
 export const storedProposals = (
-  begun: MemoryProposalSet = bothProposed(),
+  begun: MemoryProposalSet | null = bothProposed(),
 ): StoredProposals => {
   let stored: MemoryProposalSet | null = begun;
   const when = (
@@ -153,6 +153,12 @@ export const storedProposals = (
     stalled: async () => when((set) => set.stalled),
     withOpenPullRequests: async () =>
       when((set) => set.pullRequests.open.length > 0),
+    pendingIn: async (teamId) =>
+      when((set) =>
+        set.proposals.some(
+          (each) => each.pending && each.scope.teamId.equals(teamId),
+        ),
+      ),
     waitingForFolderIn: async (teamId) =>
       when((set) =>
         set.proposals.some(

@@ -1,12 +1,12 @@
-import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
+// Names no words of the proposal: nobody approved them yet, and they can come from outside.
 export class MemoryAwaitsDecisionError extends DomainError {
   readonly kind = 'conflict' as const;
 
-  constructor(body: MemoryBody) {
+  constructor() {
     super(
-      `A memory in almost the same words is already proposed to the team: “${body.value}” If yours says something else, tell the team instead.`,
+      'The same is already proposed to the team. A person decides on it, so propose nothing.',
     );
     this.name = 'MemoryAwaitsDecisionError';
   }

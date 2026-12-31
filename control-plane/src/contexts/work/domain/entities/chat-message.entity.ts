@@ -415,7 +415,11 @@ export class ChatMessage {
     fromOutside?: boolean;
     skippedLook?: SkippedLook | null;
   }): ChatMessage {
-    if (input.body.notice !== null && input.kind !== 'message') {
+    if (
+      input.body.notice !== null &&
+      input.kind !== 'message' &&
+      input.kind !== 'noted'
+    ) {
       throw new InconsistentStateError(
         'chat message',
         `is a ${input.kind} message with a notice`,

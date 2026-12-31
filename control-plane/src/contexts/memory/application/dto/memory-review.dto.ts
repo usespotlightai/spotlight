@@ -36,7 +36,7 @@ export interface MemoryProvenanceNoteDto {
 /** A run that worked on the task, or what a person answered the agent that looks after it. */
 export const MEMORY_SOURCE_NAMES = ['run', 'answer'] as const;
 
-export type MemorySourceName = (typeof MEMORY_SOURCE_NAMES)[number];
+type MemorySourceName = (typeof MEMORY_SOURCE_NAMES)[number];
 
 /** A memory of the team about something alike. */
 export interface AlikeMemoryDto {

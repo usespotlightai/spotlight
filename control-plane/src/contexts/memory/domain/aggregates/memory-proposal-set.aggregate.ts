@@ -265,19 +265,7 @@ export class MemoryProposalSet
       return this;
     }
 
-    const remembered = this.with({
-      proposals: [...this.proposals, proposal],
-    });
-
-    remembered.record(
-      new MemoryReviewRequested(
-        this.id,
-        this.taskId,
-        proposal.provenance.runId,
-      ),
-    );
-
-    return remembered;
+    return this.awaitingReviewOf([proposal], proposal.provenance.runId);
   }
 
   /**
@@ -285,13 +273,13 @@ export class MemoryProposalSet
    * the second. An answer teaches once, so nobody has to decide on it again.
    */
   learn(lesson: readonly MemoryProposal[]): MemoryProposalSet {
-    const notes = [
-      ...new Set(lesson.flatMap((each) => each.provenance.notes)),
-    ];
+    const notes = [...new Set(lesson.flatMap((each) => each.provenance.notes))];
     const note = firstOf(notes);
+    const runId = firstOf(lesson)?.provenance.runId;
 
     if (
       note === undefined ||
+      runId === undefined ||
       notes.length > 1 ||
       lesson.some((each) => !each.provenance.onlyNotes)
     ) {
@@ -301,16 +289,13 @@ export class MemoryProposalSet
     const earlier = this.taughtBy(note);
 
     if (earlier.length === 0) {
-      return lesson.reduce<MemoryProposalSet>(
-        (set, each) => set.remember(each),
-        this,
-      );
+      return this.awaitingReviewOf(lesson, runId);
     }
 
     if (
       earlier.length === lesson.length &&
       lesson.every((each) =>
-        earlier.some((one) => one.undecided && one.matches(each)),
+        earlier.some((one) => one.undecidedIn(runId) && one.matches(each)),
       )
     ) {
       return this;
@@ -742,6 +727,17 @@ export class MemoryProposalSet
 
   private redrafting(): MemoryProposalSet {
     return this.with({ job: PendingJob.fresh() });
+  }
+
+  private awaitingReviewOf(
+    added: readonly MemoryProposal[],
+    runId: RunId,
+  ): MemoryProposalSet {
+    const next = this.with({ proposals: [...this.proposals, ...added] });
+
+    next.record(new MemoryReviewRequested(this.id, this.taskId, runId));
+
+    return next;
   }
 
   private twinOf(proposal: MemoryProposal): MemoryProposal | null {

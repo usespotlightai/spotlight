@@ -1,0 +1,2 @@
+ALTER TABLE "chat_message" DROP CONSTRAINT "chat_message_only_a_message_has_a_notice";--> statement-breakpoint
+ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_only_a_message_or_a_note_has_a_notice" CHECK ("chat_message"."notice" is null or "chat_message"."kind"::text in ('message', 'noted'));
