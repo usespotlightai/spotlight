@@ -371,9 +371,7 @@ const endingOf = async (
 
   return {
     reads: [
-      ...(read.includes(`${task.id.value}`)
-        ? (['that it ended'] as const)
-        : []),
+      ...(read.includes(task.id.value) ? (['that it ended'] as const) : []),
       ...(read.includes(task.title.value) ? (['its title'] as const) : []),
       ...(read.includes(REASON) ? (['its reason'] as const) : []),
     ],
