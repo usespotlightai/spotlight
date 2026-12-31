@@ -12,9 +12,11 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service';
+import { tasksFollowedBy } from '@work/application/services/followed-tasks.fake-spec';
 import { standInsAmong } from '@work/application/services/main-chat-stand-ins.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
@@ -100,6 +102,9 @@ const wakeUpsOf = (
   initial: Chat | null,
   isGone = false,
   takenUp = async (chat: Chat) => chat.assignRun(RUN, NOW, setup),
+  tasks: Pick<TaskRepository, 'find'> = tasksFollowedBy(
+    AgentId.of('agent_juno'),
+  ),
 ) => {
   let stored = initial;
   const wakeUps = {
@@ -130,6 +135,7 @@ const wakeUpsOf = (
     { inTransaction: (work) => work() },
     { now: () => NOW, sleep: async () => {} },
     { hasMain: async () => !isGone },
+    tasks,
   );
 
   return { waking, wakeUps, charge, cancelIfQueued, add, chat: () => stored };
@@ -397,6 +403,58 @@ describe('AgentWakeUps', () => {
     expect(add).not.toHaveBeenCalled();
     expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
   });
+
+  const asking = {
+    ...admitted({ kind: 'question', reference: 'task_1:0' }),
+    causes: [
+      {
+        kind: 'task-asked' as const,
+        key: 'task-asked:task_1:0',
+        subject: 'Fix the login',
+        instruction: null,
+        late: false,
+        happened: null,
+      },
+    ],
+  };
+
+  it.each([
+    [false, null],
+    [true, 'only-answers'],
+  ] as const)(
+    'opens the thread of a question with the limit of its task: %s, %s',
+    async (onlyAnswers, limit) => {
+      const { waking, chat } = wakeUpsOf(
+        null,
+        false,
+        undefined,
+        tasksFollowedBy(AgentId.of('agent_juno'), { onlyAnswers }),
+      );
+
+      await waking.onAdmitted(asking);
+      const opened = chat();
+      await waking.onAdmitted(asking);
+
+      expect(opened?.limit).toBe(limit);
+      expect(chat()).toBe(opened);
+      expect(opened?.messages[0]?.wakeUp?.taskFromOutside).toBe(onlyAnswers);
+    },
+  );
+
+  it.each([
+    ['another agent looks after', tasksFollowedBy(AgentId.of('agent_milo'))],
+    ['somebody deleted', { find: async () => null }],
+  ])(
+    'opens no thread for the question of a task that %s, and lets the wake-up go',
+    async (_, tasks) => {
+      const { waking, wakeUps, add } = wakeUpsOf(null, false, undefined, tasks);
+
+      await waking.onAdmitted(asking);
+
+      expect(add).not.toHaveBeenCalled();
+      expect(wakeUps.cancel).toHaveBeenCalledWith('wake_1');
+    },
+  );
 
   it('says whose wake-up a run was, and what for', async () => {
     const { causes } = admitted({ kind: 'main', reference: null });

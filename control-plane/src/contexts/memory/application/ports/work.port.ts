@@ -1,4 +1,6 @@
 import type { PlannedMemorySet } from '@memory/application/ports/planned-memory-sets.port';
+import type { NothingToLearnBecause } from '@memory/domain/exceptions/nothing-to-learn.error';
+import type { TaughtByNote } from '@memory/domain/services/remembering';
 import type {
   RunContext,
   StationContext,
@@ -58,6 +60,13 @@ export interface TaskNote {
   readonly text: string;
 }
 
+/** What a person of the team told the agent of a run on a task. */
+export interface TaughtAnswer extends TaughtByNote {
+  readonly kind: 'taught';
+  readonly taskId: TaskId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface WorkPort {
   run(runId: RunId): Promise<RememberedRun | null>;
 
@@ -74,6 +83,16 @@ export interface WorkPort {
   reasoning(runId: RunId): Promise<readonly ReasonedStep[] | null>;
 
   notesOf(taskId: TaskId): Promise<readonly TaskNote[] | null>;
+
+  /** By the reference that the agent got with it; null for one that the run's team does not have. */
+  taughtTo(
+    runId: RunId,
+    answer: string,
+  ): Promise<
+    | TaughtAnswer
+    | { readonly kind: 'refused'; readonly why: NothingToLearnBecause }
+    | null
+  >;
 
   harnessOf(runId: RunId): Promise<string | null>;
 }

@@ -12,6 +12,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -82,6 +83,7 @@ const STATIONS: Readonly<Record<string, { key: string; name: string }>> = {
 const improving = async (stationId: string | null): Promise<ChatId> => {
   const station = nonEmpty(stationId) ? STATIONS[stationId] : undefined;
   const chat = Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: team.workspaceId,
     teamId: team.teamId,
@@ -104,6 +106,8 @@ const improving = async (stationId: string | null): Promise<ChatId> => {
     newId: () => randomUUID(),
   });
 
+  // Its agent does not exist, so the chat would go once the app heard of it.
+  chat.pullEvents();
   await app.get(DrizzleChatRepository).add(chat);
 
   return chat.id;

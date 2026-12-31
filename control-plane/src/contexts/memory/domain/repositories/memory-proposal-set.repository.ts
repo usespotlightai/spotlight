@@ -34,6 +34,9 @@ export interface MemoryProposalSetRepository {
   /** The proposal sets with an accepted proposal of this team that waits for a writable folder, or a drafting in flight may place. */
   waitingForFolderIn(teamId: TeamId): Promise<readonly MemoryProposalSet[]>;
 
+  /** The proposal sets with a proposal of this team that is not settled: see `MemoryProposal.pending`. */
+  pendingIn(teamId: TeamId): Promise<readonly MemoryProposalSet[]>;
+
   /** The proposal sets with a pull request Spotlight still knows as open. */
   withOpenPullRequests(): Promise<readonly MemoryProposalSet[]>;
 

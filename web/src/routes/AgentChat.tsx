@@ -1,146 +1,59 @@
-import { useState } from 'react';
 import { type Location, Navigate, useLocation, useParams } from 'react-router';
 
 import { AgentChatSkeleton } from '@/components/features/agent/AgentChatSkeleton';
-import { ChatComposer } from '@/components/features/agent/ChatComposer';
-import { ChatThread } from '@/components/features/agent/ChatThread';
-import { RepliesLost } from '@/components/features/agent/RepliesLost';
-import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
-import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
-import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { NotFound } from '@/components/shared/NotFound';
-import { THREAD_COLUMN } from '@/components/shared/thread-column';
-import {
-  type BreadcrumbSegment,
-  Breadcrumbs,
-} from '@/components/shell/layout/Breadcrumbs';
-import { PageHeader } from '@/components/shell/layout/PageHeader';
-import { useOpenChat } from '@/hooks/api/useOpenChat';
+import { ChatNotLoaded } from '@/components/features/agent/ChatNotLoaded';
+import { useAgents } from '@/hooks/api/useAgents';
+import { useChat } from '@/hooks/api/useChat';
 import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
-import { useAgentPlace } from '@/hooks/useAgentPlace';
-import { notFound } from '@/lib/error';
 import { t } from '@/lib/i18n';
-import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
-import { failed, loading } from '@/lib/query';
+import { failed } from '@/lib/query';
 import { useTabTitle } from '@/lib/tab-title';
 import { teamPath } from '@/lib/team';
-import { TrailContext, useTrail } from '@/lib/trail';
+import { chatWithAgentPath, firstAgentPath } from '@/lib/team-agent';
 
-type ChatNotLoadedProps = {
-  error: unknown;
-  teamAt: string;
-  trail: readonly BreadcrumbSegment[];
-  retrying: boolean;
-  onRetry: () => void;
-};
-
-function ChatNotLoaded({
-  error,
-  teamAt,
-  trail,
-  retrying,
-  onRetry,
-}: ChatNotLoadedProps) {
-  if (notFound(error)) {
-    return (
-      <NotFound title={t('pages.agentChat.notFoundTitle')} to={teamAt}>
-        {t('pages.agentChat.notFoundDescription')}
-      </NotFound>
-    );
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title={<Breadcrumbs segments={trail} />} />
-
-      <div className={THREAD_COLUMN}>
-        <CouldNotLoad
-          what={t('pages.agentChat.loadErrorSubject')}
-          retrying={retrying}
-          onRetry={onRetry}
-          className="py-16 [@media(max-height:520px)]:py-4"
-        />
-      </div>
-    </div>
-  );
-}
-
+/** Leads from the address of a chat to where it is at its agent. */
 export function AgentChat() {
   const { slug, teamId, chatId } = useParams();
-  const { query: thread, chat, journal } = useOpenChat(slug, teamId, chatId);
-
   const location: Location<unknown> = useLocation();
-  const place = useAgentPlace(slug, teamId, chat);
+  const chat = useChat(teamId, chatId);
+  const agents = useAgents(slug);
+  const trail = useAgentChatTrail(slug, teamId);
 
-  const [openedId, setOpenedId] = useState<string>();
-  if (chat && !loading(journal) && openedId !== chat.id) {
-    setOpenedId(chat.id);
-  }
-
-  const { trail, forward } = useTrail(
-    useAgentChatTrail(slug, teamId, chat?.title),
-  );
-
-  useTabTitle(chat ? undefined : t('pages.agentChat.title'));
+  useTabTitle(t('pages.agentChat.title'));
 
   if (!nonEmpty(slug) || !nonEmpty(teamId)) {
     return null;
   }
 
-  if (loading(thread) || (chat && openedId !== chat.id && loading(journal))) {
-    return <AgentChatSkeleton />;
-  }
+  const lost = [chat, agents].find((query) => failed(query));
 
-  if (failed(thread)) {
+  if (lost) {
     return (
       <ChatNotLoaded
-        error={thread.error}
+        error={chat.error}
         teamAt={teamPath(slug, teamId)}
         trail={trail}
-        retrying={thread.isFetching}
-        onRetry={() => void thread.refetch()}
+        retrying={lost.isFetching}
+        onRetry={() => void lost.refetch()}
       />
     );
   }
 
-  if (!chat) {
-    return null;
+  if (!chat.data || !agents.data) {
+    return <AgentChatSkeleton />;
   }
 
-  if (place !== null) {
-    return <Navigate replace to={place} state={location.state} />;
-  }
-
-  const editing = { kind: 'chat', id: chat.id } as const;
+  const first = agents.data.find((each) => each.teamId === teamId);
 
   return (
-    <TrailContext value={forward}>
-      <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
-        <PageHeader
-          title={<Breadcrumbs segments={trail} />}
-          actions={<OpenInEditor slug={slug} target={editing} />}
-        />
-
-        <JournalDemandContext value={journal.demand}>
-          <ChatThread
-            slug={slug}
-            teamId={teamId}
-            chat={chat}
-            journals={journal.data ?? []}
-            runs={journal.demand.runs}
-            notice={<RepliesLost journal={journal} />}
-            footer={
-              <ChatComposer
-                key={chat.id}
-                slug={slug}
-                teamId={teamId}
-                chat={chat}
-              />
-            }
-          />
-        </JournalDemandContext>
-      </FileDropZone>
-    </TrailContext>
+    <Navigate
+      replace
+      to={
+        chatWithAgentPath(slug, chat.data, teamId, first?.id) ??
+        firstAgentPath(slug, teamId)
+      }
+      state={location.state}
+    />
   );
 }

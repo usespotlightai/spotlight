@@ -140,12 +140,12 @@ export const agentChatPath = (
   chatId: string,
 ): string => `${agentPath(slug, teamId, agentId)}/chats/${chatId}`;
 
-/** Where a chat opens in a team with named agents. Null where it has a page of its own. */
+/** Where a chat opens at its agent. Null where neither it nor its team has one. */
 export const chatWithAgentPath = (
   slug: string,
   chat: Pick<ChatSummaryResponseDto, 'id' | 'scope' | 'agentId'>,
   teamId: string,
-  // One from before the team had agents opens with this one.
+  // A chat that was stored without an agent opens with this one.
   firstAgentId: string | undefined,
 ): string | null => {
   const agentId = chat.agentId ?? firstAgentId;

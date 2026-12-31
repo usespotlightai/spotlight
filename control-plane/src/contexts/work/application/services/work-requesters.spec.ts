@@ -74,7 +74,10 @@ describe('WorkRequesters', () => {
       restores: 'always',
     });
     expect(
-      WorkRequesters.chatWorkingCopy(ChatId.of('chat_1'), ChatScope.private()),
+      WorkRequesters.chatWorkingCopy(
+        ChatId.of('chat_1'),
+        ChatScope.rehydrate('private', null),
+      ),
     ).toEqual({
       key: 'work/chat-chat_1',
       rejoinable: true,

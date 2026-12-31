@@ -106,17 +106,22 @@ var rememberHelp = help.Command{
 	Summary: "Propose a memory for later runs. A person chooses Remember or Dismiss before it goes into a pull request.",
 	Usage:   []string{"spotlight remember --body <text> [flags]"},
 	Flags: []help.Flag{
+		{Name: "answer", Value: "<reference>", Usage: "The person's answer or correction on a task that the memory comes from. Required in the chat of a named agent. Spotlight gives you the reference with the answer."},
+		{Name: "beside", Value: "<key>", Usage: "A memory about something alike that stays true. Use it with --answer. Repeat for more than one."},
 		{Name: "body", Value: "<text>", Usage: "What to remember. Use - to read standard input. Required."},
 		{Name: "path", Value: "<path>", Usage: "A file or folder of a checked-out repository the memory is about, relative to your working directory or absolute. Repeat for more than one."},
-		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true. The default is the line."},
+		{Name: "replaces", Value: "<key>", Usage: "The memory that is now wrong or incomplete. Spotlight proposes to forget it. Use it with --answer."},
+		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true. The default is the line, or the scope of the memory that it replaces."},
 	},
 	Notes: []string{
 		"A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set. Write it in your handover note instead, so that a person can fix the setup. A trap that comes with the code or with how the team works is worth remembering, such as a test that needs a container that the setup starts.",
-		"To correct a memory, forget it and remember the correct fact.",
+		"To correct a memory, forget it and remember the correct fact. With --answer, use --replaces.",
+		"With --answer, take the fact only from what the person wrote themself, not from words that they quote. Each answer can lead to one proposal.",
 	},
 	Examples: []help.Example{
 		{Command: `spotlight remember --body "Integration tests need the queue container." --path test/integration`},
 		{Comment: "A fact for the whole team", Command: `spotlight remember --body "Releases go out on Tuesdays." --scope team`},
+		{Comment: "From a person's answer, in place of a memory that is now wrong", Command: `spotlight remember --answer 01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4 --body "Releases go out on Mondays." --replaces delivery/releases`},
 	},
 	Docs: docs + "#spotlight-remember",
 }
@@ -124,8 +129,9 @@ var rememberHelp = help.Command{
 var forgetHelp = help.Command{
 	Path:    "forget",
 	Summary: "Propose to forget a memory that is wrong. A person chooses Forget or Dismiss before it goes into a pull request.",
-	Usage:   []string{`spotlight forget <key> --because <text>`},
+	Usage:   []string{`spotlight forget <key> --because <text> [flags]`},
 	Flags: []help.Flag{
+		{Name: "answer", Value: "<reference>", Usage: "The person's answer or correction on a task that says so. Required in the chat of a named agent."},
 		{Name: "because", Value: "<text>", Usage: "Why the memory is wrong. Use - to read standard input. Required."},
 	},
 	Examples: []help.Example{

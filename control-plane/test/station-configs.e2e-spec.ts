@@ -6,6 +6,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { RunState } from '@runs/domain/value-objects/run-state';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -545,6 +546,7 @@ describe('the tools a run had because of its task’s marks', () => {
 describe('a chat that improves a station', () => {
   it('stores the station it improves', async () => {
     const chat = Chat.start({
+      agent: AgentId.of('agent_juno'),
       lines: [],
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),

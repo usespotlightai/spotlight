@@ -339,6 +339,7 @@ class Working {
     { inTransaction: (work) => work() },
     { now: () => this.now, sleep: async () => {} },
     { hasMain: async () => true },
+    this.tasks,
   );
 
   private readonly questions = new TaskQuestions(

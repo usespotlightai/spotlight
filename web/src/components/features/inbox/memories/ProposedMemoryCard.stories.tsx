@@ -37,6 +37,9 @@ const PROPOSED: ProposedMemory = {
   harness: null,
   steps: [],
   notes: [],
+  restsOn: 'run',
+  replaces: null,
+  alike: [],
 };
 
 const meta = {
@@ -56,7 +59,7 @@ const meta = {
       memory={memory}
       failure={null}
       position={1}
-      run={{
+      source={{
         path: '/w/acme/team/team_platform/runs/run_1',
         title: 'Add retries to the billing webhook',
       }}
@@ -144,6 +147,84 @@ export const ProposedForget: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Forget memory 1' }),
     ).toBeEnabled();
+  },
+};
+
+const FROM_AN_ANSWER: ProposedMemory = {
+  ...UNDECIDED,
+  restsOn: 'answer',
+  notes: [
+    {
+      position: 4,
+      by: 'person',
+      author: ADA,
+      text: 'Restart it. The staging worker keeps the old retry limits until someone restarts it after a deploy.',
+    },
+  ],
+};
+
+export const FromAnAnswer: Story = {
+  args: { memory: FROM_AN_ANSWER },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Ada Lovelace wrote:')).toBeVisible();
+    await expect(canvas.getByText(/^Restart it\./)).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Add retries to the billing webhook' }),
+    ).toBeVisible();
+  },
+};
+
+export const FromAnAnswerWithNobodyNamed: Story = {
+  args: {
+    memory: {
+      ...FROM_AN_ANSWER,
+      notes: FROM_AN_ANSWER.notes.map((each) => ({ ...each, author: null })),
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('A teammate wrote:')).toBeVisible();
+  },
+};
+
+export const BesideAlikeMemories: Story = {
+  args: {
+    memory: {
+      ...FROM_AN_ANSWER,
+      alike: [
+        {
+          key: 'delivery/restart-staging-worker',
+          body: 'Restart the staging queue worker when a job hangs.',
+        },
+        {
+          key: 'staging-deploys',
+          body: 'Staging deploys every merge to the main branch.',
+        },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Your team already remembers:'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText('Restart the staging queue worker when a job hangs.'),
+    ).toBeVisible();
+    await expect(canvas.getAllByRole('listitem')).toHaveLength(2);
+  },
+};
+
+export const ForgetFromAnAnswer: Story = {
+  args: {
+    memory: {
+      ...FROM_AN_ANSWER,
+      forgets: FORGETS,
+      draft: { ...PROPOSED.draft, text: '' },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Based on an answer in/),
+    ).toBeVisible();
   },
 };
 

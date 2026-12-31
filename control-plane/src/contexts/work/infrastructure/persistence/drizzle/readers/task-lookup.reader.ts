@@ -18,6 +18,7 @@ import {
 } from '@work/domain/services/conversations';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { speakingAgentOf } from '@work/infrastructure/persistence/drizzle/mappers/speaking-agent.mapper';
 import {
   task,
   taskNote,
@@ -108,6 +109,8 @@ export class DrizzleTaskLookupReader implements TaskLookupReaderPort {
       .select({
         position: taskNote.position,
         voice: taskNote.voice,
+        agentId: taskNote.agentId,
+        agentName: taskNote.agentName,
         authorId: taskNote.authorId,
         coAuthorIds: taskNote.coAuthorIds,
         runId: taskNote.runId,
@@ -121,6 +124,7 @@ export class DrizzleTaskLookupReader implements TaskLookupReaderPort {
       position: row.position,
       voice: Voice.of({
         kind: row.voice,
+        agent: speakingAgentOf(row.agentId, row.agentName),
         author: row.authorId,
         coAuthors: row.coAuthorIds,
         run: row.runId,

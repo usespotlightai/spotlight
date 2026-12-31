@@ -8,6 +8,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { agentOn } from './support/agent';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
@@ -21,6 +22,7 @@ const WEB = 'acme/web';
 let app: INestApplication;
 let db: DrizzleDatabase;
 let team: Awaited<ReturnType<typeof createTeam>>;
+let agentId: string;
 
 const lineWorking = async (of: {
   readonly id: string;
@@ -66,6 +68,7 @@ const starting = (
     .post(`/api/teams/${team.teamId.value}/chats`)
     .set(TEST_USER_HEADER, team.owner.value)
     .send({
+      agentId,
       harness: 'claude-code',
       body,
       repositories,
@@ -79,6 +82,7 @@ beforeAll(async () => {
     app.get(DrizzleTaskRepository),
     `chat-placement-${randomUUID().slice(0, 8)}`,
   );
+  agentId = await agentOn(app, team.teamId.value, team.owner.value);
   // The ids sort against the ages, so the order of the ids cannot pass for the order of the ages.
   await lineWorking({
     id: 'b',

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ChatComposer } from '@/components/features/agent/ChatComposer';
+import { AgentComposer } from '@/components/features/agents/AgentComposer';
 import type { Chat } from '@/lib/chat';
 import { pressEnter, textOf, write } from '@/test/lexical';
 import { partial } from '@/test/partial';
@@ -18,25 +18,6 @@ const sent = vi.fn<
 
 vi.mock('@/hooks/useMentions', () => ({ useMentions: () => [] }));
 
-vi.mock('@/hooks/api/useHarnesses', () => ({
-  useHarnesses: () => ({
-    data: [
-      {
-        id: 'claude-code',
-        name: 'Claude Code',
-        models: [
-          { id: 'opus', name: 'Opus' },
-          { id: 'sonnet', name: 'Sonnet' },
-        ],
-        defaultModel: 'opus',
-        efforts: ['high'],
-      },
-    ],
-  }),
-}));
-vi.mock('@/hooks/api/useRepositories', () => ({
-  useRepositories: () => ({ data: [] }),
-}));
 vi.mock('@/hooks/api/useStopChat', () => ({
   useStopChat: () => ({ mutate: vi.fn() }),
 }));
@@ -69,16 +50,25 @@ const chat = (id: string, overrides: Partial<Chat> = {}): Chat =>
   });
 
 const showing = (shown: Chat) =>
-  render(<ChatComposer slug="acme" teamId="team_1" chat={shown} />);
+  render(
+    <AgentComposer
+      slug="acme"
+      teamId="team_1"
+      chat={shown}
+      draftKey={`agent:juno:${shown.id}`}
+      label="Message Juno"
+      placeholder="Message Juno"
+    />,
+  );
 
-const box = () => screen.getByRole('textbox', { name: 'Message the agent' });
+const box = () => screen.getByRole('textbox', { name: 'Message Juno' });
 
 beforeEach(() => {
   localStorage.clear();
   sent.mockReset();
 });
 
-describe('ChatComposer', () => {
+describe('AgentComposer', () => {
   it('brings back the reply that was being written', async () => {
     showing(chat('chat_1'));
     await write(box(), 'Half a reply');
@@ -103,38 +93,14 @@ describe('ChatComposer', () => {
     expect(textOf(box())).toBe('For two');
   });
 
-  it('uses the model of the chat until settings were saved', async () => {
+  it('leaves the model to the agent', async () => {
     showing(chat('chat_1', { model: 'sonnet' }));
     await write(box(), 'Hi');
     await pressEnter(box());
 
-    expect(sent).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'sonnet' }),
-      expect.anything(),
-    );
-  });
-
-  it('prefers the saved model over the model of the chat', async () => {
-    localStorage.setItem(
-      'spotlight.chat-drafts.acme',
-      JSON.stringify({
-        'chat:chat_1': {
-          text: 'Hi',
-          references: [],
-          attachments: [],
-          savedAt: Date.now(),
-          prefill: '',
-          model: 'opus',
-        },
-      }),
-    );
-    showing(chat('chat_1', { model: 'sonnet' }));
-    await pressEnter(box());
-
-    expect(sent).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'opus' }),
-      expect.anything(),
-    );
+    const [input] = sent.mock.calls[0] ?? [];
+    expect(input).not.toHaveProperty('model');
+    expect(input).not.toHaveProperty('effort');
   });
 
   it('shows the reply in the chat as its writer sent it', async () => {

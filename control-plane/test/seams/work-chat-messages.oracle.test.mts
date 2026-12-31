@@ -6,6 +6,7 @@
 //   run 1 took a message and ended, run 2 leaves nothing   // → only what run 2 took waits again
 //   a task tells the chat something that need not wake it  // → nothing waits for it
 //   a task that the chat proposed ends                     // → the next run reads it, and no run starts for it
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -174,6 +175,7 @@ const after = (state: State, step: Step): State => {
 
 const begun = (): Chat =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     startedBy: ADA,

@@ -1,6 +1,11 @@
 import { MEMORY_SCOPE_NAMES } from '@memory/application/dto/memory.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+const ANSWER_EXAMPLE = '01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4';
+
+const ANSWER_DESCRIPTION =
+  'The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent';
+
 export class RememberRequestDto {
   @ApiProperty({ example: 'Uploads retry in the request, not from a queue.' })
   readonly body!: string;
@@ -20,6 +25,32 @@ export class RememberRequestDto {
       'Paths it is about, relative to the run’s working copy, each starting with the checkout folder',
   })
   readonly paths?: readonly string[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: ANSWER_EXAMPLE,
+    description: ANSWER_DESCRIPTION,
+  })
+  readonly answer?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'delivery/upload-retries',
+    description:
+      'With an answer: the memory that this one takes the place of, by its key. Spotlight proposes to forget that one',
+  })
+  readonly replaces?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    example: ['delivery/upload-retries'],
+    description:
+      'With an answer: memories about something alike that stay true beside this one, by their keys',
+  })
+  readonly beside?: readonly string[];
 }
 
 export class ForgetRequestDto {
@@ -34,6 +65,14 @@ export class ForgetRequestDto {
     description: 'Why the memory is wrong, for the person who reviews it',
   })
   readonly because!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: ANSWER_EXAMPLE,
+    description: ANSWER_DESCRIPTION,
+  })
+  readonly answer?: string | null;
 }
 
 export class ReadMemoryRequestDto {

@@ -1,4 +1,5 @@
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -34,7 +35,7 @@ const targetsWhere = ({
       find: async () =>
         partial<Chat>({
           startedBy: ADA,
-          scope: ChatScope.private(),
+          scope: ChatScope.private(AgentId.of('agent_juno')),
           teamId: TEAM,
           workspaceId: HERE,
         }),

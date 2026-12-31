@@ -51,6 +51,7 @@ const started = (
   body = ChatMessageBody.of('Why did these fail?'),
 ) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -141,6 +142,7 @@ const followingUp = (chat: Chat, traces: readonly TraceReference[]) => {
 
 const targetStationChat = () =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -240,7 +242,9 @@ describe('ChatBriefing', () => {
   it('follows up with the messages sent since the last run', () => {
     const followed = followingUp(started(), []);
 
-    expect(followed).toBe('And this one?');
+    expect(followed).toBe(
+      'Saturday, 26 September 2026 at 09:00 (UTC)\n\nAnd this one?',
+    );
   });
 
   it('explains reading a trace when the first one comes later', () => {
@@ -299,6 +303,7 @@ describe('ChatBriefing', () => {
     const WEB = PullRequestUrl.of('https://github.com/acme/web/pull/7');
     const withPullRequest = () =>
       Chat.start({
+        agent: AgentId.of('agent_juno'),
         lines: [],
         workspaceId: WorkspaceId.of('ws_1'),
         teamId: TeamId.of('team_1'),
@@ -363,7 +368,9 @@ describe('ChatBriefing', () => {
 
       expect(
         ChatBriefing.followUp(handed, event?.acknowledged ?? [], new Map()),
-      ).toBe("From the pull request's task:\n\nChecks failed on web.");
+      ).toBe(
+        "Saturday, 26 September 2026 at 09:00 (UTC)\n\nFrom the pull request's task:\n\nChecks failed on web.",
+      );
     });
   });
 
@@ -457,6 +464,8 @@ describe('ChatBriefing, for a named agent', () => {
       newId: () => 'chat_2',
     });
 
+    expect(briefed(main())).toContain('spotlight remember --answer');
+    expect(briefed(own)).not.toContain('spotlight remember');
     expect(briefed(main())).toContain('spotlight artifact publish <file>');
     expect(briefed(main())).toContain('The team can open it from this chat.');
     expect(briefed(own)).toContain(

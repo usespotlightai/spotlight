@@ -151,6 +151,7 @@ describe('the mock agent chats', () => {
     const { data: started } = await startChat({
       path: team,
       body: {
+        agentId: 'juno',
         harness: 'claude-code',
         body: 'Why are its pull requests so large?',
         targetStation: 'station_implementation',

@@ -129,6 +129,9 @@ const memoryHandlers = [
           },
         ],
         notes: [],
+        restsOn: 'run',
+        replaces: null,
+        alike: [],
       };
 
       return json(remembered, 201);
@@ -243,29 +246,17 @@ export const answered = (
   record.chat.runId = null;
 };
 
-// The first agent of a team also has the chats from before it had any.
-const isWith = (
-  teamId: string,
-  request: Request,
-  chat: ChatSummaryResponseDto,
-): boolean => {
+const isWith = (request: Request, chat: ChatSummaryResponseDto): boolean => {
   const agent = new URL(request.url).searchParams.get('agent');
-  const first = agentStore().agents.find((each) => each.teamId === teamId);
 
-  return (
-    agent === null ||
-    chat.agentId === agent ||
-    (chat.agentId === null && first?.id === agent)
-  );
+  return agent === null || chat.agentId === agent;
 };
 
 const chatsPage = (teamId: string, request: Request) =>
   pageOf(
     (teamChats()[teamId] ?? [])
       .map((each) => summaryOfChat(each.chat))
-      .filter(
-        (chat) => chat.scope === 'private' && isWith(teamId, request, chat),
-      )
+      .filter((chat) => chat.scope === 'private' && isWith(request, chat))
       .filter((chat) => searchHolds(request, chat.title))
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
     request,
@@ -296,6 +287,13 @@ const chatHandlers = [
       if (nonEmpty(input.targetStation) && !targetStation) {
         return problem(422, 'Sorry, the team has no such station.');
       }
+      if (
+        !agentStore().agents.some(
+          (each) => each.id === input.agentId && each.teamId === teamId,
+        )
+      ) {
+        return notFound();
+      }
       if (!input.harness) {
         return problem(422, 'A chat needs a harness.');
       }
@@ -317,7 +315,7 @@ const chatHandlers = [
           waiting: null,
           waitingForYou: false,
           scope: 'private',
-          agentId: input.agentId ?? null,
+          agentId: input.agentId,
           startedFrom: null,
           unread: false,
           runId: null,

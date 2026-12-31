@@ -24,6 +24,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -104,9 +105,9 @@ const LINE = lineMapOf({
   repositories: [repositoryOf(Repository.of('acme/api'))],
 });
 
-const accepted = (agent: AgentId | null = null) =>
-  Chat.start({
-    agent,
+const accepted = (agent: AgentId | null = null) => {
+  const started = Chat.start({
+    agent: agent ?? JUNO.id,
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -115,7 +116,9 @@ const accepted = (agent: AgentId | null = null) =>
     body: ChatMessageBody.of('Plan the retries.'),
     now: NOW,
     newId: () => 'chat_1',
-  })
+  });
+
+  return (agent ? started : withoutAgent(started))
     .assignRun(RunId.of('run_1'), NOW)
     .propose({
       runId: RunId.of('run_1'),
@@ -126,6 +129,7 @@ const accepted = (agent: AgentId | null = null) =>
       at: NOW,
     })
     .accept(SECOND, LEON, NOW);
+};
 
 const acceptedWith = (
   attachments: readonly Attachment[],
@@ -198,6 +202,7 @@ const creating = (
   set: TaskProposalSet | null = acceptedSet(),
   chatAgent: AgentId | null = null,
   agents: readonly TeamAgent[] = [JUNO],
+  chat: Chat = accepted(chatAgent),
   hasTask = false,
 ) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
@@ -206,9 +211,9 @@ const creating = (
   const copy = vi.fn(async () => undefined);
   const handler = new CreateTaskFromProposal(
     partial<ChatRepository>({
-      find: vi.fn(async () => accepted(chatAgent)),
-      findUnchanging: vi.fn(async () => accepted(chatAgent)),
-      findToChange: vi.fn(async () => accepted(chatAgent)),
+      find: vi.fn(async () => chat),
+      findUnchanging: vi.fn(async () => chat),
+      findToChange: vi.fn(async () => chat),
       save,
     }),
     partial<TaskProposalSetRepository>({
@@ -295,7 +300,7 @@ describe('CreateTaskFromProposal', () => {
     }
   });
 
-  it('has nobody follow a task that text from outside led to', () => {
+  it('has the agent follow a task that text from outside led to, but only to answer', async () => {
     const run = RunId.of('run_2');
     const woken = Chat.openThread({
       id: ChatId.of('chat_1'),
@@ -331,11 +336,29 @@ describe('CreateTaskFromProposal', () => {
         at: NOW,
       });
 
-    expect(woken.proposerAt(SECOND)).toBeNull();
-    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual(JUNO.id);
+    expect(accepted(JUNO.id).proposerAt(SECOND)).toEqual({
+      agent: JUNO.id,
+      fromOutside: false,
+    });
+
+    const { handler, create } = creating(
+      LINE,
+      [],
+      null,
+      null,
+      [JUNO],
+      woken.accept(SECOND, LEON, NOW),
+    );
+
+    await handler.onProposalAccepted(event);
+
+    expect(create.mock.calls[0]?.[0].task).toMatchObject({
+      follower: { id: JUNO.id },
+      followerOnlyAnswers: true,
+    });
   });
 
-  it('has nobody follow what replaces a proposal that text from outside led to, however often and whoever asked', () => {
+  it('lets the agent only answer for what replaces a proposal that text from outside led to, however often and whoever asked', () => {
     const minute = (n: number) => new Date(+NOW + n * 60_000);
     const proposed = (chat: Chat, n: number, replaces: readonly number[]) =>
       chat.assignRun(RunId.of(`run_${n}`), minute(n)).propose({
@@ -381,11 +404,18 @@ describe('CreateTaskFromProposal', () => {
     const second = proposed(first, 2, [1]);
 
     expect(second.followsTextFromOutside).toBe(false);
-    expect(proposerOfTheLast(second)).toBeNull();
-    expect(
-      proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2])),
-    ).toBeNull();
-    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual(JUNO.id);
+    expect(proposerOfTheLast(second)).toEqual({
+      agent: JUNO.id,
+      fromOutside: true,
+    });
+    expect(proposerOfTheLast(proposed(askedAgain(second, 2), 3, [2]))).toEqual({
+      agent: JUNO.id,
+      fromOutside: true,
+    });
+    expect(proposerOfTheLast(proposed(first, 2, []))).toEqual({
+      agent: JUNO.id,
+      fromOutside: false,
+    });
   });
 
   it('has nobody follow a task that the run of another task proposed', async () => {
@@ -555,7 +585,15 @@ describe('CreateTaskFromProposal', () => {
   });
 
   it('leaves the proposal accepted when an attempt that failed still stored its task', async () => {
-    const { handler, save } = creating(LINE, [], null, null, [], true);
+    const { handler, save } = creating(
+      LINE,
+      [],
+      null,
+      null,
+      [],
+      accepted(),
+      true,
+    );
 
     await handler.onAcceptanceDeadLetter(event);
 

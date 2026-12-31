@@ -89,16 +89,14 @@ export class ThreadWords {
     agent: TeamAgent,
     others: readonly Chat[],
   ): Promise<string> {
-    const [people, agents] = await Promise.all([
-      this.people.findMany(
-        distinct(
-          words.flatMap((each) =>
-            nonEmpty(each.authorId) ? [UserId.of(each.authorId)] : [],
-          ),
+    const people = await this.people.findMany(
+      distinct(
+        words.flatMap((each) =>
+          nonEmpty(each.authorId) ? [UserId.of(each.authorId)] : [],
         ),
       ),
-      this.agents.ofTeam(agent.teamId),
-    ]);
+    );
+    const agents = await this.agents.ofTeam(agent.teamId);
     const speakerOf = (word: SaidWords): string => {
       if (nonEmpty(word.authorId)) {
         return people.get(word.authorId)?.name ?? 'Somebody who left';

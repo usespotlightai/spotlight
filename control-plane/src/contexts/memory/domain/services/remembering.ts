@@ -1,4 +1,7 @@
-import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import {
+  MAX_FORGET_REASON,
+  MemoryProposal,
+} from '@memory/domain/entities/memory-proposal.entity';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { NotAllowedAsOfPastTimeError } from '@memory/domain/exceptions/not-allowed-as-of-past-time.error';
 import { notAllowedWithoutMemories } from '@memory/domain/services/run-memory-use';
@@ -13,6 +16,7 @@ import {
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { StationContext } from '@memory/domain/value-objects/run-context';
 import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
+import { cut } from '@shared-kernel/domain/cut';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -34,18 +38,26 @@ export interface Remembered {
   readonly paths: readonly string[];
 }
 
-export interface RememberedAt {
+export interface RememberedInRun {
   readonly runContext: StationContext;
   readonly steps: readonly RememberedStep[];
   readonly cited: readonly number[];
 }
+
+/** From a note in which a person of the team told an agent something on a task. */
+export interface TaughtByNote {
+  readonly runContext: StationContext;
+  readonly note: number;
+}
+
+export type RememberedAt = RememberedInRun | TaughtByNote;
 
 interface Located {
   readonly repository: Repository;
   readonly path: MemoryPath | null;
 }
 
-const citedStep = (at: RememberedAt): number => {
+const citedStep = (at: RememberedInRun): number => {
   const cited = new Set(at.cited);
   const remembering = at.steps.filter(
     (each) => each.kind === REMEMBERING_STEP && !cited.has(each.index),
@@ -87,6 +99,9 @@ const located = (raw: string, runContext: StationContext): Located => {
     path: rest.length > 0 ? MemoryPath.of(rest.join('/')) : null,
   };
 };
+
+const saysWhere = ({ scope, paths }: Remembered): boolean =>
+  nonEmpty(scope?.trim()) || paths.some((each) => each.trim());
 
 const scopeOf = (
   remembered: Remembered,
@@ -136,7 +151,7 @@ export class Remembering {
 
     if (!input.taskId) {
       throw new InvalidMemoryError(
-        "is remembered only from a task's run; in a chat, ask the person to add it to the team's memory files",
+        'is remembered from the run of a task, or in a chat of a named agent from what a person answered on a task. For anything else, ask the person to add it to the team’s memory files',
       );
     }
 
@@ -146,15 +161,20 @@ export class Remembering {
   proposalOf(input: {
     id: MemoryProposalId;
     remembered: Remembered;
+    /** What it takes the place of, whose scope it keeps unless it names one. */
+    replaced?: StandingMemory | null;
     at: RememberedAt;
     now: Date;
   }): MemoryProposal {
-    const { id, remembered, at, now } = input;
+    const { id, remembered, replaced, at, now } = input;
 
     return MemoryProposal.remembering({
       id,
       body: MemoryBody.of(remembered.body),
-      scope: scopeOf(remembered, at.runContext),
+      scope:
+        replaced && !saysWhere(remembered)
+          ? replaced.scope
+          : scopeOf(remembered, at.runContext),
       provenance: this.provenanceOf(at),
       recordedAt: now,
     });
@@ -184,12 +204,28 @@ export class Remembering {
     });
   }
 
+  replacedBy(
+    next: MemoryProposal,
+    input: {
+      id: MemoryProposalId;
+      memory: StandingMemory;
+      at: RememberedAt;
+      now: Date;
+    },
+  ): MemoryProposal {
+    return this.forgettingOf({
+      ...input,
+      because: cut(`Replaced by: ${next.body.value}`, MAX_FORGET_REASON),
+    });
+  }
+
   private provenanceOf(at: RememberedAt): MemoryProvenance {
     return MemoryProvenance.of({
       taskId: this.taskId,
       runId: this.runId,
-      steps: [citedStep(at)],
-      notes: [],
+      ...('note' in at
+        ? { steps: [], notes: [at.note], fromAnswer: true }
+        : { steps: [citedStep(at)], notes: [] }),
     });
   }
 }

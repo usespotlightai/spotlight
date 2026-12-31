@@ -584,6 +584,7 @@ const chatsWhere = (
     .select({
       id: chat.id,
       teamId: chat.teamId,
+      agentId: chat.agentId,
       title: chat.title,
       currentRunId: chat.currentRunId,
       createdAt: chat.createdAt,
@@ -1823,6 +1824,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
         kind: 'chat',
         id: row.id,
         teamId: row.teamId,
+        agentId: row.agentId,
         title: row.title,
         progress,
         waiting: progress === 'queued' ? current.waiting : null,

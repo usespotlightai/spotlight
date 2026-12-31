@@ -1,6 +1,8 @@
 import { MousePointer2 } from 'lucide-react';
 
+import { AgentAvatar } from '@/components/features/agents/AgentAvatar';
 import { InboxRowFrame } from '@/components/features/inbox/InboxRowFrame';
+import { useAgentsOfTeam } from '@/hooks/api/useAgents';
 import { usePrefetchChatJournal } from '@/hooks/api/useChatJournal';
 import { useMarkInboxChatRead } from '@/hooks/api/useMarkInboxChatRead';
 import { useResolveAction } from '@/hooks/useResolveAction';
@@ -15,6 +17,11 @@ export function ChatRow({ slug, chat }: ChatRowProps) {
   const resolve = useResolveAction(slug, chat);
   const markRead = useMarkInboxChatRead();
   const prefetch = usePrefetchChatJournal();
+  // One from before every chat had an agent opens with the first of its team.
+  const agent = useAgentsOfTeam(slug, chat.teamId).find(
+    (each) => chat.agentId === null || each.id === chat.agentId,
+  );
+  const working = chat.progress !== null;
 
   return (
     <InboxRowFrame
@@ -24,11 +31,20 @@ export function ChatRow({ slug, chat }: ChatRowProps) {
       }
       onIntent={() => prefetch(chat.teamId, chat.id)}
       icon={
-        <MousePointer2
-          aria-hidden
-          data-slot="chat-icon"
-          className="size-4 shrink-0 text-muted-foreground"
-        />
+        agent ? (
+          <AgentAvatar
+            look={agent.look}
+            mood={working ? 'working' : 'idle'}
+            still={!working}
+            small
+            className="-mx-0.5 -my-1"
+          />
+        ) : (
+          <MousePointer2
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+        )
       }
       title={chat.title}
       unread={chat.unread}

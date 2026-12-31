@@ -89,6 +89,7 @@ const line = (
 
 const chatIn = (repositories: Repository[]) =>
   Chat.start({
+    agent: AgentId.of('agent_juno'),
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -325,7 +326,7 @@ describe('DispatchChat', () => {
     );
 
     expect(ordering?.run.spec.resume.followUp).toBe(
-      'Split it.\n\nThen the docs.',
+      'Wednesday, 23 September 2026 at 09:00 (UTC)\n\nSplit it.\n\nWednesday, 23 September 2026 at 09:00 (UTC)\n\nThen the docs.',
     );
     expect(ordering?.run.spec.briefing).toMatch(/^You are working together/);
     expect(ordering?.run.spec.briefing).toContain('Then the docs.');

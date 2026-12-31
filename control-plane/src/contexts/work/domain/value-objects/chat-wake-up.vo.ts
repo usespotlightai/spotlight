@@ -45,6 +45,9 @@ export class ChatWakeUp {
     readonly tookTooLong: boolean,
     // The task that asks was proposed because of text from outside. So its thread is limited, but may answer that task.
     readonly onlyAnswers: boolean,
+    // Text from outside led to the task that asks. Also set where the thread may not even answer, as the main chat had read such
+    // text too.
+    readonly taskFromOutside: boolean,
   ) {}
 
   static of(input: {
@@ -55,6 +58,7 @@ export class ChatWakeUp {
     // Absent on messages stored before it was kept.
     tookTooLong?: boolean;
     onlyAnswers?: boolean;
+    taskFromOutside?: boolean;
   }): ChatWakeUp {
     if (!nonEmpty(input.reference) || input.causes.length === 0) {
       throw new InconsistentStateError('chat wake-up', 'has no cause');
@@ -67,10 +71,11 @@ export class ChatWakeUp {
       input.quiet ?? null,
       input.tookTooLong ?? false,
       input.onlyAnswers ?? false,
+      (input.taskFromOutside || input.onlyAnswers) ?? false,
     );
 
     if (
-      wakeUp.onlyAnswers &&
+      (wakeUp.onlyAnswers || wakeUp.taskFromOutside) &&
       !(
         wakeUp.fromOutside &&
         wakeUp.answersAQuestion &&
@@ -79,7 +84,7 @@ export class ChatWakeUp {
     ) {
       throw new InconsistentStateError(
         'chat wake-up',
-        'only answers, but it is not for one question that text from outside led to',
+        'is for a task that text from outside led to, but not for one question of it',
       );
     }
 
@@ -152,6 +157,7 @@ export class ChatWakeUp {
       checked.trim(),
       this.tookTooLong,
       this.onlyAnswers,
+      this.taskFromOutside,
     );
   }
 
@@ -163,6 +169,7 @@ export class ChatWakeUp {
       null,
       true,
       this.onlyAnswers,
+      this.taskFromOutside,
     );
   }
 

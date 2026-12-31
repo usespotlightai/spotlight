@@ -83,10 +83,14 @@ describe('WakingUp', () => {
           onlyAnswers: true,
         });
 
-    expect(wakingFor('internal', 'task-asked')).toThrow('only answers');
-    expect(wakingFor('external', 'routine')).toThrow('only answers');
+    expect(wakingFor('internal', 'task-asked')).toThrow(
+      'not for one question of it',
+    );
+    expect(wakingFor('external', 'routine')).toThrow(
+      'not for one question of it',
+    );
     expect(wakingFor('external', 'task-asked', 'task-asked')).toThrow(
-      'only answers',
+      'not for one question of it',
     );
     // Its thread goes on with the same limit after Spotlight ended the run.
     expect(wakingFor('external', 'task-asked')().endedLate().onlyAnswers).toBe(

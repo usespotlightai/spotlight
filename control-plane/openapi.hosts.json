@@ -2754,13 +2754,13 @@
             "description": "No such run leased by this runner"
           },
           "409": {
-            "description": "The run is isolated from the team or set at a past time, and remembers nothing for the team"
+            "description": "The run is isolated from the team or set at a past time, and remembers nothing for the team. With an answer: a memory was already proposed from it, or the team remembers something alike that the request does not name"
           },
           "422": {
-            "description": "An unknown scope, a path outside the run’s repositories, or a chat run"
+            "description": "An unknown scope, a path outside the run’s repositories, a chat run without an answer, or an answer that teaches the agent nothing"
           }
         },
-        "summary": "Propose a memory from inside the run that cites the step that proposed it",
+        "summary": "Propose a memory from inside the run that cites the step that proposed it, or a person’s answer on a task",
         "tags": [
           "runners"
         ]
@@ -2811,10 +2811,10 @@
             "description": "The run is isolated from the team or set at a past time, and changes nothing the team remembers"
           },
           "422": {
-            "description": "Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run"
+            "description": "Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, a chat run without an answer, or an answer that teaches the agent nothing"
           }
         },
-        "summary": "Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it",
+        "summary": "Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it or a person’s answer on a task",
         "tags": [
           "runners"
         ]
@@ -7457,6 +7457,23 @@
           "text"
         ]
       },
+      "AlikeMemoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "delivery/upload-retries"
+          },
+          "body": {
+            "type": "string",
+            "example": "Uploads retry in the request, not from a queue."
+          }
+        },
+        "required": [
+          "key",
+          "body"
+        ]
+      },
       "ProposedMemoryResponseDto": {
         "type": "object",
         "properties": {
@@ -7581,6 +7598,26 @@
             "items": {
               "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
             }
+          },
+          "replaces": {
+            "type": "string",
+            "nullable": true,
+            "description": "The key of the memory that this one takes the place of. The team is asked to forget it in the same review"
+          },
+          "restsOn": {
+            "type": "string",
+            "enum": [
+              "run",
+              "answer"
+            ],
+            "description": "What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note"
+          },
+          "alike": {
+            "description": "What the team already remembers about something alike, for a proposal from a person’s answer that waits for a decision",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlikeMemoryResponseDto"
+            }
           }
         },
         "required": [
@@ -7599,7 +7636,10 @@
           "ending",
           "harness",
           "steps",
-          "notes"
+          "notes",
+          "replaces",
+          "restsOn",
+          "alike"
         ]
       },
       "MemoryFilePlaceResponseDto": {
@@ -7788,6 +7828,28 @@
             "items": {
               "type": "string"
             }
+          },
+          "answer": {
+            "type": "string",
+            "nullable": true,
+            "example": "01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4",
+            "description": "The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent"
+          },
+          "replaces": {
+            "type": "string",
+            "nullable": true,
+            "example": "delivery/upload-retries",
+            "description": "With an answer: the memory that this one takes the place of, by its key. Spotlight proposes to forget that one"
+          },
+          "beside": {
+            "example": [
+              "delivery/upload-retries"
+            ],
+            "description": "With an answer: memories about something alike that stay true beside this one, by their keys",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -7806,6 +7868,12 @@
             "type": "string",
             "example": "The uploads queue was removed in October.",
             "description": "Why the memory is wrong, for the person who reviews it"
+          },
+          "answer": {
+            "type": "string",
+            "nullable": true,
+            "example": "01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4",
+            "description": "The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent"
           }
         },
         "required": [

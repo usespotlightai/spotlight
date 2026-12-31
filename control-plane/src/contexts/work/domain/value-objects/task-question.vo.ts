@@ -1,5 +1,6 @@
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskNoteReference } from '@work/domain/value-objects/task-note-reference.vo';
 
 /** One question of a task: the note that asks it. */
 export class TaskQuestion {
@@ -14,20 +15,13 @@ export class TaskQuestion {
 
   /** Reads what `reference` wrote. Null for anything else. */
   static parsed(reference: string): TaskQuestion | null {
-    const at = reference.lastIndexOf(':');
-    const digits = reference.slice(at + 1);
-    const ask = Number(digits);
+    const named = TaskNoteReference.parsed(reference);
 
-    return at > 0 && /^\d+$/.test(digits) && Number.isSafeInteger(ask)
-      ? new TaskQuestion(
-          TaskId.of(reference.slice(0, at)),
-          NotePosition.of(ask),
-        )
-      : null;
+    return named && new TaskQuestion(named.task, named.note);
   }
 
   get reference(): string {
-    return `${this.task.value}:${this.ask.value}`;
+    return TaskNoteReference.of(this.task, this.ask).value;
   }
 
   equals(other: TaskQuestion): boolean {

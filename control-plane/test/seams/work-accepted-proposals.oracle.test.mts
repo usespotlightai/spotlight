@@ -2,17 +2,19 @@
 //
 //   maya plans with juno in a private chat; maya accepts            // → maya's task, and juno follows it
 //   maya plans with the team's unnamed agent; maya accepts          // → maya's task, and nobody follows it
-//   juno wakes by something outside and proposes; maya accepts      // → maya's task, and nobody follows it
+//   juno wakes by something outside and proposes; maya accepts      // → maya's task, and juno may only answer for it
+//   juno follows text from outside in its private chat with maya,
+//     and proposes; maya accepts                                    // → maya's task, and nobody follows it
 //   maya plans with juno; text from outside comes; maya accepts     // → maya's task, and juno follows it
 //   maya plans with juno; juno is deleted; maya accepts             // → maya's task, and nobody follows it
 //   juno proposes by text from outside; maya asks for another one,
-//     which replaces it; maya accepts                               // → maya's task, and nobody follows it
+//     which replaces it; maya accepts                               // → maya's task, and juno may only answer for it
 //   maya plans with juno; juno starts the task because she asked    // → juno started it, and follows it
 //   maya asks juno in a thread that something outside opened;
 //     juno starts the task                                          // → juno started it, and follows it, as today
 //   juno looks back at a completed task and proposes; maya accepts // → maya's task, and juno follows it
 //   juno wakes for a question while its chat with the team follows
-//     text from outside, and proposes; maya accepts                 // → maya's task, and nobody follows it
+//     text from outside, and proposes; maya accepts                 // → maya's task, and juno may only answer for it
 //   the run of a task proposes; maya accepts                        // → maya's task, and nobody follows it
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -29,6 +31,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   LINE,
@@ -65,6 +68,7 @@ import { noting, saying, seen } from './histories';
 
 const PLACES = [
   'a private chat with juno',
+  'a private chat with juno, where juno follows text from outside',
   "a private chat with the team's unnamed agent",
   "juno's chat with the team",
   "juno's chat with the team, where juno looks back at a completed task",
@@ -82,6 +86,7 @@ type Place = (typeof PLACES)[number];
 
 // Where such text came before the proposal at all.
 const HAD_TEXT_FROM_OUTSIDE: readonly Place[] = [
+  'a private chat with juno, where juno follows text from outside',
   'a thread that something outside opened',
   'a thread that something outside opened, once maya asked in it',
   "juno's chat with the team, where juno follows text from outside",
@@ -92,6 +97,7 @@ const HAD_TEXT_FROM_OUTSIDE: readonly Place[] = [
 
 // Where the run or the thread that proposed followed it.
 const FOLLOWED_TEXT_FROM_OUTSIDE: readonly Place[] = [
+  'a private chat with juno, where juno follows text from outside',
   'a thread that something outside opened',
   'a thread that something outside opened, once maya asked in it',
   "juno's chat with the team, where juno follows text from outside",
@@ -216,6 +222,8 @@ const HISTORIES: readonly History[] = PLACES.flatMap((place) =>
 interface Owed {
   readonly tasks: number;
   readonly follower: string | null;
+  // The follower may only read, propose and answer for it.
+  readonly onlyAnswers: boolean;
   readonly openedFrom: string;
   readonly createdBy: string | null;
   readonly assignee: string | null;
@@ -257,13 +265,16 @@ const owedOf = (history: History): Owed => {
     place !== 'the run of a task';
   // One that is paused still looks after the task. Its questions go to people for as long as it cannot start.
   const canAnswer = standing !== 'gone' && standing !== 'of another team';
-  const follower =
-    isJunos && canAnswer && !isFromOutside(history) ? 'juno' : null;
+  const fromOutside = isFromOutside(history);
+  // It answers for such a task where the team reads it, and nothing planned in private goes there.
+  const staysPrivate = place.startsWith('a private chat') && fromOutside;
+  const follower = isJunos && canAnswer && !staysPrivate ? 'juno' : null;
 
   if (way === 'maya accepts') {
     return {
       tasks: 1,
       follower,
+      onlyAnswers: follower !== null && fromOutside,
       openedFrom: 'person',
       createdBy: PEOPLE.maya.value,
       assignee: PEOPLE.maya.value,
@@ -275,6 +286,7 @@ const owedOf = (history: History): Owed => {
   return {
     tasks: 1,
     follower: 'juno',
+    onlyAnswers: false,
     openedFrom: 'agent',
     createdBy: null,
     // Whoever asked for it.
@@ -441,6 +453,11 @@ const chatIn = (place: Place, earlier: History['earlier']): Chat => {
         ),
         after(2),
       );
+    case 'a private chat with juno, where juno follows text from outside':
+      return toldFromOutside(
+        read(opened('a private chat with juno'), 'run_asked', after(1)),
+        after(2),
+      );
     case 'a private chat with juno':
       return earlier === 'nothing'
         ? opened(place)
@@ -462,6 +479,7 @@ const chatIn = (place: Place, earlier: History['earlier']): Chat => {
 const opened = (
   place: Exclude<
     Place,
+    | 'a private chat with juno, where juno follows text from outside'
     | "juno's chat with the team, where maya asked after such text"
     | "juno's chat with the team, where juno works on after maya asked"
     | 'a thread that something outside opened, once maya asked in it'
@@ -545,20 +563,22 @@ const opened = (
     case 'a private chat with juno':
     case "a private chat with the team's unnamed agent":
     // A chat with juno that has nothing to do with it.
-    case 'the run of a task':
-      return Chat.start({
+    case 'the run of a task': {
+      const started = Chat.start({
         ...TEAMS,
         startedBy: PEOPLE.maya,
-        agent:
-          place === "a private chat with the team's unnamed agent"
-            ? null
-            : JUNO,
+        agent: JUNO,
         harness: HarnessId.of('claude-code'),
         body: ChatMessageBody.of('Plan the login.'),
         lines: [],
         now: START,
         newId: () => 'chat_1',
       });
+
+      return place === "a private chat with the team's unnamed agent"
+        ? withoutAgent(started)
+        : started;
+    }
   }
 };
 
@@ -628,9 +648,9 @@ oracleProperty({
   id: 'work-accepted-proposals',
   law: {
     statement:
-      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, and also when the first try to create the task failed, before or midway, and a later one did not. Nobody looks after it when the run or the thread that proposed it followed text from outside at that time, whatever the chat heard since. The thread for a question of a task counts as such a one when it opened while the main chat of its agent followed such text. A proposal that takes the place of an earlier one, also of a dismissed one, has the origin of that one too, whoever asked for it. Where the stored proposal does not say so, any such text before it counts. Nor does anybody when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own, and it looks after that one, also where it worked for a person in a thread that text from outside opened.',
+      'A proposal that a person accepts becomes one task of that person: they created it, it is assigned to them, and it does not count as started by an agent. The agent of the chat in which it was proposed looks after it, and so has its questions first, whichever chat with that agent it was, and also when the first try to create the task failed, before or midway, and a later one did not. The agent may only answer for it when the run or the thread that proposed it followed text from outside at that time, whatever the chat heard since, and nobody looks after it when that was in private. The thread for a question of a task counts as such a one when it opened while the main chat of its agent followed such text. A proposal that takes the place of an earlier one, also of a dismissed one, has the origin of that one too, whoever asked for it. Where the stored proposal does not say so, any such text before it counts. Nobody looks after a task when the chat names no agent, when the run of a task proposed it, or when the agent is gone or belongs to another team. A task that the agent started itself stays its own, and it looks after that one, also where it worked for a person in a thread that text from outside opened.',
     authority:
-      "The owner's decision that an agent also looks after a task that it proposed and a person accepted. create-task-from-proposal.handler.spec.ts: 'has the agent that proposed the task follow it, though it stays the task of the person who accepted it'.",
+      "The owner's decision that an agent also looks after a task that it proposed and a person accepted, and on one that text from outside led it to propose: 'Yes, but only answer'. create-task-from-proposal.handler.spec.ts: 'has the agent that proposed the task follow it, though it stays the task of the person who accepted it'.",
     limits:
       'One proposal on one line, with up to two before it. That an agent which is paused or at its ceiling leaves the question to people, and where the agent reads it, are in accepted-proposals-followed.e2e-spec.ts. What the agent may answer is in work-agents-answers.',
   },
@@ -781,6 +801,7 @@ oracleProperty({
     observe('task', {
       tasks: created.length,
       follower: task.follower?.id.value ?? null,
+      onlyAnswers: task.followerOnlyAnswers,
       openedFrom: task.openedFrom.kind,
       createdBy: task.createdBy?.value ?? null,
       assignee: task.assignee?.value ?? null,
@@ -810,6 +831,7 @@ oracleProperty({
       corrupt: saying('task', {
         tasks: 1,
         follower: null,
+        onlyAnswers: false,
         openedFrom: 'person',
         createdBy: PEOPLE.maya.value,
         assignee: PEOPLE.maya.value,

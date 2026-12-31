@@ -132,6 +132,12 @@ interface ChatCleared {
   readonly check: ChatApprovalCheck;
 }
 
+/** The agent of a proposal, and whether text from outside led to that. */
+export interface Proposer {
+  readonly agent: AgentId;
+  readonly fromOutside: boolean;
+}
+
 export class Chat extends EventRecorder {
   private constructor(
     readonly id: ChatId,
@@ -174,7 +180,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId;
-    agent?: AgentId | null;
+    agent: AgentId;
     harness: HarnessId;
     model?: HarnessModel | null;
     effort?: Effort | null;
@@ -189,13 +195,12 @@ export class Chat extends EventRecorder {
     now: Date;
     newId: () => string;
   }): Chat {
-    return Chat.begun(ChatScope.private(input.agent ?? null), input);
+    return Chat.begun(ChatScope.private(input.agent), input);
   }
 
   // A chat of an agent with its team about one thing: a message of its main chat, or what somebody asked it in another service.
   static startThread(
-    input: Omit<Parameters<typeof Chat.start>[0], 'agent'> & {
-      agent: AgentId;
+    input: Parameters<typeof Chat.start>[0] & {
       startedFrom?: MessagePosition | null;
       // The message it starts from. Without one, its first message names it.
       about?: string | null;
@@ -393,7 +398,7 @@ export class Chat extends EventRecorder {
     workspaceId: WorkspaceId;
     teamId: TeamId;
     startedBy: UserId | null;
-    scope?: ChatScope;
+    scope: ChatScope;
     title: ChatTitle;
     harness: HarnessId | null;
     model: HarnessModel | null;
@@ -417,7 +422,7 @@ export class Chat extends EventRecorder {
     missedWakeUp?: boolean;
     version: number;
   }): Chat {
-    const scope = input.scope ?? ChatScope.private();
+    const { scope } = input;
 
     if (!scope.isShared && input.startedBy === null) {
       throw new InconsistentStateError('chat', 'is private but nobody’s');
@@ -806,7 +811,8 @@ export class Chat extends EventRecorder {
       : null;
   }
 
-  private get hasWokenFromOutside(): boolean {
+  // It stays so when a person writes there later, as the session keeps that text.
+  get hasWokenFromOutside(): boolean {
     return this.messages.some(
       (message) => message.wakeUp?.fromOutside === true,
     );
@@ -2165,12 +2171,14 @@ export class Chat extends EventRecorder {
     return proposal;
   }
 
-  // The agent that can look after the task of a proposal. Nobody, when text from outside led to it: whoever accepts it
-  // approves the task, not that such text reaches the agent in a chat where it has all its tools.
-  proposerAt(position: MessagePosition): AgentId | null {
-    return this.isProposalFromOutside(this.proposalAt(position))
-      ? null
-      : this.scope.agent;
+  // The agent that can look after the task of a proposal. When text from outside led to it, the agent may only answer there:
+  // whoever accepts it approves the task, not that such text reaches the agent with all its tools. It answers in a thread
+  // that the team reads, so nobody looks after such a task that was planned in private.
+  proposerAt(position: MessagePosition): Proposer | null {
+    const { agent, isShared } = this.scope;
+    const fromOutside = this.isProposalFromOutside(this.proposalAt(position));
+
+    return agent && (isShared || !fromOutside) ? { agent, fromOutside } : null;
   }
 
   // Where the proposal does not say so, any text from outside before it counts.
@@ -2425,13 +2433,6 @@ export class Chat extends EventRecorder {
     next.inheritEvents(this);
 
     return next;
-  }
-
-  // Its agent was deleted. The person keeps the chat.
-  withoutAgent(): Chat {
-    return this.scope.isShared || this.scope.agent === null
-      ? this
-      : this.with({ scope: ChatScope.private() });
   }
 
   deleted(): Chat {

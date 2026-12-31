@@ -1,6 +1,7 @@
-import { Lock, PanelRight } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import type { Ref } from 'react';
 
+import { PrivateMark } from '@/components/features/agents/PrivateMark';
 import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
 import { IconAction } from '@/components/shared/IconAction';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
@@ -55,18 +56,7 @@ export function AgentPageHeader({
           ]}
         />
       }
-      trailing={
-        inPrivate && (
-          <span
-            role="img"
-            aria-label={t('agents.agentPage.private')}
-            title={t('agents.agentPage.private')}
-            className="shrink-0 text-muted-foreground @md/pane:-ml-1"
-          >
-            <Lock aria-hidden className="size-3.5" />
-          </span>
-        )
-      }
+      trailing={inPrivate && <PrivateMark />}
       actions={
         <>
           {nonEmpty(privateChatId) && (

@@ -75,6 +75,7 @@
     "showAll": "Show the whole {{what}}",
     "memory": "memory",
     "message": "message",
+    "answer": "answer",
     "description": "description"
   },
   "fileDropZone": {

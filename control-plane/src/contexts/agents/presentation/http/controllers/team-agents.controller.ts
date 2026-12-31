@@ -194,7 +194,12 @@ export class TeamAgentsController {
 
   @Delete('agents/:agentId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ operationId: 'deleteTeamAgent', summary: 'Delete an agent' })
+  @ApiOperation({
+    operationId: 'deleteTeamAgent',
+    summary: 'Delete an agent',
+    description:
+      'Also deletes its team chat, everyone’s private chats with it, and its goals, notebook and artifacts. You can’t undo this.',
+  })
   @AGENT
   @ApiNoContentResponse({ description: 'The agent is gone' })
   @ApiForbiddenResponse({

@@ -13,6 +13,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
+import { Learned } from '@work/application/rendering/learned';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import { placeOfTasksFrom } from '@work/application/services/place-of-tasks';
@@ -38,6 +39,7 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { type AgentTurn, AgentTurns } from '@work/domain/services/agent-turns';
+import { Lessons } from '@work/domain/services/lessons';
 import {
   type PlannedIn,
   QuestionPlaces,
@@ -48,6 +50,7 @@ import { FIRST_RESPONSE_MINUTES } from '@work/domain/value-objects/first-respond
 import type { LeftBecause } from '@work/domain/value-objects/left-because';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskNoteReference } from '@work/domain/value-objects/task-note-reference.vo';
 import { TaskQuestion } from '@work/domain/value-objects/task-question.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -76,7 +79,40 @@ const TOLD: Record<TaskToldAgent['what'], string> = {
 };
 
 const ONLY_PEOPLE =
-  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there. If you know something that helps them, use answer-task with --how pass-on. People read this on the task:';
+  'Only a person can let the task go on now, so don’t answer it unless somebody tags you there.';
+
+const HELPS_THEM =
+  'If you know something that helps them, use answer-task with --how pass-on.';
+
+// What the agent reads of a task in its main chat. Where text from outside led to the task, its title, its question and a
+// request that a person approved can repeat that text. So the agent reads only the id and what a person wrote themself.
+const toldOf = (
+  task: Task,
+  what: TaskToldAgent['what'],
+  writer: string,
+  note: TaskNote,
+): string => {
+  const told = `${writer} ${TOLD[what]}`;
+  const words = note.body.value;
+
+  if (task.followerOnlyAnswers) {
+    const named = `${told} ${task.id.value}`;
+
+    if (what === 'stopped') {
+      return `${named}. ${ONLY_PEOPLE}`;
+    }
+
+    return note.byAPerson && note.tellsInWords
+      ? `${named}:\n\n${words}`
+      : `${named}.`;
+  }
+
+  const named = `${told} “${task.title.value}” (${task.id.value})`;
+
+  return what === 'stopped'
+    ? `${named}. ${ONLY_PEOPLE} ${HELPS_THEM} People read this on the task:\n\n${words}`
+    : `${named}:\n\n${words}`;
+};
 
 export type AnswerWay = 'answer' | 'pass-on' | 'take-over';
 
@@ -312,6 +348,13 @@ export class TaskQuestions {
     }
 
     const writer = await this.writerOf(note);
+    const told = ChatMessageBody.of(toldOf(task, event.what, writer, note));
+    const lesson = Lessons.teaches(task, note.position, event.agent)
+      ? Learned.fromAPerson(
+          TaskNoteReference.of(task.id, note.position).value,
+          writer,
+        )
+      : null;
 
     await this.transaction.inTransaction(async () => {
       const chat =
@@ -321,9 +364,11 @@ export class TaskQuestions {
       if (chat) {
         await this.chats.save(
           chat.noted(
-            ChatMessageBody.of(
-              `${writer} ${TOLD[event.what]} “${task.title.value}” (${task.id.value})${event.what === 'stopped' ? `. ${ONLY_PEOPLE}` : ':'}\n\n${note.body.value}`,
-            ),
+            lesson !== null &&
+              Lessons.refusalOf(chat) === null &&
+              lesson.length <= told.room
+              ? told.withNotice(lesson)
+              : told,
             event.at,
           ),
         );
@@ -347,7 +392,7 @@ export class TaskQuestions {
 
     const task = await this.tasks.find(event.taskId);
 
-    if (task?.follower) {
+    if (task?.follower && !task.endsQuietly) {
       const answer = await this.wakeUps.request({
         agentId: task.follower.id,
         place: await this.placeOf(task, task.follower.id),
@@ -629,8 +674,12 @@ export class TaskQuestions {
   ): Promise<WakeUpPlaceView> {
     const place = await this.answeringPlaceOf(task, turn.responder.agent.id);
 
-    return place.kind === 'main' &&
-      QuestionPlaces.getsThread(turn, await this.plannedIn(task))
+    return QuestionPlaces.getsThread({
+      task,
+      turn,
+      planned: await this.plannedIn(task),
+      inMain: place.kind === 'main',
+    })
       ? {
           kind: 'question',
           question: TaskQuestion.of(task.id, turn.ask.position).reference,

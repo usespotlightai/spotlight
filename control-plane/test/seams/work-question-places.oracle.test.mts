@@ -9,6 +9,7 @@
 //   the first run fails                                               // → a new thread for the second try
 //   juno read text from outside in its main chat                      // → the thread only reads and proposes, so people answer
 //   juno has no main chat yet                                         // → it gets one, and then the thread
+//   juno proposed the task because of text from outside               // → a thread for this question alone, where it may only answer
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
@@ -150,21 +151,37 @@ const STAYS_OPEN: readonly End[] = [
   'maya closes and reopens the thread, and it says nothing',
 ];
 
+// What led to the task. Text from outside leads juno only to propose one, in a chat that the team reads.
+const LED_BY = ['the team', 'text from outside'] as const;
+
+const LED_FROM_OUTSIDE: readonly Origin[] = [
+  'in the main chat of juno',
+  'in a thread of the team with juno',
+  'in such a thread, which then read text from outside',
+  'in a thread for something outside',
+  'in the thread of another question',
+  'in a chat that is gone',
+];
+
 interface History {
   readonly origin: Origin;
+  readonly ledBy: (typeof LED_BY)[number];
   readonly main: Main;
   // One for each task that asks. All ask before the first of these runs ends.
   readonly ends: readonly End[];
 }
 
-const isAlone = (origin: Origin): boolean =>
-  ORIGINS[origin] === 'a thread of its own';
+type Planned = Pick<History, 'origin' | 'ledBy'>;
 
-const endsOf = (origin: Origin): readonly (readonly End[])[] => {
+const isAlone = ({ origin, ledBy }: Planned): boolean =>
+  ledBy === 'text from outside' || ORIGINS[origin] === 'a thread of its own';
+
+const endsOf = (planned: Planned): readonly (readonly End[])[] => {
+  const { origin } = planned;
   const one = ENDS.map((each) => [each]);
 
   // What becomes of a question elsewhere is a matter of other oracles. Here it is where the runs are.
-  if (!isAlone(origin)) {
+  if (!isAlone(planned)) {
     return [['it answers'], ['it fails, and then answers']];
   }
 
@@ -183,14 +200,22 @@ const endsOf = (origin: Origin): readonly (readonly End[])[] => {
 const HISTORIES: readonly History[] = Object.keys(ORIGINS)
   .filter((each): each is Origin => each in ORIGINS)
   .flatMap((origin) =>
-    MAINS.flatMap((main) =>
-      endsOf(origin).map((ends) => ({ origin, main, ends })),
+    LED_BY.flatMap((ledBy) =>
+      MAINS.flatMap((main) =>
+        endsOf({ origin, ledBy }).map((ends) => ({
+          origin,
+          ledBy,
+          main,
+          ends,
+        })),
+      ),
     ),
   )
   .filter(
-    ({ origin, main }) =>
-      main !== 'is not there yet' ||
-      (isAlone(origin) && origin !== 'in the main chat of juno'),
+    ({ origin, ledBy, main }) =>
+      (ledBy === 'the team' || LED_FROM_OUTSIDE.includes(origin)) &&
+      (main !== 'is not there yet' ||
+        (isAlone({ origin, ledBy }) && origin !== 'in the main chat of juno')),
   );
 
 // ---- What is owed ----
@@ -199,6 +224,8 @@ interface Conversation {
   readonly where: string;
   // Its run may answer the task. Only told of the threads that a question has for itself.
   readonly mayAnswer: boolean | null;
+  // What keeps that run from its other tools.
+  readonly limit: string | null;
   // Nobody goes on there, so what the run kept can go.
   readonly isOver: boolean | null;
 }
@@ -219,15 +246,18 @@ interface Owed {
 const elsewhere = (where: string): Conversation => ({
   where,
   mayAnswer: null,
+  limit: null,
   isOver: null,
 });
 
 const fateOf = (
-  { origin, main }: History,
+  { origin, ledBy, main }: History,
   end: End,
   question: number,
 ): Fate => {
-  const place = ORIGINS[origin];
+  const place = isAlone({ origin, ledBy })
+    ? 'a thread of its own'
+    : ORIGINS[origin];
   const fails =
     end === 'it fails, and then answers' || end === 'it fails twice';
 
@@ -251,6 +281,12 @@ const fateOf = (
   ): Conversation => ({
     where: `thread ${nth} of ${of} ${question}`,
     mayAnswer,
+    // The main chat's own limit is the stricter one.
+    limit: mayAnswer
+      ? ledBy === 'text from outside'
+        ? 'only-answers'
+        : null
+      : 'woken-from-outside',
     isOver: !STAYS_OPEN.includes(end),
   });
 
@@ -292,7 +328,7 @@ const fateOf = (
     return {
       conversations: [thread(1, false)],
       leftToPeople: 'may-not-answer',
-      proposalFollowedBy: null,
+      proposalFollowedBy: isProposing(end) ? 'juno, who may only answer' : null,
     };
   }
 
@@ -316,7 +352,11 @@ const fateOf = (
         : end === 'its run cannot start'
           ? 'run-failed'
           : 'said-nothing',
-    proposalFollowedBy: isProposing(end) ? 'juno' : null,
+    proposalFollowedBy: !isProposing(end)
+      ? null
+      : ledBy === 'text from outside'
+        ? 'juno, who may only answer'
+        : 'juno',
   };
 };
 
@@ -432,7 +472,7 @@ const scopeOf = (origin: Origin): ChatScope | null => {
     case 'in private with milo':
       return ChatScope.private(MILO.id);
     case 'in private with no named agent':
-      return ChatScope.private(null);
+      return ChatScope.rehydrate('private', null);
   }
 };
 
@@ -485,6 +525,7 @@ class World {
   private readonly waiting: WakeUpAdmittedIntegrationEvent[] = [];
   private readonly late = new Set<string>();
   private readonly mayAnswer = new Map<string, boolean>();
+  private readonly limits = new Map<string, string | null>();
   private runs = 0;
   private isRefusing = false;
 
@@ -597,6 +638,7 @@ class World {
       partial<PersonReaderPort>({}),
       this.wakeUps,
     ),
+    { find: async (id) => this.tasks.get(id.value) ?? null },
   );
 
   private readonly questions = new TaskQuestions(
@@ -660,7 +702,7 @@ class World {
   }
 
   async lives(): Promise<Owed> {
-    const { origin, ends, main } = this.history;
+    const { origin, ledBy, ends, main } = this.history;
 
     for (const at of ends.keys()) {
       const task = Task.add({
@@ -668,7 +710,12 @@ class World {
         at: stationAt('implementation').id,
         title: TaskTitle.of('Fix the login'),
         rank: RANK,
-        startedByAgent: AgentStart.onItsOwn(JUNO),
+        ...(ledBy === 'text from outside'
+          ? {
+              createdBy: PEOPLE.maya,
+              proposedBy: { agent: JUNO, fromOutside: true },
+            }
+          : { startedByAgent: AgentStart.onItsOwn(JUNO) }),
         proposedIn: proposedIn(origin),
         now: START,
         newId: () => `task_${at + 1}`,
@@ -872,9 +919,12 @@ class World {
       this.changes(chat, (now) => then(now.accept(first, PEOPLE.maya, NOW)));
     };
 
+    const proposer = this.latestOf(task).proposerAt(first);
+
     this.proposed.set(
       task,
-      this.latestOf(task).proposerAt(first)?.value ?? null,
+      proposer &&
+        `${proposer.agent.value}${proposer.fromOutside ? ', who may only answer' : ''}`,
     );
 
     if (end.endsWith('before the run ends')) {
@@ -1002,6 +1052,7 @@ class World {
           event.wakeUpId,
           chat.toolRefusal(ANSWERING) === null,
         );
+        this.limits.set(event.wakeUpId, chat.limit);
       }
 
       if (events.length + admitted.length === 0) {
@@ -1017,7 +1068,7 @@ class World {
 
     return {
       conversations: this.wakeUpsOf(task).map((id) => this.placeOf(id)),
-      leftToPeople: isAlone(this.history.origin)
+      leftToPeople: isAlone(this.history)
         ? (this.left.get(task) ?? null)
         : null,
       proposalFollowedBy: this.proposed.get(task) ?? null,
@@ -1047,6 +1098,7 @@ class World {
     return {
       where: `thread ${siblings.indexOf(chat) + 1} of ${isFirst ? 'question' : 'the other question of task'} ${about.task.value.slice('task_'.length)}`,
       mayAnswer: this.mayAnswer.get(wakeUpId) ?? null,
+      limit: this.limits.get(wakeUpId) ?? null,
       isOver: chat.resolvedAt !== null,
     };
   }
@@ -1056,24 +1108,25 @@ oracleProperty({
   id: 'work-question-places',
   law: {
     statement:
-      'What a task asks its agent by itself reaches it in one conversation. That is the thread or the private chat with that agent in which the task was planned. A thread that read text from outside meanwhile does not count. Everything else gets a thread for that question alone, however many ask at once, and the second try gets a new one. Never a task that somebody planned in private with somebody else, or in a chat that is gone: its question stays in the main chat of the agent. An agent without a main chat gets that first. When the main chat read text from outside and no person wrote there since, the thread may only read and propose. Then people get the question with a reason of its own, unless a person stopped the run, there is no second try, and nobody looks after what it proposes. Once a run in such a thread is over, or never began, the thread is over too, unless a proposal in it is open, or a person wrote there or reopened it. It is over then as soon as somebody decided on each proposal. A run that passes on an older question of the same task takes nothing over: the newer one gets threads like any other.',
+      'What a task asks its agent by itself reaches it in one conversation. That is the thread or the private chat with that agent in which the task was planned. A thread that read text from outside meanwhile does not count. Everything else gets a thread for that question alone, however many ask at once, and the second try gets a new one. Never a task that somebody planned in private with somebody else, or in a chat that is gone: its question stays in the main chat of the agent. An agent without a main chat gets that first. When the main chat read text from outside and no person wrote there since, the thread may only read and propose. Then people get the question with a reason of its own, unless a person stopped the run, there is no second try, and the agent may only answer for what it proposes there. A task that the agent proposed because of text from outside gets a thread for each question too, wherever it was planned. By itself its run there may answer it, but is limited in all else, also in the second try and for each later question, and unless the main chat’s own limit holds, which is stricter. The agent may only answer for what it proposes there too. Once a run in such a thread is over, or never began, the thread is over too, unless a proposal in it is open, or a person wrote there or reopened it. It is over then as soon as somebody decided on each proposal. A run that passes on an older question of the same task takes nothing over: the newer one gets threads like any other.',
     authority:
-      "The owner's plan for reliable agents, part 3: each question has a thread of its own, one that already goes to the thread or private chat of its task stays there, and nothing planned in private reaches a thread of the team. WakeUpPlace.question: 'Each question of a task has a place of its own'.",
+      "The owner's plan for reliable agents, part 3: each question has a thread of its own, one that already goes to the thread or private chat of its task stays there, and nothing planned in private reaches a thread of the team. The owner's decision on a task that an agent proposed because of text from outside: 'Yes, but only answer'. WakeUpPlace.question: 'Each question of a task has a place of its own'.",
     limits:
       'One agent, whose wake-ups all start at once. Up to three tasks with one question each, and failed runs that left nothing behind. How many run at once is in agent-question-turns and agent-wake-ups, when a second try may come in work-second-tries, and which runs of the main chat are limited in agent-chats-share-limits. That a question which the agent took over for a person waits in the main chat, behind the run that did so, is in work-handed-back-questions. A tag, and the end of a task, are not questions: the specs of task-questions.service say where those go. What becomes of a question outside a thread of its own is only told here as far as where it goes.',
   },
   owns: [
     'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.questionPlaceOf',
-    'src/contexts/work/application/services/task-questions.service.ts#TaskQuestions.wasPlannedInPrivate',
+    'src/contexts/work/domain/services/question-places.ts#QuestionPlaces.getsThread',
     'src/contexts/work/application/services/agent-wake-ups.service.ts#AgentWakeUps.hasWhatItStandsInFor',
+    'src/contexts/work/domain/services/question-threads.ts#QuestionThreads.limitsFor',
     'src/contexts/work/application/services/agent-chats.service.ts#AgentChats.hasMain',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.keptFromAnswering',
     'src/contexts/work/domain/services/agent-turns.ts#AgentTurns.of',
     'src/contexts/work/domain/aggregates/chat.aggregate.ts#Chat.resolvedOnceItsQuestionIsOver',
   ],
   histories: HISTORIES,
-  label: ({ origin, main, ends }) =>
-    `planned ${origin}; the main chat ${main}; ${ends.join(' | ')}`,
+  label: ({ origin, ledBy, main, ends }) =>
+    `planned ${origin}, led by ${ledBy}; the main chat ${main}; ${ends.join(' | ')}`,
   model: owed,
   driver: noting(async (history, observe) => {
     observe('went', await new World(history).lives());

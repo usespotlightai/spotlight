@@ -16951,19 +16951,19 @@
             }
           },
           "400": {
-            "description": "A model or effort that is not text"
+            "description": "No agent, or a model or effort that is not text"
           },
           "401": {
             "description": "No valid session"
           },
           "404": {
-            "description": "No such team for this caller"
+            "description": "No such team or agent for this caller"
           },
           "422": {
             "description": "An unknown harness, model, effort or repository"
           }
         },
-        "summary": "Start planning with the team’s agent",
+        "summary": "Start a private chat with an agent of the team",
         "tags": [
           "chats"
         ]
@@ -17931,6 +17931,53 @@
         "summary": "What each agent that the caller sees is doing",
         "tags": [
           "agents"
+        ]
+      }
+    },
+    "/admin/chats-without-agent/deletion": {
+      "post": {
+        "description": "A person’s chat could once start without an agent, and stayed without one when its agent was deleted. This reads such chats in every workspace, at most limit a call, and says what goes with them. It deletes nothing unless delete is true, so call it first without delete to see how much there is. Deleting a chat also deletes its messages, its open task proposals and its private artifacts, and stops its run. You can’t undo it. Tasks that came from the chat stay, and so do artifacts shared with a team. A task on hold for the chat stays on hold until the person who holds it sends it to the line. Chats with an agent are never touched. Pass the next of the answer as after to read the next chats, until next is null. A call can be repeated.",
+        "operationId": "deleteChatsWithoutAgent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteChatsWithoutAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatsWithoutAgentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A body with an after, a limit or a delete that is not valid"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Count or delete the chats without an agent, one page a call",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -19451,6 +19498,7 @@
         ]
       },
       "delete": {
+        "description": "Also deletes its team chat, everyone’s private chats with it, and its goals, notebook and artifacts. You can’t undo this.",
         "operationId": "deleteTeamAgent",
         "parameters": [
           {
@@ -22720,13 +22768,13 @@
             "description": "No such run leased by this runner"
           },
           "409": {
-            "description": "The run is isolated from the team or set at a past time, and remembers nothing for the team"
+            "description": "The run is isolated from the team or set at a past time, and remembers nothing for the team. With an answer: a memory was already proposed from it, or the team remembers something alike that the request does not name"
           },
           "422": {
-            "description": "An unknown scope, a path outside the run’s repositories, or a chat run"
+            "description": "An unknown scope, a path outside the run’s repositories, a chat run without an answer, or an answer that teaches the agent nothing"
           }
         },
-        "summary": "Propose a memory from inside the run that cites the step that proposed it",
+        "summary": "Propose a memory from inside the run that cites the step that proposed it, or a person’s answer on a task",
         "tags": [
           "runners"
         ]
@@ -22777,10 +22825,10 @@
             "description": "The run is isolated from the team or set at a past time, and changes nothing the team remembers"
           },
           "422": {
-            "description": "Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run"
+            "description": "Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, a chat run without an answer, or an answer that teaches the agent nothing"
           }
         },
-        "summary": "Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it",
+        "summary": "Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it or a person’s answer on a task",
         "tags": [
           "runners"
         ]
@@ -41010,6 +41058,12 @@
             "type": "string",
             "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84"
           },
+          "agentId": {
+            "type": "string",
+            "nullable": true,
+            "example": "5b0d7c1e-3a92-4f6d-8e47-0c9a1b2d3e4f",
+            "description": "The agent the chat is with. Null only for one from before every chat had an agent"
+          },
           "title": {
             "type": "string",
             "example": "Why does the queue stall?"
@@ -41082,6 +41136,7 @@
           "kind",
           "id",
           "teamId",
+          "agentId",
           "title",
           "progress",
           "waiting",
@@ -43162,7 +43217,7 @@
           "agentId": {
             "type": "string",
             "nullable": true,
-            "description": "The agent that published it. Null once that agent is deleted"
+            "description": "The agent that published it. Null only for an older artifact whose agent was deleted"
           },
           "sharedWithTeam": {
             "type": "boolean",
@@ -45843,7 +45898,7 @@
           },
           "agentId": {
             "type": "string",
-            "description": "The named agent to talk to. It sets the harness, the model and the effort"
+            "description": "The agent to talk to. It sets the harness, the model and the effort"
           },
           "timeZone": {
             "type": "string",
@@ -45853,7 +45908,8 @@
         },
         "required": [
           "harness",
-          "body"
+          "body",
+          "agentId"
         ]
       },
       "ChatTraceResponseDto": {
@@ -46937,6 +46993,86 @@
           "inThread",
           "waitsFor",
           "unread"
+        ]
+      },
+      "DeleteChatsWithoutAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "The `next` cursor of the call before. Without it, the call starts at the first chat"
+          },
+          "limit": {
+            "type": "number",
+            "example": 50,
+            "description": "At most this many chats in one call, 50 by default, up to 200"
+          },
+          "delete": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether to delete the chats. Without it, the call only counts them. You can’t undo this"
+          }
+        }
+      },
+      "ChatsWithoutAgentResponseDto": {
+        "type": "object",
+        "properties": {
+          "chats": {
+            "type": "number",
+            "example": 50,
+            "description": "How many chats without an agent this call read"
+          },
+          "running": {
+            "type": "number",
+            "example": 1,
+            "description": "How many of them have a run. Deleting the chat stops it"
+          },
+          "openProposals": {
+            "type": "number",
+            "example": 4,
+            "description": "The open task proposals that go with the chats"
+          },
+          "privateArtifacts": {
+            "type": "number",
+            "example": 2,
+            "description": "The artifacts that go with the chats. Those shared with a team stay"
+          },
+          "keptTasks": {
+            "type": "number",
+            "example": 12,
+            "description": "The tasks that came from the chats. They stay"
+          },
+          "heldTasks": {
+            "type": "number",
+            "example": 1,
+            "description": "Those of the kept tasks that are on hold for one of the chats. They stay on hold until the person who holds them sends them to the line"
+          },
+          "deleted": {
+            "type": "number",
+            "example": 0,
+            "description": "How many chats this call deleted. 0 when it only counts them"
+          },
+          "failed": {
+            "type": "number",
+            "example": 0,
+            "description": "How many chats this call could not delete. The log names each with its error. Call again without after to retry them"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after` to read the next chats; null after the last"
+          }
+        },
+        "required": [
+          "chats",
+          "running",
+          "openProposals",
+          "privateArtifacts",
+          "keptTasks",
+          "heldTasks",
+          "deleted",
+          "failed",
+          "next"
         ]
       },
       "RepositoryResponseDto": {
@@ -51554,6 +51690,23 @@
           "text"
         ]
       },
+      "AlikeMemoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "delivery/upload-retries"
+          },
+          "body": {
+            "type": "string",
+            "example": "Uploads retry in the request, not from a queue."
+          }
+        },
+        "required": [
+          "key",
+          "body"
+        ]
+      },
       "ProposedMemoryResponseDto": {
         "type": "object",
         "properties": {
@@ -51678,6 +51831,26 @@
             "items": {
               "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
             }
+          },
+          "replaces": {
+            "type": "string",
+            "nullable": true,
+            "description": "The key of the memory that this one takes the place of. The team is asked to forget it in the same review"
+          },
+          "restsOn": {
+            "type": "string",
+            "enum": [
+              "run",
+              "answer"
+            ],
+            "description": "What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note"
+          },
+          "alike": {
+            "description": "What the team already remembers about something alike, for a proposal from a person’s answer that waits for a decision",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlikeMemoryResponseDto"
+            }
           }
         },
         "required": [
@@ -51696,7 +51869,10 @@
           "ending",
           "harness",
           "steps",
-          "notes"
+          "notes",
+          "replaces",
+          "restsOn",
+          "alike"
         ]
       },
       "MemoryDraftFailureResponseDto": {
@@ -52178,6 +52354,28 @@
             "items": {
               "type": "string"
             }
+          },
+          "answer": {
+            "type": "string",
+            "nullable": true,
+            "example": "01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4",
+            "description": "The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent"
+          },
+          "replaces": {
+            "type": "string",
+            "nullable": true,
+            "example": "delivery/upload-retries",
+            "description": "With an answer: the memory that this one takes the place of, by its key. Spotlight proposes to forget that one"
+          },
+          "beside": {
+            "example": [
+              "delivery/upload-retries"
+            ],
+            "description": "With an answer: memories about something alike that stay true beside this one, by their keys",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -52196,6 +52394,12 @@
             "type": "string",
             "example": "The uploads queue was removed in October.",
             "description": "Why the memory is wrong, for the person who reviews it"
+          },
+          "answer": {
+            "type": "string",
+            "nullable": true,
+            "example": "01a0f8b2-7e57-7c11-9d0a-3f1f0c7b2a10:4",
+            "description": "The person’s answer or correction that it rests on, by the reference that the agent got with it. Needed in a chat of a named agent"
           }
         },
         "required": [

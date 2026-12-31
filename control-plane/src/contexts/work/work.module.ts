@@ -32,6 +32,7 @@ import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.p
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
 import { TASK_HISTORY } from '@work/application/ports/task-history.port';
+import { TASK_LESSONS } from '@work/application/ports/task-lessons.port';
 import { TASK_LINKS } from '@work/application/ports/task-links.port';
 import { TASK_MESSAGES } from '@work/application/ports/task-messages.port';
 import { TASK_NOTES_FROM_HOOKS } from '@work/application/ports/task-notes-from-hooks.port';
@@ -69,6 +70,7 @@ const BINDINGS = contextBindings([
   providers: [...WORK_PROVIDERS, WORK_STARTUP, ...BINDINGS.exposed],
   exports: [
     WORK_RUN_LOOKUP,
+    TASK_LESSONS,
     WORK_TASK_LOOKUP,
     HAPPENING_ORIGINS,
     HAPPENING_REACTIONS,

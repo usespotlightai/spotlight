@@ -6,6 +6,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { namedAgentsOf } from '@work/application/services/named-agents.fake-spec';
+import { withoutAgent } from '@work/domain/aggregates/chat-without-agent.fake-spec';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
@@ -57,7 +58,7 @@ const openedFromOutside = () =>
     now: NOW,
   });
 
-const privateChat = (named: AgentId | null) =>
+const privateChat = (named: AgentId) =>
   Chat.start({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -113,7 +114,7 @@ describe('NamedAgents, what the next run of a chat works with', () => {
   });
 
   it('leaves a chat with no named agent as it is', async () => {
-    expect(await setupOf(privateChat(null), [agent()])).toEqual([
+    expect(await setupOf(withoutAgent(privateChat(JUNO)), [agent()])).toEqual([
       'claude-code',
       'chat-model',
     ]);

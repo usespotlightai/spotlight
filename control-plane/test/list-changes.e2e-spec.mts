@@ -33,6 +33,7 @@ import type { TaskResponseDto } from '@work/presentation/http/dto/task.response.
 import fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { agentOn } from './support/agent';
 import { agentStationOn } from './support/agent-station';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
@@ -79,6 +80,7 @@ interface InboxItem {
 let app: INestApplication;
 let db: DrizzleDatabase;
 let team: Awaited<ReturnType<typeof createTeam>>;
+let agentId: string;
 let build: string;
 
 const owner = () => team.owner.value;
@@ -195,6 +197,7 @@ const boardTasks = async () =>
 const chatStarted = async (): Promise<string> =>
   bodyOf<Identified>(
     await post(`${teamPath()}/chats`, {
+      agentId,
       harness: 'claude-code',
       body: 'Why do retries fail?',
     }).expect(201),
@@ -345,6 +348,7 @@ const newTeam = async (): Promise<void> => {
     `lists-${randomUUID().slice(0, 8)}`,
   );
   build = await agentStationOn(db, team);
+  agentId = await agentOn(app, team.teamId.value, team.owner.value);
 };
 
 beforeEach(newTeam);
