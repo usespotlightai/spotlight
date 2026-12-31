@@ -35,11 +35,13 @@ import { AcceptMemoryHandler } from '@memory/application/commands/handlers/accep
 import { CreateMemorySetHandler } from '@memory/application/commands/handlers/create-memory-set.handler';
 import { DeleteMemorySetHandler } from '@memory/application/commands/handlers/delete-memory-set.handler';
 import { ForgetHandler } from '@memory/application/commands/handlers/forget.handler';
+import { LearnHandler } from '@memory/application/commands/handlers/learn.handler';
 import { RecordDeliveryHandler } from '@memory/application/commands/handlers/record-delivery.handler';
 import { RecordRecallHandler } from '@memory/application/commands/handlers/record-recall.handler';
 import { RejectMemoryHandler } from '@memory/application/commands/handlers/reject-memory.handler';
 import { RememberHandler } from '@memory/application/commands/handlers/remember.handler';
 import { UpdateMemorySetHandler } from '@memory/application/commands/handlers/update-memory-set.handler';
+import { LearnCommand } from '@memory/application/commands/learn.command';
 import { RecordDeliveryCommand } from '@memory/application/commands/record-delivery.command';
 import { RecordRecallCommand } from '@memory/application/commands/record-recall.command';
 import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
@@ -109,6 +111,7 @@ import { ReadProposedMemoryQuery } from '@memory/application/queries/read-propos
 import { ReadRunMemoriesQuery } from '@memory/application/queries/read-run-memories.query';
 import { RecallMemoriesQuery } from '@memory/application/queries/recall-memories.query';
 import { RecallMemoryQuery } from '@memory/application/queries/recall-memory.query';
+import { AlikeMemories } from '@memory/application/services/alike-memories.service';
 import { ApplicableMemories } from '@memory/application/services/applicable-memories.service';
 import { CheckMemoryPullRequests } from '@memory/application/services/check-memory-pull-requests.service';
 import { DeleteMemoryProposalSet } from '@memory/application/services/delete-memory-proposal-set.service';
@@ -210,6 +213,10 @@ import {
 } from '@work/application/ports/inbox-requests.port';
 import { MEMORIES_BRIEFED_BEFORE } from '@work/application/ports/memories-briefed-before.port';
 import { STATION_MEMORIES } from '@work/application/ports/station-memories.port';
+import {
+  TASK_LESSONS,
+  type TaskLessonsPort,
+} from '@work/application/ports/task-lessons.port';
 import { TEAM_MEMORIES } from '@work/application/ports/team-memories.port';
 import {
   WORK_RUN_LOOKUP,
@@ -235,9 +242,12 @@ export const MEMORY_CONTROLLERS: readonly Type[] = [
 const adapters: Provider[] = [
   {
     provide: WORK,
-    inject: [WORK_RUN_LOOKUP, WORK_TASK_LOOKUP],
-    useFactory: (runs: WorkRunLookupPort, tasks: WorkTaskLookupPort) =>
-      new Work(runs, tasks),
+    inject: [WORK_RUN_LOOKUP, WORK_TASK_LOOKUP, TASK_LESSONS],
+    useFactory: (
+      runs: WorkRunLookupPort,
+      tasks: WorkTaskLookupPort,
+      lessons: TaskLessonsPort,
+    ) => new Work(runs, tasks, lessons),
   },
   {
     provide: LINES,
@@ -384,14 +394,24 @@ const services: Provider[] = [
     ) => new MemoryDrafts(teams, sets, lines, proposals),
   },
   {
+    provide: AlikeMemories,
+    inject: [STANDING_MEMORIES, MEMORY_PROPOSAL_SETS, MEMORY_RELEVANCE],
+    useFactory: (
+      standing: StandingMemoriesPort,
+      sets: MemoryProposalSetRepository,
+      relevance: MemoryRelevancePort,
+    ) => new AlikeMemories(standing, sets, relevance),
+  },
+  {
     provide: MemoryReviews,
-    inject: [WORK, PEOPLE, MemoryDrafts, STANDING_MEMORIES],
+    inject: [WORK, PEOPLE, MemoryDrafts, STANDING_MEMORIES, AlikeMemories],
     useFactory: (
       work: WorkPort,
       people: PeoplePort,
       drafts: MemoryDrafts,
       standing: StandingMemoriesPort,
-    ) => new MemoryReviews(work, people, drafts, standing),
+      alike: AlikeMemories,
+    ) => new MemoryReviews(work, people, drafts, standing, alike),
   },
   {
     provide: MemoryViews,
@@ -760,6 +780,16 @@ const handlers: Provider[] = [
   ...bindCommandHandler(ForgetCommand, ForgetHandler, [
     RunProposing,
     STANDING_MEMORIES,
+  ]),
+  ...bindCommandHandler(LearnCommand, LearnHandler, [
+    RunnerMemoryLoader,
+    WORK,
+    MEMORY_PROPOSAL_SETS,
+    STANDING_MEMORIES,
+    AlikeMemories,
+    TRANSACTION,
+    ID_GENERATOR,
+    CLOCK,
   ]),
   ...bindQueryHandler(ReadProposedMemoryQuery, ReadProposedMemoryHandler, [
     RunnerMemoryLoader,

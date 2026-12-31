@@ -6,7 +6,8 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 export interface DraftedMemory {
   readonly proposal: MemoryProposal;
   readonly path: string;
-  readonly run: string | null;
+  /** The page of the run or of the task that it comes from. */
+  readonly source: string | null;
 }
 
 /**
@@ -33,10 +34,13 @@ const stepsOf = (proposal: MemoryProposal): string =>
     ? ''
     : ` (step${proposal.provenance.steps.length === 1 ? '' : 's'} ${proposal.provenance.steps.join(', ')})`;
 
-const fromRun = (drafted: DraftedMemory): string =>
-  drafted.run === null
-    ? `From a run${stepsOf(drafted.proposal)}.`
-    : `From [this run](${drafted.run})${stepsOf(drafted.proposal)}.`;
+const linked = (source: string | null, what: string): string =>
+  source === null ? `a ${what}` : `[this ${what}](${source})`;
+
+const comesFrom = ({ proposal, source }: DraftedMemory): string =>
+  proposal.provenance.fromAnswer
+    ? `From what a person wrote on ${linked(source, 'task')}.`
+    : `From ${linked(source, 'run')}${stepsOf(proposal)}.`;
 
 const itemOf = (drafted: DraftedMemory): string => {
   const { proposal } = drafted;
@@ -50,9 +54,9 @@ const itemOf = (drafted: DraftedMemory): string => {
         '',
         quote,
         '',
-        `  ${fromRun(drafted)}`,
+        `  ${comesFrom(drafted)}`,
       ].join('\n')
-    : [`- \`${drafted.path}\``, '', quote, '', `  ${fromRun(drafted)}`].join(
+    : [`- \`${drafted.path}\``, '', quote, '', `  ${comesFrom(drafted)}`].join(
         '\n',
       );
 };
@@ -61,7 +65,7 @@ export const memoryPullRequestBody = (
   drafted: readonly DraftedMemory[],
 ): string =>
   [
-    'Runs of this task asked the team to remember what follows. Merge to keep it, or close to let it go.',
+    `${drafted.some(({ proposal }) => proposal.provenance.fromAnswer) ? 'Agents' : 'Runs of this task'} asked the team to remember what follows. Merge to keep it, or close to let it go.`,
     '',
     ...drafted.map(itemOf),
     '',

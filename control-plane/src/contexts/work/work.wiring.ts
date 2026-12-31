@@ -618,6 +618,7 @@ import {
   TASK_HISTORY,
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import { TASK_LESSONS } from '@work/application/ports/task-lessons.port';
 import {
   TASK_LINE_RUNS,
   type TaskLineRunsPort,
@@ -937,6 +938,7 @@ import { StationSkills } from '@work/application/services/station-skills.service
 import { StationTrials } from '@work/application/services/station-trials.service';
 import { SteerGoalTasks } from '@work/application/services/steer-goal-tasks.service';
 import { TakeTurn } from '@work/application/services/take-turn.service';
+import { TaskLessons } from '@work/application/services/task-lessons.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
@@ -1208,6 +1210,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tasks: TaskRepository,
       lines: LineMapsPort,
     ) => new WorkTaskLookup(readings, tasks, lines),
+  },
+
+  {
+    provide: TASK_LESSONS,
+    inject: [DISPATCHED_RUNS, CHAT_REPOSITORY, TASK_REPOSITORY, LINE_MAPS],
+    useFactory: (
+      dispatches: DispatchedRunsPort,
+      chats: ChatRepository,
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+    ) => new TaskLessons(dispatches, chats, tasks, lines),
   },
 
   {

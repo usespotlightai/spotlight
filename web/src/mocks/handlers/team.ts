@@ -129,6 +129,9 @@ const memoryHandlers = [
           },
         ],
         notes: [],
+        restsOn: 'run',
+        replaces: null,
+        alike: [],
       };
 
       return json(remembered, 201);

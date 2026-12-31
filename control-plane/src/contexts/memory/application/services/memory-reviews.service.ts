@@ -1,10 +1,12 @@
 import type {
+  AlikeMemoryDto,
   ProposedMemoryDto,
   RunProposalsDto,
 } from '@memory/application/dto/memory-review.dto';
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import type { WorkPort } from '@memory/application/ports/work.port';
+import type { AlikeMemories } from '@memory/application/services/alike-memories.service';
 import type { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { lookUpOnce } from '@memory/application/services/people-lookup';
 import { provenanceNotes } from '@memory/application/services/provenance-notes';
@@ -22,6 +24,7 @@ export class MemoryReviews {
     private readonly people: PeoplePort,
     private readonly drafts: MemoryDrafts,
     private readonly standing: StandingMemoriesPort,
+    private readonly alike: Pick<AlikeMemories, 'standingLike'>,
   ) {}
 
   async of(set: MemoryProposalSet, runId: RunId): Promise<RunProposalsDto> {
@@ -69,6 +72,7 @@ export class MemoryReviews {
     return Promise.all(
       proposals.map(async (proposal) => {
         const { stage, written } = proposal;
+        const { fromAnswer } = proposal.provenance;
         const pullRequest = written
           ? set.pullRequests.all.find((each) =>
               each.url.equals(written.pullRequest),
@@ -118,9 +122,35 @@ export class MemoryReviews {
             proposal.provenance.notes,
             person,
           ),
+          replaces: set.replacedWith(proposal)?.value ?? null,
+          restsOn: fromAnswer ? 'answer' : 'run',
+          alike: fromAnswer ? await this.alikeOf(proposal, set) : [],
         };
       }),
     );
+  }
+
+  // A person who decides on what an agent learned also reads what the team already has on it. What the same proposals
+  // forget is shown there.
+  private async alikeOf(
+    proposal: MemoryProposal,
+    set: MemoryProposalSet,
+  ): Promise<readonly AlikeMemoryDto[]> {
+    if (!proposal.undecided || proposal.forgets) {
+      return [];
+    }
+
+    return (await this.alike.standingLike(proposal))
+      .filter(
+        ({ key }) =>
+          !set.proposals.some(
+            (each) =>
+              each.pending &&
+              each.provenance.runId.equals(proposal.provenance.runId) &&
+              each.forgets?.key.equals(key),
+          ),
+      )
+      .map(({ key, body }) => ({ key: key.value, body: body.value }));
   }
 
   private async endingOf(

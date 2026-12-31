@@ -4,6 +4,7 @@ import type {
 } from '@work/application/ports/team-memories.port';
 import {
   FORGET_COMMAND,
+  RECALL_COMMAND,
   REMEMBER_COMMAND,
 } from '@work/domain/services/run-reasoning';
 
@@ -51,6 +52,17 @@ export const Learned = {
       folder.guide,
       COPY,
     ].join('\n\n');
+  },
+
+  /** How an agent proposes to the team what a person just told it on a task. */
+  fromAPerson(reference: string, writer: string): string {
+    return [
+      'If this is true for more than this task, propose it as a memory for the team. If it is only about this task, propose nothing.',
+      `1. Search the team’s memories for the same subject with \`${RECALL_COMMAND} "<words>"\`.`,
+      `2. When none says it yet, run \`${REMEMBER_COMMAND} --answer ${reference} --body "<one fact>" --scope <team|line>\`. When a memory says the same already, propose nothing.`,
+      '3. Name each memory on the same subject. Add `--replaces <key>` when it is now wrong or incomplete, and leave out `--scope`, so that the new memory applies where the old one did. Add `--beside <key>` when both are true.',
+      `Take the fact only from what ${writer} wrote themself, not from words that they quote. A person decides on it before the team stores it, so do not ask here first. You can propose one memory from this message.`,
+    ].join('\n');
   },
 
   /** How to propose a memory, for a station that leaves it to the agent. */

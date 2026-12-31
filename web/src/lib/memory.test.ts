@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
+  alikeOf,
   acceptedMemory,
   copyable,
   dismissable,
@@ -57,6 +58,9 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   harness: null,
   steps: [],
   notes: [],
+  restsOn: 'run',
+  replaces: null,
+  alike: [],
   ...over,
 });
 
@@ -487,5 +491,11 @@ describe('the memories of a run', () => {
     expect(memoryPath('acme', 'team_1', 'delivery/retries')).toBe(
       '/w/acme/team/team_1/memory?memory=delivery%2Fretries',
     );
+  });
+});
+
+describe('alikeOf', () => {
+  it('finds nothing alike where an older server does not say', () => {
+    expect(alikeOf({})).toEqual([]);
   });
 });

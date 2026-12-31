@@ -2840,7 +2840,7 @@ export const recallMemory = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Propose a memory from inside the run that cites the step that proposed it
+ * Propose a memory from inside the run that cites the step that proposed it, or a person’s answer on a task
  *
  * Spotlight writes it into the folder of the team’s memory set in a pull request, and the inbox shows it beside the task.
  */
@@ -2854,7 +2854,7 @@ export const remember = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
- * Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it
+ * Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it or a person’s answer on a task
  *
  * Spotlight deletes its file from the folder of its memory set in a pull request, with the reason given.
  */

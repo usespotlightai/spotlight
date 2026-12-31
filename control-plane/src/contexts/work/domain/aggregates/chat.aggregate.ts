@@ -811,7 +811,8 @@ export class Chat extends EventRecorder {
       : null;
   }
 
-  private get hasWokenFromOutside(): boolean {
+  // It stays so when a person writes there later, as the session keeps that text.
+  get hasWokenFromOutside(): boolean {
     return this.messages.some(
       (message) => message.wakeUp?.fromOutside === true,
     );

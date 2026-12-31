@@ -19,14 +19,14 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-const MAX_REASON = 500;
+export const MAX_FORGET_REASON = 500;
 
 export const forgetReasonOf = (raw: string): string => {
   const reason = raw.trim();
 
-  if (!reason || reason.length > MAX_REASON) {
+  if (!reason || reason.length > MAX_FORGET_REASON) {
     throw new InvalidMemoryError(
-      `says why to forget a memory in at most ${MAX_REASON} characters`,
+      `says why to forget a memory in at most ${MAX_FORGET_REASON} characters`,
     );
   }
 

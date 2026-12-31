@@ -16,6 +16,7 @@ import { Traced } from '@work/application/rendering/traced';
 import { WakingUp } from '@work/application/rendering/waking-up';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
+import { Lessons } from '@work/domain/services/lessons';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
@@ -344,7 +345,9 @@ export const ChatBriefing = {
         folder: input.memoryFolder,
         briefed: input.memories.length > 0,
       }),
-      SpotlightCli.inChat,
+      Lessons.refusalOf(input.chat) === null
+        ? SpotlightCli.inAgentsChat
+        : SpotlightCli.inChat,
       ConfiguringSpotlight.section,
       proposing,
       changing,

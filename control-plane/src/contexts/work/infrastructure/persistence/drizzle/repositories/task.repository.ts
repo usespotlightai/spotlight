@@ -87,6 +87,7 @@ import {
   type OwnedPullRequestRow,
   toOwnedPullRequest,
 } from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
+import { speakingAgentOf } from '@work/infrastructure/persistence/drizzle/mappers/speaking-agent.mapper';
 import {
   type ConnectionAskRow,
   type NoteMoveRow,
@@ -257,12 +258,6 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
         ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
         : null,
   });
-
-const speakingAgentOf = (
-  id: string | null,
-  name: string | null,
-): SpeakingAgent | null =>
-  nonEmpty(id) ? SpeakingAgent.of({ id, name: name ?? '' }) : null;
 
 const followerOf = (row: Row): SpeakingAgent | null =>
   speakingAgentOf(row.followerAgentId, row.followerAgentName);

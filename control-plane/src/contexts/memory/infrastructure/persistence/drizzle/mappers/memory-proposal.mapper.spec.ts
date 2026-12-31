@@ -42,6 +42,7 @@ const storedRow = (proposal: MemoryProposal): Row => {
     repository: row.repository ?? null,
     forgets: row.forgets ?? null,
     forgetReason: row.forgetReason ?? null,
+    fromAnswer: row.fromAnswer ?? false,
     state: row.state ?? 'proposed',
     pullRequestRepository: row.pullRequestRepository ?? null,
     pullRequestUrl: row.pullRequestUrl ?? null,

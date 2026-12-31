@@ -575,6 +575,44 @@ describe('TaskQuestions', () => {
     expect(chat().messages.map((each) => each.kind)).toEqual(['greeting']);
   });
 
+  it('offers no memory from an answer that it hears of in a private chat', async () => {
+    const { changes, origin } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      chatIn(ChatScope.private(JUNO)),
+    );
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+
+    const told = lastOf(origin()?.messages ?? [])?.body;
+
+    expect(told?.words).toContain('The users table.');
+    expect(told?.notice).toBeNull();
+  });
+
+  it('offers no memory on a task that text from outside led to', async () => {
+    const { changes, chat } = questionsOf('waiting', TEAM_ID, null, true);
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+
+    const told = lastOf(chat().messages)?.body;
+
+    expect(told?.words).toContain('The users table.');
+    expect(told?.notice).toBeNull();
+  });
+
   it.each([
     ['in the thread of its task', THREAD, { kind: 'thread', chatId: 'chat_2' }],
     [
@@ -1254,8 +1292,29 @@ describe('TaskQuestions', () => {
         ),
     );
 
-    expect(lastOf(chat().messages)?.body.value).toBe(
+    const told = lastOf(chat().messages)?.body;
+
+    expect(told?.words).toBe(
       'Maya corrected your answer on the task “Fix the login” (task_1):\n\nNo, the accounts table.',
     );
+    expect(told?.notice).toContain('spotlight remember --answer task_1:2');
+    expect(told?.notice).toContain('Take the fact only from what Maya wrote');
+  });
+
+  it('offers no memory from an answer that only quotes', async () => {
+    const { changes, chat } = questionsOf();
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('> The accounts table.'),
+      ),
+    );
+
+    const told = lastOf(chat().messages)?.body;
+
+    expect(told?.words).toContain('> The accounts table.');
+    expect(told?.notice).toBeNull();
   });
 });
