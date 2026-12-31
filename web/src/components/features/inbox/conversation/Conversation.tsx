@@ -140,15 +140,19 @@ export function Conversation({
   const asking = latestAskPosition(item.notes);
   const agentAnswer = lastAgentAnswer(item.notes);
   const atWork = item.resolved ? [] : taggedAtWork(item.notes);
+  const decisions = noteDecisions(shownNotes, {
+    teamId: item.teamId,
+    viewer: session?.user.id ?? null,
+    deciding,
+    asking,
+  });
   const tray = useDecisionTray(`task-${item.taskId}`, [
-    ...noteDecisions(shownNotes, {
-      teamId: item.teamId,
-      viewer: session?.user.id ?? null,
-      deciding,
-      asking,
-    }),
+    ...decisions,
     ...docked,
   ]);
+  // The tray shows it under its request.
+  const isInTray = (note: Note): boolean =>
+    note.viewOn !== null && note.viewOn === asking && decisions.length > 0;
   const promptAt = prompt
     ? shownNotes.find((note) => note.runId === prompt.runId)?.position
     : undefined;
@@ -276,6 +280,10 @@ export function Conversation({
                     )}
 
                     {turn.notes.map((note, place) => {
+                      if (isInTray(note)) {
+                        return null;
+                      }
+
                       const before =
                         place > 0 ? turn.notes.at(place - 1) : undefined;
                       const closesRun =

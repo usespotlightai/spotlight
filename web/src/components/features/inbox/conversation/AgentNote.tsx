@@ -1,17 +1,14 @@
-import { useRef } from 'react';
-
 import { AgentNoteTag } from '@/components/features/inbox/conversation/AgentNoteTag';
+import { AgentWords } from '@/components/features/inbox/conversation/AgentWords';
 import { CorrectAnswer } from '@/components/features/inbox/conversation/CorrectAnswer';
 import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles';
-import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
-import { useInAppLinks } from '@/hooks/useInAppLinks';
-import { t } from '@/lib/i18n';
-import { ARRIVING, type Note } from '@/lib/inbox';
+import type { AgentNote as AgentNoteWords } from '@/lib/agent-note';
+import { ARRIVING } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
 type AgentNoteProps = {
-  note: Note & { readonly agent: NonNullable<Note['agent']> };
+  note: AgentNoteWords;
   teamId: string | undefined;
   /** The task of a note that people can correct: the last answer of an agent. */
   correctableOn?: string;
@@ -26,9 +23,6 @@ export function AgentNote({
   arrived = false,
   className,
 }: AgentNoteProps) {
-  const written = useRef<HTMLDivElement>(null);
-  useInAppLinks(written);
-
   return (
     <li
       data-note={note.position}
@@ -40,16 +34,7 @@ export function AgentNote({
         teamId={teamId}
       />
 
-      <div ref={written}>
-        <MarkdownEditor
-          readOnly
-          keepLineBreaks
-          initialValue={note.body}
-          placeholder={''}
-          ariaLabel={t('inbox.agentNote.bodyLabel', { name: note.agent.name })}
-          className="border-none bg-transparent p-0"
-        />
-      </div>
+      <AgentWords note={note} />
 
       <AttachmentTiles attachments={note.attachments} />
 

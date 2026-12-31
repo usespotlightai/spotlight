@@ -15,8 +15,17 @@ export type ChatRefusal =
   | { readonly kind: 'woken-from-outside'; readonly tool: Tool }
   | { readonly kind: 'only-looks-back'; readonly tool: Tool }
   // Text from outside can have led to the task that its thread is for.
-  | { readonly kind: 'only-answers'; readonly tool: Tool }
-  | { readonly kind: 'answers-one-task'; readonly task: TaskId }
+  | {
+      readonly kind: 'only-answers';
+      readonly tool: Tool;
+      // People decide on what the task asks, and the run only says what it thinks of it.
+      readonly onlyGivesAView: boolean;
+    }
+  | {
+      readonly kind: 'answers-one-task';
+      readonly task: TaskId;
+      readonly onlyGivesAView: boolean;
+    }
   // The thread is for a question that the task no longer asks. It asks a newer one.
   | { readonly kind: 'asks-something-newer'; readonly task: TaskId }
   // Another person approved another call of the tool, which goes first.

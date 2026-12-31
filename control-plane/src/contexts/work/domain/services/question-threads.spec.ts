@@ -10,6 +10,7 @@ const limitsOf = (
   followerOnlyAnswers: boolean,
   hasReadTextFromOutside: boolean,
   agent = JUNO,
+  givesAView = false,
 ) =>
   QuestionThreads.limitsFor({
     agent,
@@ -19,6 +20,7 @@ const limitsOf = (
     },
     main: { hasReadTextFromOutside },
     trust: 'internal',
+    givesAView,
   });
 
 describe('QuestionThreads', () => {
@@ -38,6 +40,22 @@ describe('QuestionThreads', () => {
     },
   );
 
+  it.each([
+    [false, false, 'internal', false],
+    [false, true, 'external', true],
+    [true, false, 'external', true],
+    [true, true, 'external', true],
+  ] as const)(
+    'lets a view reach people, whatever the task and the main chat heard from outside: %s, %s',
+    (taskFromOutside, mainIsLimited, trust, onlyAnswers) => {
+      expect(limitsOf(taskFromOutside, mainIsLimited, JUNO, true)).toEqual({
+        trust,
+        onlyAnswers,
+        taskFromOutside,
+      });
+    },
+  );
+
   it('opens none for an agent that does not look after the task', () => {
     expect(limitsOf(false, false, MILO)).toBeNull();
     expect(
@@ -46,6 +64,7 @@ describe('QuestionThreads', () => {
         task: null,
         main: null,
         trust: 'internal',
+        givesAView: false,
       }),
     ).toBeNull();
   });

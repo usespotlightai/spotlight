@@ -47,6 +47,7 @@ import {
 import { AgentQuestion } from '@work/domain/value-objects/agent-question';
 import { Approval } from '@work/domain/value-objects/approval.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { answersAQuestion } from '@work/domain/value-objects/chat-wake-up.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { approvalOf } from '@work/infrastructure/persistence/drizzle/readers/approval-view';
 import {
@@ -583,7 +584,9 @@ export class DrizzleChatReader implements ChatReaderPort {
               late,
             })),
             quiet: message.wakeUp.quiet,
-            tookTooLong: message.wakeUp.tookTooLong ?? false,
+            tookTooLong:
+              (message.wakeUp.tookTooLong ?? false) &&
+              answersAQuestion(message.wakeUp.causes),
           },
           renewal: message.renewal && {
             reason: message.renewal.reason,

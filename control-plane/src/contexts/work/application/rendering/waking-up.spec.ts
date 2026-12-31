@@ -93,6 +93,25 @@ describe('WakingUp', () => {
     expect(told).not.toMatch(/you cannot answer/i);
   });
 
+  it.each([true, false])(
+    'asks only for a view on what people decide on, also when text from outside led to it: %s',
+    (onlyAnswers) => {
+      const told = WakingUp.told(
+        ChatWakeUp.of({
+          reference: 'wake_1',
+          trust: onlyAnswers ? 'external' : 'internal',
+          causes: [{ ...PLAN, kind: 'view-asked', instruction: 'Say it.' }],
+          onlyAnswers,
+        }),
+      );
+
+      expect(told).not.toContain('people get a question');
+      expect(told.includes('say what you think of this one request')).toBe(
+        onlyAnswers,
+      );
+    },
+  );
+
   it('only answers a task that asks because of text from outside', () => {
     const wakingFor =
       (trust: WakeUpTrust, ...kinds: WakeUpCause['kind'][]) =>

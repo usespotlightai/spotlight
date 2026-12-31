@@ -104,6 +104,8 @@ export interface InboxNote {
     readonly chatId: string;
     readonly agentId: string;
   } | null;
+  // The position of the request that an agent says here what it thinks of.
+  readonly viewOn: number | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly readAt: Date | null;

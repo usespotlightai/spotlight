@@ -11,6 +11,7 @@ type WakeUpCauseKind =
   | 'task-tagged'
   | 'goal-decided'
   | 'task-asked'
+  | 'view-asked'
   | 'task-ended'
   | 'team-task-ended'
   | 'routine'
@@ -33,6 +34,11 @@ export interface WakeUpCause {
     readonly tasks?: readonly string[];
   } | null;
 }
+
+/** Whether people waited for its answer. Nobody waits for a view. */
+export const answersAQuestion = (
+  causes: readonly Pick<WakeUpCause, 'kind'>[],
+): boolean => causes.some(({ kind }) => kind === 'task-asked');
 
 // Why an agent woke up by itself, as its chat keeps it.
 export class ChatWakeUp {
@@ -73,14 +79,14 @@ export class ChatWakeUp {
       input.quiet ?? null,
       input.tookTooLong ?? false,
       input.onlyAnswers ?? false,
-      (input.taskFromOutside || input.onlyAnswers) ?? false,
+      input.taskFromOutside ?? input.onlyAnswers ?? false,
     );
 
     if (
       (wakeUp.onlyAnswers || wakeUp.taskFromOutside) &&
       !(
         wakeUp.fromOutside &&
-        wakeUp.answersAQuestion &&
+        (wakeUp.answersAQuestion || wakeUp.givesAView) &&
         wakeUp.causes.length === 1
       )
     ) {
@@ -113,6 +119,7 @@ export class ChatWakeUp {
       ({ kind }) =>
         kind === 'task-tagged' ||
         kind === 'task-asked' ||
+        kind === 'view-asked' ||
         kind === 'task-ended' ||
         kind === 'team-task-ended',
     );
@@ -130,7 +137,12 @@ export class ChatWakeUp {
 
   // A task asked it something, and is on hold until it is answered.
   get answersAQuestion(): boolean {
-    return this.causes.some(({ kind }) => kind === 'task-asked');
+    return answersAQuestion(this.causes);
+  }
+
+  // People decide on something of a task, and it says what it thinks of that. Nobody waits for it.
+  get givesAView(): boolean {
+    return this.causes.some(({ kind }) => kind === 'view-asked');
   }
 
   /** It looks what completed tasks left behind, and has nothing else to do. */

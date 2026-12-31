@@ -150,6 +150,8 @@ export interface NoteDto {
   readonly tagged: readonly NoteAgentDto[];
   // Where an agent looked at the question that it asks, the latest time.
   readonly agentThread: NoteAgentThreadDto | null;
+  // The position of the request that an agent says here what it thinks of.
+  readonly viewOn: number | null;
   readonly source: string | null;
   readonly deferredTo: string | null;
   readonly approval: InboxApprovalDto | null;

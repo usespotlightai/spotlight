@@ -114,6 +114,8 @@ export class TaskNote {
     readonly askedFirst: FirstTurn | null,
     // Whether anybody can have written it.
     readonly isFromOutside: boolean,
+    // The request that people decide on and that the agent says here what it thinks of. Null for all other notes.
+    readonly viewOn: NotePosition | null,
   ) {}
 
   static of(input: {
@@ -145,6 +147,7 @@ export class TaskNote {
     askedFirst?: FirstTurn | null;
     // Where nobody noted it, what an integration or a hook says counts as from outside.
     fromOutside?: boolean | null;
+    viewOn?: NotePosition | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -265,6 +268,19 @@ export class TaskNote {
       );
     }
 
+    if (
+      input.viewOn &&
+      (form !== 'agent-talk' ||
+        input.voice.agent === null ||
+        !input.viewOn.isAtOrBefore(input.position) ||
+        input.viewOn.equals(input.position))
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'is a view on a request, but not what an agent says after it',
+      );
+    }
+
     const notice = input.notice ?? null;
 
     if (notice !== null && !input.body.value.endsWith(`\n\n${notice}`)) {
@@ -309,6 +325,7 @@ export class TaskNote {
       input.raisedFor ?? null,
       input.askedFirst ?? null,
       canBeWrittenByAnybody(input),
+      input.viewOn ?? null,
     );
   }
 
@@ -457,6 +474,7 @@ export class TaskNote {
           this.raisedFor,
           this.askedFirst,
           this.isFromOutside,
+          this.viewOn,
         )
       : this;
   }
@@ -534,6 +552,7 @@ export class TaskNote {
       this.raisedFor,
       part.askedFirst ?? this.askedFirst,
       this.isFromOutside,
+      this.viewOn,
     );
   }
 }

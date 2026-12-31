@@ -193,6 +193,7 @@ const NOTE_COLUMNS = {
   move: taskNote.move,
   movedTo: movedTo.name,
   suggestsClosing: taskNote.suggestsClosing,
+  viewOn: taskNote.viewOn,
 };
 
 type NoteRow = Pick<
@@ -221,6 +222,7 @@ type NoteRow = Pick<
   | 'resumption'
   | 'move'
   | 'suggestsClosing'
+  | 'viewOn'
 > & {
   readonly stationColor: string | null;
   readonly stationPosition: number | null;
@@ -393,6 +395,7 @@ const inboxNotesOf = async (
       agent: agentOf(row),
       tagged: row.tagged,
       agentThread: threads.get(questionOf(row)) ?? null,
+      viewOn: row.viewOn,
       source: row.source,
       deferredTo:
         waiting.get(row.taskId) === row.position ? row.deferredTo : null,

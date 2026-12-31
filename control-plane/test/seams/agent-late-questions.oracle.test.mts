@@ -3,6 +3,7 @@
 //   it gets a run, a runner takes it, 10 minutes pass    // → stopped: people have the question
 //   the same, but it pushed or started a task meanwhile    // → it goes on
 //   the same, but the question was answered meanwhile    // → it goes on
+//   it is only to say what it thinks of a request, 10 minutes pass    // → stopped: people decide without that
 //   a routine shares the wake-up    // → it goes on
 //   it gets a run, no runner takes it for 15 minutes    // → cancelled, and costs nothing
 //   it is stopped, its price comes    // → what it cost. When no price ever comes: $0.50, an estimate
@@ -17,6 +18,7 @@ import { noting, saying, seen, sequences } from './histories';
 const WOKEN_BY = [
   'a question',
   'two questions',
+  'a request to look at',
   'a question and a routine',
   'a tag',
 ] as const;
@@ -110,7 +112,10 @@ const mustBecome = ({
   steps,
   meanwhile,
 }: History): readonly After[] => {
-  const isOnlyAsked = wokenBy === 'a question' || wokenBy === 'two questions';
+  const isOnlyAsked =
+    wokenBy === 'a question' ||
+    wokenBy === 'two questions' ||
+    wokenBy === 'a request to look at';
   let now = 0;
   let run: 'none' | 'queued' | 'works' | 'ended' = 'none';
   let runSince = 0;
@@ -278,6 +283,7 @@ const CAUSES = {
     ['task-asked', 'task-asked:task_1:3'],
     ['task-asked', 'task-asked:task_2:1'],
   ],
+  'a request to look at': [['view-asked', 'view-asked:task_1:3']],
   'a question and a routine': [
     ['task-asked', 'task-asked:task_1:3'],
     ['routine', 'routine:routine_1:1'],
@@ -444,7 +450,7 @@ oracleProperty({
   id: 'agent-late-questions',
   law: {
     statement:
-      'A run that only questions of tasks woke is stopped 10 minutes after a runner first took it, when a question is still open and it left nothing behind, so that people answer. A run that waits for a runner for 15 minutes after its wake-up was let go, or got its newest run, is cancelled. One that did something, whose question was answered, that shares its wake-up with anything else, that a person already stops, or that ends or begins at the very moment, is left alone. It is told once that the wake-up took too long, and as nothing else. The agent still pays the price of a stopped run when it comes, $0.50 when none comes for three hours, and nothing for one that never began.',
+      'A run that only questions of tasks woke is stopped 10 minutes after a runner first took it, when a question is still open and it left nothing behind, so that people answer. So is one that is only to say what it thinks of a request that people decide on. A run that waits for a runner for 15 minutes after its wake-up was let go, or got its newest run, is cancelled. One that did something, whose question was answered, that shares its wake-up with anything else, that a person already stops, or that ends or begins at the very moment, is left alone. It is told once that the wake-up took too long, and as nothing else. The agent still pays the price of a stopped run when it comes, $0.50 when none comes for three hours, and nothing for one that never began.',
     authority:
       "The plan of the owner for reliable agents, part 5: 'Ten minutes after it first started, a run that was woken only by questions of tasks is stopped if a question is still open and it left nothing behind. One that did something goes on. One that still waits for a runner 15 minutes after it was let go is cancelled.' RunCharges: 'Charges an agent for what it does by itself: first a reservation, then the price of the run.'",
     limits:
@@ -453,7 +459,7 @@ oracleProperty({
   owns: [
     'src/contexts/agents/application/services/late-questions.service.ts#LateQuestions.giveUp',
     'src/contexts/agents/domain/services/question-time.ts#QuestionTime',
-    'src/contexts/agents/domain/aggregates/wake-up.aggregate.ts#WakeUp.onlyAnswersQuestions',
+    'src/contexts/agents/domain/aggregates/wake-up.aggregate.ts#WakeUp.isLimitedInTime',
   ],
   histories: HISTORIES,
   label: ({ wokenBy, steps, meanwhile }) =>

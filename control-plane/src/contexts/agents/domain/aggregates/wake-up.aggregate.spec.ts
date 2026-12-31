@@ -227,6 +227,20 @@ describe('WakeUp', () => {
     }
   });
 
+  it('is dropped when a task no longer needs what the agent thinks, and holds up no question', () => {
+    const asked = WakeUp.request({
+      id: WakeUpId.of('wake_2'),
+      agent: JUNO,
+      place: WakeUpPlace.question('task_1:0'),
+      cause: causeOf('view', 'view-asked'),
+      at: NOON,
+    });
+
+    expect(asked.hasQuestion).toBe(false);
+    expect(asked.isOwnWork).toBe(true);
+    expect(asked.questionClosed('view', NOON).isDeleted).toBe(true);
+  });
+
   it('asks to be looked at again when its last question is closed, as other work has a lane of its own', () => {
     const joined = waiting()
       .join(causeOf('one', 'task-asked'), NOON)

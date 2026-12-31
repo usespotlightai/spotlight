@@ -53,7 +53,9 @@ import {
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import {
   type Happened,
   REVIEW_MARK,
@@ -77,6 +79,8 @@ import { REACTED } from '@work/application/services/happenings-reaction';
 import { LineAgents } from '@work/application/services/line-agents.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
@@ -84,6 +88,8 @@ import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleAgentCausedTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-caused-tasks.reader';
 import { DrizzleFollowedTasksReader } from '@work/infrastructure/persistence/drizzle/readers/followed-tasks.reader';
@@ -92,6 +98,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp } from './support/app';
+import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
 import * as schema from './support/schema';
 import { projectStations } from './support/stations';
@@ -491,6 +498,54 @@ describe('the default agent of a line (e2e)', () => {
     expect(
       await origins.openTasksOf(team.workspaceId, [correlationKeys]),
     ).toEqual([]);
+  });
+
+  it('wakes up to say what it thinks of an approval, which people have at once', async () => {
+    const { team, line } = await teamWithLine('juno');
+    const agent = await juno(team);
+    const opened = await openedFromOutside(team, randomUUID());
+    const map = present(await app.get<LineMapsPort>(LINE_MAPS).find(line.id));
+    const run = opened.currentRunId ?? RunId.of(randomUUID());
+    const working = opened.running ? opened : opened.assignRun(run, map);
+
+    await tasks.save(
+      working.clearFor(
+        ApprovalSubject.toolCall(
+          ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({ body: 'x' })),
+        ),
+        ApprovalNeeded.of('linear.comment', 'It posts publicly.', null),
+        {
+          line: map,
+          body: TaskNoteBody.of('Approve linear.comment?'),
+          at: new Date(),
+          voice: Voice.station(run),
+        },
+        run,
+        null,
+      ).task,
+    );
+
+    const asked = present(await tasks.find(opened.id));
+    const cause = await eventually(async () => {
+      const [found] = await db()
+        .select({
+          kind: schema.wakeUpCause.kind,
+          instruction: schema.wakeUpCause.instruction,
+        })
+        .from(schema.wakeUp)
+        .innerJoin(
+          schema.wakeUpCause,
+          eq(schema.wakeUpCause.wakeUpId, schema.wakeUp.id),
+        )
+        .where(eq(schema.wakeUp.agentId, agent.id.value));
+
+      return found;
+    });
+
+    expect(asked.firstResponder).toBeNull();
+    expect(cause.kind).toBe('view-asked');
+    expect(cause.instruction).toContain('Approve linear.comment?');
+    expect(cause.instruction).toContain('only they can decide on it');
   });
 
   it('gets the open tasks of a deleted agent, and leaves its finished ones', async () => {

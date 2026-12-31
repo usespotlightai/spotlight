@@ -156,6 +156,7 @@ export const ConversationAudience = {
     return (ask?.approval ?? null) === null;
   },
 
+  // Words can answer it. An approval or a connection only a person can give.
   asksAQuestion(ask: OpenAsk | null): boolean {
     return ask !== null && !ask.approval && !ask.connectionAsk;
   },

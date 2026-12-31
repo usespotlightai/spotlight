@@ -45,6 +45,7 @@ export const NoteHttpMapper = {
           note.agentThread.chatId,
           note.agentThread.agentId,
         ),
+      note.viewOn,
       note.source,
       note.deferredTo,
       note.approval ? new InboxApprovalResponseDto(note.approval) : null,

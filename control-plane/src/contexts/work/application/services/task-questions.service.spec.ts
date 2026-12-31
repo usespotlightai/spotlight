@@ -90,6 +90,7 @@ const RUN = RunId.of('run_1');
 const HERE = partial<Chat>({
   answerRefusal: () => null,
   questionOf: () => null,
+  viewedIn: () => null,
 });
 
 const questionsOf = (

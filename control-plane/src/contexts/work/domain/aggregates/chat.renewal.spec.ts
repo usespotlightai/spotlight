@@ -997,6 +997,35 @@ describe('the thread of a question, after its run', () => {
   const at = (chat: Chat, by: ChatWakeUp) =>
     chat.woken(by, SOON).assignRun(run(2), SOON, setup);
 
+  it('speaks of the request only in the run that woke up for its view', () => {
+    const task = TaskId.of('task_1');
+    const viewing = at(
+      thread(),
+      ChatWakeUp.of({
+        reference: 'wake_1',
+        trust: 'external',
+        causes: wakeUp('wake_1', 'external', 'view-asked').causes,
+        onlyAnswers: true,
+        taskFromOutside: false,
+      }),
+    );
+    const answering = said(answered(viewing, run(2)), 'Tell them.').assignRun(
+      run(3),
+      SOON,
+    );
+
+    expect(viewing.viewedIn(task)).toEqual(NotePosition.of(0));
+    expect(viewing.viewedIn(TaskId.of('task_2'))).toBeNull();
+    expect(viewing.currentWakeUp?.taskFromOutside).toBe(false);
+    expect(viewing.answerRefusal(task, 'take-over', null)).toEqual({
+      kind: 'answers-one-task',
+      task,
+      onlyGivesAView: true,
+    });
+    expect(answering.viewedIn(task)).toBeNull();
+    expect(at(thread(), about('internal')).viewedIn(task)).toBeNull();
+  });
+
   it('was kept from answering only by the limit of the main chat', () => {
     const limited = at(thread(), about('external'));
 

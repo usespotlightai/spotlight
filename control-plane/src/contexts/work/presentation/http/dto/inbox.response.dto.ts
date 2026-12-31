@@ -607,6 +607,14 @@ export class NoteResponseDto {
   })
   readonly agentThread: NoteAgentThreadResponseDto | null;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The position of the approval or connection request that the named agent gives its view on. Null for all other notes',
+  })
+  readonly viewOn: number | null;
+
   constructor(
     position: number,
     kind: string,
@@ -624,6 +632,7 @@ export class NoteResponseDto {
     agent: NoteAgentResponseDto | null,
     tagged: readonly NoteAgentResponseDto[],
     agentThread: NoteAgentThreadResponseDto | null,
+    viewOn: number | null,
     source: string | null,
     deferredTo: string | null,
     approval: InboxApprovalResponseDto | null,
@@ -649,6 +658,7 @@ export class NoteResponseDto {
     this.agent = agent;
     this.tagged = tagged;
     this.agentThread = agentThread;
+    this.viewOn = viewOn;
     this.source = source;
     this.deferredTo = deferredTo;
     this.approval = approval;

@@ -1,7 +1,7 @@
 import type { QuestionRunsPort } from '@agents/application/ports/question-runs.port';
 import type { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { questionIn } from '@work/application/services/question-key';
+import { questionIn, viewIn } from '@work/application/services/question-key';
 import type { RunTraces } from '@work/application/services/run-traces.service';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 
@@ -18,7 +18,8 @@ export class QuestionRuns implements QuestionRunsPort {
     questions: readonly string[],
   ): Promise<boolean> {
     return (
-      (await this.oneIsOpen(agent, questions)) &&
+      (questions.some((key) => viewIn(key) !== null) ||
+        (await this.oneIsOpen(agent, questions))) &&
       !(await this.traces.leftAnything(runId))
     );
   }

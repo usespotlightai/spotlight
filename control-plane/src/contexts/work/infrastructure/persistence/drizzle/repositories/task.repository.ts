@@ -257,6 +257,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
         ? FirstTurn.of(AgentId.of(row.askedFirst), row.askedFirstUntil)
         : null,
     fromOutside: row.fromOutside,
+    viewOn: row.viewOn === null ? null : NotePosition.of(row.viewOn),
   });
 
 const speakingAgentOf = (
@@ -1424,6 +1425,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           askedFirst: note.askedFirst?.agent.value ?? null,
           askedFirstUntil: note.askedFirst?.until ?? null,
           fromOutside: note.isFromOutside,
+          viewOn: note.viewOn?.value ?? null,
           move: note.move ? toNoteMoveRow(note.move) : null,
         })),
       )

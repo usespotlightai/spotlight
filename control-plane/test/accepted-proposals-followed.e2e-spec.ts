@@ -273,6 +273,7 @@ const questions = (
 const HERE = partial<Chat>({
   answerRefusal: () => null,
   questionOf: () => null,
+  viewedIn: () => null,
 });
 
 const proposedIn = (chat: Chat) => {

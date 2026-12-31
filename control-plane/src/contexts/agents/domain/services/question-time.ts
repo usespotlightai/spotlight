@@ -10,7 +10,7 @@ const BEGINS_WITHIN_MINUTES = 15;
 
 const BEGINS_WITHIN_MS = BEGINS_WITHIN_MINUTES * MINUTE_MS;
 
-/** How long the run of a question may take before people answer instead of the agent. */
+/** How long the run of a question, or of a view, may take before people go on without the agent. */
 export const QuestionTime = {
   WORKS_AT_MOST_MINUTES,
   BEGINS_WITHIN_MINUTES,

@@ -307,6 +307,8 @@ export const taskNote = pgTable(
     askedFirstUntil: timestamptz('asked_first_until'),
     // Whether anybody can have written it. Null for a note that is older than this column, or that a server wrote that does not know it.
     fromOutside: boolean('from_outside'),
+    // The note with the request that an agent says here what it thinks of.
+    viewOn: integer('view_on'),
     answeredAt: timestamptz('answered_at'),
     readAt: timestamptz('read_at'),
     readBy: text('read_by'),

@@ -87,8 +87,8 @@ export interface WakeUpRow {
   readonly tookTooLong?: boolean;
   // Absent for each other wake-up. A server that doesn't know it still limits the run, by its trust.
   readonly onlyAnswers?: true;
-  // Absent for each other wake-up, and on rows from before it was kept.
-  readonly taskFromOutside?: true;
+  // Absent for each other wake-up, and on rows from before it was kept. False where only the main chat read such text.
+  readonly taskFromOutside?: boolean;
 }
 
 export interface RenewalRow {

@@ -221,6 +221,7 @@ import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import type { TaskToldAgent } from '@work/domain/events/task-told-agent.event';
+import type { TaskViewWanted } from '@work/domain/events/task-view-wanted.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
 import {
@@ -474,6 +475,12 @@ export const workSubscribers = (reactions: {
     'work.wake-agent-for-question',
     ['task.asked-agent'],
     (event) => reactions.taskQuestions.onAsked(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskViewWanted>(
+    'work.wake-agent-for-view',
+    ['task.view-wanted'],
+    (event) => reactions.taskQuestions.onViewWanted(event),
     { callsOut: true },
   ),
   subscribing<TaskQuestionOverForAgent>(

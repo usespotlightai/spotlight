@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -1418,6 +1419,29 @@ describe('Task on which a person tags an agent', () => {
       lastOf(changed.tagUnanswered(MILO, NotePosition.of(1), START).notes)
         ?.voice.agent,
     ).toEqual(MILO);
+  });
+
+  it('still owes an answer to a tag when the agent only said what it thinks of a request', () => {
+    const run = RunId.of('run_1');
+    const requested = askingApproval(
+      taskOf(null).followedForLine(JUNO).assignRun(run, LINE),
+      run,
+      null,
+      START,
+    );
+    const request = present(requested.pendingAsk).position;
+    const viewed = tagging(requested, JUNO).viewedByAgent(
+      said('Approve it.', Voice.agent(JUNO)),
+      request,
+    );
+
+    expect(lastOf(viewed.notes)?.viewOn).toEqual(request);
+    expect(viewed.pullEvents().map(({ kind }) => kind)).not.toContain(
+      'task.agent-spoke',
+    );
+    expect(
+      viewed.tagUnanswered(JUNO, NotePosition.of(1), START).notes,
+    ).toHaveLength(viewed.notes.length + 1);
   });
 
   it('sends a correction of an agent’s answer to the line, without a hold', () => {
