@@ -1,6 +1,10 @@
 import type { WakeUpsPort } from '@agents/application/ports/wake-ups.port';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import {
+  AGENT_DELETED,
+  type AgentDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/agent-deleted.integration-event';
+import {
   AGENT_REST_ENDED,
   type AgentRestEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/agent-rest-ended.integration-event';
@@ -72,6 +76,25 @@ describe('workSubscribers', () => {
 
     expect(reconciling?.kinds).toEqual([CONFIGURATION_CHANGED_AS_CODE]);
     expect(forWorkspace).toHaveBeenCalledWith(WorkspaceId.of('ws_1'));
+  });
+
+  it('passes on the tasks of an agent that is deleted, each on its own', async () => {
+    const passOn = vi.fn(async () => undefined);
+    const passing = workSubscribers(
+      partial<Reactions>({
+        leftTasks: partial<Reactions['leftTasks']>({ passOn }),
+      }),
+    ).find((each) => each.name === 'work.pass-on-tasks-of-deleted-agent');
+    const deleted = partial<AgentDeletedIntegrationEvent>({
+      kind: AGENT_DELETED,
+      agentId: 'agent_milo',
+    });
+
+    await passing?.handle(deleted, anOutboxRecord());
+
+    expect(passing?.kinds).toEqual([AGENT_DELETED]);
+    expect(passing?.callsOut).toBe(true);
+    expect(passOn).toHaveBeenCalledWith(AgentId.of('agent_milo'));
   });
 
   it('hears of a task that finished and one that reopened with the same handler', async () => {

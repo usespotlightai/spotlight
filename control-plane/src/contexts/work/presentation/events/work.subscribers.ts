@@ -149,6 +149,7 @@ import type { NotifyOutsideToolsOfNotices } from '@work/application/events/handl
 import type { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
 import type { OrderChatRun } from '@work/application/events/handlers/order-chat-run.handler';
 import type { OrderTaskRun } from '@work/application/events/handlers/order-task-run.handler';
+import type { PassOnTasksOfDeletedAgent } from '@work/application/events/handlers/pass-on-tasks-of-deleted-agent.handler';
 import type { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import type { ReleaseTakenMarks } from '@work/application/events/handlers/release-taken-marks.handler';
 import type { RetargetStackedTasks } from '@work/application/events/handlers/retarget-stacked-tasks.handler';
@@ -334,6 +335,7 @@ export const workSubscribers = (reactions: {
   lookBack: LookBackAtTasks;
   agentWords: KeepAgentWords;
   deletingChats: DeleteTeamChats;
+  leftTasks: PassOnTasksOfDeletedAgent;
   artifacts: LetGoArtifacts;
   goals: FollowGoals;
   artifactFiles: DiscardArtifactFiles;
@@ -607,6 +609,13 @@ export const workSubscribers = (reactions: {
     'work.settle-ceiling-notice',
     [AGENT_ACTIVE_AGAIN, AGENT_DELETED],
     (event) => reactions.agentInbox.belowCeiling(event),
+  ),
+  subscribing<AgentDeletedIntegrationEvent>(
+    'work.pass-on-tasks-of-deleted-agent',
+    [AGENT_DELETED],
+    (event) => reactions.leftTasks.passOn(AgentId.of(event.agentId)),
+    // Each task is saved on its own, so that runs do not wait for the last one.
+    { callsOut: true },
   ),
   subscribing<AgentRestBeganIntegrationEvent>(
     'work.tell-team-of-rest-near-ceiling',

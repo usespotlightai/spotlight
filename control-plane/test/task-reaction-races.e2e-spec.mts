@@ -22,7 +22,7 @@ import type { TaskPlacementsPort } from '@work/application/ports/task-placements
 import type { ChannelChats } from '@work/application/services/channel-chats.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { NO_LINE_AGENTS } from '@work/application/services/line-agents.fake-spec';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { RunRouting } from '@work/application/services/run-routing.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -209,7 +209,7 @@ const reactions = (): ReactToHappenings =>
     new DrizzlePullRequestReviewLocks(context),
     { comment: async () => {} },
     { tagged: async () => null },
-    new LineAgents({ ofTeam: async () => [] }),
+    NO_LINE_AGENTS,
   );
 
 const stationAt = (key: string): Station => {

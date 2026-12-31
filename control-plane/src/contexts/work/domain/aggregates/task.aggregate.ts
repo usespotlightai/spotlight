@@ -4329,6 +4329,17 @@ export class Task extends EventRecorder {
     return this.isFollowedForLine ? null : this.follower;
   }
 
+  // The agent that follows it is deleted. People get what it asks now, so that they don’t wait for two agents, one after
+  // the other. The default agent of its line, if there is one, gets what it asks from now on.
+  leftByDeletedAgent(next: SpeakingAgent | null, at: Date): Task {
+    return this.leftToPeople(null, at, 'agent-gone').with({
+      follower: next,
+      followerOnlyAnswers:
+        next !== null && (this.canBeLedFromOutside || this.followerOnlyAnswers),
+      isFollowedForLine: next !== null,
+    });
+  }
+
   // A person asks an agent to take care of the questions of a task, also of the one it asks now.
   handedTo(agent: SpeakingAgent, at: Date): Task {
     const handed = this.followedBy(agent);
@@ -5331,7 +5342,7 @@ export class Task extends EventRecorder {
     base?: Branch | null;
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
-    follower?: SpeakingAgent;
+    follower?: SpeakingAgent | null;
     followerOnlyAnswers?: boolean;
     firstResponder?: FirstResponder | null;
     isFollowedForLine?: boolean;
@@ -5382,7 +5393,7 @@ export class Task extends EventRecorder {
       part.blockedBy ?? this.blockedBy,
       part.completedBlockers ?? this.completedBlockers,
       this.agentCommands,
-      part.follower ?? this.follower,
+      part.follower !== undefined ? part.follower : this.follower,
       part.firstResponder !== undefined
         ? part.firstResponder
         : this.firstResponder,

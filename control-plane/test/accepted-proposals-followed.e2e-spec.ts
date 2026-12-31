@@ -27,7 +27,7 @@ import { AgentWakeUps } from '@work/application/services/agent-wake-ups.service'
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { lineAgentsOf } from '@work/application/services/line-agents.fake-spec';
 import { MainChatStandIns } from '@work/application/services/main-chat-stand-ins.service';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
@@ -193,7 +193,7 @@ const acceptances = () =>
       {
         noteTask: async () => undefined,
       },
-      new LineAgents(juno()),
+      lineAgentsOf(juno()),
     ),
     new AttachmentCopies(noFiles),
     { generate: () => randomUUID() },

@@ -5,12 +5,13 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { TaskMark } from '@work/application/contracts/happenings.contract';
 import type { AgentCausedTasksPort } from '@work/application/ports/agent-caused-tasks.port';
+import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import {
   task,
   taskMark,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, eq, inArray, isNotNull, not, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, not, or, sql } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
@@ -59,6 +60,11 @@ export class DrizzleAgentCausedTasks implements AgentCausedTasksPort {
           or(
             and(isNotNull(task.followerAgentId), not(task.followerForLine)),
             isNotNull(chat.agentId),
+            // These still hold once the agent is deleted: its chats go with it, and its tasks go to another agent or to people.
+            and(isNotNull(task.proposedInChatId), isNull(chat.id)),
+            ...TaskOrigin.ofAgents.map(
+              (each) => sql`starts_with(${task.openedFrom}, ${each})`,
+            ),
           ),
           or(named, marked),
         ),

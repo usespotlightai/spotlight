@@ -1,9 +1,11 @@
 import type { TeamAgent } from '@agents/application/ports/agents.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { lineAgentsOf } from '@work/application/services/line-agents.fake-spec';
 import {
   LINE,
+  PEOPLE,
   START,
   TEAM_ID,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
@@ -13,6 +15,7 @@ import { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const MILO = SpeakingAgent.of({ id: 'agent_milo', name: 'Milo' });
@@ -20,8 +23,13 @@ const MILO = SpeakingAgent.of({ id: 'agent_milo', name: 'Milo' });
 const looksAfter = async (
   defaultAgent: string | null,
   startedBy: SpeakingAgent | null = null,
+  assigning: { readonly line?: string; readonly to?: UserId } = {},
 ) => {
-  const line = LineMap.of({ ...LINE, defaultAgent });
+  const line = LineMap.of({
+    ...LINE,
+    defaultAgent,
+    defaultAssignee: assigning.line ?? null,
+  });
   const ofTeam = vi.fn(async () => [
     partial<TeamAgent>({
       id: AgentId.of('agent_juno'),
@@ -30,7 +38,7 @@ const looksAfter = async (
       name: 'Juno',
     }),
   ]);
-  const task = Task.add({
+  const opened = Task.add({
     line,
     at: line.backlog.id,
     title: TaskTitle.of('Fix the login'),
@@ -39,11 +47,18 @@ const looksAfter = async (
     now: START,
     newId: () => 'task_1',
   });
+  const task = assigning.to
+    ? opened.assign(assigning.to, TeamMembers.of([assigning.to]))
+    : opened;
 
   return {
     task,
     ofTeam,
-    looked: await new LineAgents({ ofTeam }).lookAfter(task, line),
+    looked: await lineAgentsOf(
+      { ofTeam },
+      { 'maya@acme.com': PEOPLE.maya, 'ada@acme.com': UserId.of('user_ada') },
+      [PEOPLE.maya],
+    ).lookAfter(task, line),
   };
 };
 
@@ -74,5 +89,34 @@ describe('LineAgents', () => {
 
     expect(looked).toBe(task);
     expect(looked.ownAgent).toEqual(MILO);
+  });
+
+  it('gives a task that nobody has to the default assignee of a line with an agent', async () => {
+    const maya = { line: 'maya@acme.com' };
+
+    expect((await looksAfter('juno', null, maya)).looked.assignee).toEqual(
+      PEOPLE.maya,
+    );
+    expect((await looksAfter('juno', MILO, maya)).looked.assignee).toEqual(
+      PEOPLE.maya,
+    );
+    expect((await looksAfter(null, null, maya)).looked.assignee).toBeNull();
+  });
+
+  it('keeps the person who has the task', async () => {
+    const { looked } = await looksAfter('juno', null, {
+      line: 'maya@acme.com',
+      to: PEOPLE.leon,
+    });
+
+    expect(looked.assignee).toEqual(PEOPLE.leon);
+  });
+
+  it('gives the task to nobody when the default assignee is not on the team', async () => {
+    const { looked } = await looksAfter('juno', null, {
+      line: 'ada@acme.com',
+    });
+
+    expect(looked.assignee).toBeNull();
   });
 });

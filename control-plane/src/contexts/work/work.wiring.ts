@@ -378,6 +378,7 @@ import { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/n
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
 import { OrderChatRun } from '@work/application/events/handlers/order-chat-run.handler';
 import { OrderTaskRun } from '@work/application/events/handlers/order-task-run.handler';
+import { PassOnTasksOfDeletedAgent } from '@work/application/events/handlers/pass-on-tasks-of-deleted-agent.handler';
 import { ProjectLineStations } from '@work/application/events/handlers/project-line-stations.handler';
 import { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import { ReleaseTakenMarks } from '@work/application/events/handlers/release-taken-marks.handler';
@@ -469,6 +470,10 @@ import {
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
 import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
+import {
+  FOLLOWED_TASKS_READER,
+  type FollowedTasksReaderPort,
+} from '@work/application/ports/followed-tasks-reader.port';
 import {
   GOAL_PROGRESS,
   type GoalProgressPort,
@@ -1033,6 +1038,7 @@ import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/read
 import { DrizzleChatsWithoutAgent } from '@work/infrastructure/persistence/drizzle/readers/chats-without-agent.reader';
 import { DrizzleDismissedProposalReader } from '@work/infrastructure/persistence/drizzle/readers/dismissed-proposal.reader';
 import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/readers/dispatched-runs.reader';
+import { DrizzleFollowedTasksReader } from '@work/infrastructure/persistence/drizzle/readers/followed-tasks.reader';
 import { DrizzleGoalProgress } from '@work/infrastructure/persistence/drizzle/readers/goal-progress.reader';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleOpenTaskReader } from '@work/infrastructure/persistence/drizzle/readers/open-task.reader';
@@ -2926,6 +2932,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TRACE_SCOPES, useExisting: TraceScopes },
 
+  { provide: FOLLOWED_TASKS_READER, useClass: DrizzleFollowedTasksReader },
+
   { provide: AGENT_TASKS_READER, useClass: DrizzleAgentTasksReader },
 
   {
@@ -3345,8 +3353,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LineAgents,
-    inject: [AGENTS],
-    useFactory: (agents: AgentsPort) => new LineAgents(agents),
+    inject: [AGENTS, MEMBER_DIRECTORY, WorkAccess],
+    useFactory: (
+      agents: AgentsPort,
+      members: MemberDirectoryPort,
+      access: WorkAccess,
+    ) => new LineAgents(agents, members, access),
   },
 
   {
@@ -3442,6 +3454,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_FACTS,
       ReleaseSuspendedHolds,
       MainChatStandIns,
+      LineAgents,
+      FOLLOWED_TASKS_READER,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3500,6 +3514,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       facts: RunFactsPort,
       suspendedHolds: ReleaseSuspendedHolds,
       standIns: MainChatStandIns,
+      lineAgents: LineAgents,
+      followedTasks: FollowedTasksReaderPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -3607,6 +3623,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             agentInbox,
           ),
           deletingChats: new DeleteTeamChats(chats),
+          leftTasks: new PassOnTasksOfDeletedAgent(
+            followedTasks,
+            tasks,
+            lines,
+            lineAgents,
+            transaction,
+            clock,
+          ),
           artifacts,
           goals,
           artifactFiles,
