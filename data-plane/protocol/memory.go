@@ -64,6 +64,7 @@ type ProposedMemory struct {
 	Repository  *string            `json:"repository"`
 	Paths       []string           `json:"paths"`
 	Forgets     *Forgetting        `json:"forgets"`
+	Replaces    string             `json:"replaces"`
 	Draft       MemoryDraft        `json:"draft"`
 	PullRequest *MemoryPullRequest `json:"pullRequest"`
 }

@@ -1,9 +1,6 @@
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
-import type {
-  RememberedRun,
-  WorkPort,
-} from '@memory/application/ports/work.port';
+import type { WorkPort } from '@memory/application/ports/work.port';
 import type { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { MemoryReviews } from '@memory/application/services/memory-reviews.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
@@ -49,13 +46,9 @@ const wish = (id: string, key: string): MemoryProposal =>
     recordedAt: NOTED,
   }).accepted(ADA, NOTED);
 
-const reviewed = (
-  proposals: readonly MemoryProposal[],
-  workedOn: TaskId | null = TASK,
-) => {
+const reviewed = (proposals: readonly MemoryProposal[]) => {
   const reviews = new MemoryReviews(
     partial<WorkPort>({
-      run: async (id) => partial<RememberedRun>({ id, taskId: workedOn }),
       reasoning: async () => [],
       notesOf: async () => [],
       harnessOf: async () => null,
@@ -108,7 +101,10 @@ const endingsOf = async (
 ): Promise<unknown> =>
   (await reviewed(proposals)).map((each) => [each.id, each.state, each.ending]);
 
-const fromNotes = (...notes: readonly number[]): MemoryProposal =>
+const fromNotes = (
+  notes: readonly number[],
+  fromAnswer: boolean,
+): MemoryProposal =>
   MemoryProposal.remembering({
     id: MemoryProposalId.of('from_notes'),
     body: MemoryBody.of('Uploads retry twice.'),
@@ -118,6 +114,7 @@ const fromNotes = (...notes: readonly number[]): MemoryProposal =>
       runId: RUN,
       steps: [],
       notes,
+      fromAnswer,
     }),
     recordedAt: NOTED,
   });
@@ -150,10 +147,10 @@ describe('MemoryReviews', () => {
   });
 
   it('names the answer, and what the team has on it, only when an agent proposed it in a chat', async () => {
-    expect(await reviewed([fromNotes(4)], null)).toMatchObject([
+    expect(await reviewed([fromNotes([4], true)])).toMatchObject([
       { restsOn: 'answer', alike: [{ key: 'uploads' }] },
     ]);
-    expect(await reviewed([fromNotes(2, 4)])).toMatchObject([
+    expect(await reviewed([fromNotes([2, 4], false)])).toMatchObject([
       { restsOn: 'run', alike: [] },
     ]);
   });

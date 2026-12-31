@@ -13,6 +13,7 @@ import {
   type MemoryDraftFailure,
   memoryDraftFailureOf,
 } from '@memory/domain/value-objects/memory-draft-failure.vo';
+import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
@@ -269,7 +270,7 @@ export class MemoryProposalSet
       note === undefined ||
       runId === undefined ||
       notes.length > 1 ||
-      lesson.some((each) => !each.provenance.onlyNotes)
+      lesson.some((each) => !each.provenance.fromAnswer)
     ) {
       throw InvalidMemoryError.ofSet('learns from one answer at a time');
     }
@@ -297,6 +298,15 @@ export class MemoryProposalSet
     return this.proposals.filter((each) =>
       each.provenance.notes.includes(note),
     );
+  }
+
+  /** The memory that the team forgets when it takes in this one, both learned from the same answer. */
+  replacedWith(proposal: MemoryProposal): MemoryKey | null {
+    return proposal.forgets || !proposal.provenance.fromAnswer
+      ? null
+      : (this.proposals.find(
+          (each) => each.forgets && each.provenance.equals(proposal.provenance),
+        )?.forgets?.key ?? null);
   }
 
   findProposal(proposal: MemoryProposal): MemoryProposal | null {

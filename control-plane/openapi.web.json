@@ -23374,6 +23374,11 @@
               "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
             }
           },
+          "replaces": {
+            "type": "string",
+            "nullable": true,
+            "description": "The key of the memory that this one takes the place of. The team is asked to forget it in the same review"
+          },
           "restsOn": {
             "type": "string",
             "enum": [
@@ -23407,6 +23412,7 @@
           "harness",
           "steps",
           "notes",
+          "replaces",
           "restsOn",
           "alike"
         ]

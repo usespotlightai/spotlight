@@ -572,7 +572,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     teamId: TeamId,
     proposal: RepositoryDraft['files'][number]['proposal'],
   ): Promise<string | null> {
-    return proposal.provenance.onlyNotes
+    return proposal.provenance.fromAnswer
       ? this.links.taskPage(set.workspaceId, teamId, set.taskId)
       : this.links.runPage(set.workspaceId, teamId, proposal.provenance.runId);
   }

@@ -38,6 +38,7 @@ const PROPOSED: ProposedMemory = {
   steps: [],
   notes: [],
   restsOn: 'run',
+  replaces: null,
   alike: [],
 };
 

@@ -21,6 +21,11 @@ type memoryChannel struct {
 
 func remembering(t *testing.T, rejecting error, draft protocol.MemoryDraft) *memoryChannel {
 	t.Helper()
+	return rememberingFrom(t, rejecting, draft, true)
+}
+
+func rememberingFrom(t *testing.T, rejecting error, draft protocol.MemoryDraft, knowsReplaces bool) *memoryChannel {
+	t.Helper()
 
 	server, err := serveHandover([]string{"spec"}, nil)
 	if err != nil {
@@ -58,9 +63,13 @@ func remembering(t *testing.T, rejecting error, draft protocol.MemoryDraft) *mem
 			if scope == "" {
 				scope = "line"
 			}
-			return json.Marshal(protocol.ProposedMemory{
+			proposed := protocol.ProposedMemory{
 				ID: "memory_1", Body: received.Body, State: "proposed", Scope: scope, Paths: []string{}, Draft: draft,
-			})
+			}
+			if knowsReplaces {
+				proposed.Replaces = received.Replaces
+			}
+			return json.Marshal(proposed)
 		},
 	)
 
@@ -485,5 +494,20 @@ func TestForgetPassesOnTheAnswerItRestsOn(t *testing.T) {
 
 	if len(*seen) != 1 || (*seen)[0].Answer != "task_1:4" {
 		t.Errorf("received %+v", *seen)
+	}
+}
+
+func TestRememberSaysThatAMemoryIsForgottenOnlyWhenTheServerDoes(t *testing.T) {
+	rememberingFrom(t, nil, writableDraft(), false)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{
+		"remember", "--answer", "task_1:4", "--body", "x", "--replaces", "queues",
+	}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if strings.Contains(out.String(), "Proposed to forget") {
+		t.Errorf("output %q", out.String())
 	}
 }

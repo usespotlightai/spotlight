@@ -2,6 +2,7 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
 export type NothingToLearnBecause =
   | 'not-in-an-agents-chat'
+  | 'in-a-private-chat'
   | 'with-people-from-outside'
   | 'follows-text-from-outside'
   | 'teaches-nothing';
@@ -9,6 +10,8 @@ export type NothingToLearnBecause =
 const BECAUSE: Readonly<Record<NothingToLearnBecause, string>> = {
   'not-in-an-agents-chat':
     'Only a named agent proposes a memory from a person’s answer, in its chat. In the run of a task, propose it without an answer.',
+  'in-a-private-chat':
+    'A private chat stays private, so nothing here becomes a memory. Ask the person to add it to the team’s memory files if the team needs it.',
   'with-people-from-outside':
     'This conversation has people from outside the team in it, so nothing here becomes a memory. You can propose it in your main chat.',
   'follows-text-from-outside':

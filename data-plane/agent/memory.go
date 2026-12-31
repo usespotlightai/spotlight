@@ -138,8 +138,8 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("Spotlight answered with %q", answered)
 	}
 
-	if *replaces != "" {
-		fmt.Fprintf(out, "Proposed to forget %s, which the new memory replaces.\n", *replaces)
+	if proposed.Replaces != "" {
+		fmt.Fprintf(out, "Proposed to forget %s, which the new memory replaces.\n", proposed.Replaces)
 	}
 	fmt.Fprintf(out, "Proposed %s for the %s: %s\n", proposed.Draft.Key, appliesTo(proposed.Scope, proposed.Repository, proposed.Paths), flat(proposed.Body))
 	if into := pullRequestRepository(proposed.Draft); into != "" {

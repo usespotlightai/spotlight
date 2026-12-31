@@ -476,6 +476,27 @@ describe('TaskQuestions', () => {
     expect(chat().messages.map((each) => each.kind)).toEqual(['greeting']);
   });
 
+  it('offers no memory from an answer that it hears of in a private chat', async () => {
+    const { changes, origin } = questionsOf(
+      'waiting',
+      TEAM_ID,
+      chatIn(ChatScope.private(JUNO)),
+    );
+
+    await changes((task) =>
+      task.answerAs(
+        actingAs(PEOPLE.maya),
+        NotePosition.of(0),
+        by('The users table.'),
+      ),
+    );
+
+    const told = lastOf(origin()?.messages ?? [])?.body;
+
+    expect(told?.words).toContain('The users table.');
+    expect(told?.notice).toBeNull();
+  });
+
   it.each([
     ['in the thread of its task', THREAD, { kind: 'thread', chatId: 'chat_2' }],
     [

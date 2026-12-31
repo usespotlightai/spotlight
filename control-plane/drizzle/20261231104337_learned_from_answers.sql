@@ -1,0 +1,4 @@
+ALTER TABLE "chat_message" DROP CONSTRAINT "chat_message_only_a_message_has_a_notice";--> statement-breakpoint
+ALTER TABLE "memory_proposal" ADD COLUMN "from_answer" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "memory_proposal" ADD CONSTRAINT "memory_proposal_from_one_answer" CHECK (not "memory_proposal"."from_answer" or (jsonb_array_length("memory_proposal"."steps") = 0 and jsonb_array_length("memory_proposal"."notes") = 1));--> statement-breakpoint
+ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_only_a_message_or_a_note_has_a_notice" CHECK ("chat_message"."notice" is null or "chat_message"."kind"::text in ('message', 'noted'));

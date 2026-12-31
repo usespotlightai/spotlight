@@ -250,6 +250,21 @@ export class TaskNoteBody {
     return TaskNoteBody.of(raw.trim() || (names ? `Attached ${names}.` : ''));
   }
 
+  // Whether it only names the files, as nobody wrote anything with them.
+  onlyNames(attachments: readonly Attachment[]): boolean {
+    const named = /^Attached (.+)\.$/s.exec(this.value)?.[1];
+
+    return (
+      attachments.length > 0 &&
+      named !== undefined &&
+      attachments
+        .map(({ name }) => name)
+        .sort((one, other) => other.length - one.length)
+        .reduce((rest, name) => rest.replace(name, () => ''), named)
+        .replaceAll(', ', '') === ''
+    );
+  }
+
   static fromHook(hook: string, text: string): TaskNoteBody {
     return TaskNoteBody.of(
       `From the hook ${hook}:\n\n${TaskNoteBody.of(text).value}`,

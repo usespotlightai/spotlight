@@ -10,7 +10,9 @@ import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
 export const memoryReviewKeys = {
-  forRun: (runId?: string) => ['memories', 'run', runId ?? null] as const,
+  // A chat run can propose on several tasks.
+  forRun: ({ taskId, runId }: Pick<MemoryReviewOf, 'taskId' | 'runId'>) =>
+    ['memories', 'task', taskId ?? null, 'run', runId ?? null] as const,
 };
 
 type MemoryReviewOf = {
@@ -21,7 +23,7 @@ type MemoryReviewOf = {
 
 const memoryReview = ({ teamId, taskId, runId }: MemoryReviewOf) =>
   queryOptions({
-    queryKey: memoryReviewKeys.forRun(runId),
+    queryKey: memoryReviewKeys.forRun({ taskId, runId }),
     enabled: nonEmpty(teamId) && nonEmpty(taskId) && nonEmpty(runId),
     queryFn: async () => {
       const { data } = await readMemoryReview({

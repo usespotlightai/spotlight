@@ -87,6 +87,7 @@ export interface ProposedMemoryDto {
   readonly harness: string | null;
   readonly steps: readonly MemoryProvenanceStepDto[];
   readonly notes: readonly MemoryProvenanceNoteDto[];
+  readonly replaces: string | null;
   readonly restsOn: MemorySourceName;
   readonly alike: readonly AlikeMemoryDto[];
 }

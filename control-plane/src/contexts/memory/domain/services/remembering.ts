@@ -224,7 +224,7 @@ export class Remembering {
       taskId: this.taskId,
       runId: this.runId,
       ...('note' in at
-        ? { steps: [], notes: [at.note] }
+        ? { steps: [], notes: [at.note], fromAnswer: true }
         : { steps: [citedStep(at)], notes: [] }),
     });
   }

@@ -5,6 +5,8 @@
 //   first: new; second: new           // → no, the team already has the same proposal
 //   first: alike                      // → no, the agent must say how it goes with what the team remembers
 //   first: replaces the old one       // → the new memory, and to forget the old one
+//   first: forgets the old one; second: replaces the old one
+//                                     // → no, but the agent can say that the new one stands beside it
 import { LearnHandler } from '@memory/application/commands/handlers/learn.handler';
 import {
   LearnCommand,
@@ -71,6 +73,7 @@ const REFUSED = {
   'taught before': 'already proposed from this answer',
   alike: 'already remembers something alike',
   'proposed before': 'already proposed to the team',
+  'being forgotten': 'already decides on whether to forget',
 } as const;
 
 type Outcome = 'proposed' | keyof typeof REFUSED;
@@ -118,12 +121,17 @@ const outcomeOf = (
     return 'alike';
   }
 
-  return kept.some(
-    (each) =>
-      each.stage !== 'closed' &&
-      SAYS[each.way].some((said) => SAYS[way].includes(said)),
-  )
-    ? 'proposed before'
+  const waiting = kept
+    .filter((each) => each.stage !== 'closed')
+    .flatMap((each) => SAYS[each.way]);
+  const [first, ...rest] = SAYS[way];
+
+  if (waiting.includes(first)) {
+    return 'proposed before';
+  }
+
+  return rest.some((said) => waiting.includes(said))
+    ? 'being forgotten'
     : 'proposed';
 };
 
@@ -324,8 +332,10 @@ oracleProperty({
   owns: [
     'src/contexts/memory/application/commands/handlers/learn.handler.ts#LearnHandler.execute',
     'src/contexts/memory/domain/aggregates/memory-proposal-set.aggregate.ts#MemoryProposalSet.learn',
-    'src/contexts/memory/application/services/alike-memories.service.ts#AlikeMemories.alreadyProposed',
-    'src/contexts/memory/application/services/alike-memories.service.ts#AlikeMemories.standingLike',
+    'src/contexts/memory/application/services/alike-memories.service.ts#AlikeMemories.assertNotProposed',
+    'src/contexts/memory/application/services/alike-memories.service.ts#AlikeMemories.assertNamesAlike',
+    'src/contexts/memory/domain/services/lesson-novelty.ts#LessonNovelty.assertNamesAlike',
+    'src/contexts/memory/domain/services/lesson-novelty.ts#LessonNovelty.assertNotProposed',
   ],
   histories: sequences(STEPS, 3),
   label: (steps) =>

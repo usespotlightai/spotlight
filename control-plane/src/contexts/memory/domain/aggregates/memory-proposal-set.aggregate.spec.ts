@@ -774,6 +774,7 @@ describe('learning from an answer', () => {
         runId: run,
         steps: [],
         notes: [note],
+        fromAnswer: true,
       }),
       recordedAt: AT,
     });
@@ -811,6 +812,23 @@ describe('learning from an answer', () => {
       InvalidMemoryError,
     );
     expect(() => waiting().learn([])).toThrow(InvalidMemoryError);
+  });
+
+  it('takes no notes that no agent learned from', () => {
+    const pattern = MemoryProposal.remembering({
+      id: MemoryProposalId.of('pattern'),
+      body: MemoryBody.of('Staging deploys on Monday.'),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+      provenance: MemoryProvenance.of({
+        taskId: TASK,
+        runId: RUN,
+        steps: [],
+        notes: [4],
+      }),
+      recordedAt: AT,
+    });
+
+    expect(() => waiting().learn([pattern])).toThrow(InvalidMemoryError);
   });
 
   it('takes nothing for another task or for a deleted one', () => {

@@ -130,6 +130,7 @@ const memoryHandlers = [
         ],
         notes: [],
         restsOn: 'run',
+        replaces: null,
         alike: [],
       };
 

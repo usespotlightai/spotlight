@@ -7,12 +7,18 @@ import {
   ANSWERS_A_QUESTION,
   lastAskIn,
 } from '@work/domain/services/conversations';
+import type { ChatScope } from '@work/domain/value-objects/chat-scope.vo';
 import type { LessonRefusal } from '@work/domain/value-objects/lesson-refusal';
 import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 
 const QUOTED = /^\s*>/;
 
-const saysSomethingItself = ({ ownWords }: TaskNote): boolean =>
+const saysSomethingItself = ({
+  body,
+  attachments,
+  ownWords,
+}: TaskNote): boolean =>
+  !body.onlyNames(attachments) &&
   ownWords.split('\n').some((line) => line.trim() !== '' && !QUOTED.test(line));
 
 // The agent had the question, or told people what it knows about it.
@@ -69,19 +75,36 @@ export const Lessons = {
     );
   },
 
+  // What people say in a private chat stays there, and the words of a proposal are its agent's own.
+  refusalOf(
+    scope: ChatScope,
+  ): Exclude<
+    LessonRefusal,
+    'teaches-nothing' | 'follows-text-from-outside'
+  > | null {
+    if (scope.agent === null) {
+      return 'not-in-an-agents-chat';
+    }
+
+    if (scope.isPrivate) {
+      return 'in-a-private-chat';
+    }
+
+    return scope.staysInTeam ? null : 'with-people-from-outside';
+  },
+
   // A run that looks back may propose a memory too, as a person decides on it.
   refusalIn(
     chat: Chat,
     runId: RunId,
   ): Exclude<LessonRefusal, 'teaches-nothing'> | null {
-    if (chat.scope.agent === null || !chat.hasCurrentRun(runId)) {
+    if (!chat.hasCurrentRun(runId)) {
       return 'not-in-an-agents-chat';
     }
 
-    if (!chat.scope.staysInTeam) {
-      return 'with-people-from-outside';
-    }
-
-    return chat.followsTextFromOutside ? 'follows-text-from-outside' : null;
+    return (
+      Lessons.refusalOf(chat.scope) ??
+      (chat.followsTextFromOutside ? 'follows-text-from-outside' : null)
+    );
   },
 };

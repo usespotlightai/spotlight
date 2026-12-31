@@ -49,6 +49,11 @@ export type MemorySourcePage = {
 export const fromAnAnswer = (memory: ProposedMemory): boolean =>
   memory.restsOn === 'answer';
 
+// A server from before this does not say.
+export const alikeOf = (
+  memory: Partial<Pick<ProposedMemory, 'alike'>>,
+): ProposedMemory['alike'] => memory.alike ?? [];
+
 const SCOPE_LABELS: Record<ProposedMemory['scope'], string> = {
   team: t('memory.memory.scope.team'),
   line: t('memory.memory.scope.line'),

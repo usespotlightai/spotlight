@@ -12,8 +12,6 @@ import { onceMore } from '@memory/application/services/once-more';
 import type { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
-import { AlikeMemoriesError } from '@memory/domain/exceptions/alike-memories.error';
-import { MemoryAwaitsDecisionError } from '@memory/domain/exceptions/memory-awaits-decision.error';
 import { NothingToLearnError } from '@memory/domain/exceptions/nothing-to-learn.error';
 import { UnknownAnswerError } from '@memory/domain/exceptions/unknown-answer.error';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
@@ -108,10 +106,13 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
 
     if (next !== set) {
       if (lesson.kind === 'remember') {
-        await this.assertNamesAlike(main, lesson);
+        await this.alike.assertNamesAlike(
+          main,
+          await this.keysNamed(main.scope.teamId, lesson),
+        );
       }
 
-      await this.assertNotProposed(all);
+      await this.alike.assertNotProposed(main.scope.teamId, all);
 
       await (found ? this.sets.save(next) : this.sets.add(next));
     }
@@ -175,34 +176,17 @@ export class LearnHandler implements CommandHandlerPort<LearnCommand, string> {
     };
   }
 
-  private async assertNamesAlike(
-    proposal: MemoryProposal,
+  private async keysNamed(
+    teamId: TeamId,
     { replaces, beside }: NewMemory,
-  ): Promise<void> {
-    const { teamId } = proposal.scope;
-    const named: StandingMemory[] = [];
+  ): Promise<readonly MemoryKey[]> {
+    const named: MemoryKey[] = [];
 
     for (const key of [...(replaces === null ? [] : [replaces]), ...beside]) {
-      named.push(await this.standingWith(teamId, key));
+      named.push((await this.standingWith(teamId, key)).key);
     }
 
-    const unnamed = (await this.alike.standingLike(proposal)).filter(
-      ({ key }) => !named.some((each) => each.key.equals(key)),
-    );
-
-    if (unnamed.length > 0) {
-      throw new AlikeMemoriesError(unnamed);
-    }
-  }
-
-  private async assertNotProposed(
-    lesson: readonly MemoryProposal[],
-  ): Promise<void> {
-    for (const each of lesson) {
-      if (await this.alike.alreadyProposed(each)) {
-        throw new MemoryAwaitsDecisionError();
-      }
-    }
+    return named;
   }
 
   private async standingWith(

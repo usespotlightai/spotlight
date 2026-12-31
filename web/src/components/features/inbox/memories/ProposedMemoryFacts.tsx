@@ -9,6 +9,7 @@ import { VALUE_BLOCK } from '@/components/shared/value-block';
 import { DockedContext } from '@/lib/decision-tray';
 import { t } from '@/lib/i18n';
 import {
+  alikeOf,
   copyable,
   draftFailureText,
   fromAnAnswer,
@@ -86,7 +87,9 @@ function Answer({ memory }: { memory: ProposedMemory }) {
 }
 
 function AlikeMemories({ memory }: { memory: ProposedMemory }) {
-  if (memory.alike.length === 0) {
+  const alike = alikeOf(memory);
+
+  if (alike.length === 0) {
     return null;
   }
 
@@ -96,7 +99,7 @@ function AlikeMemories({ memory }: { memory: ProposedMemory }) {
         {t('inbox.proposedMemoryFacts.alike')}
       </p>
       <ul className="flex flex-col gap-1.5">
-        {memory.alike.map((each) => (
+        {alike.map((each) => (
           <li
             key={each.key}
             className="flex flex-col items-start text-sm leading-6"

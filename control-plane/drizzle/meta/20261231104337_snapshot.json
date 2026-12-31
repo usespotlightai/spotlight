@@ -1,5 +1,5 @@
 {
-  "id": "b9020602-727b-4b29-b7f5-8f4d823dfad6",
+  "id": "e6f378b4-eedd-454f-9dd3-7371719c6a68",
   "prevId": "4e09a333-8ce4-45f8-93d0-268593ff4da5",
   "version": "7",
   "dialect": "postgresql",
@@ -14400,6 +14400,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "from_answer": {
+          "name": "from_answer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "forgets": {
           "name": "forgets",
           "type": "text",
@@ -14636,6 +14643,10 @@
         "memory_proposal_position_not_negative": {
           "name": "memory_proposal_position_not_negative",
           "value": "\"memory_proposal\".\"position\" >= 0"
+        },
+        "memory_proposal_from_one_answer": {
+          "name": "memory_proposal_from_one_answer",
+          "value": "not \"memory_proposal\".\"from_answer\" or (jsonb_array_length(\"memory_proposal\".\"steps\") = 0 and jsonb_array_length(\"memory_proposal\".\"notes\") = 1)"
         },
         "memory_proposal_forgets_with_reason": {
           "name": "memory_proposal_forgets_with_reason",

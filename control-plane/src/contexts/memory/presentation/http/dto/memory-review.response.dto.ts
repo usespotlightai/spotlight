@@ -284,6 +284,14 @@ export class ProposedMemoryResponseDto {
   readonly notes: MemoryProvenanceNoteResponseDto[];
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The key of the memory that this one takes the place of. The team is asked to forget it in the same review',
+  })
+  readonly replaces: string | null;
+
+  @ApiProperty({
     enum: MEMORY_SOURCE_NAMES,
     description:
       'What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note',
@@ -327,6 +335,7 @@ export class ProposedMemoryResponseDto {
     this.notes = memory.notes.map(
       (each) => new MemoryProvenanceNoteResponseDto(each),
     );
+    this.replaces = memory.replaces;
     this.restsOn = memory.restsOn;
     this.alike = memory.alike.map((each) => new AlikeMemoryResponseDto(each));
   }

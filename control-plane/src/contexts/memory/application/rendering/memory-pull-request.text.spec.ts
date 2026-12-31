@@ -10,7 +10,11 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const bodyFor = (
-  cites: { steps: readonly number[]; notes: readonly number[] },
+  cites: {
+    steps: readonly number[];
+    notes: readonly number[];
+    fromAnswer?: boolean;
+  },
   source: string | null,
 ): string =>
   memoryPullRequestBody([
@@ -33,7 +37,7 @@ const bodyFor = (
 
 describe('memoryPullRequestBody', () => {
   it('links the task when the memory comes from an answer', () => {
-    const cites = { steps: [], notes: [4] };
+    const cites = { steps: [], notes: [4], fromAnswer: true };
 
     expect(bodyFor(cites, 'https://spotlight/tasks/1')).toContain(
       'From what a person wrote on [this task](https://spotlight/tasks/1).',
@@ -47,5 +51,15 @@ describe('memoryPullRequestBody', () => {
     expect(
       bodyFor({ steps: [2, 5], notes: [] }, 'https://spotlight/runs/1'),
     ).toContain('From [this run](https://spotlight/runs/1) (steps 2, 5).');
+  });
+
+  it('links the run for a pattern of corrections, which only cites notes', () => {
+    const body = bodyFor(
+      { steps: [], notes: [2, 4] },
+      'https://spotlight/runs/1',
+    );
+
+    expect(body).toContain('Runs of this task asked the team');
+    expect(body).toContain('From [this run](https://spotlight/runs/1).');
   });
 });

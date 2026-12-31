@@ -60,8 +60,7 @@ export class MemoryReviews {
       .filter(
         (teamId, at, all) => all.findIndex((one) => one.equals(teamId)) === at,
       );
-    const [run, steps, notes, harness, teams] = await Promise.all([
-      this.work.run(runId),
+    const [steps, notes, harness, teams] = await Promise.all([
       this.work.reasoning(runId),
       this.work.notesOf(set.taskId),
       this.work.harnessOf(runId),
@@ -69,12 +68,11 @@ export class MemoryReviews {
     ]);
     const placements = await this.drafts.placementsOf(set, proposals, teams);
     const person = lookUpOnce(this.people);
-    const workedOnATask = Boolean(run?.taskId);
 
     return Promise.all(
       proposals.map(async (proposal) => {
         const { stage, written } = proposal;
-        const fromAnswer = !workedOnATask && proposal.provenance.onlyNotes;
+        const { fromAnswer } = proposal.provenance;
         const pullRequest = written
           ? set.pullRequests.all.find((each) =>
               each.url.equals(written.pullRequest),
@@ -124,6 +122,7 @@ export class MemoryReviews {
             proposal.provenance.notes,
             person,
           ),
+          replaces: set.replacedWith(proposal)?.value ?? null,
           restsOn: fromAnswer ? 'answer' : 'run',
           alike: fromAnswer ? await this.alikeOf(proposal, set) : [],
         };

@@ -62,6 +62,7 @@ const proposal = (
     steps: [],
     notes: [],
     restsOn: 'run',
+    replaces: null,
     alike: [],
     ...rest,
   };

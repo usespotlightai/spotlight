@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -246,11 +247,26 @@ func TestTheReasonToForgetAMemoryIsRedacted(t *testing.T) {
 	journal := redactingJournal{Journal: sent, redactor: inject.NewRedactor(map[string]string{"KEY": "secret-value"})}
 
 	_, _ = journal.Forget(t.Context(), "run_1", protocol.ForgetRequest{
-		Key: "delivery/upload-retries", Because: "it said secret-value",
+		Key: "delivery/upload-retries", Because: "it said secret-value", Answer: "secret-value",
 	})
 
-	want := protocol.ForgetRequest{Key: "delivery/upload-retries", Because: "it said spotlight-egress:KEY"}
+	want := protocol.ForgetRequest{Key: "delivery/upload-retries", Because: "it said spotlight-egress:KEY", Answer: "spotlight-egress:KEY"}
 	if sent.forgotten != want {
 		t.Errorf("sent %+v", sent.forgotten)
+	}
+}
+
+func TestWhatAMemoryNamesIsRedacted(t *testing.T) {
+	sent := &sentToSpotlight{}
+	journal := redactingJournal{Journal: sent, redactor: inject.NewRedactor(map[string]string{"KEY": "secret-value"})}
+
+	_, _ = journal.Remember(t.Context(), "run_1", protocol.RememberRequest{
+		Body: "x", Answer: "secret-value", Replaces: "secret-value", Beside: []string{"queues", "secret-value"},
+	})
+
+	got := sent.Remembered
+	if got.Answer != "spotlight-egress:KEY" || got.Replaces != "spotlight-egress:KEY" ||
+		!slices.Equal(got.Beside, []string{"queues", "spotlight-egress:KEY"}) {
+		t.Errorf("sent %+v", got)
 	}
 }

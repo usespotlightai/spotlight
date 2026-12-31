@@ -3,16 +3,16 @@ import type { StandingMemoriesPort } from '@memory/application/ports/standing-me
 import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import {
-  type MeaningfulWords,
-  Resemblance,
-} from '@memory/domain/services/resemblance';
+  LessonNovelty,
+  type Worded,
+} from '@memory/domain/services/lesson-novelty';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
-type Said = Pick<MemoryProposal, 'body' | 'scope'>;
-
-/** What the team remembers, or still has to decide on, that is about the same as a proposal. */
+/** Finds what the team remembers, or still has to decide on, and compares it with a proposal. */
 export class AlikeMemories {
   constructor(
     private readonly standing: StandingMemoriesPort,
@@ -20,57 +20,67 @@ export class AlikeMemories {
     private readonly relevance: MemoryRelevancePort,
   ) {}
 
-  async standingLike(proposal: Said): Promise<readonly StandingMemory[]> {
-    return this.like(
-      proposal,
-      await this.standing.ofTeam(proposal.scope.teamId, null),
-      Resemblance.alike,
+  async standingLike(
+    proposal: MemoryProposal,
+  ): Promise<readonly StandingMemory[]> {
+    const standing = await this.standingOf(proposal.scope.teamId);
+
+    return LessonNovelty.alike(await this.wordedOne(proposal), standing);
+  }
+
+  async assertNamesAlike(
+    proposal: MemoryProposal,
+    named: readonly MemoryKey[],
+  ): Promise<void> {
+    const standing = await this.standingOf(proposal.scope.teamId);
+
+    LessonNovelty.assertNamesAlike(
+      await this.wordedOne(proposal),
+      standing,
+      named,
     );
   }
 
-  /** Whether the team already has the same proposal: to forget that memory, or to remember this in the same words. */
-  async alreadyProposed(proposal: MemoryProposal): Promise<boolean> {
-    const { teamId } = proposal.scope;
+  async assertNotProposed(
+    teamId: TeamId,
+    lesson: readonly MemoryProposal[],
+  ): Promise<void> {
     const pending = (await this.proposals.pendingIn(teamId))
       .flatMap((set) => set.proposals)
       .filter((each) => each.pending && each.scope.teamId.equals(teamId));
-    const forgotten = proposal.forgets?.key;
 
-    if (forgotten) {
-      return pending.some((each) => each.forgets?.key.equals(forgotten));
-    }
-
-    const said = await this.like(
-      proposal,
-      pending.filter((each) => !each.forgets),
-      Resemblance.inTheSameWords,
+    LessonNovelty.assertNotProposed(
+      await this.worded(lesson),
+      await this.worded(pending),
     );
-
-    return said.length > 0;
   }
 
-  private async like<
-    T extends { readonly body: MemoryBody; readonly scope: Said['scope'] },
-  >(
-    proposal: Said,
-    others: readonly T[],
-    holds: (one: MeaningfulWords, other: MeaningfulWords) => boolean,
-  ): Promise<readonly T[]> {
-    const near = others.filter((each) => each.scope.overlaps(proposal.scope));
+  private async standingOf(
+    teamId: TeamId,
+  ): Promise<readonly Worded<StandingMemory>[]> {
+    return this.worded(await this.standing.ofTeam(teamId, null));
+  }
 
-    if (near.length === 0) {
-      return [];
-    }
+  private async wordedOne(
+    proposal: MemoryProposal,
+  ): Promise<Worded<MemoryProposal>> {
+    const [words = new Set<string>()] = await this.relevance.wordsOf([
+      proposal.body.value,
+    ]);
 
+    return { said: proposal, words };
+  }
+
+  private async worded<T extends { readonly body: MemoryBody }>(
+    memories: readonly T[],
+  ): Promise<readonly Worded<T>[]> {
     const words = await this.relevance.wordsOf(
-      [proposal, ...near].map((each) => each.body.value),
+      memories.map(({ body }) => body.value),
     );
 
-    return near.filter((_, at) => {
-      const mine = firstOf(words);
-      const other = itemAt(words, at + 1);
-
-      return mine !== undefined && other !== undefined && holds(mine, other);
-    });
+    return memories.map((said, at) => ({
+      said,
+      words: itemAt(words, at) ?? new Set<string>(),
+    }));
   }
 }

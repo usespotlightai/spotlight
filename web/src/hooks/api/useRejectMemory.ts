@@ -39,8 +39,8 @@ export function useRejectMemory(): UseMutationResult<
       return data;
     },
 
-    onMutate: async ({ runId, memoryId }) => {
-      const key = memoryReviewKeys.forRun(runId);
+    onMutate: async ({ taskId, runId, memoryId }) => {
+      const key = memoryReviewKeys.forRun({ taskId, runId });
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData<{ memories: ProposedMemory[] }>(
         key,
@@ -48,14 +48,17 @@ export function useRejectMemory(): UseMutationResult<
       );
     },
 
-    onError: (_error, { runId }) => {
+    onError: (_error, { taskId, runId }) => {
       void queryClient.invalidateQueries({
-        queryKey: memoryReviewKeys.forRun(runId),
+        queryKey: memoryReviewKeys.forRun({ taskId, runId }),
       });
     },
 
-    onSuccess: (review, { slug, runId }) => {
-      queryClient.setQueryData(memoryReviewKeys.forRun(runId), review);
+    onSuccess: (review, { slug, taskId, runId }) => {
+      queryClient.setQueryData(
+        memoryReviewKeys.forRun({ taskId, runId }),
+        review,
+      );
       void queryClient.invalidateQueries({
         queryKey: inboxKeys.forWorkspace(slug),
       });

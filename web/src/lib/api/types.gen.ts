@@ -8048,6 +8048,10 @@ export type ProposedMemoryResponseDto = {
   steps: Array<MemoryProvenanceStepResponseDto>;
   notes: Array<MemoryProvenanceNoteResponseDto>;
   /**
+   * The key of the memory that this one takes the place of. The team is asked to forget it in the same review
+   */
+  replaces: string | null;
+  /**
    * What the memory comes from. run: a run that worked on the task; answer: what a person wrote to the agent that looks after the task, which is then the only note
    */
   restsOn: 'run' | 'answer';

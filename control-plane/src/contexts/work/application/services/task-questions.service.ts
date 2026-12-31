@@ -333,7 +333,9 @@ export class TaskQuestions {
       if (chat) {
         await this.chats.save(
           chat.noted(
-            lesson !== null && lesson.length <= told.room
+            lesson !== null &&
+              Lessons.refusalOf(chat.scope) === null &&
+              lesson.length <= told.room
               ? told.withNotice(lesson)
               : told,
             event.at,

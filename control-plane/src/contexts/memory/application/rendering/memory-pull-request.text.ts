@@ -38,7 +38,7 @@ const linked = (source: string | null, what: string): string =>
   source === null ? `a ${what}` : `[this ${what}](${source})`;
 
 const comesFrom = ({ proposal, source }: DraftedMemory): string =>
-  proposal.provenance.onlyNotes
+  proposal.provenance.fromAnswer
     ? `From what a person wrote on ${linked(source, 'task')}.`
     : `From ${linked(source, 'run')}${stepsOf(proposal)}.`;
 
@@ -65,7 +65,7 @@ export const memoryPullRequestBody = (
   drafted: readonly DraftedMemory[],
 ): string =>
   [
-    'Agents asked the team to remember what follows. Merge to keep it, or close to let it go.',
+    `${drafted.some(({ proposal }) => proposal.provenance.fromAnswer) ? 'Agents' : 'Runs of this task'} asked the team to remember what follows. Merge to keep it, or close to let it go.`,
     '',
     ...drafted.map(itemOf),
     '',
