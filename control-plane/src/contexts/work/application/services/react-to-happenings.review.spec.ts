@@ -31,7 +31,7 @@ import type { PullRequestReviewLocksPort } from '@work/application/ports/pull-re
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { ChannelChats } from '@work/application/services/channel-chats.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { NO_LINE_AGENTS } from '@work/application/services/line-agents.fake-spec';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -63,7 +63,6 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NO_TAGS = { tagged: async () => null };
-const NO_LINE_AGENTS = new LineAgents({ ofTeam: async () => [] });
 
 const TEAMMATES = {
   membersOf: async () => TeamMembers.of([UserId.of('user_9')]),

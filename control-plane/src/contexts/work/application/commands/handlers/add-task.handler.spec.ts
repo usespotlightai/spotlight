@@ -22,7 +22,7 @@ import { TaskBriefing } from '@work/application/rendering/task-briefing';
 import { CreateTask } from '@work/application/services/create-task';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { NO_LINE_AGENTS } from '@work/application/services/line-agents.fake-spec';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
@@ -222,7 +222,7 @@ const addTask = (
       {
         noteTask: async () => undefined,
       },
-      new LineAgents({ ofTeam: async () => [] }),
+      NO_LINE_AGENTS,
     ),
     files,
     { defaultBranchNameOf: async () => 'main' },

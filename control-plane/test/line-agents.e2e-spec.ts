@@ -15,6 +15,14 @@ import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
@@ -22,6 +30,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { PassOnTasksOfDeletedAgent } from '@work/application/events/handlers/pass-on-tasks-of-deleted-agent.handler';
 import {
   HAPPENING_REACTIONS,
   type HappeningReactionsPort,
@@ -31,13 +40,19 @@ import {
   type LineMapsPort,
 } from '@work/application/ports/line-maps.port';
 import { REACTED } from '@work/application/services/happenings-reaction';
+import { LineAgents } from '@work/application/services/line-agents.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { AgentStart } from '@work/domain/value-objects/agent-start.vo';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { SpeakingAgent } from '@work/domain/value-objects/speaking-agent.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleAgentCausedTasks } from '@work/infrastructure/persistence/drizzle/readers/agent-caused-tasks.reader';
+import { DrizzleFollowedTasksReader } from '@work/infrastructure/persistence/drizzle/readers/followed-tasks.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -179,6 +194,16 @@ const causedByAnAgent = (team: CreatedTeam, thread: string) =>
     { kind: 'sentry.issue', value: thread },
   ]);
 
+const passOnTasksOf = (agent: SpeakingAgent) =>
+  new PassOnTasksOfDeletedAgent(
+    new DrizzleFollowedTasksReader(db()),
+    tasks,
+    app.get<LineMapsPort>(LINE_MAPS),
+    app.get(LineAgents),
+    app.get<TransactionPort>(TRANSACTION),
+    app.get<ClockPort>(CLOCK),
+  ).passOn(agent.id);
+
 describe('the default agent of a line (e2e)', () => {
   it('is stored with the line', async () => {
     const { line } = await teamWithLine('juno');
@@ -261,6 +286,80 @@ describe('the default agent of a line (e2e)', () => {
       .where(eq(schema.task.id, byAPerson.id.value));
 
     expect(present(await tasks.find(byAPerson.id)).isLedFromOutside).toBeNull();
+  });
+
+  it('gets the open tasks of a deleted agent, and leaves its finished ones', async () => {
+    const { team } = await teamWithLine('juno');
+    const agent = await juno(team);
+    const milo = SpeakingAgent.of({ id: randomUUID(), name: 'Milo' });
+    const opened = await openedFromOutside(team, randomUUID());
+    const finished = await openedFromOutside(team, randomUUID());
+
+    await tasks.save(opened.handedTo(milo, new Date()));
+    await tasks.save(finished.handedTo(milo, new Date()));
+    await db()
+      .update(schema.task)
+      .set({ finishedAt: new Date() })
+      .where(eq(schema.task.id, finished.id.value));
+
+    const followed = new DrizzleFollowedTasksReader(db());
+
+    expect(await followed.openOf(milo.id)).toEqual([opened.id]);
+
+    await passOnTasksOf(milo);
+
+    const left = present(await tasks.find(opened.id));
+
+    expect(left.follower).toEqual(agent);
+    expect(left.isFollowedForLine).toBe(true);
+    expect(await followed.openOf(milo.id)).toEqual([]);
+  });
+
+  it('leaves what an agent caused as such once that agent is deleted, also where its chat is gone', async () => {
+    const { team, line } = await teamWithLine('juno');
+    const milo = SpeakingAgent.of({ id: randomUUID(), name: 'Milo' });
+
+    await juno(team);
+
+    const map = present(await app.get<LineMapsPort>(LINE_MAPS).find(line.id));
+    const added = async (more: Partial<Parameters<typeof Task.add>[0]>) => {
+      const task = Task.add({
+        line: map,
+        at: map.backlog.id,
+        title: TaskTitle.of('Back off'),
+        rank: TaskRank.of('i'),
+        now: new Date(),
+        newId: () => randomUUID(),
+        ...more,
+      });
+
+      await tasks.add(task);
+
+      return task;
+    };
+    const started = await added({ startedByAgent: AgentStart.onItsOwn(milo) });
+    const proposed = await added({
+      createdBy: team.owner,
+      proposedBy: milo,
+      ledFromOutside: false,
+      proposedIn: ProposalOrigin.inChat({
+        chatId: ChatId.of(randomUUID()),
+        position: MessagePosition.of(1),
+      }),
+    });
+
+    await passOnTasksOf(milo);
+
+    for (const { id, branch } of [started, proposed]) {
+      expect(present(await tasks.find(id)).isFollowedForLine).toBe(true);
+      expect(
+        await new DrizzleAgentCausedTasks(db()).anyWith(
+          team.workspaceId,
+          branch.value,
+          [],
+        ),
+      ).toBe(true);
+    }
   });
 
   it('is only one of the line’s own team', async () => {

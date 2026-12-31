@@ -53,6 +53,9 @@ export class TaskOrigin {
     return `${AGENT_ON_ITS_OWN}${agent.value}:`;
   }
 
+  // What the stored origin of each task starts with that an agent started.
+  static readonly ofAgents: readonly string[] = [AGENT, AGENT_ON_ITS_OWN];
+
   static receivedFrom(happening: Happening): TaskOrigin {
     return new TaskOrigin({
       kind: 'integration',

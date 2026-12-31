@@ -20,7 +20,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { NO_LINE_AGENTS } from '@work/application/services/line-agents.fake-spec';
 import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -96,7 +96,7 @@ const acceptances = (): CreateTaskFromProposal =>
       context,
       new FilesLoader(noFiles),
       { noteTask: async () => undefined },
-      new LineAgents({ ofTeam: async () => [] }),
+      NO_LINE_AGENTS,
     ),
     new AttachmentCopies(noFiles),
     { generate: () => randomUUID() },

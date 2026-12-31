@@ -24,7 +24,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { CreateTask } from '@work/application/services/create-task';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
-import { LineAgents } from '@work/application/services/line-agents.service';
+import { lineAgentsOf } from '@work/application/services/line-agents.fake-spec';
 import { agentsOf } from '@work/application/services/named-agents.fake-spec';
 import { TaskQuestions } from '@work/application/services/task-questions.service';
 import {
@@ -92,7 +92,11 @@ const STANDINGS = [
 
 const HAPPENS = ['the run asks', 'the run fails', 'it is completed'] as const;
 
+// Whom the line gives its tasks to. The second one has left the team.
+const ASSIGNS = ['nobody', 'leon', 'zoe'] as const;
+
 interface History {
+  readonly assigns: (typeof ASSIGNS)[number];
   readonly names: (typeof NAMES)[number];
   readonly later: (typeof LATER)[number];
   readonly owner: (typeof OWNERS)[number];
@@ -110,13 +114,16 @@ const HISTORIES: readonly History[] = NAMES.flatMap((names) =>
   LATER.flatMap((later) =>
     OWNERS.flatMap((owner) =>
       STANDINGS.flatMap((standing) =>
-        HAPPENS.map((happens): History => ({
-          names,
-          later,
-          owner,
-          standing,
-          happens,
-        })),
+        HAPPENS.flatMap((happens) =>
+          ASSIGNS.map((assigns): History => ({
+            names,
+            later,
+            owner,
+            standing,
+            happens,
+            assigns,
+          })),
+        ),
       ),
     ),
   ),
@@ -130,9 +137,17 @@ interface Owed {
   readonly has: string | null;
   // Text from outside led to the task, so without a person the agent may only read, propose and answer.
   readonly onlyAnswers: boolean;
+  // Whom the agent writes to. Everybody who may answer, when it is null.
+  readonly assignee: string | null;
 }
 
-const owedOf = ({ names, owner, standing, happens }: History): Owed => {
+const owedOf = ({
+  names,
+  owner,
+  standing,
+  happens,
+  assigns,
+}: History): Owed => {
   const own = owner.includes('milo')
     ? 'milo'
     : owner.includes('juno')
@@ -152,6 +167,12 @@ const owedOf = ({ names, owner, standing, happens }: History): Owed => {
         : follower,
     onlyAnswers:
       follower !== null && own === null && LED_FROM_OUTSIDE.has(owner),
+    // Who opens a task has it.
+    assignee: owner.startsWith('maya')
+      ? 'maya'
+      : names === 'juno' && assigns === 'leon'
+        ? 'leon'
+        : null,
   };
 };
 
@@ -200,8 +221,15 @@ const refusalOf = (
   return standing === 'paused' || standing === 'at-ceiling' ? standing : 'gone';
 };
 
-const naming = (names: History['later']): LineMap =>
-  LineMap.of({ ...LINE, defaultAgent: names === 'nobody' ? null : names });
+const naming = (
+  names: History['later'],
+  assigns: History['assigns'],
+): LineMap =>
+  LineMap.of({
+    ...LINE,
+    defaultAgent: names === 'nobody' ? null : names,
+    defaultAssignee: assigns === 'nobody' ? null : `${assigns}@acme.com`,
+  });
 
 const PROPOSED = ProposalOrigin.inChat({
   chatId: ChatId.of('chat_1'),
@@ -264,7 +292,7 @@ oracleProperty({
   id: 'work-line-agents',
   law: {
     statement:
-      'The default agent of a line looks after each new task of the line that no other agent looks after, and has what it asks first, also when it fails. Where text from outside opened the task or led to it, or where nothing tells what led to it, it may only read, propose and answer, until a person gives it the task. On every other task it has all its tools. An agent that started a task, or got it from a person, keeps it. The default agent does not wake up when a task opens or is completed; only an agent whose own the task is hears that it is completed. People have the question at once when the agent is paused, at its ceiling or gone, or when the team does not have the agent that the line names. A task that is open keeps whom it has when the line names another agent, or none, or its first one. With no default agent nobody wakes up for a task that no agent has.',
+      'The default agent of a line looks after each new task of the line that no other agent looks after, and has what it asks first, also when it fails. Where text from outside opened the task or led to it, or where nothing tells what led to it, it may only read, propose and answer, until a person gives it the task. On every other task it has all its tools. An agent that started a task, or got it from a person, keeps it. The default agent does not wake up when a task opens or is completed; only an agent whose own the task is hears that it is completed. People have the question at once when the agent is paused, at its ceiling or gone, or when the team does not have the agent that the line names. A task that is open keeps whom it has when the line names another agent, or none, or its first one. With no default agent nobody wakes up for a task that no agent has. On a line with a default agent, a task that no person has goes to the default assignee when it opens, if that person is on the team.',
     authority:
       "The owner's plan for one voice in a line: the default agent looks after every task that no other agent looks after, keeps all its tools while it answers unless the text of a stranger led to the task, wakes up only when it is needed, and tasks that are open when a line gets its agent stay as they are.",
     limits:
@@ -279,11 +307,11 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.isLedFromOutside',
   ],
   histories: HISTORIES,
-  label: ({ names, later, owner, standing, happens }) =>
-    `the line names ${names}, and ${later} later; juno is ${standing}; ${owner}; ${happens}`,
+  label: ({ names, later, owner, standing, happens, assigns }) =>
+    `the line names ${names}, and ${later} later; juno is ${standing}; ${owner}; the line gives its tasks to ${assigns}; ${happens}`,
   model: owedOf,
   driver: noting(async (history, observe) => {
-    const { names, later, owner, standing, happens } = history;
+    const { names, later, owner, standing, happens, assigns } = history;
     let stored: Task | null = null;
     const wakes: string[] = [];
     const inTransaction = <T,>(work: () => Promise<T>): Promise<T> => work();
@@ -299,7 +327,7 @@ oracleProperty({
         stored = task;
       },
     });
-    const opening = naming(names);
+    const opening = naming(names, assigns);
     const created = await new CreateTask(
       tasks,
       dispatch,
@@ -308,9 +336,11 @@ oracleProperty({
         partial<AttachmentStorePort>({ taken: async () => undefined }),
       ),
       { noteTask: async () => undefined },
-      new LineAgents(agentsOf(agentsIn(standing, false))),
+      lineAgentsOf(agentsOf(agentsIn(standing, false)), {
+        'leon@acme.com': PEOPLE.leon,
+      }),
     ).create({ task: added(opening, owner), line: opening });
-    const line = naming(later);
+    const line = naming(later, assigns);
     const questions = new TaskQuestions(
       tasks,
       partial<ChatRepository>({ find: async () => null }),
@@ -383,6 +413,10 @@ oracleProperty({
         ? (NAMED[end.firstResponder.agent.id.value] ?? 'another')
         : null,
       onlyAnswers: end.followerOnlyAnswers,
+      assignee:
+        Object.entries(PEOPLE).find(([, person]) =>
+          end.assignee?.equals(person),
+        )?.[0] ?? null,
     });
     observe('loads', loadable(end));
   }),
@@ -401,6 +435,7 @@ oracleProperty({
         wakes: ['juno'],
         has: 'juno',
         onlyAnswers: true,
+        assignee: null,
       }),
     },
     {
