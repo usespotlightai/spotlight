@@ -249,6 +249,26 @@ describe('StartAgentTasks for a goal', () => {
 });
 
 describe('StartAgentTasks', () => {
+  it('starts nothing for a run whose place another one took', async () => {
+    const replaced = running(
+      woken('external')
+        .runEnded(RUN, {
+          session: HarnessSession.of('session_1'),
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: START,
+        })
+        .chat.addMessage({
+          by: PEOPLE.maya,
+          body: ChatMessageBody.of('Go on'),
+          at: START,
+        }),
+      RunId.of('run_2'),
+    );
+
+    await expect(startIn(replaced)).rejects.toThrow('can propose tasks');
+  });
+
   it('starts what one person asked for, and names them', async () => {
     const { accepted, onlyProposed } = await startIn(askedBy(PEOPLE.maya), {
       policy: { file: 'propose' },

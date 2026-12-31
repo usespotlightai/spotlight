@@ -4,6 +4,8 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { BranchPushRefusal } from '@work/domain/value-objects/branch-push-refusal';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
+import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import type { RequestedChange } from '@work/domain/value-objects/requested-change';
 
 export type ChatRefusal =
   | {
@@ -23,6 +25,16 @@ export type ChatRefusal =
   | {
       readonly kind: 'acts-for-nobody';
       readonly because: 'several-people' | 'started-by-itself';
+    }
+  // No person asked for it in that message, or this run did not read it. It read those.
+  | {
+      readonly kind: 'not-asked-there';
+      readonly read: readonly MessagePosition[];
+    }
+  // Text from outside is in what the agent read beside the message that asks.
+  | {
+      readonly kind: 'only-pauses-beside-text-from-outside';
+      readonly change: RequestedChange;
     }
   | BranchPushRefusal
   | { readonly kind: 'push-to-default-branch'; readonly branch: Branch }

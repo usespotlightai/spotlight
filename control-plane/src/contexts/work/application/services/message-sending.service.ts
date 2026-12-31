@@ -1,7 +1,6 @@
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -14,15 +13,15 @@ import type { TaskDispatching } from '@work/application/services/dispatch-task.s
 import type { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
+import { holdStartOf } from '@work/application/services/hold-start';
 import { messageKey } from '@work/application/services/message-key';
 import type { WorkAccess } from '@work/application/services/work-access.service';
-import type { HoldStart, Task } from '@work/domain/aggregates/task.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { runSentBackAt } from '@work/domain/services/run-sent-back';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
-import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
@@ -145,7 +144,12 @@ export class MessageSending {
     const received = holds
       ? drafted.heldOnMessage(
           target.runId,
-          await this.holdStart(drafted, line, at),
+          await holdStartOf(
+            { ids: this.ids, facts: this.facts, access: this.access },
+            drafted,
+            line,
+            at,
+          ),
           newNote,
           stationId,
           sender,
@@ -181,22 +185,5 @@ export class MessageSending {
     const runs = await this.runs.endedAt(task.id, task.stationId);
 
     return runSentBackAt(runs, at)?.runId ?? null;
-  }
-
-  private async holdStart(
-    task: Task,
-    line: LineMap,
-    at: Date,
-  ): Promise<Omit<HoldStart, 'by'>> {
-    const current = task.currentRunId;
-    const facts = current ? firstOf(await this.facts.of([current])) : undefined;
-
-    return {
-      id: HoldId.of(this.ids.generate()),
-      members: (await this.access.membersOf(line.teamId)) ?? TeamMembers.of([]),
-      line,
-      currentRunStarted: facts?.started ?? false,
-      at,
-    };
   }
 }

@@ -118,7 +118,7 @@ describe('TellChatOfTaskEnding', () => {
         'Sunday, 27 December 2026 at 09:00 (UTC)',
         'From Spotlight: the task “Back off” (task_1) that you proposed is completed.',
         'Its pull requests: https://github.com/acme/web/pull/7',
-        'Sunday, 27 December 2026 at 09:00 (UTC)\n\nWhat is next?',
+        'Message 2, Sunday, 27 December 2026 at 09:00 (UTC)\n\nWhat is next?',
       ].join('\n\n'),
     );
   });

@@ -844,6 +844,7 @@ import { AgentInbox } from '@work/application/services/agent-inbox.service';
 import { AgentTags } from '@work/application/services/agent-tags.service';
 import { AgentThreads } from '@work/application/services/agent-threads.service';
 import { AnswerTaskTool } from '@work/application/services/agent-tools/answer-task.tool';
+import { ChangeTaskTool } from '@work/application/services/agent-tools/change-task.tool';
 import { DismissedProposalsTool } from '@work/application/services/agent-tools/dismissed-proposals.tool';
 import {
   ChangeGoalTool,
@@ -866,6 +867,7 @@ import { BuiltInTools } from '@work/application/services/built-in-tools.service'
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
 import { CarryBaseGitCall } from '@work/application/services/carry-base-git-call.service';
 import { CarryGitCall } from '@work/application/services/carry-git-call.service';
+import { ChangeTasksOnRequest } from '@work/application/services/change-tasks-on-request.service';
 import { ChannelChats } from '@work/application/services/channel-chats.service';
 import { ChatLoader } from '@work/application/services/chat-loader.service';
 import { ChatPullRequestToolUse } from '@work/application/services/chat-pull-request.tool-use';
@@ -887,6 +889,7 @@ import { FilesLoader } from '@work/application/services/files-loader.service';
 import { FollowedTasks } from '@work/application/services/followed-tasks.service';
 import { GoalNews } from '@work/application/services/goal-news.service';
 import { GoalViews } from '@work/application/services/goal-views.service';
+import { HandMoving } from '@work/application/services/hand-moving.service';
 import { HappeningOrigins } from '@work/application/services/happening-origins.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
 import { InboxRequestLoader } from '@work/application/services/inbox-request-loader.service';
@@ -1272,6 +1275,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dispatch: DispatchTask,
       clock: ClockPort,
     ) => new LineResuming(placements, facts, dispatch, clock),
+  },
+
+  {
+    provide: HandMoving,
+    inject: [TASK_PLACEMENTS, DispatchTask, LineResuming, CLOCK],
+    useFactory: (
+      placements: TaskPlacementsPort,
+      dispatch: DispatchTask,
+      resuming: LineResuming,
+      clock: ClockPort,
+    ) => new HandMoving(placements, dispatch, resuming, clock),
   },
 
   {
@@ -2994,6 +3008,58 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ChangeTasksOnRequest,
+    inject: [
+      CHAT_REPOSITORY,
+      AGENTS,
+      PERSON_READER,
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      WorkAccess,
+      HandMoving,
+      LineResuming,
+      RUNS,
+      TakeTurn,
+      RUN_FACTS,
+      ID_GENERATOR,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      chats: ChatRepository,
+      agents: AgentsPort,
+      people: PersonReaderPort,
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+      access: WorkAccess,
+      moving: HandMoving,
+      resuming: LineResuming,
+      runs: RunsPort,
+      turns: TakeTurn,
+      facts: RunFactsPort,
+      ids: IdGeneratorPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new ChangeTasksOnRequest(
+        chats,
+        agents,
+        people,
+        tasks,
+        lines,
+        access,
+        moving,
+        resuming,
+        runs,
+        turns,
+        facts,
+        ids,
+        transaction,
+        clock,
+      ),
+  },
+
+  {
     provide: ChatToolExtensions,
     inject: [
       CHAT_REPOSITORY,
@@ -3012,6 +3078,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       AgentGoals,
       SteerGoalTasks,
       FollowedTasks,
+      ChangeTasksOnRequest,
     ],
     useFactory: (
       chats: ChatRepository,
@@ -3030,6 +3097,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       agentGoals: AgentGoals,
       steering: SteerGoalTasks,
       followedTasks: FollowedTasks,
+      changing: ChangeTasksOnRequest,
     ) => {
       const extensions = new ChatToolExtensions(chats);
 
@@ -3044,6 +3112,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       extensions.register(new StayQuietTool(chats, transaction));
       extensions.register(new AnswerTaskTool(chats, questions, followedTasks));
       extensions.register(new StartTaskTool(ownTasks));
+      extensions.register(new ChangeTaskTool(changing));
       extensions.register(new DismissedProposalsTool(chats, dismissed));
       extensions.register(new ProposeGoalTool(agentGoals));
       extensions.register(new GoalsTool(agentGoals));
@@ -4565,12 +4634,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   ...bindCommandHandler(MoveTaskCommand, MoveTaskHandler, [
     TASK_REPOSITORY,
-    TASK_PLACEMENTS,
     LineLoader,
     TRANSACTION,
-    DispatchTask,
-    CLOCK,
-    LineResuming,
+    HandMoving,
   ]),
 
   ...bindCommandHandler(ResumeLineCommand, ResumeLineHandler, [

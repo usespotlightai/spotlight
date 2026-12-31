@@ -104,6 +104,8 @@ export interface RunFacts {
   readonly askedAPerson: boolean;
   // A cancelled run counts as failed too. Its failure is then the time-out of the attempt it waited to retry, or null.
   readonly failed: boolean;
+  // Somebody stopped it, and it ended for that.
+  readonly stopped: boolean;
   readonly failure: string | null;
   readonly exitCode: number | null;
   readonly image: string | null;

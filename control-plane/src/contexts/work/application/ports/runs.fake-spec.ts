@@ -230,6 +230,7 @@ export const leasedRun = (
   ended: false,
   attempt: 1,
   stopRequested: false,
+  stopped: false,
   turn: null,
   suspendedAt: null,
   progress: 'in-progress',

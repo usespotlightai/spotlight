@@ -7,6 +7,7 @@ import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type { ApprovalDecision } from '@work/domain/value-objects/approval.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
+import type { RequestedChange } from '@work/domain/value-objects/requested-change';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const resumeWord = (
@@ -404,6 +405,24 @@ export class TaskNoteBody {
         ? `${moved} The person who moved it gave this reason:\n\n${why}`
         : moved,
     );
+  }
+
+  // For whom an agent changes the task.
+  static askedOf(
+    asker: string,
+    agent: string,
+    change: RequestedChange,
+    to: StationName,
+  ): TaskNoteBody {
+    const asked: Record<RequestedChange, string> = {
+      stop: 'stop the run',
+      hold: 'put this task on hold',
+      resume: 'let the line go on',
+      move: `move this task to ${to.value}`,
+      close: 'close this task',
+    };
+
+    return TaskNoteBody.of(`${asker} asked ${agent} to ${asked[change]}.`);
   }
 
   static startedOver(station: StationName): TaskNoteBody {

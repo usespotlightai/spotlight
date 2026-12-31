@@ -27,6 +27,7 @@ import { BuiltInTools } from '@work/application/services/built-in-tools.service'
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatSetup } from '@work/domain/value-objects/chat-setup.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
@@ -80,8 +81,15 @@ const STATIONS: Readonly<Record<string, { key: string; name: string }>> = {
   [POLISH]: { key: 'polish', name: 'Polish' },
 };
 
-const improving = async (stationId: string | null): Promise<ChatId> => {
+interface ImprovingChat {
+  readonly chatId: ChatId;
+  // It read what the person asked.
+  readonly runId: RunId;
+}
+
+const improving = async (stationId: string | null): Promise<ImprovingChat> => {
   const station = nonEmpty(stationId) ? STATIONS[stationId] : undefined;
+  const runId = RunId.of(randomUUID());
   const chat = Chat.start({
     agent: AgentId.of('agent_juno'),
     lines: [],
@@ -104,13 +112,22 @@ const improving = async (stationId: string | null): Promise<ChatId> => {
         : null,
     now: new Date(),
     newId: () => randomUUID(),
-  });
+  }).assignRun(
+    runId,
+    new Date(),
+    ChatSetup.of({
+      harness: HarnessId.of('claude-code'),
+      model: null,
+      effort: null,
+      repositories: [],
+    }),
+  );
 
   // Its agent does not exist, so the chat would go once the app heard of it.
   chat.pullEvents();
   await app.get(DrizzleChatRepository).add(chat);
 
-  return chat.id;
+  return { chatId: chat.id, runId };
 };
 
 interface Answer {
@@ -128,12 +145,12 @@ const isAnswer = (value: unknown): value is Answer =>
 const TEST_STATION_CHANGE = Tool.of('test-station-change');
 
 const tested = async (
-  chatId: ChatId,
+  { chatId, runId }: ImprovingChat,
   inputs: Record<string, string>,
 ): Promise<Answer> => {
   const tool = app.get(BuiltInTools).resolve(TEST_STATION_CHANGE, {
     kind: 'chat',
-    runId: RunId.of(randomUUID()),
+    runId,
     workspaceId: team.workspaceId,
     chatId,
     teamId: team.teamId,

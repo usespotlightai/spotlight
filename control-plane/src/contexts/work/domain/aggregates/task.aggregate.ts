@@ -215,6 +215,7 @@ import type { PullRequestStep } from '@work/domain/value-objects/pull-request-st
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 import { RequestedBase } from '@work/domain/value-objects/requested-base.vo';
+import type { RequestedChange } from '@work/domain/value-objects/requested-change';
 import type { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
@@ -3114,6 +3115,23 @@ export class Task extends EventRecorder {
     });
   }
 
+  // A person has it put on hold without a message, so nothing runs until somebody on the team writes.
+  holdFor(start: HoldStart, team: TeamStanding): Task {
+    if (!team.takesTasks) {
+      throw new NotOnTheTeamAskedError(this.id.value, 'have-held');
+    }
+
+    const ask = this.pendingAsk;
+
+    if (ask && ConversationAudience.answeredByMessage(ask)) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} waits for an answer already. It cannot be put on hold.`,
+      );
+    }
+
+    return this.hold(start).with({ runNotStarted: null });
+  }
+
   private putOnHold(input: {
     started: Hold;
     line: LineMap;
@@ -3520,8 +3538,13 @@ export class Task extends EventRecorder {
   }
 
   private hasMessageToDrive(hold: Hold): boolean {
+    const putOnHold = this.heldAt;
+
     return this.unacknowledged.some(
-      (note) => note.tellsInWords && hold.takesTurnsFrom(note.voice),
+      (note) =>
+        note.tellsInWords &&
+        hold.takesTurnsFrom(note.voice) &&
+        !(putOnHold && note.position.isAtOrBefore(putOnHold)),
     );
   }
 
@@ -4445,6 +4468,61 @@ export class Task extends EventRecorder {
     );
 
     return this;
+  }
+
+  // The agent changes it because a person said so in a chat. The change happens in the name of that person, so the task says
+  // that the agent did it for them. What a person stopped goes on only when a person says so on the task itself.
+  changesOnRequest(
+    change: RequestedChange,
+    by: { readonly asker: string; readonly agent: SpeakingAgent },
+    on: {
+      readonly line: LineMap;
+      readonly to: Station;
+      readonly at: Date;
+      // Somebody stopped its run, which has not ended yet.
+      readonly isStopping: boolean;
+    },
+  ): Task {
+    if (
+      (change === 'move' || change === 'close') &&
+      this.stationId.equals(on.to.id)
+    ) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is at ${on.to.name.value} already.`,
+      );
+    }
+
+    if (change === 'stop' && !this.currentRunId) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has no run in progress. There is nothing to stop.`,
+      );
+    }
+
+    if (
+      (change !== 'close' && this.pendingAsk?.stoppedAfter) ||
+      (on.isStopping && change !== 'close' && change !== 'stop')
+    ) {
+      throw new InvalidTaskTransitionError(
+        `A person stopped the run of task ${this.id.value}. Only a person can let it go on, on the task itself. You can close it when somebody asks you to.`,
+      );
+    }
+
+    // Who asked for the stop first is on the task already.
+    if (change === 'stop' && on.isStopping) {
+      return this;
+    }
+
+    // Spotlight says it, not the agent, whose words answer the person who tagged it.
+    return this.noted(
+      {
+        line: on.line,
+        body: TaskNoteBody.askedOf(by.asker, by.agent.name, change, on.to.name),
+        at: on.at,
+        voice: Voice.world(),
+        form: 'agent-talk',
+      },
+      'message',
+    );
   }
 
   // The agent cannot answer, or should not. People get the question with what it found.

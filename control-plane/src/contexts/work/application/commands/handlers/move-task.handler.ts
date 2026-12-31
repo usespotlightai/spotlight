@@ -1,5 +1,4 @@
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -7,19 +6,13 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { MoveTaskCommand } from '@work/application/commands/move-task.command';
-import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
-import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
-import { handedToRun } from '@work/application/services/handed-to-run';
+import type { HandMoving } from '@work/application/services/hand-moving.service';
 import type { LineLoader } from '@work/application/services/line-loader.service';
-import type { LineResuming } from '@work/application/services/line-resuming.service';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { AgentEffects } from '@work/domain/services/agent-effects';
-import { Placement } from '@work/domain/services/placement';
-import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
-import { Voice } from '@work/domain/value-objects/voice.vo';
 
 export class MoveTaskHandler implements CommandHandlerPort<
   MoveTaskCommand,
@@ -27,12 +20,9 @@ export class MoveTaskHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly tasks: TaskRepository,
-    private readonly placements: TaskPlacementsPort,
     private readonly lines: LineLoader,
     private readonly transaction: TransactionPort,
-    private readonly dispatch: TaskDispatching,
-    private readonly clock: ClockPort,
-    private readonly resuming: LineResuming,
+    private readonly moving: HandMoving,
   ) {}
 
   async execute(command: MoveTaskCommand): Promise<void> {
@@ -77,40 +67,14 @@ export class MoveTaskHandler implements CommandHandlerPort<
         );
       }
 
-      const others = (await this.placements.placementsAt(stationId)).filter(
-        (each) => !each.id.equals(task.id),
-      );
-
-      const after = nonEmpty(command.afterTaskId)
-        ? others.find((each) => each.id.value === command.afterTaskId)
-        : null;
-
-      if (nonEmpty(command.afterTaskId) && !after) {
-        throw new UnknownTaskError(command.afterTaskId);
-      }
-
-      const rank = Placement.below(
-        others.map((each) => each.rank),
-        after?.rank ?? null,
-      );
-
-      const placed = task.placeAt(
-        line,
-        stationId,
-        rank,
-        {
-          line,
-          body: TaskNoteBody.movedTo(station.name, command.reason),
-          at: this.clock.now(),
-          voice: Voice.station(),
-        },
-        { mover: UserId.of(command.viewerId), reason: command.reason },
-        await this.resuming.turnHeads(task.openHold),
-      );
-      const moved = placed.task;
-
       await this.tasks.save(
-        placed.moved ? await handedToRun(this.dispatch, moved, line) : moved,
+        await this.moving.moved(
+          task,
+          line,
+          station,
+          { mover: UserId.of(command.viewerId), reason: command.reason },
+          nonEmpty(command.afterTaskId) ? TaskId.of(command.afterTaskId) : null,
+        ),
       );
     });
   }

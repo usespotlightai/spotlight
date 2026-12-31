@@ -1404,6 +1404,22 @@ describe('Task on which a person tags an agent', () => {
     );
   });
 
+  it('does not take a change that somebody asked the agent for as its reply to a tag', () => {
+    const changed = tagging(asking(taskOf(null)), MILO).changesOnRequest(
+      'move',
+      { asker: 'Ada', agent: MILO },
+      { line: LINE, to: LINE.backlog, at: START, isStopping: false },
+    );
+
+    expect(lastOf(changed.notes)?.body.value).toBe(
+      `Ada asked Milo to move this task to ${LINE.backlog.name.value}.`,
+    );
+    expect(
+      lastOf(changed.tagUnanswered(MILO, NotePosition.of(1), START).notes)
+        ?.voice.agent,
+    ).toEqual(MILO);
+  });
+
   it('sends a correction of an agent’s answer to the line, without a hold', () => {
     const corrected = asking(taskOf(JUNO))
       .answeredByAgent(said('The users table.', Voice.agent(JUNO)))

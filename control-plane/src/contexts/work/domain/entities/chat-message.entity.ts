@@ -593,6 +593,11 @@ export class ChatMessage {
     return this.toldFromOutside;
   }
 
+  // Whether anybody can have written what it tells, whatever brought it.
+  get bringsTextFromOutside(): boolean {
+    return this.toldFromOutside || this.wakeUp?.fromOutside === true;
+  }
+
   get unacknowledged(): boolean {
     return (
       (this.kind === 'message' ||

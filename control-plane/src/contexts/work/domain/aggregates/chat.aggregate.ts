@@ -101,6 +101,10 @@ import type { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import {
+  onlyPauses,
+  type RequestedChange,
+} from '@work/domain/value-objects/requested-change';
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import type { SessionSize } from '@work/domain/value-objects/session-size.vo';
 import type { SkippedLook } from '@work/domain/value-objects/skipped-look.vo';
@@ -537,6 +541,23 @@ export class Chat extends EventRecorder {
     return this.currentRunId ? this.askerOf(this.currentRunId) : null;
   }
 
+  // The person that a run acts for, also after another one took its place.
+  requesterOf(runId: RunId): UserId | null {
+    if (this.hasCurrentRun(runId)) {
+      return this.requester;
+    }
+
+    if (this.wakeUpOf(runId)) {
+      return null;
+    }
+
+    if (this.scope.isShared) {
+      return this.askerOf(runId);
+    }
+
+    return this.askersOf(runId).length === 0 ? null : this.startedBy;
+  }
+
   // The one person whose messages a run read. Null when it read those of several, or of nobody.
   askerOf(runId: RunId): UserId | null {
     const askers = this.askersOf(runId);
@@ -554,6 +575,39 @@ export class Chat extends EventRecorder {
     return authors.filter(
       (each, at) => authors.findIndex((other) => other.equals(each)) === at,
     );
+  }
+
+  // Who asks for this change of a task in the message that a run names. Beside text from outside nobody can tell whether the
+  // agent does what the person says or what that text says. So there the work can only pause. The session of a chat keeps
+  // such text, so one quote limits a chat for good. Only the main chat, which never ends, is limited just in the run that
+  // its message came to. A thread shows its agent the message of the main chat that it started from.
+  changeAskedIn(
+    message: MessagePosition,
+    runId: RunId,
+    change: RequestedChange,
+    startedFrom: ChatMessage | null,
+  ): { readonly kind: 'asked'; readonly by: UserId } | ChatRefusal {
+    const read = this.messages.filter(
+      (each) => each.author !== null && each.wasAcknowledgedBy(runId),
+    );
+    const by = read.find((each) => each.position.equals(message))?.author;
+
+    if (!by) {
+      return {
+        kind: 'not-asked-there',
+        read: read.map((each) => each.position),
+      };
+    }
+
+    const quoting = this.scope.isMain ? read : this.messages;
+    const besideTextFromOutside =
+      this.hasReadTextFromOutside ||
+      startedFrom?.bringsTextFromOutside === true ||
+      quoting.some((each) => each.body.quotesOthers);
+
+    return besideTextFromOutside && !onlyPauses(change)
+      ? { kind: 'only-pauses-beside-text-from-outside', change }
+      : { kind: 'asked', by };
   }
 
   // Whoever else the run in progress works for when somebody writes to it.

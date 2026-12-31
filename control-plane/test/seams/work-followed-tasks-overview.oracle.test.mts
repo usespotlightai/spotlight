@@ -90,7 +90,7 @@ const owedOf = ({ leads, isDefault, asks, does, held }: History): Owed => {
     showsTitle: false,
     state: isTold
       ? held
-        ? 'on hold, as a person works on it'
+        ? 'on hold until a person resumes it'
         : (ASKED[asks] ?? DOING[does])
       : null,
   };

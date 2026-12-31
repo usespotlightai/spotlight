@@ -1,7 +1,7 @@
 import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
+import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 
 const LONGEST_ADDED = 12_000;
 
@@ -15,12 +15,6 @@ const ALSO_TAGGED = 'Also tagged here: ';
 const FROM_OUTSIDE = 'What is written there, from outside Spotlight:';
 
 const MISSED = 'What you missed in this thread:';
-
-const quoted = (text: string): string =>
-  text
-    .split('\n')
-    .map((line) => `> ${line}`.trimEnd())
-    .join('\n');
 
 const endOf = (text: string, most: number): string =>
   text.slice(-most).replace(/^[\uDC00-\uDFFF]/u, '');
@@ -38,7 +32,7 @@ const added = (
     return null;
   }
 
-  const lines = quoted(text.trim());
+  const lines = ChatMessageBody.quoted(text.trim());
 
   if (lines.length <= most) {
     return `${heading}\n\n${lines}`;

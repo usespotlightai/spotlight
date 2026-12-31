@@ -235,9 +235,17 @@ const toldBy = (
         .join('\n\n');
 };
 
-// A named agent works for days in one session, so each message says when it came. Null in a chat without one.
-const cameAt = (message: ChatMessage, chat: Chat): string | null =>
-  chat.scope.agent ? Moment.in(chat.timeZone ?? 'UTC', message.at) : null;
+// A named agent works for days in one session, so each message says when it came. What a person wrote has a number too, by
+// which the agent names it. Null in a chat without one.
+const cameAt = (message: ChatMessage, chat: Chat): string | null => {
+  if (!chat.scope.agent) {
+    return null;
+  }
+
+  const at = Moment.in(chat.timeZone ?? 'UTC', message.at);
+
+  return message.author ? `Message ${message.position.value}, ${at}` : at;
+};
 
 const words = (message: ChatMessage, chat: Chat, people: ChatPeople): string =>
   message.kind === 'greeting'

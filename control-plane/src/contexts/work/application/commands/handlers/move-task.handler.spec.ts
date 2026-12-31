@@ -18,6 +18,7 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { TaskBriefing } from '@work/application/rendering/task-briefing';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
+import { HandMoving } from '@work/application/services/hand-moving.service';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
@@ -185,12 +186,14 @@ const move = (
 ) =>
   new MoveTaskHandler(
     stored,
-    stored,
     new LineLoader(seen, board),
     transaction,
-    dispatch(),
-    clock,
-    new LineResuming(stored, { of: async () => [] }, dispatch(), clock),
+    new HandMoving(
+      stored,
+      dispatch(),
+      new LineResuming(stored, { of: async () => [] }, dispatch(), clock),
+      clock,
+    ),
   ).execute(
     new MoveTaskCommand(
       teamId,
