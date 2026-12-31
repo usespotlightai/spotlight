@@ -74,6 +74,7 @@ export const GROWTH_LINES: LineResponseDto[] = [
     reactions: [],
     repositories: [onGitHub('acme/web')],
     source: null,
+    defaultAgent: null,
     replayCheck: null,
     search: LINE_SEARCH,
   },

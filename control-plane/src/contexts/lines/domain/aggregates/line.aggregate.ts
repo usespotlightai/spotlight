@@ -7,6 +7,7 @@ import { InvalidReviewPolicyError } from '@lines/domain/exceptions/invalid-revie
 import { InvalidStationLayoutError } from '@lines/domain/exceptions/invalid-station-layout.error';
 import { InvalidStationSearchError } from '@lines/domain/exceptions/invalid-station-search.error';
 import { LineInUseError } from '@lines/domain/exceptions/line-in-use.error';
+import { LineManagedInTerraformError } from '@lines/domain/exceptions/line-managed-in-terraform.error';
 import { LineVersionConflictError } from '@lines/domain/exceptions/line-version-conflict.error';
 import type { LineOpening } from '@lines/domain/services/built-in-lines';
 import {
@@ -315,7 +316,21 @@ export class Line extends EventRecorder {
       taskCounts,
     );
 
-    const updated = this.changed(layout);
+    return this.updated(layout, by);
+  }
+
+  lookedAfterBy(agent: DefaultAgent | null, by: ChangeActor): Line {
+    if (this.source !== null) {
+      throw new LineManagedInTerraformError(this.key.value);
+    }
+
+    return this.defaultAgent?.key === agent?.key
+      ? this
+      : this.updated({ defaultAgent: agent }, by);
+  }
+
+  private updated(part: Partial<LineLayout>, by: ChangeActor): Line {
+    const updated = this.changed(part);
 
     updated.guardMaintenanceDelivers(this);
     updated.record(

@@ -18,6 +18,7 @@ const LINE: LineResponseDto = {
     },
   ],
   source: null,
+  defaultAgent: null,
   replayCheck: null,
   search: {
     enabled: true,

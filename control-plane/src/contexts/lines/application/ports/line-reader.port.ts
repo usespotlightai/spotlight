@@ -103,6 +103,7 @@ export interface LineDetail {
   readonly reactions: readonly ReactionSummary[];
   readonly repositories: readonly RepositorySummary[];
   readonly source: LineSourceSummary | null;
+  readonly defaultAgent: string | null;
   readonly replayCheck: LineReplayCheckSummary | null;
   readonly search: LineSearchSummary;
 }

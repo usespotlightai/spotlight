@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { LineResponseDto } from '@/lib/api';
+import { teamAgent } from '@/mocks/world/agents';
 import { TeamGeneral } from '@/routes/TeamGeneral';
+import { partial } from '@/test/partial';
 
 const workspace = vi.fn();
 const members = vi.fn();
@@ -12,6 +15,11 @@ const changeRole = vi.fn();
 const invite = vi.fn();
 const add = vi.fn();
 const adding = vi.fn();
+const lines = vi.fn();
+const agents = vi.fn();
+const chooseAgent = vi.fn();
+const linesFailing = vi.fn<() => boolean>();
+const refetchLines = vi.fn();
 
 const settingsFailing = vi.fn<(...args: unknown[]) => boolean>();
 const membersFailing = vi.fn<(...args: unknown[]) => boolean>();
@@ -49,6 +57,18 @@ vi.mock('@/hooks/api/useAddTeamMember', () => ({
     isPending: false,
     isError: adding() === 'failed',
   }),
+}));
+
+vi.mock('@/hooks/api/useLines', () => ({
+  useLines: () => query(lines(), linesFailing(), refetchLines),
+}));
+
+vi.mock('@/hooks/api/useAgents', () => ({
+  useAgents: () => query(agents()),
+}));
+
+vi.mock('@/hooks/api/useChooseDefaultAgent', () => ({
+  useChooseDefaultAgent: () => ({ mutate: chooseAgent }),
 }));
 
 vi.mock('@/hooks/api/useAvatar', () => ({
@@ -160,6 +180,11 @@ beforeEach(() => {
     workspaceMember('user_4', 'Lena Park', []),
   ]);
   adding.mockReturnValue('idle');
+  lines.mockReturnValue([]);
+  agents.mockReturnValue([]);
+  chooseAgent.mockReset();
+  linesFailing.mockReturnValue(false);
+  refetchLines.mockClear();
   settingsFailing.mockReturnValue(false);
   membersFailing.mockReturnValue(false);
   refetchSettings.mockClear();
@@ -439,6 +464,148 @@ describe('TeamGeneral', () => {
       { emails: ['ada@example.com'], role: 'member', teamIds: ['team_1'] },
       expect.anything(),
     );
+  });
+
+  describe('the default agents of its lines', () => {
+    const line = (over: Partial<LineResponseDto> = {}) =>
+      partial<LineResponseDto>({
+        id: 'line_1',
+        name: 'Delivery',
+        source: null,
+        defaultAgent: null,
+        ...over,
+      });
+    const juno = teamAgent('Juno', { teamId: 'team_1' });
+
+    it('are not there for a team without agents', () => {
+      lines.mockReturnValue([line()]);
+      agents.mockReturnValue([teamAgent('Nova', { teamId: 'team_2' })]);
+      showing();
+
+      expect(
+        screen.queryByRole('heading', { name: 'Default agents' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('are not there while the server does not know them yet', () => {
+      const { defaultAgent: _, ...old } = line();
+      lines.mockReturnValue([old]);
+      agents.mockReturnValue([juno]);
+      showing();
+
+      expect(
+        screen.queryByRole('heading', { name: 'Default agents' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { role: 'owner', told: true },
+      { role: 'member', told: false },
+    ])(
+      'tell a workspace $role that an apply can replace the choice: $told',
+      async ({ role, told }) => {
+        workspace.mockReturnValue({
+          id: 'ws_1',
+          name: 'Acme',
+          slug: 'acme',
+          role,
+          teams: [{ id: 'team_1', name: 'Platform' }],
+        });
+        lines.mockReturnValue([line()]);
+        agents.mockReturnValue([juno]);
+        showing();
+
+        await userEvent.hover(
+          screen.getByRole('img', { name: 'More information' }),
+        );
+
+        expect(
+          await screen.findByText(/^A line’s default agent/),
+        ).toHaveTextContent(
+          told
+            ? /the next apply replaces your choice/
+            : /Open tasks don’t change\.$/,
+        );
+      },
+    );
+
+    it('can be chosen, and cleared, from the agents of the team', async () => {
+      lines.mockReturnValue([
+        line(),
+        line({ id: 'line_2', name: 'Incidents', defaultAgent: 'juno' }),
+      ]);
+      agents.mockReturnValue([juno, teamAgent('Nova', { teamId: 'team_2' })]);
+      showing();
+
+      await userEvent.click(
+        screen.getByRole('button', { name: /^Default agent for Delivery/ }),
+      );
+      expect(
+        screen.queryByRole('menuitemradio', { name: 'Nova' }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', { name: 'Juno' }),
+      );
+
+      expect(chooseAgent).toHaveBeenCalledWith({
+        lineId: 'line_1',
+        agent: 'juno',
+      });
+
+      await userEvent.click(
+        screen.getByRole('button', { name: /^Default agent for Incidents/ }),
+      );
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', { name: 'None' }),
+      );
+
+      expect(chooseAgent).toHaveBeenCalledWith({
+        lineId: 'line_2',
+        agent: null,
+      });
+    });
+
+    it('say who gets the questions where the line names an agent that is gone', () => {
+      lines.mockReturnValue([line({ defaultAgent: 'milo' })]);
+      showing();
+
+      expect(
+        screen.getByText(
+          'This team has no agent milo, so people get the questions.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('say so when they could not be loaded, and try again on request', async () => {
+      lines.mockReturnValue(undefined);
+      linesFailing.mockReturnValue(true);
+      showing();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Couldn’t load default agents.',
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(refetchLines).toHaveBeenCalled();
+    });
+
+    it('only change in Terraform where that manages the line', () => {
+      lines.mockReturnValue([
+        line({
+          defaultAgent: 'juno',
+          source: { repository: 'acme/config', path: 'delivery.tf' },
+        }),
+      ]);
+      agents.mockReturnValue([juno]);
+      showing();
+
+      expect(screen.getByText('Juno')).toBeInTheDocument();
+      expect(screen.getByText('Managed in Terraform')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Default agent for Delivery/ }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('leaves adding people to the workspace’s admins', () => {

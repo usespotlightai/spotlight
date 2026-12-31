@@ -638,6 +638,15 @@ export class LineResponseDto {
   readonly source: LineSourceResponseDto | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'juno',
+    description:
+      'The key of the agent that looks after the line’s new tasks that no other agent has. It can be one that the team does not have. Null when people look after them.',
+  })
+  readonly defaultAgent: string | null;
+
+  @ApiProperty({
     type: LineReplayCheckResponseDto,
     nullable: true,
     description:
@@ -660,6 +669,7 @@ export class LineResponseDto {
     reactions: ReactionResponseDto[],
     repositories: readonly RepositorySummary[],
     source: LineSourceSummary | null,
+    defaultAgent: string | null,
     replayCheck: LineReplayCheckSummary | null,
     search: LineSearchSummary,
   ) {
@@ -672,6 +682,7 @@ export class LineResponseDto {
       (each) => new LineRepositoryResponseDto(each),
     );
     this.source = source ? new LineSourceResponseDto(source) : null;
+    this.defaultAgent = defaultAgent;
     this.replayCheck = replayCheck
       ? new LineReplayCheckResponseDto(replayCheck)
       : null;

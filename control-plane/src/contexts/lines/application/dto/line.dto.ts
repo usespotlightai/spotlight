@@ -52,6 +52,7 @@ export interface LineDto {
   readonly reactions: readonly ReactionDto[];
   readonly repositories: readonly RepositorySummary[];
   readonly source: LineSourceSummary | null;
+  readonly defaultAgent: string | null;
   readonly replayCheck: LineReplayCheckSummary | null;
   readonly search: LineSearchSummary;
 }

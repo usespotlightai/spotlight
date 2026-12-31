@@ -114,6 +114,7 @@ export const LineMapper = {
       reactions: detail.reactions.map((each) => ({ ...each })),
       repositories: detail.repositories.map((each) => ({ ...each })),
       source: detail.source ? { ...detail.source } : null,
+      defaultAgent: detail.defaultAgent,
       replayCheck: detail.replayCheck ? { ...detail.replayCheck } : null,
       search: { ...detail.search },
     };

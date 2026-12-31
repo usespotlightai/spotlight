@@ -41,6 +41,7 @@ export const LineHttpMapper = {
       ),
       dto.repositories,
       dto.source,
+      dto.defaultAgent,
       dto.replayCheck,
       dto.search,
     );

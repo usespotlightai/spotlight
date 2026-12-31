@@ -1,6 +1,7 @@
 import { useParams } from 'react-router';
 
 import { AvatarSetting } from '@/components/features/settings/AvatarSetting';
+import { LineAgents } from '@/components/features/settings/LineAgents';
 import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
@@ -64,6 +65,12 @@ export function TeamGeneral() {
           )}
         </SettingsSection>
       )}
+
+      <LineAgents
+        slug={slug}
+        teamId={teamId}
+        admin={workspace.data ? isAdmin(workspace.data.role) : false}
+      />
 
       <TeamMembers
         slug={slug}

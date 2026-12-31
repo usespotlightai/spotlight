@@ -7,6 +7,13 @@ import { AgentRole } from '@agents/domain/value-objects/agent-role.vo';
 import { AgentRoster } from '@agents/domain/value-objects/agent-roster.vo';
 import { DrizzleAgents } from '@agents/infrastructure/persistence/drizzle/repositories/agent.repository';
 import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
+import { teamAccess } from '@identity/application/ports/workspace-access.fake-spec';
+import { ChooseDefaultAgentCommand } from '@lines/application/commands/choose-default-agent.command';
+import { ChooseDefaultAgentHandler } from '@lines/application/commands/handlers/choose-default-agent.handler';
+import {
+  LINE_READER,
+  type LineReaderPort,
+} from '@lines/application/ports/line-reader.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { DefaultAgent } from '@lines/domain/value-objects/default-agent.vo';
@@ -15,6 +22,7 @@ import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import {
   CLOCK,
   type ClockPort,
@@ -25,7 +33,10 @@ import {
 } from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { AgentId } from '@shared-kernel/domain/value-objects/agent-id.vo';
-import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import {
+  actorFor,
+  changeActorIn,
+} from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -287,6 +298,65 @@ describe('the default agent of a line (e2e)', () => {
       .where(eq(schema.task.id, byAPerson.id.value));
 
     expect(present(await tasks.find(byAPerson.id)).isLedFromOutside).toBeNull();
+  });
+
+  it('is chosen by an admin of the workspace, and shows on the line', async () => {
+    const { team, line } = await teamWithLine(null);
+    const lines = app.get(DrizzleLineRepository);
+    const choosing = new ChooseDefaultAgentHandler(
+      teamAccess(team.teamId),
+      lines,
+    );
+    const choose = (agent: string | null) =>
+      choosing.execute(
+        new ChooseDefaultAgentCommand(
+          team.teamId.value,
+          line.id.value,
+          actorFor(team.owner.value),
+          agent,
+        ),
+      );
+    const shown = async () =>
+      (await app.get<LineReaderPort>(LINE_READER).ofTeam(team.teamId)).find(
+        (each) => each.id === line.id.value,
+      )?.defaultAgent;
+
+    expect(await choose('juno')).toBe('chosen');
+    expect(await shown()).toBe('juno');
+    expect(await choose(null)).toBe('chosen');
+    expect(await shown()).toBeNull();
+    expect(present(await lines.find(line.id)).stations).toHaveLength(
+      line.stations.length,
+    );
+  });
+
+  it('is not saved on a line with a repository that cannot be read, which keeps it', async () => {
+    const { team, line } = await teamWithLine(null);
+    const stored = () =>
+      db()
+        .select({ repository: schema.lineRepository.repository })
+        .from(schema.lineRepository)
+        .where(eq(schema.lineRepository.lineId, line.id.value));
+
+    await db()
+      .update(schema.lineRepository)
+      .set({ repository: 'not a repository' })
+      .where(eq(schema.lineRepository.lineId, line.id.value));
+
+    await expect(
+      new ChooseDefaultAgentHandler(
+        teamAccess(team.teamId),
+        app.get(DrizzleLineRepository),
+      ).execute(
+        new ChooseDefaultAgentCommand(
+          team.teamId.value,
+          line.id.value,
+          actorFor(team.owner.value),
+          'juno',
+        ),
+      ),
+    ).rejects.toThrow(TranslatedDomainError);
+    expect(await stored()).toEqual([{ repository: 'not a repository' }]);
   });
 
   it('gets the open tasks of a deleted agent, and leaves its finished ones', async () => {

@@ -5,6 +5,7 @@ import { addTeamMember } from '@/lib/api';
 import { teamSettingsPath } from '@/lib/settings';
 import { daysAgo } from '@/mocks/clock';
 import { GROWTH_ID, PLATFORM_ID, SLUG, world } from '@/mocks/world';
+import { withAgents } from '@/mocks/world/agents';
 import { membersWorld } from '@/mocks/world/members';
 import { PRIYA } from '@/mocks/world/people';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
@@ -38,6 +39,20 @@ const pngImage = async (): Promise<File> => {
   const blob = await canvas.convertToBlob({ type: 'image/png' });
 
   return new File([blob], 'avatar.png', { type: 'image/png' });
+};
+
+const chooseMiloForIncidents: Interaction = async (screen, user) => {
+  await user.click(
+    await screen.findByRole('button', { name: /^Default agent for Incidents/ }),
+  );
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Milo' }));
+};
+
+const naming = (key: string, agent: string) => {
+  const { lines } = world();
+  lines[PLATFORM_ID] = lines[PLATFORM_ID]?.map((line) =>
+    line.key === key ? { ...line, defaultAgent: agent } : line,
+  );
 };
 
 const showsFailure = async () => {
@@ -229,6 +244,94 @@ export const AvatarChanged: Story = {
       expect(
         canvas.getByRole('button', { name: 'Change avatar for Platform' }),
       ).toHaveAttribute('aria-haspopup', 'menu'),
+    );
+  },
+};
+
+export const DefaultAgents: Story = {
+  beforeEach: () => {
+    withAgents();
+    naming('delivery', 'juno');
+  },
+  play: async ({ canvas }) => {
+    const agents = await canvas.findByRole('list', { name: 'Default agents' });
+    await expect(await within(agents).findByText('Juno')).toBeVisible();
+    await expect(
+      within(agents).getByText('Managed in Terraform'),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: /^Default agent for Delivery/ }),
+    ).toBeNull();
+    await expect(
+      canvas.getByRole('button', { name: /^Default agent for Incidents/ }),
+    ).toHaveTextContent('None');
+  },
+};
+
+export const DefaultAgentsAndTerraform: Story = {
+  ...DefaultAgents,
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('list', { name: 'Default agents' });
+    await userEvent.hover(
+      canvas.getByRole('img', { name: 'More information' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText(/the next apply replaces your choice\.$/, {
+          selector: '[data-slot="tooltip-content"]',
+        }),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const DefaultAgentsForAMember: Story = {
+  ...DefaultAgents,
+  args: { account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Juno')).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: /^Default agent for/ }),
+    ).toBeNull();
+  },
+};
+
+export const DefaultAgentGone: Story = {
+  beforeEach: () => {
+    withAgents();
+    naming('incidents', 'ada');
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        'This team has no agent ada, so people get the questions.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const ChoosingADefaultAgent: Story = {
+  ...DefaultAgents,
+  play: async ({ canvas, userEvent }) => {
+    await chooseMiloForIncidents(screen, userEvent);
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('button', { name: /^Default agent for Incidents/ }),
+      ).toHaveTextContent('Milo'),
+    );
+  },
+};
+
+export const ChoosingADefaultAgentFails: Story = {
+  ...DefaultAgents,
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await chooseMiloForIncidents(screen, userEvent);
+    await showsFailure();
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('button', { name: /^Default agent for Incidents/ }),
+      ).toHaveTextContent('None'),
     );
   },
 };

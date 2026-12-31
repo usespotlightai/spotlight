@@ -18,6 +18,13 @@ describe('LineController (e2e)', () => {
     return served(app).get('/api/teams/team_1/lines').expect(401);
   });
 
+  it('/teams/:teamId/lines/:lineId/default-agent (PUT) is rejected without a session', () => {
+    return served(app)
+      .put('/api/teams/team_1/lines/line_1/default-agent')
+      .send({ agent: 'juno' })
+      .expect(401);
+  });
+
   it('/v1/resources/teams/:teamId/lines (POST) is rejected without a session', () => {
     return served(app)
       .post('/api/v1/resources/teams/team_1/lines')

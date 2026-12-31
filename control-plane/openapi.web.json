@@ -86,6 +86,69 @@
         ]
       }
     },
+    "/teams/{teamId}/lines/{lineId}/default-agent": {
+      "put": {
+        "description": "It gets the questions and failures of new tasks that no other agent has. Open tasks stay as they are.",
+        "operationId": "chooseDefaultAgent",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "7b2c9e14-3a5d-4c8f-b6e1-9d0a2f7c5b43",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseDefaultAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The line has this default agent"
+          },
+          "400": {
+            "description": "A field of the wrong type"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Terraform manages the line, or the caller is not a workspace admin"
+          },
+          "404": {
+            "description": "No such line for this caller"
+          },
+          "409": {
+            "description": "Somebody else changed the line at the same time"
+          },
+          "422": {
+            "description": "Not the key of an agent"
+          }
+        },
+        "summary": "Choose the agent that looks after a line’s new tasks",
+        "tags": [
+          "lines"
+        ]
+      }
+    },
     "/workspaces/{slug}/avatar": {
       "put": {
         "operationId": "setWorkspaceAvatar",
@@ -10591,6 +10654,12 @@
               }
             ]
           },
+          "defaultAgent": {
+            "type": "string",
+            "nullable": true,
+            "example": "juno",
+            "description": "The key of the agent that looks after the line’s new tasks that no other agent has. It can be one that the team does not have. Null when people look after them."
+          },
           "replayCheck": {
             "nullable": true,
             "description": "The threshold planned changes of the line’s stations are checked against, set through Terraform; null when the line checks none",
@@ -10618,8 +10687,23 @@
           "reactions",
           "repositories",
           "source",
+          "defaultAgent",
           "replayCheck",
           "search"
+        ]
+      },
+      "ChooseDefaultAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "nullable": true,
+            "example": "juno",
+            "description": "The key of an agent of the team. With null, people look after the tasks."
+          }
+        },
+        "required": [
+          "agent"
         ]
       },
       "FieldErrorResponseDto": {
