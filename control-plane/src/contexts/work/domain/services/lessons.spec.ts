@@ -41,6 +41,14 @@ describe('Lessons', () => {
   });
 
   it('says why another run may not', () => {
+    expect(
+      Lessons.refusalIn(
+        chatOf({
+          scope: partial<ChatScope>({ agent: JUNO, staysInTeam: false }),
+        }),
+        RUN,
+      ),
+    ).toBe('with-people-from-outside');
     expect(Lessons.refusalIn(chatOf({ runs: false }), RUN)).toBe(
       'not-in-an-agents-chat',
     );

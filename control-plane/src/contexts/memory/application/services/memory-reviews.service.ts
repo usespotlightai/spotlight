@@ -74,6 +74,7 @@ export class MemoryReviews {
     return Promise.all(
       proposals.map(async (proposal) => {
         const { stage, written } = proposal;
+        const fromAnswer = !workedOnATask && proposal.provenance.onlyNotes;
         const pullRequest = written
           ? set.pullRequests.all.find((each) =>
               each.url.equals(written.pullRequest),
@@ -123,8 +124,8 @@ export class MemoryReviews {
             proposal.provenance.notes,
             person,
           ),
-          restsOn: workedOnATask ? 'run' : 'answer',
-          alike: workedOnATask ? [] : await this.alikeOf(proposal, set),
+          restsOn: fromAnswer ? 'answer' : 'run',
+          alike: fromAnswer ? await this.alikeOf(proposal, set) : [],
         };
       }),
     );
