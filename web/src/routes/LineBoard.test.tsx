@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandsProvider } from '@/components/shell/command/CommandsProvider';
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
@@ -716,10 +716,26 @@ describe('LineBoard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says when each task was created', () => {
-    renderAt('line_1');
+  describe('when each task was created', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    expect(screen.getByText('Aug 4')).toBeInTheDocument();
+    it('says the day for a task from this year', () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 31) });
+
+      renderAt('line_1');
+
+      expect(screen.getByText('Aug 4')).toBeInTheDocument();
+    });
+
+    it('adds the year for a task from an earlier year', () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1) });
+
+      renderAt('line_1');
+
+      expect(screen.getByText('Aug 4, 2026')).toBeInTheDocument();
+    });
   });
 
   it('opens a task in its own page', () => {
